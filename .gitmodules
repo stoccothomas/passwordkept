@@ -1,0 +1,3 @@
+[submodule "external/passwordlisted"]
+	path = external/passwordlisted
+	url = https://github.com/stoccothomas/passwordlisted.git

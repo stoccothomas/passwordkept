@@ -1,0 +1,108 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Security.Cryptography;
+
+namespace Vault.Server.Services;
+
+/// <summary>
+/// Settings from the environment (Docker): where the data are, the address of the server, the admin
+/// token, the limits. The signing key of the tokens is generated at the first start and kept in the
+/// data folder.
+/// </summary>
+public sealed class ServerSettings
+{
+    public string DataDirectory { get; init; } = "/data";
+    /// <summary>"sqlite" (a file in the data folder) or "postgres" with <see cref="ConnectionString"/>.</summary>
+    public string Database { get; init; } = "sqlite";
+    public string? ConnectionString { get; init; }
+    /// <summary>The public address, such as https://vault.example.local: the issuer of the tokens.</summary>
+    public string PublicUrl { get; init; } = "http://localhost:8080";
+    /// <summary>Opens the admin console. Empty = console disabled.</summary>
+    public string? AdminToken { get; init; }
+    public int AccessTokenMinutes { get; init; } = 60;
+    public int RefreshTokenDays { get; init; } = 30;
+    /// <summary>Items opened one by one by a user in a minute before the server slows them down and warns the admin.</summary>
+    public int MaxItemViewsPerMinute { get; init; } = 30;
+    public int MaxItemViewsPerHour { get; init; } = 200;
+    public int MaxFailedLogins { get; init; } = 10;
+    public int EventRetentionDays { get; init; } = 365;
+    /// <summary>
+    /// Whether the Bitwarden apps may sign in. Off, only Passwordkept does: then no key is ever handed over
+    /// with RSA, and everything is post-quantum.
+    /// </summary>
+    public bool BitwardenApps { get; init; } = true;
+    /// <summary>Looks on GitHub whether a newer server is out (the console shows a notice). Off for closed networks.</summary>
+    public bool UpdateCheck { get; init; } = true;
+    /// <summary>Where the list of releases is read (GitHub's API format); another address for a mirror of the company.</summary>
+    public string UpdateUrl { get; init; } = Services.UpdateCheck.Releases;
+    /// <summary>
+    /// The reverse proxies whose X-Forwarded-For and X-Forwarded-Proto are believed: addresses or networks
+    /// ("172.18.0.0/16"). Empty, the server is reached directly: those headers are ignored, so a client cannot
+    /// make up its address (in the log, in the limits of the console) nor pretend to use HTTPS.
+    /// </summary>
+    public IReadOnlyList<string> TrustedProxies { get; init; } = [];
+    public byte[] SigningKey { get; private set; } = [];
+
+    public static ServerSettings FromEnvironment()
+    {
+        string? E(string n) => Environment.GetEnvironmentVariable(n);
+        int I(string n, int d) => int.TryParse(E(n), out var v) ? v : d;
+        var s = new ServerSettings
+        {
+            DataDirectory = E("PK_DATA") ?? "/data",
+            Database = E("PK_DATABASE") ?? "sqlite",
+            ConnectionString = E("PK_CONNECTION_STRING"),
+            PublicUrl = Origin(E("PK_PUBLIC_URL") ?? "http://localhost:8080"),
+            AdminToken = E("PK_ADMIN_TOKEN"),
+            AccessTokenMinutes = I("PK_ACCESS_TOKEN_MINUTES", 60),
+            RefreshTokenDays = I("PK_REFRESH_TOKEN_DAYS", 30),
+            MaxItemViewsPerMinute = I("PK_MAX_VIEWS_PER_MINUTE", 30),
+            MaxItemViewsPerHour = I("PK_MAX_VIEWS_PER_HOUR", 200),
+            MaxFailedLogins = I("PK_MAX_FAILED_LOGINS", 10),
+            EventRetentionDays = I("PK_EVENT_RETENTION_DAYS", 365),
+            BitwardenApps = !string.Equals(E("PK_BITWARDEN_APPS"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_BITWARDEN_APPS") != "0",
+            UpdateCheck = !string.Equals(E("PK_UPDATE_CHECK"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_UPDATE_CHECK") != "0",
+            UpdateUrl = E("PK_UPDATE_URL") ?? Services.UpdateCheck.Releases,
+            TrustedProxies = List(E("PK_TRUSTED_PROXIES")),
+        };
+        s.LoadSigningKey();
+        return s;
+    }
+
+    /// <summary>For the tests: a temporary folder, small limits, an admin token.</summary>
+    public static ServerSettings ForTests(string dataDirectory, bool bitwardenApps = true, string? trustedProxies = null, string? publicUrl = null)
+    {
+        var s = new ServerSettings { DataDirectory = dataDirectory, AdminToken = "test-admin-token", PublicUrl = Origin(publicUrl ?? "http://localhost"),
+            MaxItemViewsPerMinute = 5, MaxItemViewsPerHour = 50, BitwardenApps = bitwardenApps, UpdateCheck = false,
+            TrustedProxies = List(trustedProxies) };
+        s.LoadSigningKey();
+        return s;
+    }
+
+    /// <summary>
+    /// The address as browsers write it in Origin: lower case, the port only when it is not the usual one
+    /// ("https://PK.example.com:443/" is "https://pk.example.com", ":8443" stays), no final slash.
+    /// </summary>
+    public static string Origin(string url)
+    {
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u)) return url.Trim().TrimEnd('/');
+        return (u.GetLeftPart(UriPartial.Authority) + u.AbsolutePath).TrimEnd('/');
+    }
+
+    private static string[] List(string? value) =>
+        (value ?? "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private void LoadSigningKey()
+    {
+        Directory.CreateDirectory(DataDirectory);
+        var path = Path.Combine(DataDirectory, "token-signing.key");
+        if (!File.Exists(path))
+        {
+            File.WriteAllBytes(path, RandomNumberGenerator.GetBytes(64));
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        SigningKey = File.ReadAllBytes(path);
+    }
+}

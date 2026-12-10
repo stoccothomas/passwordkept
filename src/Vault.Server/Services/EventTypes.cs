@@ -1,0 +1,50 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+namespace Vault.Server.Services;
+
+/// <summary>Kinds of log events. The numbers below 9000 are those the Bitwarden apps send and show.</summary>
+public static class EventTypes
+{
+    public const int UserLoggedIn = 1000, UserChangedPassword = 1001, UserFailedLogIn = 1005;
+    public const int CipherCreated = 1100, CipherUpdated = 1101, CipherDeleted = 1102, CipherAttachmentCreated = 1103,
+        CipherClientViewed = 1107, CipherClientToggledPasswordVisible = 1108, CipherClientToggledHiddenFieldVisible = 1109,
+        CipherClientToggledCardCodeVisible = 1110, CipherClientCopiedPassword = 1111, CipherClientCopiedHiddenField = 1112,
+        CipherClientCopiedCardCode = 1113, CipherClientAutofilled = 1114, CipherSoftDeleted = 1115, CipherRestored = 1116;
+    public const int CollectionCreated = 1300, CollectionUpdated = 1301, CollectionDeleted = 1302;
+    public const int OrgUserInvited = 1500, OrgUserConfirmed = 1501, OrgUserUpdated = 1502, OrgUserRemoved = 1503;
+    public const int OrganizationUpdated = 1600;
+    // Passwordkept
+    public const int ItemFetched = 9001, RateLimited = 9002, BulkAccessAlert = 9003, AccountLocked = 9004, InvitationCreated = 9005;
+
+    public static string Describe(int type) => type switch
+    {
+        UserLoggedIn => "accesso",
+        UserChangedPassword => "ha cambiato la password principale",
+        UserFailedLogIn => "accesso negato: password errata",
+        CipherCreated => "ha creato un elemento",
+        CipherUpdated => "ha modificato un elemento",
+        CipherDeleted => "ha eliminato un elemento",
+        CipherSoftDeleted => "ha spostato un elemento nel cestino",
+        CipherRestored => "ha ripristinato un elemento",
+        CipherClientViewed => "ha visto un elemento",
+        CipherClientToggledPasswordVisible => "ha mostrato una password",
+        CipherClientCopiedPassword => "ha copiato una password",
+        CipherClientAutofilled => "ha riempito un login",
+        CollectionCreated => "ha creato una raccolta",
+        CollectionUpdated => "ha modificato una raccolta",
+        CollectionDeleted => "ha eliminato una raccolta",
+        OrgUserInvited => "ha invitato un membro",
+        OrgUserConfirmed => "ha confermato un membro",
+        OrgUserUpdated => "ha cambiato i permessi di un membro",
+        OrgUserRemoved => "ha tolto un membro",
+        OrganizationUpdated => "ha cambiato le regole delle raccolte",
+        ItemFetched => "ha aperto un elemento riservato",
+        RateLimited => "bloccato: troppe richieste",
+        BulkAccessAlert => "ha aperto molti elementi in poco tempo",
+        AccountLocked => "account bloccato: troppi tentativi",
+        InvitationCreated => "invito creato",
+        _ => $"evento {type}",
+    };
+}

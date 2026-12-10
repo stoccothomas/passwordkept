@@ -1,0 +1,18 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Reflection;
+
+namespace Vault.App.Services;
+
+/// <summary>The version of the program, shown in the window title, on the unlock screen and under the sidebar.</summary>
+public static class AppInfo
+{
+    public static string Version { get; } =
+        (typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "")
+        .Split('+')[0] is { Length: > 0 } v ? v : typeof(AppInfo).Assembly.GetName().Version?.ToString(3) ?? "";
+
+    /// <summary>"Passwordkept 0.2.3".</summary>
+    public static string NameAndVersion { get; } = "Passwordkept " + Version;
+}

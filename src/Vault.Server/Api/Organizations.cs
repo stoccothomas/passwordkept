@@ -1,0 +1,367 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Vault.Core.Bitwarden;
+using Vault.Server.Data;
+using Vault.Server.Services;
+
+namespace Vault.Server.Api;
+
+/// <summary>
+/// The company: one organization per installation, its members, its collections. Handing the key of
+/// the organization to a member (confirmation) is done by the client of an administrator, which has
+/// the key: the server never has it in clear.
+/// </summary>
+public static class Organizations
+{
+    public static void Map(WebApplication app)
+    {
+        var api = app.MapGroup("/api/organizations").RequireAuthorization();
+
+        api.MapPost("", async (HttpContext ctx, VaultDb db, ServerSettings settings) => await VaultApi.With(ctx, db, async c =>
+        {
+            if (await db.Organizations.AnyAsync()) return Json.Error("This server has an organization already: ask its owner for an invitation.", 403);
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var key = body.Str("key");
+            var pqKey = body.Str("pqKey");
+            if (pqKey is not null && !PqCrypto.IsSealed(pqKey)) return Json.Error("Invalid post-quantum key.");
+            // Without the Bitwarden apps the key is handed over only post-quantum: no RSA copy is kept.
+            if (!settings.BitwardenApps) key = null;
+            if (key is null ? pqKey is null : !BwCrypto.IsEncString(key)) return Json.Error("The organization key must be sealed for its owner.");
+            var keys = body.Get("keys") as JsonObject;
+            var org = new Organization { Name = body.Str("name") ?? "Organization", BillingEmail = body.Str("billingEmail") ?? c.User.Email,
+                PublicKey = keys?.Str("publicKey"), PrivateKey = keys?.Str("encryptedPrivateKey") };
+            db.Organizations.Add(org);
+            var owner = new OrgUser { OrganizationId = org.Id, UserId = c.User.Id, Email = c.User.Email, Key = key, PqKey = pqKey, Status = OrgUserStatus.Confirmed, Type = OrgUserType.Owner };
+            db.OrgUsers.Add(owner);
+            if (body.Str("collectionName") is { } colName && BwCrypto.IsEncString(colName))
+            {
+                var first = new Collection { OrganizationId = org.Id, Name = colName };
+                db.Collections.Add(first);
+                db.CollectionUsers.Add(new CollectionUser { CollectionId = first.Id, OrgUserId = owner.Id, Manage = true });
+            }
+            c.User.AccountRevisionDate = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            return Results.Json(new { id = org.Id, name = org.Name, @object = "organization" }, Json.Options);
+        }));
+
+        api.MapGet("/{orgId:guid}", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var org = (await db.Organizations.FindAsync(orgId))!;
+            return Results.Json(new { id = org.Id, name = org.Name, billingEmail = org.BillingEmail, publicKey = org.PublicKey, useEvents = true, @object = "organization" }, Json.Options);
+        }, adminOnly: false));
+
+        // -------------------------------------------------- members
+        api.MapGet("/{orgId:guid}/users", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            // Rights shown only on the collections the caller manages (all of them for who sees all).
+            var mine = await Access.Manageable(db, m);
+            var list = new List<object>();
+            foreach (var ou in await db.OrgUsers.Where(o => o.OrganizationId == orgId).ToListAsync())
+            {
+                var u = ou.UserId is { } id ? await db.Users.FindAsync(id) : null;
+                var cols = (await db.CollectionUsers.Where(cu => cu.OrgUserId == ou.Id).ToListAsync()).Where(cu => mine.Contains(cu.CollectionId))
+                    .Select(cu => new { id = cu.CollectionId, readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage }).ToList();
+                list.Add(new { id = ou.Id, userId = ou.UserId, email = ou.Email, name = u?.Name, status = (int)ou.Status, type = (int)ou.Type,
+                    accessAll = ou.AccessAll, collections = cols, twoFactorEnabled = false, hasPqKey = ou.PqKey is not null,
+                    pqPublicKey = u?.PqPublicKey, @object = "organizationUserUserDetails" });
+            }
+            return Results.Json(new { data = list, @object = "list" }, Json.Options);
+        }));
+
+        api.MapGet("/{orgId:guid}/users/{id:guid}", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+            if (ou is null) return Results.NotFound();
+            var u = ou.UserId is { } uid ? await db.Users.FindAsync(uid) : null;
+            var cols = await db.CollectionUsers.Where(cu => cu.OrgUserId == ou.Id).Select(cu => new { id = cu.CollectionId, readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage }).ToListAsync();
+            return Results.Json(new { id = ou.Id, userId = ou.UserId, email = ou.Email, name = u?.Name, status = (int)ou.Status, type = (int)ou.Type,
+                accessAll = ou.AccessAll, collections = cols, groups = Array.Empty<object>(), twoFactorEnabled = false, @object = "organizationUserDetails" }, Json.Options);
+        }));
+        api.MapPost("/{orgId:guid}/users/invite", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var emails = (body.Get("emails") as JsonArray)?.Select(e => e!.ToString().Trim().ToLowerInvariant()).Where(e => e.Contains('@')).ToList() ?? [];
+            var type = int.TryParse(body.Str("type"), out var t) ? (OrgUserType)t : OrgUserType.User;
+            if (type == OrgUserType.Owner && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can invite an owner.", 403);
+            var manageable = await Access.Manageable(db, m);
+            var cols = ReadCollections(body).Where(cu => manageable.Contains(cu.CollectionId)).ToList();
+            foreach (var email in emails)
+            {
+                if (await db.OrgUsers.AnyAsync(o => o.OrganizationId == orgId && o.Email == email)) continue;
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+                // "Access to every collection" only from an owner: an administrator could otherwise get round the rules.
+                var ou = new OrgUser { OrganizationId = orgId, Email = email, Type = type,
+                    AccessAll = m.Type == OrgUserType.Owner && bool.TryParse(body.Str("accessAll"), out var aa) && aa,
+                    UserId = user?.Id, Status = user is null ? OrgUserStatus.Invited : OrgUserStatus.Accepted };
+                db.OrgUsers.Add(ou);
+                // Their Passwordkept sees the invitation at its next look at the server, without signing in again.
+                if (user is not null) user.AccountRevisionDate = DateTime.UtcNow;
+                foreach (var cu in cols) db.CollectionUsers.Add((cu with { OrgUserId = ou.Id }).ToEntity());
+                // Whoever is invited to the organization may create an account on this server.
+                if (user is null && !await db.Invitations.AnyAsync(i => i.Email == email))
+                    db.Invitations.Add(new Invitation { Email = email, InvitedBy = c.User.Email });
+                Audit.Log(db, EventTypes.OrgUserInvited, c, orgId, detail: email);
+            }
+            await db.SaveChangesAsync();
+            return Results.Ok();
+        }));
+
+        api.MapGet("/{orgId:guid}/users/{id:guid}/public-key", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+            var u = ou?.UserId is { } uid ? await db.Users.FindAsync(uid) : null;
+            if (u is null || (u.PublicKey is null && u.PqPublicKey is null)) return Results.NotFound();
+            return Results.Json(new { userId = u.Id, publicKey = u.PublicKey, pqPublicKey = u.PqPublicKey, @object = "organizationUserPublicKeyResponseModel" }, Json.Options);
+        }));
+
+        api.MapPost("/{orgId:guid}/users/{id:guid}/confirm", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db, ServerSettings settings) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+            if (ou is null || ou.Status != OrgUserStatus.Accepted) return Json.Error("Only a member who accepted can be confirmed.");
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var key = settings.BitwardenApps ? body.Str("key") : null;
+            var pqKey = body.Str("pqKey");
+            // The key arrives sealed with the member's public key (RSA for the Bitwarden apps, ML-KEM for Passwordkept):
+            // nobody else, the server included, can open it.
+            if (key is not null && (!key.StartsWith("4.") || !BwCrypto.IsEncString(key))) return Json.Error("The key must be sealed with the member's public key.");
+            if (pqKey is not null && !PqCrypto.IsSealed(pqKey)) return Json.Error("Invalid post-quantum key.");
+            if (key is null && pqKey is null) return Json.Error("The key must be sealed with the member's public key.");
+            ou.Key = key;
+            ou.PqKey = pqKey;
+            ou.Status = OrgUserStatus.Confirmed;
+            ou.RevisionDate = DateTime.UtcNow;
+            if (await db.Users.FindAsync(ou.UserId) is { } u) u.AccountRevisionDate = DateTime.UtcNow;
+            Audit.Log(db, EventTypes.OrgUserConfirmed, c, orgId, userId: ou.UserId, detail: ou.Email);
+            await db.SaveChangesAsync();
+            return Results.Ok();
+        }));
+
+        api.MapPut("/{orgId:guid}/users/{id:guid}", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+            if (ou is null) return Results.NotFound();
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var type = int.TryParse(body.Str("type"), out var t) ? (OrgUserType)t : ou.Type;
+            if ((type == OrgUserType.Owner || ou.Type == OrgUserType.Owner) && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can change an owner.", 403);
+            ou.Type = type;
+            // Kept when not sent (the current Bitwarden apps no longer send it); changed only by an owner.
+            if (m.Type == OrgUserType.Owner && bool.TryParse(body.Str("accessAll"), out var aa)) ou.AccessAll = aa;
+            // Only the collections the caller manages change: access to the others stays as it is.
+            var manageable = await Access.Manageable(db, m);
+            db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => cu.OrgUserId == id && manageable.Contains(cu.CollectionId)));
+            foreach (var cu in ReadCollections(body).Where(cu => manageable.Contains(cu.CollectionId))) db.CollectionUsers.Add((cu with { OrgUserId = id }).ToEntity());
+            if (await db.Users.FindAsync(ou.UserId) is { } u) u.AccountRevisionDate = DateTime.UtcNow;
+            Audit.Log(db, EventTypes.OrgUserUpdated, c, orgId, userId: ou.UserId, detail: ou.Email);
+            await db.SaveChangesAsync();
+            return Results.Ok();
+        }));
+
+        api.MapDelete("/{orgId:guid}/users/{id:guid}", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+            if (ou is null) return Results.NotFound();
+            if (ou.Type == OrgUserType.Owner && await db.OrgUsers.CountAsync(o => o.OrganizationId == orgId && o.Type == OrgUserType.Owner && o.Status == OrgUserStatus.Confirmed) <= 1)
+                return Json.Error("The last owner cannot be removed.");
+            db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => cu.OrgUserId == id));
+            db.OrgUsers.Remove(ou);
+            if (await db.Users.FindAsync(ou.UserId) is { } u) u.AccountRevisionDate = DateTime.UtcNow;
+            Audit.Log(db, EventTypes.OrgUserRemoved, c, orgId, userId: ou.UserId, detail: ou.Email);
+            await db.SaveChangesAsync();
+            return Results.Ok();
+        }));
+        api.MapPost("/{orgId:guid}/users/{id:guid}/delete", async (Guid orgId, Guid id, HttpContext ctx) =>
+            Results.Redirect($"/api/organizations/{orgId}/users/{id}", preserveMethod: true));
+
+        // What a member who leaves has opened: the passwords to change.
+        api.MapGet("/{orgId:guid}/users/{id:guid}/opened", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+            var userId = ou?.UserId ?? (await db.Events.Where(e => e.OrganizationId == orgId && e.Detail == (ou != null ? ou.Email : "")).Select(e => e.UserId).FirstOrDefaultAsync());
+            if (userId is null) return Results.NotFound();
+            int[] opening = [EventTypes.CipherClientViewed, EventTypes.CipherClientToggledPasswordVisible, EventTypes.CipherClientCopiedPassword,
+                             EventTypes.CipherClientAutofilled, EventTypes.ItemFetched, EventTypes.CipherUpdated, EventTypes.CipherCreated];
+            var ids = await db.Events.Where(e => e.UserId == userId && e.OrganizationId == orgId && e.CipherId != null && opening.Contains(e.Type))
+                .Select(e => e.CipherId).Distinct().ToListAsync();
+            return Results.Json(new { data = ids, @object = "list" }, Json.Options);
+        }));
+
+        // -------------------------------------------------- collections
+        api.MapGet("/{orgId:guid}/collections", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var reach = await Access.Collections(db, m);
+            var cols = await db.Collections.Where(x => x.OrganizationId == orgId && reach.Keys.Contains(x.Id)).ToListAsync();
+            return Results.Json(new { data = cols.Select(x => CollectionJson(x, reach[x.Id].Manage)), @object = "list" }, Json.Options);
+        }, adminOnly: false));
+
+        // Who is in a collection: for whoever manages it.
+        api.MapGet("/{orgId:guid}/collections/{id:guid}/users", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            if (!(await Access.Manageable(db, m)).Contains(id)) return Json.Error("Not allowed.", 403);
+            var list = await db.CollectionUsers.Where(cu => cu.CollectionId == id)
+                .Select(cu => new { id = cu.OrgUserId, readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage }).ToListAsync();
+            return Results.Json(new { data = list, @object = "list" }, Json.Options);
+        }, adminOnly: false));
+
+        // The members, without keys or rights: for whoever adds people to a collection.
+        async Task<IResult> Mini(Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            // Only for who can put people in a collection: one they manage, or the right to make one.
+            var org = (await db.Organizations.FindAsync(orgId))!;
+            if (!Access.IsAdmin(m) && org.LimitCollectionCreation && (await Access.Manageable(db, m)).Count == 0) return Json.Error("Not allowed.", 403);
+            var list = await (from o in db.OrgUsers.Where(o => o.OrganizationId == orgId && o.Status != OrgUserStatus.Revoked)
+                              join u in db.Users on o.UserId equals u.Id into us
+                              from u in us.DefaultIfEmpty()
+                              select new { id = o.Id, userId = o.UserId, email = o.Email, name = u == null ? null : u.Name, status = (int)o.Status, type = (int)o.Type, @object = "organizationUserUserMiniDetails" })
+                .ToListAsync();
+            return Results.Json(new { data = list, @object = "list" }, Json.Options);
+        }, adminOnly: false);
+        api.MapGet("/{orgId:guid}/users/mini", Mini);
+        api.MapGet("/{orgId:guid}/users/mini-details", Mini);   // the name the Bitwarden web vault uses
+
+        // The two rules of the organization, set by an owner.
+        api.MapPut("/{orgId:guid}/collection-management", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            if (m.Type != OrgUserType.Owner) return Json.Error("Only an owner changes these rules.", 403);
+            var org = (await db.Organizations.FindAsync(orgId))!;
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            if (bool.TryParse(body.Str("limitCollectionCreation"), out var limit)) org.LimitCollectionCreation = limit;
+            if (bool.TryParse(body.Str("allowAdminAccessToAllCollectionItems"), out var all))
+            {
+                // Administrators stop reaching every collection: one that nobody manages would be left without anyone
+                // who can open its rights, so the owner who turns this off becomes its manager.
+                if (org.AllowAdminAccessAll && !all)
+                    foreach (var colId in await db.Collections.Where(x => x.OrganizationId == orgId).Select(x => x.Id).ToListAsync())
+                        if (!await db.CollectionUsers.AnyAsync(cu => cu.CollectionId == colId && cu.Manage))
+                        {
+                            var mine = await db.CollectionUsers.FirstOrDefaultAsync(cu => cu.CollectionId == colId && cu.OrgUserId == m.Id);
+                            if (mine is null) db.CollectionUsers.Add(new CollectionUser { CollectionId = colId, OrgUserId = m.Id, Manage = true });
+                            else mine.Manage = true;
+                        }
+                org.AllowAdminAccessAll = all;
+            }
+            org.RevisionDate = DateTime.UtcNow;
+            Audit.Log(db, EventTypes.OrganizationUpdated, c, orgId, detail: RulesText(org.LimitCollectionCreation, org.AllowAdminAccessAll));
+            await TouchOrg(db, orgId);
+            await db.SaveChangesAsync();
+            return Results.Json(new { limitCollectionCreation = org.LimitCollectionCreation, allowAdminAccessToAllCollectionItems = org.AllowAdminAccessAll }, Json.Options);
+        }));
+
+        api.MapPost("/{orgId:guid}/collections", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var org = (await db.Organizations.FindAsync(orgId))!;
+            if (org.LimitCollectionCreation && !Access.IsAdmin(m)) return Json.Error("Only administrators make collections here.", 403);
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            if (!BwCrypto.IsEncString(body.Str("name"))) return Json.Error("The collection name must be encrypted.");
+            var col = new Collection { OrganizationId = orgId, Name = body.Str("name")!, ExternalId = body.Str("externalId"),
+                Reserved = bool.TryParse(body.Str("reserved"), out var r) && r };
+            db.Collections.Add(col);
+            await SetCollectionUsers(db, col.Id, body);
+            // Whoever makes a collection manages it, administrators too: the access stays if the rules change.
+            if (!db.CollectionUsers.Local.Any(cu => cu.CollectionId == col.Id && cu.OrgUserId == m.Id))
+                db.CollectionUsers.Add(new CollectionUser { CollectionId = col.Id, OrgUserId = m.Id, Manage = true });
+            Audit.Log(db, EventTypes.CollectionCreated, c, orgId, collectionId: col.Id);
+            await TouchOrg(db, orgId);
+            await db.SaveChangesAsync();
+            return Results.Json(CollectionJson(col, true), Json.Options);
+        }, adminOnly: false));
+
+        api.MapPut("/{orgId:guid}/collections/{id:guid}", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var col = await db.Collections.FirstOrDefaultAsync(x => x.Id == id && x.OrganizationId == orgId);
+            if (col is null) return Results.NotFound();
+            if (!(await Access.Manageable(db, m)).Contains(id)) return Json.Error("Not allowed.", 403);
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            if (body.Str("name") is { } name) { if (!BwCrypto.IsEncString(name)) return Json.Error("The collection name must be encrypted."); col.Name = name; }
+            if (bool.TryParse(body.Str("reserved"), out var r)) col.Reserved = r;
+            if (body.Get("users") is not null) await SetCollectionUsers(db, id, body);
+            col.RevisionDate = DateTime.UtcNow;
+            Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: id);
+            await TouchOrg(db, orgId);
+            await db.SaveChangesAsync();
+            return Results.Json(CollectionJson(col, true), Json.Options);
+        }, adminOnly: false));
+
+        api.MapDelete("/{orgId:guid}/collections/{id:guid}", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var col = await db.Collections.FirstOrDefaultAsync(x => x.Id == id && x.OrganizationId == orgId);
+            if (col is null) return Results.NotFound();
+            if (!(await Access.Manageable(db, m)).Contains(id)) return Json.Error("Not allowed.", 403);
+            // As the profile tells the apps: with the creation limited, only administrators delete collections.
+            if (!Access.IsAdmin(m) && (await db.Organizations.FindAsync(orgId))!.LimitCollectionCreation)
+                return Json.Error("Only administrators delete collections here.", 403);
+            if (await db.CollectionCiphers.AnyAsync(cc => cc.CollectionId == id)) return Json.Error("The collection still holds items: move or delete them first.");
+            db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => cu.CollectionId == id));
+            db.Collections.Remove(col);
+            Audit.Log(db, EventTypes.CollectionDeleted, c, orgId, collectionId: id);
+            await TouchOrg(db, orgId);
+            await db.SaveChangesAsync();
+            return Results.Ok();
+        }, adminOnly: false));
+
+        // -------------------------------------------------- log
+        api.MapGet("/{orgId:guid}/events", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            var events = await db.Events.Where(e => e.OrganizationId == orgId).OrderByDescending(e => e.Date).Take(2000).ToListAsync();
+            // An administrator who does not reach every collection reads only the events of what they reach.
+            if (!await Access.SeesAll(db, m))
+            {
+                var reach = (await Access.Collections(db, m)).Keys.ToHashSet();
+                var items = (await Access.Visible(db, c)).Select(a => a.Cipher.Id).ToHashSet();
+                events = events.Where(e => (e.CipherId is null && e.CollectionId is null)
+                                           || (e.CollectionId is { } col && reach.Contains(col))
+                                           || (e.CipherId is { } ci && items.Contains(ci))).ToList();
+            }
+            events = events.Take(500).ToList();
+            return Results.Json(new { data = events.Select(e => new { type = e.Type, date = e.Date, userId = e.UserId, actingUserId = e.ActingUserId,
+                cipherId = e.CipherId, collectionId = e.CollectionId, ipAddress = e.IpAddress, @object = "event" }), @object = "list" }, Json.Options);
+        }));
+    }
+
+    private sealed record CollectionGrant(Guid CollectionId, Guid OrgUserId, bool ReadOnly, bool HidePasswords, bool Manage)
+    {
+        public CollectionUser ToEntity() => new() { CollectionId = CollectionId, OrgUserId = OrgUserId, ReadOnly = ReadOnly, HidePasswords = HidePasswords, Manage = Manage };
+    }
+
+    private static List<CollectionGrant> ReadCollections(JsonObject body) =>
+        (body.Get("collections") as JsonArray)?.OfType<JsonObject>().Select(o => new CollectionGrant(
+            Guid.Parse(o.Str("id")!), Guid.Empty,
+            bool.TryParse(o.Str("readOnly"), out var ro) && ro,
+            bool.TryParse(o.Str("hidePasswords"), out var hp) && hp,
+            bool.TryParse(o.Str("manage"), out var mg) && mg)).ToList() ?? [];
+
+    private static async Task SetCollectionUsers(VaultDb db, Guid collectionId, JsonObject body)
+    {
+        db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => cu.CollectionId == collectionId));
+        foreach (var o in (body.Get("users") as JsonArray)?.OfType<JsonObject>() ?? [])
+            if (Guid.TryParse(o.Str("id"), out var ouId) && await db.OrgUsers.AnyAsync(x => x.Id == ouId))
+                db.CollectionUsers.Add(new CollectionUser { CollectionId = collectionId, OrgUserId = ouId,
+                    ReadOnly = bool.TryParse(o.Str("readOnly"), out var ro) && ro,
+                    HidePasswords = bool.TryParse(o.Str("hidePasswords"), out var hp) && hp,
+                    Manage = bool.TryParse(o.Str("manage"), out var mg) && mg });
+    }
+
+    private static object CollectionJson(Collection c, bool manage = false) => new { id = c.Id, organizationId = c.OrganizationId, name = c.Name, externalId = c.ExternalId, reserved = c.Reserved, manage, @object = "collection" };
+
+    /// <summary>The two collection rules as the console shows them.</summary>
+    internal static string RulesText(bool limit, bool adminsSeeAll) =>
+        $"nuove raccolte: {(limit ? "solo gli amministratori" : "tutti i membri")} · gli amministratori vedono tutte le raccolte: {(adminsSeeAll ? "sì" : "no")}";
+
+    private static async Task TouchOrg(VaultDb db, Guid orgId)
+    {
+        foreach (var u in await db.OrgUsers.Where(o => o.OrganizationId == orgId && o.UserId != null).Join(db.Users, o => o.UserId, x => x.Id, (o, x) => x).ToListAsync())
+            u.AccountRevisionDate = DateTime.UtcNow;
+    }
+
+    /// <summary>Runs the handler for a confirmed member of the organization; an administrator unless said otherwise.</summary>
+    private static Task<IResult> Admin(HttpContext ctx, VaultDb db, Guid orgId, Func<Caller, OrgUser, Task<IResult>> run, bool adminOnly = true) =>
+        VaultApi.With(ctx, db, async c =>
+        {
+            var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == orgId);
+            if (m is null || (adminOnly && !Access.IsAdmin(m))) return Json.Error("Not allowed.", 403);
+            return await run(c, m);
+        });
+}

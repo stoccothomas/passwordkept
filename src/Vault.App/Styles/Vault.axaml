@@ -1,0 +1,106 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <!-- A row of the sidebar or of the list: the whole row is the button -->
+    <ControlTheme x:Key="RowButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="PART_Border" Background="{TemplateBinding Background}" CornerRadius="4">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#PART_Border">
+        <Setter Property="Background" Value="#0DFFFFFF"/>
+      </Style>
+      <Style Selector="^:focus-visible /template/ Border#PART_Border">
+        <Setter Property="BorderBrush" Value="#FFFFFF"/>
+        <Setter Property="BorderThickness" Value="1"/>
+      </Style>
+    </ControlTheme>
+  </Styles.Resources>
+  <!-- Toggle buttons (generator, options): accent tint when on, never a solid fill -->
+  <Style Selector="ToggleButton">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Border2}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="Foreground" Value="{StaticResource Text2}"/>
+  </Style>
+  <Style Selector="ToggleButton:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentTint}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource AccentTintBorder}"/>
+    <Setter Property="Foreground" Value="{StaticResource Text1}"/>
+  </Style>
+  <Style Selector="ToggleButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#0DFFFFFF"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Muted2}"/>
+    <Setter Property="Foreground" Value="{StaticResource Text1}"/>
+  </Style>
+  <Style Selector="ToggleButton:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource AccentTint}"/>
+  </Style>
+  <!-- Text fields of the editor -->
+  <Style Selector="TextBox.edit">
+    <Setter Property="FontSize" Value="15"/>
+    <Setter Property="MinHeight" Value="40"/>
+    <Setter Property="Background" Value="{StaticResource SurfaceSunken}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Border2}"/>
+    <Setter Property="Foreground" Value="{StaticResource Text1}"/>
+    <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <!-- Sidebar row -->
+  <Style Selector="Border.nav">
+    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="Padding" Value="10,7"/>
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style Selector="Border.nav.selected">
+    <Setter Property="Background" Value="{StaticResource AccentTint}"/>
+  </Style>
+  <Style Selector="Border.nav TextBlock">
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Foreground" Value="{StaticResource Text2}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Border.nav.selected TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource Text1}"/>
+  </Style>
+  <Style Selector="Border.nav TextBlock.count">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{StaticResource Muted2}"/>
+  </Style>
+  <!-- List row -->
+  <Style Selector="Border.row">
+    <Setter Property="Padding" Value="14,10"/>
+    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style Selector="Border.row.selected">
+    <Setter Property="Background" Value="{StaticResource SurfaceRaised}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource AccentTintBorder}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <!-- Field in the detail -->
+  <Style Selector="TextBlock.flabel">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="LetterSpacing" Value="0.8"/>
+    <Setter Property="Foreground" Value="{StaticResource Muted2}"/>
+  </Style>
+  <Style Selector="TextBlock.fvalue">
+    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="Foreground" Value="{StaticResource Text1}"/>
+  </Style>
+  <Style Selector="Border.iconbox">
+    <Setter Property="Background" Value="{StaticResource AccentTint}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource AccentTintBorder}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="6"/>
+  </Style>
+</Styles>

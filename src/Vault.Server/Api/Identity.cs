@@ -1,0 +1,204 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Vault.Core.Bitwarden;
+using Vault.Server.Data;
+using Vault.Server.Services;
+
+namespace Vault.Server.Api;
+
+/// <summary>Login, token renewal, the key derivation settings, and sign-up for invited addresses only.</summary>
+public static class Identity
+{
+    public static void Map(WebApplication app)
+    {
+        app.MapPost("/identity/accounts/prelogin", Prelogin);
+        app.MapPost("/api/accounts/prelogin", Prelogin);
+        app.MapPost("/identity/accounts/prelogin/password", Prelogin);
+        app.MapPost("/identity/connect/token", Token).DisableAntiforgery();
+        app.MapPost("/identity/accounts/register", Register);
+        app.MapPost("/api/accounts/register", Register);
+        app.MapPost("/identity/accounts/register/finish", Register);
+        app.MapPost("/identity/accounts/register/send-verification-email", SendVerification);
+    }
+
+    private static async Task<IResult> Prelogin(HttpRequest req, VaultDb db)
+    {
+        var body = await req.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        var email = (body.Str("email") ?? "").Trim().ToLowerInvariant();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+        // Unknown addresses get the defaults: the answer does not tell who has an account.
+        var kdf = user is null ? KdfSettings.Default : new KdfSettings((KdfType)user.Kdf, user.KdfIterations, user.KdfMemory, user.KdfParallelism);
+        // Both shapes: the older apps read "kdf...", the newer ones "kdfSettings" and "salt" (the e-mail).
+        return Results.Json(new
+        {
+            kdf = (int)kdf.Type, kdfIterations = kdf.Iterations, kdfMemory = kdf.MemoryMiB, kdfParallelism = kdf.Parallelism,
+            kdfSettings = new { kdfType = (int)kdf.Type, iterations = kdf.Iterations, memory = kdf.MemoryMiB, parallelism = kdf.Parallelism },
+            salt = user?.Email ?? email,
+        }, Json.Options);
+    }
+
+    private static IResult InvalidGrant(string message = "Username or password is incorrect. Try again.") => Results.Json(new
+    {
+        error = "invalid_grant",
+        error_description = "invalid_username_or_password",
+        ErrorModel = new { Message = message, Object = "error" },
+    }, statusCode: 400);
+
+    private static async Task<IResult> Token(HttpRequest req, VaultDb db, Tokens tokens, ServerSettings settings)
+    {
+        if (!req.HasFormContentType) return InvalidGrant();
+        var form = await req.ReadFormAsync();
+        string F(string n) => form[n].ToString();
+        var ip = req.HttpContext.Connection.RemoteIpAddress?.ToString();
+
+        if (F("grant_type") == "refresh_token")
+        {
+            var hash = Secrets.Sha256(F("refresh_token"));
+            var device = await db.Devices.FirstOrDefaultAsync(d => d.RefreshTokenHash == hash);
+            var owner = device is null ? null : await db.Users.FindAsync(device.UserId);
+            if (device is null || owner is null || owner.Disabled || device.LastSeen < DateTime.UtcNow.AddDays(-settings.RefreshTokenDays))
+                return InvalidGrant();
+            if (!settings.BitwardenApps && device.ClientId != "passwordkept") return InvalidGrant("This server accepts Passwordkept only.");
+            return await Issue(db, tokens, owner, device, settings);
+        }
+        if (F("grant_type") != "password") return InvalidGrant();
+        if (!settings.BitwardenApps && F("client_id") != "passwordkept")
+            return InvalidGrant("This server accepts Passwordkept only.");
+
+        var email = F("username").Trim().ToLowerInvariant();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+        if (user is null) return InvalidGrant();
+        if (user.Disabled) return InvalidGrant("This account is disabled.");
+        if (user.LockedUntil > DateTime.UtcNow) return InvalidGrant("Too many failed attempts: try again later.");
+        if (!Secrets.VerifyLogin(F("password"), user.MasterPasswordHash))
+        {
+            user.FailedLogins++;
+            Audit.Log(db, EventTypes.UserFailedLogIn, null, userId: user.Id, detail: ip);
+            if (user.FailedLogins >= settings.MaxFailedLogins)
+            {
+                user.LockedUntil = DateTime.UtcNow.AddMinutes(15);
+                user.FailedLogins = 0;
+                Audit.Log(db, EventTypes.AccountLocked, null, userId: user.Id, detail: ip);
+            }
+            await db.SaveChangesAsync();
+            return InvalidGrant();
+        }
+        user.FailedLogins = 0;
+        var identifier = F("deviceIdentifier").Length > 0 ? F("deviceIdentifier") : Guid.NewGuid().ToString();
+        var dev = await db.Devices.FirstOrDefaultAsync(d => d.UserId == user.Id && d.Identifier == identifier);
+        if (dev is null)
+        {
+            dev = new Device { UserId = user.Id, Identifier = identifier };
+            db.Devices.Add(dev);
+        }
+        dev.Name = F("deviceName");
+        dev.Type = int.TryParse(F("deviceType"), out var t) ? t : 0;
+        dev.ClientId = F("client_id");
+        var caller = new Caller(user, dev.ClientId, dev.Name, ip);
+        Audit.Log(db, EventTypes.UserLoggedIn, caller);
+        return await Issue(db, tokens, user, dev, settings);
+    }
+
+    private static async Task<IResult> Issue(VaultDb db, Tokens tokens, User user, Device device, ServerSettings settings)
+    {
+        var refresh = Secrets.NewToken();
+        device.RefreshTokenHash = Secrets.Sha256(refresh);
+        device.LastSeen = DateTime.UtcNow;
+        var memberships = await db.OrgUsers.Where(o => o.UserId == user.Id).ToListAsync();
+        await db.SaveChangesAsync();
+        var kdf = new { KdfType = user.Kdf, Iterations = user.KdfIterations, Memory = user.KdfMemory, Parallelism = user.KdfParallelism };
+        return Results.Json(new Dictionary<string, object?>
+        {
+            ["access_token"] = tokens.AccessToken(user, device, memberships),
+            ["expires_in"] = settings.AccessTokenMinutes * 60,
+            ["token_type"] = "Bearer",
+            ["refresh_token"] = refresh,
+            ["scope"] = "api offline_access",
+            ["Key"] = user.Key,
+            ["PrivateKey"] = user.PrivateKey,
+            ["Kdf"] = user.Kdf,
+            ["KdfIterations"] = user.KdfIterations,
+            ["KdfMemory"] = user.KdfMemory,
+            ["KdfParallelism"] = user.KdfParallelism,
+            ["ResetMasterPassword"] = false,
+            ["ForcePasswordReset"] = false,
+            ["MasterPasswordPolicy"] = new { Object = "masterPasswordPolicy" },
+            // The account keys as the current apps read them ("V1": RSA key pair, no signing keys).
+            ["AccountKeys"] = user.PublicKey is null ? null : new Dictionary<string, object>
+            {
+                ["publicKeyEncryptionKeyPair"] = new Dictionary<string, object?> { ["publicKey"] = user.PublicKey, ["wrappedPrivateKey"] = user.PrivateKey, ["object"] = "publicKeyEncryptionKeyPair" },
+                ["object"] = "privateKeys",
+            },
+            ["UserDecryptionOptions"] = new
+            {
+                HasMasterPassword = true,
+                MasterPasswordUnlock = new { Kdf = kdf, MasterKeyEncryptedUserKey = user.Key, Salt = user.Email },
+                Object = "userDecryptionOptions",
+            },
+        });
+    }
+
+    /// <summary>Only for addresses with an open invitation. With no e-mail server, the verification token is the answer itself.</summary>
+    private static async Task<IResult> SendVerification(HttpRequest req, VaultDb db)
+    {
+        var body = await req.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        var email = (body.Str("email") ?? "").Trim().ToLowerInvariant();
+        var invited = await db.Invitations.AnyAsync(i => i.Email == email && i.ExpirationDate > DateTime.UtcNow);
+        if (!invited) return Json.Error("Sign-up is by invitation only. Ask your administrator.");
+        return Results.Json(Secrets.Sha256("verify|" + email));
+    }
+
+    private static async Task<IResult> Register(HttpRequest req, VaultDb db)
+    {
+        var body = await req.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        var email = (body.Str("email") ?? "").Trim().ToLowerInvariant();
+        var invitation = await db.Invitations.FirstOrDefaultAsync(i => i.Email == email && i.ExpirationDate > DateTime.UtcNow);
+        if (invitation is null) return Json.Error("Sign-up is by invitation only. Ask your administrator.");
+        if (await db.Users.AnyAsync(u => u.Email == email)) return Json.Error("An account with this address exists already.");
+
+        var hash = body.Str("masterPasswordHash");
+        var key = body.Str("key") ?? body.Str("userSymmetricKey");
+        var keys = (body.Get("keys") ?? body.Get("userAsymmetricKeys")) as JsonObject;
+        var kdf = int.TryParse(body.Str("kdf"), out var k) ? k : 0;
+        var iterations = int.TryParse(body.Str("kdfIterations"), out var it) ? it : 600_000;
+        if (string.IsNullOrEmpty(hash) || !BwCrypto.IsEncString(key)) return Json.Error("Incomplete registration.");
+        if (kdf == 0 && iterations < 600_000) return Json.Error("The key derivation is too weak: at least 600,000 PBKDF2 iterations.");
+        if (kdf == 1 && iterations < 2) return Json.Error("The key derivation is too weak.");
+
+        var user = new User
+        {
+            Email = email,
+            Name = body.Str("name")?.Trim() is { Length: > 0 and <= VaultApi.MaxNameLength } n ? n : null,
+            MasterPasswordHash = Secrets.HashLogin(hash),
+            MasterPasswordHint = null, // hints are refused (NIST SP 800-63B-4)
+            Key = key!,
+            PublicKey = keys?.Str("publicKey"),
+            PrivateKey = keys?.Str("encryptedPrivateKey"),
+            Kdf = kdf,
+            KdfIterations = iterations,
+            KdfMemory = int.TryParse(body.Str("kdfMemory"), out var m) ? m : null,
+            KdfParallelism = int.TryParse(body.Str("kdfParallelism"), out var p) ? p : null,
+        };
+        // Passwordkept also sends its post-quantum key pair.
+        if (body.Get("pqKeys") is JsonObject pq)
+        {
+            if (!PqKeys.Valid(pq.Str("publicKey"), pq.Str("encryptedPrivateKey"))) return Json.Error("Invalid post-quantum keys.");
+            user.PqPublicKey = pq.Str("publicKey");
+            user.PqPrivateKey = pq.Str("encryptedPrivateKey");
+        }
+        db.Users.Add(user);
+        db.Invitations.Remove(invitation);
+        // A pending invitation to the organization becomes "accepted": an administrator confirms it.
+        foreach (var ou in await db.OrgUsers.Where(o => o.Email == email && o.Status == OrgUserStatus.Invited).ToListAsync())
+        {
+            ou.UserId = user.Id;
+            ou.Status = OrgUserStatus.Accepted;
+        }
+        await db.SaveChangesAsync();
+        return Results.Ok(new { @object = "register" });
+    }
+}

@@ -1,0 +1,96 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Vault.App.Services;
+using Vault.Core.Model;
+
+namespace Vault.App.ViewModels;
+
+/// <summary>The window: which page is shown, the settings, the lock after a while without use.</summary>
+public sealed partial class ShellViewModel : ViewModelBase
+{
+    public AppSettings Settings { get; }
+    public LeakService Leaks { get; } = new();
+    private DateTime _lastActivity = DateTime.UtcNow;
+    private readonly Timer _lockTimer;
+
+    [ObservableProperty] public partial ViewModelBase CurrentPage { get; set; }
+
+    /// <summary>The link with the browser extension, while it is turned on in the settings.</summary>
+    public BrowserLink? Browser { get; private set; }
+
+    public void SetBrowserIntegration(bool on)
+    {
+        Settings.BrowserIntegration = on;
+        Settings.Save();
+        if (on)
+        {
+            BrowserRegistration.Register();
+            Browser ??= new BrowserLink(this);
+        }
+        else
+        {
+            BrowserRegistration.Unregister();
+            Browser?.Dispose();
+            Browser = null;
+        }
+    }
+
+    partial void OnCurrentPageChanged(ViewModelBase value) => Browser?.PageChanged(value is MainViewModel);
+
+    public ShellViewModel()
+    {
+        Settings = AppSettings.Load();
+        Loc.Instance.SetLanguage(Settings.Language);
+        CurrentPage = new UnlockViewModel(this, Settings.LastFile);
+        _lockTimer = new Timer(_ => Dispatcher.UIThread.Post(() => LockIfIdle()), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+        // The program may have moved since the last time: tell the browsers where it is now.
+        if (Settings.BrowserIntegration && Environment.GetEnvironmentVariable("VAULT_NO_BROWSER") != "1") SetBrowserIntegration(true);
+    }
+
+    /// <summary>Locks after the minutes set without use. Public so that it can be checked without waiting.</summary>
+    public void LockIfIdle(DateTime? now = null)
+    {
+        if (Settings.AutoLockMinutes > 0 && CurrentPage is MainViewModel && (now ?? DateTime.UtcNow) - _lastActivity > TimeSpan.FromMinutes(Settings.AutoLockMinutes))
+            Lock();
+    }
+
+    /// <summary>Called by the window on every key and pointer event.</summary>
+    public void Activity() => _lastActivity = DateTime.UtcNow;
+
+    public void ShowUnlock(string? path) => CurrentPage = new UnlockViewModel(this, path);
+    public void ShowCreate() => CurrentPage = new CreateViewModel(this);
+
+    /// <summary>The archives already copied since the program started: one backup per archive and start.</summary>
+    private readonly HashSet<string> _backedUp = new(StringComparer.OrdinalIgnoreCase);
+
+    public void ShowMain(VaultDatabase db)
+    {
+        if (db.Path is { } p)
+        {
+            Settings.Remember(p);
+            if (_backedUp.Add(Path.GetFullPath(p))) _ = Task.Run(() => ArchiveBackup.Make(p, AppSettings.Directory));
+        }
+        Activity();
+        CurrentPage = new MainViewModel(this, db);
+    }
+
+    /// <summary>Closes the archive: everything decrypted is dropped, the clipboard is cleared if it holds one of our secrets.</summary>
+    public void Lock()
+    {
+        if (CurrentPage is not MainViewModel main) return;
+        var server = main.IsServer;
+        main.Close();
+        _ = Ui.ClearIfOursAsync();
+        CurrentPage = new UnlockViewModel(this, server ? Settings.LastFile : main.Database.Path, server);
+        GC.Collect();
+    }
+
+    public void OnMinimized()
+    {
+        if (Settings.LockOnMinimize) Lock();
+    }
+}

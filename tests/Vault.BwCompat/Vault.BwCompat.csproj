@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);BWCOMPAT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vault.Core\Vault.Core.csproj" />
+    <PackageReference Include="xunit.assert" Version="2.9.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Vault.ServerTests\TestClient.cs" Link="TestClient.cs" />
+  </ItemGroup>
+</Project>

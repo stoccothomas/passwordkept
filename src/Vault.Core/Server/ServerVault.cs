@@ -1,0 +1,1115 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Xml.Linq;
+using Vault.Core.Bitwarden;
+using Vault.Core.Kdbx;
+using Vault.Core.Model;
+
+namespace Vault.Core.Server;
+
+/// <summary>What Passwordkept may do with one item of the server.</summary>
+public sealed record ServerItemRights(bool CanEdit, bool CanViewPassword, bool IsReserved, bool IsShared, string? OrganizationName, bool NeedsFetch,
+    bool OtherType = false);
+
+/// <summary>Someone else changed the item since it was read: the change made here was not saved.</summary>
+public sealed class ServerConflictException(string title)
+    : ServerRefusedException($"\"{title}\" was changed by someone else meanwhile: the change made here was not saved.", System.Net.HttpStatusCode.BadRequest)
+{
+    public string Title { get; } = title;
+}
+
+/// <summary>What a save to the server could not do: the rest was done.</summary>
+public sealed class ServerSaveException(string message, bool refused, IReadOnlyList<string>? conflicts = null) : Exception(message)
+{
+    /// <summary>True when the server refused (the local copy should be read again); false for a network problem.</summary>
+    public bool Refused { get; } = refused;
+    /// <summary>Items someone else changed meanwhile: the change made here to them was not saved.</summary>
+    public IReadOnlyList<string> Conflicts { get; } = conflicts ?? [];
+}
+
+/// <summary>
+/// The account on the server shown as an ordinary archive, held in memory only: personal folders are
+/// groups, each organization a group with its collections inside, the deleted items in the recycle bin.
+/// Every screen of Passwordkept works on it as on a file; saving sends to the server only what changed,
+/// sealed on this computer. Reserved collections come without their secrets: each item is fetched when opened.
+/// </summary>
+public sealed class ServerVault : IVaultStore
+{
+    private enum GroupKind { Folder, Org, Collection }
+
+    private sealed record GroupInfo(GroupKind Kind, Guid Id, Guid OrgId, string Path, bool Virtual, bool Reserved = false,
+        bool ReadOnly = false, bool HidePasswords = false, bool Manage = false);
+
+    private sealed class ItemInfo
+    {
+        public Guid Id;
+        public Guid? OrgId;
+        public List<Guid> Collections = [];
+        public Guid? FolderId;
+        public bool Favorite;
+        public bool Deleted;
+        public bool Edit = true;
+        public bool ViewPassword = true;
+        public bool Reserved;
+        public bool Partial;
+        public int Type = 1;
+        public int Reprompt;
+        public DateTime Revision;
+        /// <summary>The item opened: every sealed value of the server's copy in clear, with the paths that were sealed.</summary>
+        public JsonObject Plain = [];
+        public HashSet<string> SealedPaths = [];
+        /// <summary>The key of the item itself, when it has one ("key" of the item, sealed with the owner key).</summary>
+        public SymmetricKey? ItemKey;
+        /// <summary>The key that sealed the item or its item key (user, organization or reserved key).</summary>
+        public SymmetricKey? OwnerKey;
+        public string Content = "";
+        public string Personal = "";
+        /// <summary>The collection whose group shows the item (an item can be in several).</summary>
+        public Guid? Shown;
+        /// <summary>Fields shown under another name (a duplicate, or a name Passwordkept gives a meaning) → their name on the server.</summary>
+        public Dictionary<string, string> FieldNames = [];
+    }
+
+    public ServerAccount Account { get; }
+    public VaultDatabase Database { get; private set; } = null!;
+    // Read by the interface while a save runs in the background: concurrent.
+    private ConcurrentDictionary<string, GroupInfo> _groups = [];
+    private ConcurrentDictionary<string, ItemInfo> _items = [];
+    /// <summary>One operation on the server at a time: a read never lands in an archive that was replaced meanwhile.</summary>
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private long _revision;
+    private string _localData = "";
+
+    /// <summary>Items that could not be opened (a key missing, or altered data): left out, never overwritten.</summary>
+    public int Unreadable { get; private set; }
+
+    /// <summary>Organizations that accepted this user but where no administrator has confirmed them yet.</summary>
+    public IReadOnlyList<OrgInfo> WaitingOrgs => Account.Orgs.Values.Where(o => !o.IsConfirmed || o.Key is null).ToList();
+
+    /// <summary>Kept on this computer only, sealed with a key of the account: the browser links, for one.</summary>
+    public string? LocalBlob { get; set; }
+
+    /// <summary>Called when <see cref="LocalBlob"/> changes, to write it to disk.</summary>
+    public Action<string>? LocalBlobChanged { get; set; }
+
+    public string Title => $"{Account.Email} · {Account.Api.BaseAddress.Host}";
+
+    public ServerVault(ServerAccount account) => Account = account;
+
+    // ================================================================ reading
+
+    /// <summary>Downloads everything and builds the archive anew.</summary>
+    public async Task<VaultDatabase> LoadAsync()
+    {
+        await _gate.WaitAsync();
+        try { return await LoadCoreAsync(); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<VaultDatabase> LoadCoreAsync()
+    {
+        var sync = await Account.Api.GetAsync("api/sync") ?? throw new ServerSaveException("Empty answer", false);
+        await Account.ReadProfileAsync(sync["profile"]!.AsObject());
+        await BootstrapReservedKeyAsync();
+        _revision = await RevisionAsync();
+        Build(sync);
+        return Database;
+    }
+
+    /// <summary>Whether something changed on the server since the last download.</summary>
+    public async Task<bool> ChangedOnServerAsync() => await RevisionAsync() != _revision;
+
+    private async Task<long> RevisionAsync()
+    {
+        var text = await Account.Api.GetTextAsync("api/accounts/revision-date");
+        return long.TryParse(text, out var v) ? v : 0;
+    }
+
+    /// <summary>An organization made before Passwordkept had post-quantum keys: its owner creates the reserved key.</summary>
+    private async Task BootstrapReservedKeyAsync()
+    {
+        // Only when nobody in the organization has one yet: a second key would split the reserved collections.
+        foreach (var org in Account.Orgs.Values.Where(o => o.IsConfirmed && o.Key is not null && o.ReservedKey is null && !o.ReservedKeyExists
+                                                           && o.Type == 0 && Account.PqPublicKey is not null))
+        {
+            org.ReservedKey = SymmetricKey.New();
+            await Account.Api.PutAsync($"api/pk/organizations/{org.Id}/users/{org.MemberId}/pq-key",
+                new { pqKey = ServerAccount.SealOrgKeys(org, Account.PqPublicKey!) });
+            org.HasPqKeys = true;
+        }
+    }
+
+    private void Build(JsonObject sync)
+    {
+        var db = VaultDatabase.Create(Title, new CompositeKey(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
+        db.Store = this;
+        var groups = new ConcurrentDictionary<string, GroupInfo>();
+        var items = new ConcurrentDictionary<string, ItemInfo>();
+        Unreadable = 0;
+
+        // Personal folders: "Lavoro/Banche" is the group Banche inside Lavoro, as in the Bitwarden apps.
+        var folderGroups = new Dictionary<Guid, VaultGroup>();
+        foreach (var f in (sync["folders"]?.AsArray() ?? []).OfType<JsonObject>()
+                     .Select(f => (Id: Guid.Parse(f["id"]!.ToString()), Name: TryOpen(f["name"], Account.UserKey)))
+                     .Where(f => f.Name is not null).OrderBy(f => f.Name, StringComparer.Ordinal))
+        {
+            var g = RealGroup(db.Root, f.Name!, f.Id, groups, path => new GroupInfo(GroupKind.Folder, Guid.Empty, Guid.Empty, path, Virtual: true));
+            groups[ToUuid(f.Id)] = new GroupInfo(GroupKind.Folder, f.Id, Guid.Empty, f.Name!, Virtual: false);
+            folderGroups[f.Id] = g;
+        }
+
+        // Organizations and their collections.
+        var orgGroups = new Dictionary<Guid, VaultGroup>();
+        var collectionGroups = new Dictionary<Guid, VaultGroup>();
+        foreach (var org in Account.Orgs.Values.Where(o => o.IsConfirmed && o.Key is not null).OrderBy(o => o.Name))
+        {
+            var g = db.Root.AddGroup(org.Name);
+            SetUuid(g.Element, org.Id);
+            VaultDatabase.SetChild(g.Element, "IconID", "1"); // a network icon, as in KeePass
+            groups[ToUuid(org.Id)] = new GroupInfo(GroupKind.Org, org.Id, org.Id, "", Virtual: false);
+            orgGroups[org.Id] = g;
+        }
+        foreach (var c in (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>()
+                     .Select(c => (Json: c, Org: Guid.Parse(c["organizationId"]!.ToString())))
+                     .Where(c => orgGroups.ContainsKey(c.Org))
+                     .Select(c => (c.Json, c.Org, Name: TryOpen(c.Json["name"], Account.Orgs[c.Org].Key!)))
+                     .Where(c => c.Name is not null).OrderBy(c => c.Name, StringComparer.Ordinal))
+        {
+            var id = Guid.Parse(c.Json["id"]!.ToString());
+            var org = c.Org;
+            var g = RealGroup(orgGroups[org], c.Name!, id, groups, path => new GroupInfo(GroupKind.Collection, Guid.Empty, org, path, Virtual: true));
+            groups[ToUuid(id)] = new GroupInfo(GroupKind.Collection, id, org, c.Name!, Virtual: false,
+                Reserved: (bool?)c.Json["reserved"] ?? false, ReadOnly: (bool?)c.Json["readOnly"] ?? false,
+                HidePasswords: (bool?)c.Json["hidePasswords"] ?? false, Manage: (bool?)c.Json["manage"] ?? false);
+            collectionGroups[id] = g;
+        }
+
+        // The items.
+        foreach (var c in (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>())
+        {
+            var info = Open(c);
+            if (info is null) { Unreadable++; continue; }
+            VaultGroup target;
+            if (info.OrgId is { } o)
+            {
+                if (!orgGroups.TryGetValue(o, out var og)) { Unreadable++; continue; }
+                info.Shown = info.Collections.FirstOrDefault(collectionGroups.ContainsKey);
+                target = info.Shown is { } shown && collectionGroups.TryGetValue(shown, out var cg) ? cg : og;
+                if (info.Shown == Guid.Empty) info.Shown = null;
+            }
+            else target = info.FolderId is { } f && folderGroups.TryGetValue(f, out var fg) ? fg : db.Root;
+            var entry = AddEntry(target, info, c);
+            if (info.Deleted) entry.MoveTo(new VaultGroup(db, db.EnsureRecycleBin()));
+            info.Content = ContentOf(entry);
+            info.Personal = PersonalOf(entry);
+            items[entry.Uuid] = info;
+        }
+
+        // The browser links of this account, kept on this computer.
+        if (LocalBlob is { Length: > 0 } blob)
+        {
+            try
+            {
+                var data = JsonSerializer.Deserialize<Dictionary<string, string>>(BwCrypto.DecryptString(blob, Account.LocalKey())) ?? [];
+                foreach (var (k, v) in data) db.SetCustomData(k, v);
+            }
+            catch (Exception e) when (e is CryptographicException or JsonException or FormatException) { }
+        }
+        _localData = LocalDataOf(db);
+
+        Database = db;
+        _groups = groups;
+        _items = items;
+    }
+
+    private static string? TryOpen(JsonNode? sealedValue, SymmetricKey key)
+    {
+        try { return sealedValue is null ? null : BwCrypto.DecryptString(sealedValue.ToString(), key); }
+        catch (Exception e) when (e is CryptographicException or FormatException) { return null; }
+    }
+
+    /// <summary>Opens one item of the server: which key seals it, every sealed value in clear.</summary>
+    private ItemInfo? Open(JsonObject c)
+    {
+        var info = new ItemInfo
+        {
+            Id = Guid.Parse(c["id"]!.ToString()),
+            OrgId = Guid.TryParse(c["organizationId"]?.ToString(), out var o) ? o : null,
+            FolderId = Guid.TryParse(c["folderId"]?.ToString(), out var f) ? f : null,
+            Collections = (c["collectionIds"]?.AsArray() ?? []).Select(x => Guid.Parse(x!.ToString())).ToList(),
+            Favorite = (bool?)c["favorite"] ?? false,
+            Deleted = c["deletedDate"] is JsonValue,
+            Edit = (bool?)c["edit"] ?? true,
+            ViewPassword = (bool?)c["viewPassword"] ?? true,
+            Reserved = (bool?)c["reserved"] ?? false,
+            Type = (int?)c["type"] ?? 1,
+            Reprompt = (int?)c["reprompt"] ?? 0,
+            Revision = DateTime.TryParse(c["revisionDate"]?.ToString(), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var r) ? r : DateTime.UtcNow,
+        };
+        info.Partial = info.Reserved;
+        // The keys that may seal it: the user key, or the organization key (the reserved key for reserved collections).
+        List<SymmetricKey> candidates = [];
+        if (info.OrgId is { } org)
+        {
+            if (!Account.Orgs.TryGetValue(org, out var oi)) return null;
+            if (oi.ReservedKey is not null) candidates.Add(oi.ReservedKey);
+            if (oi.Key is not null) candidates.Add(oi.Key);
+        }
+        else candidates.Add(Account.UserKey);
+        foreach (var k in candidates)
+        {
+            try
+            {
+                SymmetricKey? itemKey = c["key"]?.ToString() is { Length: > 0 } ik ? new SymmetricKey(BwCrypto.Decrypt(ik, k)) : null;
+                var plainKey = itemKey ?? k;
+                BwCrypto.Decrypt(c["name"]!.ToString(), plainKey);
+                info.OwnerKey = k;
+                info.ItemKey = itemKey;
+                info.Plain = (JsonObject)Unseal(Content(c), plainKey, "", info.SealedPaths)!;
+                return info;
+            }
+            catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { }
+        }
+        return null;
+    }
+
+    // Parts of an item the server adds or keeps for itself: not part of what is sealed.
+    private static readonly HashSet<string> ServerParts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "id", "organizationId", "folderId", "favorite", "lastKnownRevisionDate", "collectionIds", "attachments", "attachments2",
+        "edit", "viewPassword", "permissions", "revisionDate", "creationDate", "deletedDate", "object", "reserved",
+        "organizationUseTotp", "key", "type", "reprompt",
+    };
+
+    private static JsonObject Content(JsonObject c)
+    {
+        var o = new JsonObject();
+        foreach (var (k, v) in c) if (!ServerParts.Contains(k)) o[k] = v?.DeepClone();
+        return o;
+    }
+
+    /// <summary>Every sealed string opened, its path remembered ("login.uris[].uri") to seal it again the same way.</summary>
+    private static JsonNode? Unseal(JsonNode? node, SymmetricKey key, string path, HashSet<string> sealedPaths)
+    {
+        switch (node)
+        {
+            case JsonObject o:
+                var no = new JsonObject();
+                foreach (var (k, v) in o) no[k] = Unseal(v, key, path.Length == 0 ? k : path + "." + k, sealedPaths);
+                return no;
+            case JsonArray a:
+                var na = new JsonArray();
+                foreach (var v in a) na.Add(Unseal(v, key, path + "[]", sealedPaths));
+                return na;
+            case JsonValue v when v.TryGetValue<string>(out var s) && s.StartsWith("2.", StringComparison.Ordinal) && BwCrypto.IsEncString(s):
+                sealedPaths.Add(path);
+                return JsonValue.Create(BwCrypto.DecryptString(s, key));
+            default:
+                return node?.DeepClone();
+        }
+    }
+
+    private static JsonNode? Seal(JsonNode? node, SymmetricKey key, string path, HashSet<string> sealedPaths)
+    {
+        switch (node)
+        {
+            case JsonObject o:
+                var no = new JsonObject();
+                foreach (var (k, v) in o) no[k] = Seal(v, key, path.Length == 0 ? k : path + "." + k, sealedPaths);
+                return no;
+            case JsonArray a:
+                var na = new JsonArray();
+                foreach (var v in a) na.Add(Seal(v, key, path + "[]", sealedPaths));
+                return na;
+            case JsonValue v when v.TryGetValue<string>(out var s) && sealedPaths.Contains(path):
+                return JsonValue.Create(BwCrypto.Encrypt(s, key));
+            default:
+                return node?.DeepClone();
+        }
+    }
+
+    // ---------------------------------------------------------------- item <-> entry
+
+    private const string OtpField = "otp";
+    private const string UrlField = "KP2A_URL";
+
+    private VaultEntry AddEntry(VaultGroup group, ItemInfo info, JsonObject c)
+    {
+        var p = info.Plain;
+        var login = p["login"] as JsonObject;
+        var uris = (login?["uris"] as JsonArray ?? []).OfType<JsonObject>().Select(u => u["uri"]?.ToString() ?? "").Where(u => u.Length > 0).ToList();
+        var entry = group.AddEntry(Str(p["name"]), Str(login?["username"]), Str(login?["password"]), uris.FirstOrDefault() ?? "", Str(p["notes"]));
+        SetUuid(entry.Element, info.Id);
+        var e = entry.Element;
+        void Field(string name, string value, bool protect)
+        {
+            var v = new XElement("Value", value);
+            if (protect) v.SetAttributeValue("Protected", "True");
+            e.Element("AutoType")!.AddBeforeSelf(new XElement("String", new XElement("Key", name), v));
+        }
+        var taken = new HashSet<string>(VaultEntry.StandardFields);
+        string Free(string name)
+        {
+            if (taken.Add(name)) return name;
+            for (var i = 2; ; i++) if (taken.Add($"{name} ({i})")) return $"{name} ({i})";
+        }
+        for (var i = 1; i < uris.Count; i++) Field(Free(i == 1 ? UrlField : $"{UrlField}_{i - 1}"), uris[i], false);
+        if (Str(login?["totp"]) is { Length: > 0 } totp) Field(Free(OtpField), totp, true);
+        // A passkey kept as Bitwarden keeps it becomes KeePassXC's fields.
+        var passkey = PasskeyOf(login);
+        if (passkey is not null)
+            foreach (var (name, value, protect) in passkey.Fields()) Field(Free(name), value, protect);
+        info.FieldNames.Clear();
+        foreach (var f in (p["fields"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var type = (int?)f["type"] ?? 0;
+            if (type == 3) continue; // linked to another field: nothing of its own to show
+            var name = Str(f["name"]);
+            // A field called like the ones Passwordkept gives a meaning to ("otp", "KP2A_URL") is shown under another name.
+            // A passkey field is renamed in front: "... (2)" would still start like one and be taken for the passkey.
+            var shown = Free(name.Length == 0 ? "?" : !IsSpecialName(name, passkey is not null) ? name
+                : name.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal) ? "(2) " + name : name + " (2)");
+            if (shown != name) info.FieldNames[shown] = name;
+            Field(shown, Str(f["value"]), type == 1);
+        }
+        // Cards, identities, SSH keys: their parts shown as fields, kept as they are when saved.
+        if (info.Type is not (1 or 2))
+            foreach (var part in new[] { "card", "identity", "sshKey" })
+                if (p[part] is JsonObject o)
+                    foreach (var (k, v) in o)
+                        if (v is JsonValue jv && jv.TryGetValue<string>(out var s) && s.Length > 0) Field(Free(k), s, true);
+        if (info.Favorite) e.Element("Tags")!.Value = VaultEntry.FavoriteTag;
+
+        var times = e.Element("Times")!;
+        if (DateTime.TryParse(c["creationDate"]?.ToString(), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var created))
+            times.Element("CreationTime")!.Value = KdbxFile.FormatTime(created);
+        times.Element("LastModificationTime")!.Value = KdbxFile.FormatTime(info.Revision);
+        times.Element("LastAccessTime")!.Value = KdbxFile.FormatTime(info.Revision);
+
+        // Old passwords become old versions, as in an archive.
+        var history = e.Element("History")!;
+        foreach (var h in (p["passwordHistory"] as JsonArray ?? []).OfType<JsonObject>()
+                     .Select(h => (Pw: Str(h["password"]), When: DateTime.TryParse(h["lastUsedDate"]?.ToString(), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var w) ? w : DateTime.MinValue))
+                     .Where(h => h.Pw.Length > 0).OrderBy(h => h.When))
+        {
+            var version = new XElement(e);
+            version.Element("History")!.Remove();
+            version.Elements("String").First(s => s.Element("Key")!.Value == "Password").Element("Value")!.Value = h.Pw;
+            version.Element("Times")!.Element("LastModificationTime")!.Value = KdbxFile.FormatTime(h.When);
+            history.Add(version);
+        }
+        return entry;
+    }
+
+    /// <summary>
+    /// Names Passwordkept gives a meaning to. The passkey's fields only when the passkey goes where Bitwarden keeps one:
+    /// a passkey it cannot keep (Ed25519, RSA, made by KeePassXC) travels as ordinary hidden fields, so it is not lost.
+    /// </summary>
+    private static bool IsSpecialName(string name, bool passkeyMapped) =>
+        name == OtpField || name.StartsWith(UrlField, StringComparison.Ordinal)
+        || (passkeyMapped && name.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal));
+
+    // ---------------------------------------------------------------- passkeys, as Bitwarden keeps them
+
+    /// <summary>
+    /// The first passkey of the item ("login.fido2Credentials"), when it is one Passwordkept can sign with:
+    /// ECDSA P-256, the key in PKCS#8. Bitwarden writes the id as a GUID or as "b64." and base64url.
+    /// </summary>
+    private static Browser.Passkey? PasskeyOf(JsonObject? login)
+    {
+        if ((login?["fido2Credentials"] as JsonArray)?.FirstOrDefault() is not JsonObject f) return null;
+        if (Str(f["keyAlgorithm"]) != "ECDSA" || Str(f["keyCurve"]) != "P-256") return null;
+        var der = Browser.WebAuthn.TryDecode(Str(f["keyValue"]));
+        var id = CredentialIdFromBitwarden(Str(f["credentialId"]));
+        var rp = Str(f["rpId"]);
+        if (der is not { Length: > 0 } || id is null || rp.Length == 0) return null;
+        string pem;
+        try
+        {
+            using var ec = ECDsa.Create();
+            ec.ImportPkcs8PrivateKey(der, out _);
+            pem = ec.ExportPkcs8PrivateKeyPem().ReplaceLineEndings("\n") + "\n";
+        }
+        catch (CryptographicException) { return null; }
+        return new Browser.Passkey(id, pem, rp, Str(f["userName"]), Str(f["userHandle"]));
+    }
+
+    private static string? CredentialIdFromBitwarden(string id)
+    {
+        if (id.StartsWith("b64.", StringComparison.Ordinal)) return Browser.WebAuthn.TryDecode(id[4..]) is { Length: > 0 } ? id[4..] : null;
+        return Guid.TryParse(id, out var g) ? Browser.WebAuthn.B64Url(g.ToByteArray(bigEndian: true)) : null;
+    }
+
+    private static string CredentialIdForBitwarden(string id) =>
+        Browser.WebAuthn.TryDecode(id) is { Length: 16 } raw ? new Guid(raw, bigEndian: true).ToString() : "b64." + id;
+
+    /// <summary>
+    /// The passkey of the account, written as Bitwarden keeps it. What the server holds already for the same
+    /// passkey (its date, counter, names) stays; a passkey Passwordkept cannot read stays as it is.
+    /// </summary>
+    private static JsonNode? Fido2For(VaultEntry e, JsonObject login)
+    {
+        var old = login["fido2Credentials"] as JsonArray;
+        var oldFirst = old?.FirstOrDefault() as JsonObject;
+        // A passkey Passwordkept cannot read stays, unless the person just put a new one in its place.
+        if (oldFirst is not null && PasskeyOf(login) is null && !(e.Passkey is { } newer && Browser.WebAuthn.IsEs256(newer))) return old!.DeepClone();
+        if (e.Passkey is not { } pk || !Browser.WebAuthn.IsEs256(pk)) return null;
+        string keyValue;
+        using (var ec = ECDsa.Create())
+        {
+            ec.ImportFromPem(pk.PrivateKeyPem);
+            keyValue = Browser.WebAuthn.B64Url(ec.ExportPkcs8PrivateKey());
+        }
+        var same = oldFirst is not null && CredentialIdFromBitwarden(Str(oldFirst["credentialId"])) == pk.CredentialId;
+        var f = same ? (JsonObject)oldFirst!.DeepClone() : new JsonObject
+        {
+            ["counter"] = "0", ["rpName"] = e.Title, ["userDisplayName"] = pk.UserName, ["discoverable"] = "true",
+            ["creationDate"] = DateTime.UtcNow.ToString("O"),
+        };
+        if (!same) f["credentialId"] = CredentialIdForBitwarden(pk.CredentialId);
+        f["keyType"] = "public-key";
+        f["keyAlgorithm"] = "ECDSA";
+        f["keyCurve"] = "P-256";
+        f["keyValue"] = keyValue;
+        f["rpId"] = pk.RpId;
+        f["userHandle"] = pk.UserHandle.Length > 0 ? pk.UserHandle : null;
+        f["userName"] = pk.UserName.Length > 0 ? pk.UserName : null;
+        return new JsonArray(f);
+    }
+
+    /// <summary>Every part of a Bitwarden passkey is sealed, except its date.</summary>
+    private static readonly string[] Fido2Paths = ["credentialId", "keyType", "keyAlgorithm", "keyCurve", "keyValue", "rpId", "rpName",
+        "userHandle", "userName", "userDisplayName", "counter", "discoverable"];
+
+    private static string Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+
+    /// <summary>What is sent when it changes: the parts of an account Passwordkept shows and edits.</summary>
+    private static string ContentOf(VaultEntry e) => JsonSerializer.Serialize(new
+    {
+        e.Title, e.UserName, e.Password, e.Url, e.Notes,
+        Fields = e.CustomFields.Select(f => new[] { f.Name, f.Value, f.Protected ? "1" : "0" }),
+    });
+
+    private static string PersonalOf(VaultEntry e) => e.IsFavorite ? "*" : "";
+
+    /// <summary>The item to send: the server's copy with what Passwordkept edits replaced, sealed with <paramref name="key"/>.</summary>
+    private JsonObject BuildContent(VaultEntry e, ItemInfo? old, SymmetricKey key)
+    {
+        var p = old?.Plain.DeepClone().AsObject() ?? new JsonObject();
+        var paths = new HashSet<string>(old?.SealedPaths ?? []) { "name", "notes" };
+        var type = old?.Type ?? (e.IsNote ? 2 : 1);
+        // A note that got a user name, password or site becomes an account.
+        if (type == 2 && !e.IsNote)
+        {
+            type = 1;
+            p.Remove("secureNote");
+        }
+        var names = old?.FieldNames ?? [];
+        var passkeyMapped = e.Passkey is { } own && Browser.WebAuthn.IsEs256(own);
+        bool Special(CustomField f) => !names.ContainsKey(f.Name) && IsSpecialName(f.Name, passkeyMapped);
+        p["name"] = e.Title;
+        p["notes"] = e.Notes.Length > 0 ? e.Notes : null;
+        var custom = e.CustomFields;
+        var known = (p["fields"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        if (type == 1)
+        {
+            var login = p["login"] as JsonObject ?? new JsonObject();
+            p["login"] = login;
+            login["username"] = e.UserName.Length > 0 ? e.UserName : null;
+            login["password"] = e.Password.Length > 0 ? e.Password : null;
+            var oldUris = (login["uris"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+            var urls = new[] { e.Url }.Concat(custom.Where(f => Special(f) && f.Name.StartsWith(UrlField, StringComparison.Ordinal)).Select(f => f.Value))
+                .Where(u => u.Length > 0).ToList();
+            login["uris"] = urls.Count == 0 ? null : new JsonArray(urls.Select(u =>
+            {
+                var match = oldUris.FirstOrDefault(x => Str(x["uri"]) == u)?["match"]?.DeepClone();
+                return (JsonNode)new JsonObject
+                {
+                    ["uri"] = u, ["match"] = match,
+                    ["uriChecksum"] = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(u))),
+                };
+            }).ToArray());
+            login["totp"] = custom.FirstOrDefault(f => Special(f) && f.Name == OtpField)?.Value is { Length: > 0 } t ? t : null;
+            login["fido2Credentials"] = Fido2For(e, login);
+            paths.UnionWith(Fido2Paths.Select(x => "login.fido2Credentials[]." + x));
+            paths.UnionWith(["login.username", "login.password", "login.totp", "login.uris[].uri", "login.uris[].uriChecksum"]);
+            var history = e.History.Select(h => (h.Password, h.Modified)).Where(h => h.Password.Length > 0 && h.Password != e.Password)
+                .GroupBy(h => h.Password).Select(g => g.MaxBy(h => h.Modified)).OrderByDescending(h => h.Modified).Take(MaxOldPasswords).ToList();
+            p["passwordHistory"] = history.Count == 0 ? null : new JsonArray(history.Select(h =>
+                (JsonNode)new JsonObject { ["password"] = h.Password, ["lastUsedDate"] = h.Modified.ToUniversalTime().ToString("O") }).ToArray());
+            paths.Add("passwordHistory[].password");
+            if (login["password"] is not null && Str(old?.Plain["login"]?["password"]) != e.Password)
+                login["passwordRevisionDate"] = DateTime.UtcNow.ToString("O");
+        }
+        else if (type == 2) p["secureNote"] ??= new JsonObject { ["type"] = 0 };
+
+        // Extra fields; for cards and identities only the ones they had, the parts stay as they were.
+        if (type is 1 or 2)
+        {
+            var fields = custom.Where(f => !Special(f)).Select(f =>
+            {
+                var name = names.GetValueOrDefault(f.Name, f.Name);
+                var was = known.FirstOrDefault(k => Str(k["name"]) == name);
+                var t = (int?)was?["type"] is 2 ? 2 : f.Protected ? 1 : 0;
+                return (JsonNode)new JsonObject { ["name"] = name, ["value"] = f.Value, ["type"] = t, ["linkedId"] = null };
+            }).Concat(known.Where(k => (int?)k["type"] == 3).Select(k => k.DeepClone())).ToArray();
+            p["fields"] = fields.Length == 0 ? null : new JsonArray(fields);
+            paths.UnionWith(["fields[].name", "fields[].value"]);
+        }
+        var sealedContent = (JsonObject)Seal(p, key, "", paths)!;
+        sealedContent["type"] = type;
+        sealedContent["reprompt"] = old?.Reprompt ?? 0;
+        return sealedContent;
+    }
+
+    // ================================================================ saving
+
+    public void Save(VaultDatabase db) => PushAsync(db).GetAwaiter().GetResult();
+
+    private sealed class Problems
+    {
+        public readonly List<string> Messages = [];
+        public readonly List<string> Conflicts = [];
+        public bool Refused;
+        public bool Network;
+    }
+
+    /// <summary>Sends what changed. Whatever the server refuses is reported; the rest is done anyway.</summary>
+    public async Task PushAsync(VaultDatabase db)
+    {
+        await _gate.WaitAsync();
+        try { await PushCoreAsync(db); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task PushCoreAsync(VaultDatabase db)
+    {
+        // Read again from the server meanwhile: the change was made on the copy shown before.
+        if (db != Database) throw new ServerSaveException("The account was read again from the server: repeat the change.", refused: true);
+        var problems = new Problems();
+        async Task Try(Func<Task> step)
+        {
+            try { await step(); }
+            catch (ServerConflictException e) { problems.Refused = true; problems.Conflicts.Add(e.Title); problems.Messages.Add(e.Message); }
+            catch (ServerRefusedException e) { problems.Refused = true; problems.Messages.Add(e.Message); }
+            catch (HttpRequestException e) { problems.Network = true; problems.Messages.Add(e.Message); }
+            catch (TaskCanceledException) { problems.Network = true; problems.Messages.Add("Timeout"); }
+        }
+
+        var bin = db.RecycleBin;
+        var liveGroups = db.Groups().Where(g => !g.IsRoot && (bin is null || (!g.IsRecycleBin && !g.Element.Ancestors("Group").Contains(bin.Element)))).ToList();
+
+        // 1. Folders and collections: new ones made, renamed ones renamed.
+        foreach (var g in liveGroups)
+        {
+            var orgId = OrgOf(g, _groups);
+            var known = _groups.GetValueOrDefault(g.Uuid);
+            if (known?.Kind == GroupKind.Org)
+            {
+                if (g.Parent?.IsRoot != true || g.Name != Account.Orgs[known.OrgId].Name)
+                {
+                    problems.Refused = true;
+                    problems.Messages.Add("The group of the organization cannot be renamed or moved.");
+                }
+                continue;
+            }
+            if (orgId is null)
+            {
+                var path = PathOf(g, db.Root);
+                if (known is { Virtual: false, Kind: GroupKind.Folder } && known.Path != path)
+                    await Try(async () =>
+                    {
+                        await Account.Api.PutAsync($"api/folders/{known.Id}", new { name = BwCrypto.Encrypt(path, Account.UserKey) });
+                        _groups[g.Uuid] = known with { Path = path };
+                    });
+                else if (known is null || (known.Virtual && g.Entries.Any()))
+                    await Try(async () =>
+                    {
+                        var r = await Account.Api.PostAsync("api/folders", new { name = BwCrypto.Encrypt(path, Account.UserKey) });
+                        _groups[g.Uuid] = new GroupInfo(GroupKind.Folder, Guid.Parse(r!["id"]!.ToString()), Guid.Empty, path, Virtual: false);
+                    });
+                else if (known.Virtual) _groups[g.Uuid] = known with { Path = path };
+            }
+            else
+            {
+                var org = Account.Orgs[orgId.Value];
+                var path = PathOf(g, db.FindGroup(ToUuid(orgId.Value))!);
+                if (known is { Virtual: false, Kind: GroupKind.Collection } && known.Path != path)
+                    await Try(async () =>
+                    {
+                        await Account.Api.PutAsync($"api/organizations/{org.Id}/collections/{known.Id}", new { name = BwCrypto.Encrypt(path, org.Key!) });
+                        _groups[g.Uuid] = known with { Path = path };
+                    });
+                else if (known is null || (known.Virtual && g.Entries.Any()))
+                    await Try(async () =>
+                    {
+                        var r = await Account.Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = BwCrypto.Encrypt(path, org.Key!), reserved = false });
+                        _groups[g.Uuid] = new GroupInfo(GroupKind.Collection, Guid.Parse(r!["id"]!.ToString()), org.Id, path, Virtual: false, Manage: true);
+                    });
+                else if (known.Virtual) _groups[g.Uuid] = known with { Path = path };
+            }
+        }
+
+        // 2. Items.
+        var present = new HashSet<string>();
+        foreach (var e in db.Entries(includeRecycleBin: true))
+        {
+            present.Add(e.Uuid);
+            await Try(() => PushEntryAsync(e, problems));
+        }
+        foreach (var (uuid, info) in _items.ToList())
+            if (!present.Contains(uuid))
+                await Try(async () =>
+                {
+                    await Account.Api.DeleteAsync($"api/ciphers/{info.Id}");
+                    _items.TryRemove(uuid, out _);
+                });
+
+        // 3. Folders and collections gone (deleted, or in the recycle bin).
+        var live = liveGroups.Select(g => g.Uuid).ToHashSet();
+        foreach (var (uuid, gi) in _groups.ToList())
+        {
+            if (live.Contains(uuid) || gi.Virtual || gi.Kind == GroupKind.Org) { if (!live.Contains(uuid) && gi.Virtual) _groups.TryRemove(uuid, out _); continue; }
+            await Try(async () =>
+            {
+                if (gi.Kind == GroupKind.Folder) await Account.Api.DeleteAsync($"api/folders/{gi.Id}");
+                else await Account.Api.DeleteAsync($"api/organizations/{gi.OrgId}/collections/{gi.Id}");
+                _groups.TryRemove(uuid, out _);
+            });
+        }
+        // An emptied folder in the recycle bin has done its job.
+        if (bin is not null)
+            foreach (var g in bin.Groups.ToList()) if (!g.AllEntries.Any()) g.Element.Remove();
+
+        // 4. The data kept on this computer.
+        var local = LocalDataOf(db);
+        if (local != _localData)
+        {
+            _localData = local;
+            LocalBlob = BwCrypto.Encrypt(local, Account.LocalKey());
+            LocalBlobChanged?.Invoke(LocalBlob);
+        }
+
+        _revision = await SafeRevisionAsync();
+        if (problems.Messages.Count > 0)
+            throw new ServerSaveException(string.Join("\n", problems.Messages.Distinct()), problems.Refused && !problems.Network, problems.Conflicts);
+    }
+
+    private async Task<long> SafeRevisionAsync()
+    {
+        try { return await RevisionAsync(); }
+        catch (HttpRequestException) { return _revision; }
+    }
+
+    private static string LocalDataOf(VaultDatabase db) => JsonSerializer.Serialize(db.CustomData.OrderBy(k => k.Key).ToDictionary());
+
+    /// <summary>Where an entry should live on the server, from the group it is in.</summary>
+    private (Guid? Org, Guid? Folder, List<Guid> Collections, Guid? Shown, string? Error) Target(VaultEntry e, ItemInfo? old)
+    {
+        var g = e.Group;
+        if (e.IsInRecycleBin)
+            return old is null ? (null, null, [], null, null) : (old.OrgId, old.FolderId, old.Collections, old.Shown, null);
+        if (OrgOf(g, _groups) is { } org)
+        {
+            if (!_groups.TryGetValue(g.Uuid, out var gi) || gi.Kind != GroupKind.Collection || gi.Virtual)
+                return (org, null, [], null, $"\"{e.Title}\": an item of the organization must be in one of its collections.");
+            // Moved from the collection it was shown in to this one; its other collections stay.
+            var cols = old?.OrgId == org
+                ? old.Collections.Where(c => c != old.Shown).Append(gi.Id).Distinct().ToList()
+                : [gi.Id];
+            return (org, null, cols, gi.Id, null);
+        }
+        Guid? folder = g.IsRoot ? null : _groups.TryGetValue(g.Uuid, out var f) && f.Kind == GroupKind.Folder && !f.Virtual ? f.Id : null;
+        return (null, folder, [], null, null);
+    }
+
+    private bool ReservedAll(List<Guid> cols) =>
+        cols.Count > 0 && cols.All(c => _groups.Values.Any(g => g.Kind == GroupKind.Collection && g.Id == c && g.Reserved));
+
+    /// <summary>Old passwords kept on the server for each item, as the Bitwarden apps do.</summary>
+    private const int MaxOldPasswords = 5;
+
+    /// <summary>The versions an edit keeps are the ones the server keeps (trimmed by the edit, on the interface thread).</summary>
+    public int? OldPasswordsKept => MaxOldPasswords;
+
+    private async Task PushEntryAsync(VaultEntry e, Problems problems)
+    {
+        var old = _items.GetValueOrDefault(e.Uuid);
+        var (org, folder, cols, shown, error) = Target(e, old);
+        if (error is not null) throw new ServerRefusedException(error, System.Net.HttpStatusCode.BadRequest);
+        var content = ContentOf(e);
+        var personal = PersonalOf(e);
+        var inBin = e.IsInRecycleBin;
+
+        if (old is null)
+        {
+            if (inBin) return; // made and thrown away before it ever reached the server
+            var key = org is { } o ? KeyFor(o, ReservedAll(cols)) : Account.UserKey;
+            var body = BuildContent(e, null, key);
+            body["organizationId"] = org?.ToString();
+            body["folderId"] = folder?.ToString();
+            body["favorite"] = e.IsFavorite;
+            body["key"] = null;
+            var r = org is null
+                ? await Account.Api.PostAsync("api/ciphers", body)
+                : await Account.Api.PostAsync("api/ciphers/create", new { cipher = body, collectionIds = cols });
+            var info = Open(r!) ?? throw new ServerRefusedException("The server answered with an item that cannot be opened.", System.Net.HttpStatusCode.BadRequest);
+            info.Partial = false;
+            info.Content = content;
+            info.Personal = personal;
+            info.Shown = shown;
+            _items[e.Uuid] = info;
+            return;
+        }
+
+        var id = old.Id;
+        if (inBin && !old.Deleted)
+        {
+            await Account.Api.PutAsync($"api/ciphers/{id}/delete", null);
+            old.Deleted = true;
+            old.Revision = DateTime.MinValue; // changed on the server: read again before the next update
+            return;
+        }
+        if (!inBin && old.Deleted)
+        {
+            var restored = await Account.Api.PutAsync($"api/ciphers/{id}/restore", null);
+            old.Deleted = false;
+            // The restore changes the item's date on the server: an update in the same save must know the new one.
+            old.Revision = DateTime.TryParse(restored?["revisionDate"]?.ToString(), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var rr)
+                ? rr : DateTime.MinValue;
+        }
+        if (inBin) return;
+
+        if (old.OrgId is not null && org is null)
+            throw new ServerRefusedException($"\"{e.Title}\" belongs to the organization: it cannot become personal again. Copy it instead.", System.Net.HttpStatusCode.BadRequest);
+
+        var contentChanged = content != old.Content;
+        if (contentChanged && old.Partial)
+            throw new ServerRefusedException($"\"{e.Title}\" must be opened before it is changed.", System.Net.HttpStatusCode.BadRequest);
+        if (contentChanged && old.Type is not (1 or 2))
+            throw new ServerRefusedException($"\"{e.Title}\" is a card, an identity or a key: change it in a Bitwarden app.", System.Net.HttpStatusCode.BadRequest);
+
+        // Personal into the organization: sealed again with the organization key.
+        if (old.OrgId is null && org is { } target)
+        {
+            var key = KeyFor(target, ReservedAll(cols));
+            var body = BuildContent(e, old, key);
+            body["organizationId"] = target.ToString();
+            body["key"] = null;
+            body["favorite"] = e.IsFavorite;
+            var r = await Account.Api.PutAsync($"api/ciphers/{id}/share", new { cipher = body, collectionIds = cols });
+            Refresh(e, r!, content, personal);
+            _items[e.Uuid].Shown = shown;
+            return;
+        }
+
+        if (org is { } orgId)
+        {
+            var reserved = ReservedAll(cols);
+            var wantKey = KeyFor(orgId, reserved);
+            var moved = !cols.ToHashSet().SetEquals(old.Collections);
+            // Sealed with the wrong key for where it goes (in or out of a reserved collection, or put there by a Bitwarden app).
+            var rekey = !ReferenceEquals(old.OwnerKey, wantKey) && old.Edit && old.Type is 1 or 2;
+            if (rekey && old.Partial)
+            {
+                // Its secrets first, or the new seal would hold empty values.
+                await EnsureFullCoreAsync(e);
+                old = _items[e.Uuid];
+                content = ContentOf(e);
+                contentChanged = false;
+            }
+            if (contentChanged || rekey)
+            {
+                if (!old.Edit) throw new ServerRefusedException($"\"{e.Title}\" is read-only for you.", System.Net.HttpStatusCode.Forbidden);
+                // The content before the move: the move changes the item's date on the server, and an update with the
+                // date known before it would be refused as a change made by someone else.
+                await UpdateAsync(e, old, wantKey, content, personal, folder: null);
+                old = _items[e.Uuid];
+            }
+            if (moved)
+            {
+                var moved2 = await Account.Api.PutAsync($"api/ciphers/{id}/collections", new { collectionIds = cols });
+                old.Collections = cols;
+                old.Shown = shown;
+                old.Reserved = reserved;
+                // The move changes the item's date on the server: the next update must know the new one.
+                old.Revision = DateTime.TryParse(moved2?["revisionDate"]?.ToString(), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var rd)
+                    ? rd : DateTime.MinValue;
+            }
+            if (contentChanged || rekey) return;
+        }
+        else if (contentChanged)
+        {
+            await UpdateAsync(e, old, Account.UserKey, content, personal, folder);
+            return;
+        }
+        if (personal != old.Personal || (org is null && folder != old.FolderId))
+        {
+            await Account.Api.PutAsync($"api/ciphers/{id}/partial", new { folderId = folder?.ToString(), favorite = e.IsFavorite });
+            old.Personal = personal;
+            old.Favorite = e.IsFavorite;
+            old.FolderId = folder;
+        }
+    }
+
+    private async Task UpdateAsync(VaultEntry e, ItemInfo old, SymmetricKey ownerKey, string content, string personal, Guid? folder)
+    {
+        if (old.Revision == DateTime.MinValue)
+        {
+            // Moved a moment ago: its date on the server is read first.
+            var now = Open(await Account.Api.GetAsync($"api/pk/ciphers/{old.Id}") ?? []);
+            if (now is not null) old.Revision = now.Revision;
+        }
+        // An item key, if it has one, stays; sealed again when the owner key changes.
+        var itemKey = old.ItemKey;
+        var body = BuildContent(e, old, itemKey ?? ownerKey);
+        body["organizationId"] = old.OrgId?.ToString();
+        body["folderId"] = folder?.ToString();
+        body["favorite"] = e.IsFavorite;
+        body["key"] = itemKey is null ? null : BwCrypto.Encrypt(itemKey.Bytes, ownerKey);
+        body["lastKnownRevisionDate"] = old.Revision.ToString("O");
+        JsonObject? r;
+        try { r = await Account.Api.PutAsync($"api/ciphers/{old.Id}", body); }
+        catch (ServerRefusedException ex) when (ex.Message.Contains("changed by someone else", StringComparison.Ordinal))
+        {
+            throw new ServerConflictException(e.Title);
+        }
+        Refresh(e, r!, content, personal);
+    }
+
+    private void Refresh(VaultEntry e, JsonObject answer, string content, string personal)
+    {
+        var info = Open(answer) ?? throw new ServerRefusedException("The server answered with an item that cannot be opened.", System.Net.HttpStatusCode.BadRequest);
+        info.Partial = false;
+        info.Content = content;
+        info.Personal = personal;
+        if (_items.TryGetValue(e.Uuid, out var before))
+        {
+            info.Shown = before.Shown;
+            info.FieldNames = before.FieldNames;
+        }
+        _items[e.Uuid] = info;
+    }
+
+    private SymmetricKey KeyFor(Guid org, bool reserved)
+    {
+        var o = Account.Orgs[org];
+        if (!reserved) return o.Key!;
+        return o.ReservedKey ?? throw new ServerRefusedException(
+            "You have no post-quantum key for the reserved collections yet: an administrator must confirm you from Passwordkept.", System.Net.HttpStatusCode.Forbidden);
+    }
+
+    // ================================================================ reserved collections
+
+    /// <summary>
+    /// Makes a collection reserved (only in Passwordkept, its items sealed with the post-quantum reserved key)
+    /// or ordinary again (sealed with the organization key, seen by the Bitwarden apps). The items are sealed
+    /// again here: before the change when they become reserved, after it when they stop being reserved, so that
+    /// they are always complete when read. Reads the archive again at the end.
+    /// </summary>
+    public async Task SetCollectionReservedAsync(Guid orgId, Guid collectionId, bool reserved)
+    {
+        await _gate.WaitAsync();
+        try { await SetCollectionReservedCoreAsync(orgId, collectionId, reserved); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task SetCollectionReservedCoreAsync(Guid orgId, Guid collectionId, bool reserved)
+    {
+        var org = Account.Orgs[orgId];
+        if (reserved && org.ReservedKey is null)
+            throw new ServerRefusedException("You have no post-quantum key for the reserved collections yet.", System.Net.HttpStatusCode.Forbidden);
+        if (reserved)
+        {
+            var nowReserved = _groups.Values.Where(g => g.Kind == GroupKind.Collection && g.Reserved).Select(g => g.Id).Append(collectionId).ToHashSet();
+            foreach (var (uuid, info) in _items.ToList())
+                if (info.OrgId == orgId && !info.Deleted && info.Type is 1 or 2 && info.Collections.Count > 0 && info.Collections.All(nowReserved.Contains)
+                    && !ReferenceEquals(info.OwnerKey, org.ReservedKey) && Database.FindEntry(uuid) is { } e)
+                {
+                    await EnsureFullCoreAsync(e);
+                    var full = _items[uuid];
+                    await UpdateAsync(e, full, org.ReservedKey!, full.Content, full.Personal, null);
+                }
+            await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = true });
+            await LoadCoreAsync();
+        }
+        else
+        {
+            await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = false });
+            await LoadCoreAsync();
+            await RekeyCoreAsync();
+            await LoadCoreAsync();
+        }
+    }
+
+    /// <summary>Seals again, with the key their place wants, the items sealed with the other one (that this user may change).</summary>
+    public async Task<int> RekeyAsync()
+    {
+        await _gate.WaitAsync();
+        try { return await RekeyCoreAsync(); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<int> RekeyCoreAsync()
+    {
+        var n = 0;
+        foreach (var (uuid, info) in _items.ToList())
+        {
+            if (info.OrgId is not { } org || !info.Edit || info.Deleted || info.Type is not (1 or 2)) continue;
+            var reserved = ReservedAll(info.Collections);
+            if (reserved && Account.Orgs[org].ReservedKey is null) continue;
+            var want = KeyFor(org, reserved);
+            if (ReferenceEquals(info.OwnerKey, want) || Database.FindEntry(uuid) is not { } e) continue;
+            await EnsureFullCoreAsync(e);
+            var full = _items[uuid];
+            await UpdateAsync(e, full, want, full.Content, full.Personal, null);
+            n++;
+        }
+        return n;
+    }
+
+    // ================================================================ one item at a time
+
+    public ServerItemRights? Rights(VaultEntry e)
+    {
+        if (!_items.TryGetValue(e.Uuid, out var i)) return null;
+        var org = i.OrgId is { } o && Account.Orgs.TryGetValue(o, out var oi) ? oi.Name : null;
+        // Cards, identities and keys: Passwordkept shows them, the Bitwarden apps change them.
+        var other = i.Type is not (1 or 2);
+        return new ServerItemRights(i.Edit && !other, i.ViewPassword, i.Reserved, i.OrgId is not null, org, i.Partial, other);
+    }
+
+    /// <summary>Where an item taken out of the recycle bin goes back: its folder or collection.</summary>
+    public VaultGroup RestoreGroup(VaultEntry e)
+    {
+        var db = Database;
+        if (!_items.TryGetValue(e.Uuid, out var i)) return db.Root;
+        var bin = db.RecycleBin?.Element;
+        bool Live(VaultGroup? g) => g is not null && (bin is null || (g.Element != bin && !g.Element.Ancestors("Group").Contains(bin)));
+        if (i.OrgId is { } org)
+            return i.Collections.Select(c => db.FindGroup(ToUuid(c))).FirstOrDefault(Live) ?? db.FindGroup(ToUuid(org)) ?? db.Root;
+        return i.FolderId is { } f && db.FindGroup(ToUuid(f)) is { } fg && Live(fg) ? fg : db.Root;
+    }
+
+    /// <summary>Rights of the group an entry would be created in: false for a read-only collection.</summary>
+    public bool CanAddTo(VaultGroup g)
+    {
+        if (!_groups.TryGetValue(g.Uuid, out var gi))
+            // A group made here and not saved yet: in the organization it becomes a collection, for who may make them.
+            return OrgOf(g, _groups) is not { } org || CanCreateIn(org);
+        return gi.Kind == GroupKind.Folder || (gi.Kind == GroupKind.Collection && (!gi.ReadOnly || SeesAll(gi.OrgId)) && (!gi.Virtual || CanCreateIn(gi.OrgId)));
+    }
+
+    /// <summary>Whether a folder can be made inside <paramref name="g"/>: in the organization, by who may make collections.</summary>
+    public bool CanCreateGroupIn(VaultGroup g) => OrgOf(g, _groups) is not { } org || CanCreateIn(org);
+
+    private bool CanCreateIn(Guid org) => Account.Orgs.TryGetValue(org, out var o) && o.CanCreateCollections;
+    private bool SeesAll(Guid org) => Account.Orgs.TryGetValue(org, out var o) && o.SeesAll;
+
+    /// <summary>
+    /// Whether <paramref name="e"/> (null for a new one) may go into <paramref name="g"/>: a group this user can write to;
+    /// an item of the organization stays in the organization (in one of its collections).
+    /// </summary>
+    public bool CanPlace(VaultEntry? e, VaultGroup g)
+    {
+        if (e is not null && e.Group.Uuid == g.Uuid) return true;
+        if (!CanAddTo(g) || IsOrganizationGroup(g)) return false;
+        if (e is not null && _items.TryGetValue(e.Uuid, out var i) && i.OrgId is { } org) return OrgOf(g, _groups) == org;
+        return true;
+    }
+
+    private bool IsAdminOf(Guid org) => Account.Orgs.TryGetValue(org, out var o) && o.IsAdmin;
+
+    /// <summary>Whether a group is a reserved collection (only in Passwordkept).</summary>
+    public bool IsReservedGroup(VaultGroup g) => _groups.TryGetValue(g.Uuid, out var gi) && gi.Reserved;
+
+    /// <summary>Whether a group is the group of an organization itself.</summary>
+    public bool IsOrganizationGroup(VaultGroup g) => _groups.TryGetValue(g.Uuid, out var gi) && gi.Kind == GroupKind.Org;
+
+    /// <summary>Whether a group is the group of an organization, or one of its collections.</summary>
+    public bool IsOrgGroup(VaultGroup g) => OrgOf(g, _groups) is not null;
+
+    /// <summary>
+    /// An item of a reserved collection arrives without its secrets: they are fetched when it is opened,
+    /// one at a time, and the server logs each opening.
+    /// </summary>
+    public async Task EnsureFullAsync(VaultEntry e)
+    {
+        await _gate.WaitAsync();
+        try { await EnsureFullCoreAsync(e); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task EnsureFullCoreAsync(VaultEntry e)
+    {
+        // An entry of an archive read before the last download: nothing to fill (its copy in the new one is filled when opened).
+        if (e.Element.Document != Database.File.Xml) return;
+        if (!_items.TryGetValue(e.Uuid, out var old) || !old.Partial) return;
+        var r = await Account.Api.GetAsync($"api/pk/ciphers/{old.Id}") ?? throw new ServerRefusedException("Empty answer", System.Net.HttpStatusCode.NotFound);
+        var info = Open(r) ?? throw new ServerRefusedException("The item cannot be opened.", System.Net.HttpStatusCode.BadRequest);
+        info.Partial = false;
+        info.Shown = old.Shown;
+        // The secrets go into the entry already shown, without a new version.
+        var group = e.Group;
+        var fresh = AddEntry(group, info, r);
+        fresh.Element.Remove();
+        // In place: whoever holds this entry (the list, the detail) sees the secrets.
+        e.Element.ReplaceNodes(fresh.Element.Nodes());
+        info.Content = ContentOf(fresh);
+        info.Personal = PersonalOf(fresh);
+        _items[e.Uuid] = info;
+    }
+
+    // ================================================================ helpers
+
+    private static string ToUuid(Guid id) => Convert.ToBase64String(id.ToByteArray());
+    private static void SetUuid(XElement e, Guid id) => VaultDatabase.SetChild(e, "UUID", ToUuid(id));
+
+    /// <summary>
+    /// The group of the folder or collection "A/B/C" under <paramref name="root"/>, with the id of the server.
+    /// The groups above it that have no folder of their own ("A", "A/B") are made and recorded as virtual.
+    /// </summary>
+    private static VaultGroup RealGroup(VaultGroup root, string path, Guid id, IDictionary<string, GroupInfo> groups, Func<string, GroupInfo> virtualInfo)
+    {
+        var g = root;
+        var parts = path.Split('/', StringSplitOptions.TrimEntries).Select(p => p.Length > 0 ? p : "?").ToArray();
+        for (var i = 0; i < parts.Length - 1; i++)
+        {
+            var next = g.Groups.FirstOrDefault(x => x.Name == parts[i]);
+            if (next is null)
+            {
+                next = g.AddGroup(parts[i]);
+                groups[next.Uuid] = virtualInfo(string.Join("/", parts[..(i + 1)]));
+            }
+            g = next;
+        }
+        // A virtual group of the same name becomes this one; a real one stays, and this is made next to it.
+        var last = g.Groups.FirstOrDefault(x => x.Name == parts[^1] && groups.TryGetValue(x.Uuid, out var gi) && gi.Virtual);
+        if (last is not null) groups.Remove(last.Uuid);
+        else last = g.AddGroup(parts[^1]);
+        SetUuid(last.Element, id);
+        return last;
+    }
+
+    private static string PathOf(VaultGroup g, VaultGroup root)
+    {
+        var names = new List<string>();
+        for (var x = g; x is not null && x.Element != root.Element && !x.IsRoot; x = x.Parent) names.Add(x.Name.Replace('/', '-'));
+        names.Reverse();
+        return string.Join("/", names);
+    }
+
+    private static Guid? OrgOf(VaultGroup g, IDictionary<string, GroupInfo> groups)
+    {
+        for (var x = g; x is not null; x = x.Parent)
+            if (groups.TryGetValue(x.Uuid, out var gi) && gi.Kind == GroupKind.Org) return gi.OrgId;
+        return null;
+    }
+}

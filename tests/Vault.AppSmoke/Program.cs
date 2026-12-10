@@ -1,0 +1,621 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+// End-to-end check of the app, without a window: unlock, list, security, editor and generator,
+// folders, history, recycle bin, search, a file changed by KeePassXC while open, auto-lock, and
+// the file on disk at the end. Usage: dotnet run -- <output folder for screenshots>
+// The leaked-password checks run when the Passwordlisted database is found (PASSWORDLISTED_DB),
+// the KeePassXC step when KeePassXC is installed. Exit code 1 on any failure.
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Avalonia.Input.Platform;
+using Vault.App;
+using Vault.App.Services;
+using Vault.App.ViewModels;
+using Vault.App.Views;
+using Vault.Core.Kdbx;
+using Vault.Core.Model;
+
+var outDir = args.Length > 0 ? args[0] : Directory.CreateTempSubdirectory().FullName;
+Environment.SetEnvironmentVariable("VAULT_APP_DATA", Environment.GetEnvironmentVariable("VAULT_APP_DATA") ?? Path.Combine(outDir, "data"));
+Directory.CreateDirectory(outDir);
+var archive = Path.Combine(outDir, "Personale.kdbx");
+File.Delete(archive);
+// A sample archive, as a user would have it
+var db = VaultDatabase.Create("Personale", new CompositeKey("prova-principale"), Kdf.NewArgon2id(iterations: 2, memory: 8 << 20));
+var lavoro = db.Root.AddGroup("Lavoro"); var casa = db.Root.AddGroup("Casa"); var banca = db.Root.AddGroup("Banca e fisco");
+banca.AddEntry("Banca Esempio", "CL-0000001", "password1", "banca.example.com", "Conto aziendale.").Edit(e => { e.Set("Codice rapido", "40312", protect: true); e.Favorite = true; });
+lavoro.AddEntry("Aruba PEC", "info@azienda.example", "Juventus2024!!", "pec.aruba.it");
+lavoro.AddEntry("GitHub", "utente-esempio", "tigre-lampada-fiume-nuvola-ago-sale", "github.com");
+lavoro.AddEntry("Microsoft 365", "utente@azienda.example", "kX9#mQ2vLp7!wZr4Tn", "office.com").Edit(e => e.Favorite = true);
+casa.AddEntry("Netflix", "casa@example.com", "stessa-password-di-casa", "netflix.com");
+casa.AddEntry("Amazon", "casa@example.com", "stessa-password-di-casa", "amazon.it");
+db.Root.AddEntry("Trenitalia", "utente@example.com", "corta1", "trenitalia.com");
+db.Save(archive);
+
+AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).WithInterFont().SetupWithoutStarting();
+SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
+var shell = new ShellViewModel();
+var win = new MainWindow { DataContext = shell, Width = 1240, Height = 800 };
+win.Show();
+void Pump(int n = 30) { for (var i = 0; i < n; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Thread.Sleep(10); } }
+void Shot(string name) { Pump(); var r = new RenderTargetBitmap(new PixelSize(2480, 1600), new Vector(192, 192)); r.Render(win); r.Save(Path.Combine(outDir, name + ".png")); }
+void WaitFor(Func<bool> cond, int max = 1500) { for (var i = 0; i < max && !cond(); i++) Pump(1); }
+void RunTask(Func<Task> f) { var t = f(); WaitFor(() => t.IsCompleted, 3000); t.GetAwaiter().GetResult(); }
+T RunTaskOf<T>(Func<Task<T>> f) { var t = f(); WaitFor(() => t.IsCompleted, 3000); return t.GetAwaiter().GetResult(); }
+
+int fails = 0;
+string? ReadClipboard() { var t = win.Clipboard!.TryGetTextAsync(); WaitFor(() => t.IsCompleted); return t.Result; }
+void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "OK  " : "FAIL")} {what}"); if (!ok) fails++; }
+
+shell.ShowUnlock(archive);
+var unlock = (UnlockViewModel)shell.CurrentPage;
+Shot("1-sblocco");
+unlock.Password = "sbagliata";
+unlock.UnlockCommand.Execute(null);
+WaitFor(() => !unlock.IsBusy);
+Check(unlock.Error is not null && shell.CurrentPage == unlock, $"wrong password refused: {unlock.Error}");
+Shot("1b-sbagliata");
+unlock.Password = "prova-principale";
+unlock.UnlockCommand.Execute(null);
+WaitFor(() => shell.CurrentPage is MainViewModel);
+var main = (MainViewModel)shell.CurrentPage;
+Check(main.Rows.Count == 7, $"7 accounts listed: {main.Rows.Count}");
+Check(main.Rows.All(r => !r.Entry.IsNote), "no account taken for a note");
+var leaks = main.Leaks.Database is not null;
+Console.WriteLine(leaks ? "leak database found" : "no leak database: leak checks skipped");
+var sec = main.Nav.First(n => n.Kind == NavKind.Security);
+Console.WriteLine($"security badge: {sec.Badge}");
+// Right-click on a row: copy user name and password without opening the account.
+{
+    var row = main.Rows.First(r => r.Title == "Banca Esempio");
+    var button = win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().First(b => b.DataContext == row && b.ContextMenu is not null);
+    button.ContextMenu!.Open(button);
+    Pump();
+    Shot("2a-menu-copia");
+    var items = button.ContextMenu.Items.OfType<Avalonia.Controls.MenuItem>().ToList();
+    Check(items.Count == 2 && items.All(i => i.IsEnabled), $"row menu: {string.Join(" / ", items.Select(i => i.Header))}");
+    button.ContextMenu.Close();
+    main.CopyUserNameOfCommand.Execute(row); Pump();
+    var clip = ReadClipboard();
+    Check(clip == row.Entry.UserName, $"right-click copies the user name: {clip}");
+    main.CopyPasswordOfCommand.Execute(row); Pump();
+    clip = ReadClipboard();
+    Check(clip == row.Entry.Password, "right-click copies the password");
+    Check(main.Detail?.Entry != row.Entry, "the account was not opened");
+}
+main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Banca Esempio"));
+if (leaks) Check(main.Detail?.Warning is not null, $"Banca warning: {main.Detail?.Warning}");
+Shot("2-account");
+main.SelectNavCommand.Execute(sec);
+Console.WriteLine("security list: " + string.Join(" / ", main.Rows.Select(r => r.Title + ": " + r.Subtitle)));
+Shot("3-sicurezza");
+// Marks and filters: the same password in Netflix and Amazon, leaked passwords when the database is here.
+{
+    var netflix = main.Rows.FirstOrDefault(r => r.Title == "Netflix");
+    Check(netflix is not null && (netflix.IsReused || netflix.IsLeaked || netflix.IsBaseLeaked), $"Netflix marked: {netflix?.Mark}");
+    main.SetFilterCommand.Execute(SecurityFilter.Reused); Pump();
+    Check(main.Rows.Count == 2 && main.Rows.All(r => r.Title is "Netflix" or "Amazon"), $"reused filter: {string.Join(", ", main.Rows.Select(r => r.Title))}");
+    Check(main.ReusedCount == 2, $"reused count: {main.ReusedCount}");
+    main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Netflix"));
+    Check(main.Detail?.Warning?.Contains("Amazon") == true, $"Netflix says where else: {main.Detail?.Warning}");
+    Shot("3b-sicurezza-riusate");
+    if (leaks)
+    {
+        main.SetFilterCommand.Execute(SecurityFilter.Leaked); Pump();
+        Check(main.Rows.Any(r => r.Title == "Banca Esempio" && r.IsLeaked), $"leaked filter: {string.Join(", ", main.Rows.Select(r => r.Title + ":" + r.Mark))}");
+        main.SetFilterCommand.Execute(SecurityFilter.BaseLeaked); Pump();
+        Console.WriteLine("base leaked: " + string.Join(", ", main.Rows.Select(r => r.Title + ":" + r.Mark)));
+        Check(main.Rows.All(r => r.IsBaseLeaked || r.IsLeaked), "base-leaked filter shows only those");
+    }
+    main.SetFilterCommand.Execute(SecurityFilter.All); Pump();
+    Check(main.Rows.Count == main.AllIssuesCount, $"all filter: {main.Rows.Count}/{main.AllIssuesCount}");
+    // A duplicate, as a second import makes it: found, shown, merged into one.
+    var lavoroGroup = main.Database.Groups().First(g => g.Name == "Lavoro");
+    var copy = lavoroGroup.AddEntry("netflix.com", "casa@example.com", "stessa-password-di-casa", "https://www.netflix.com/", "Profilo bambini.");
+    RunTask(() => main.CommitAsync(null));
+    main.SetFilterCommand.Execute(SecurityFilter.Duplicates); Pump();
+    Check(main.DuplicatesCount == 2 && main.Rows.Count == 2, $"duplicates: {main.DuplicatesCount}, rows {string.Join(", ", main.Rows.Select(r => r.Title + ": " + r.Subtitle))}");
+    Check(main.ReusedCount == 3, $"the duplicate pair is still reused with Amazon: {main.ReusedCount}");
+    main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Netflix")); Pump();
+    Check(main.Detail?.IsDuplicate == true && main.Detail.Duplicate!.Contains("Lavoro"), $"duplicate card: {main.Detail?.Duplicate}");
+    Check(main.Detail?.Warning == "Usata anche in: Amazon", $"reuse names only other accounts: {main.Detail?.Warning}");
+    Shot("3d-doppione");
+    RunTask(() => main.Detail!.MergeCommand.ExecuteAsync(null));
+    Pump();
+    var netflixNow = main.Database.Entries().Where(e => e.UserName == "casa@example.com" && e.Url.Contains("netflix")).ToList();
+    Check(netflixNow.Count == 1 && netflixNow[0].Notes.Contains("Profilo bambini.") && !main.HasDuplicates, $"merged: {netflixNow.Count} left, notes '{netflixNow.FirstOrDefault()?.Notes}'");
+    Check(main.Database.Entries(includeRecycleBin: true).Any(e => e.IsInRecycleBin && e.Uuid == copy.Uuid), "the copy went to the recycle bin");
+    main.SetFilterCommand.Execute(SecurityFilter.All); Pump();
+    main.SelectNavCommand.Execute(main.Nav[0]); Pump();
+    Shot("3c-elenco-con-segni");
+    Check(win.Title?.StartsWith("Passwordkept 0.") == true, $"version in the title: {win.Title}");
+    var backups = Path.Combine(outDir, Vault.Core.Model.ArchiveBackup.FolderName);
+    WaitFor(() => Directory.Exists(backups) && Directory.GetFiles(backups, "Personale *.kdbx").Length > 0, 300);
+    Check(Directory.Exists(backups) && Directory.GetFiles(backups, "Personale *.kdbx").Length == 1, "one backup next to the archive at the first unlock");
+}
+// Edit with the generator
+main.SelectNavCommand.Execute(main.Nav[0]);
+main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Banca Esempio"));
+main.Detail!.EditCommand.Execute(null);
+var edit = main.Editing!;
+edit.ShowGenerator = true;
+Shot("4-modifica-generatore");
+var generated = edit.Generator.Mixed.Password;
+edit.Generator.Mixed.UseCommand.Execute(null);
+Check(edit.Password == generated && !edit.ShowGenerator, "generated password used");
+RunTask(() => edit.SaveCommand.ExecuteAsync(null));
+WaitFor(() => false, 40);
+Check(main.Editing is null && main.Detail?.Entry.Password == generated, "saved, detail shows new password");
+if (leaks) Check(main.Detail?.Warning is null, "warning gone after change");
+// New account
+main.NewEntryCommand.Execute(null);
+main.Editing!.Title = "Nuovo sito"; main.Editing.UserName = "io"; main.Editing.Password = main.Editing.Generator.Words.Password;
+RunTask(() => main.Editing.SaveCommand.ExecuteAsync(null));
+WaitFor(() => false, 40);
+Check(main.Rows.Any(r => r.Title == "Nuovo sito"), "new account in the list");
+// Delete -> recycle bin
+main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Trenitalia"));
+main.Detail!.EditCommand.Execute(null);
+RunTask(() => main.Editing!.DeleteCommand.ExecuteAsync(null));
+WaitFor(() => false, 40);
+Check(main.Rows.All(r => r.Title != "Trenitalia") && main.Nav.Any(n => n.Kind == NavKind.Trash), "deleted to the recycle bin");
+// Search
+main.SelectNavCommand.Execute(main.Nav[0]);
+main.Search = "casa";
+Check(main.Rows.Count == 2, $"search 'casa': {main.Rows.Count}");
+main.Search = "";
+Shot("5-dopo");
+
+// Notes: the "+" menu, the editor with only title and text, the "Note" view, copy, dates.
+{
+    var plus = win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().First(b => b.Name == "NewButton");
+    plus.Flyout!.ShowAt(plus); Pump();
+    Shot("8a-nuovo-menu");
+    plus.Flyout.Hide();
+    var notesNav = main.Nav.First(n => n.Kind == NavKind.Notes);
+    Check(notesNav.Count == "0", $"notes count at start: {notesNav.Count}");
+    main.NewNoteCommand.Execute(null); Pump();
+    var ed = main.Editing!;
+    Check(ed.IsNote && ed.Heading == "Nuova nota", $"note editor: {ed.Heading}");
+    ed.Title = "Licenza Adobe";
+    ed.Notes = "\n  Seriale 1234-5678-9012\nAcquistata il 27/08/2015";
+    Shot("8b-nota-modifica");
+    ed.SaveCommand.Execute(null); WaitFor(() => main.Editing is null); Pump();
+    notesNav = main.Nav.First(n => n.Kind == NavKind.Notes); // the navigation is rebuilt after a save
+    Check(notesNav.Count == "1", $"notes count after save: {notesNav.Count}");
+    main.SelectNavCommand.Execute(notesNav); Pump();
+    Check(main.Rows.Count == 1 && main.Rows[0].Subtitle.StartsWith("Nota · modificata il") && !main.Rows[0].Subtitle.Contains("1234"), $"notes list: {string.Join(" / ", main.Rows.Select(r => r.Title + ": " + r.Subtitle))}");
+    Check(main.Detail?.IsNote == true && main.Detail.DatesText.StartsWith("Modificato il "), $"note detail: {main.Detail?.DatesText}");
+    Shot("8c-nota");
+    main.Detail!.CopyNotesCommand.Execute(null); Pump();
+    Check(ReadClipboard() == main.Detail.Notes, "note text copied");
+    main.NewEntryCommand.Execute(null); Pump();
+    Check(main.Editing?.IsNote == true, "Ctrl+N in the notes view starts a note");
+    main.CancelEdit();
+    main.SelectNavCommand.Execute(main.Nav[0]); Pump();
+    main.NewEntryCommand.Execute(null); Pump();
+    Check(main.Editing?.IsNote == false, "Ctrl+N elsewhere starts an account");
+    main.CancelEdit();
+    var onDisk = VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries().Single(e => e.Title == "Licenza Adobe");
+    Check(onDisk.IsNote && onDisk.Notes.Contains("1234-5678-9012"), "note on disk");
+}
+// Browser: the KeePassXC-Browser extension, through the real pipe and the app's answers.
+{
+    using var link = new Vault.App.Services.BrowserLink(shell);
+    Vault.Core.Browser.IBrowserVault v = link;
+    Check(v.IsUnlocked && v.RootUuidHex.Length == 32, $"browser sees the archive open: {v.RootUuidHex}");
+    IReadOnlyList<Vault.Core.Browser.BrowserLogin> Logins(string u) { IReadOnlyList<Vault.Core.Browser.BrowserLogin> r = []; RunTask(async () => r = await v.LoginsAsync(u, "")); return r; }
+    var amazon = Logins("https://www.amazon.it/ap/signin");
+    Check(amazon.Count == 1 && amazon[0].UserName == "casa@example.com", $"logins for amazon.it: {string.Join(",", amazon.Select(l => l.Title))}");
+    Check(Logins("https://amazon.it.example.com/").Count == 0, "no logins for a look-alike site");
+    var asking = v.LinkAsync("id-key-of-the-extension"); Pump();
+    Check(main.LinkDialogOpen, "link dialog shown");
+    Shot("10-collega-browser");
+    main.LinkName = "Edge del Mac";
+    main.ApproveLinkCommand.Execute(null);
+    WaitFor(() => asking.IsCompleted); Pump();
+    Check(asking.Result == "Edge del Mac" && v.LinkKey("Edge del Mac") == "id-key-of-the-extension", $"link saved: {asking.Result}");
+    Check(VaultDatabase.Open(archive, new CompositeKey("prova-principale")).CustomData.ContainsKey("KPXC_BROWSER_Edge del Mac"), "link on disk, where KeePassXC keeps it");
+    var refused = v.LinkAsync("other"); Pump();
+    main.RefuseLinkCommand.Execute(null);
+    WaitFor(() => refused.IsCompleted);
+    Check(refused.Result is null, "refused link gives nothing");
+    // Passkeys: a site makes one (the person chooses where it goes), then signs in with it.
+    var (passkey, _) = Vault.Core.Browser.WebAuthn.Create(new Vault.Core.Browser.WebAuthn.Registration(
+        "github.com", "GitHub", "thomas-gh", "dGhvbWFz", [], true, "{}", []));
+    var saving = v.SavePasskeyAsync("https://github.com", "GitHub", passkey); Pump();
+    Check(main.ConfirmDialogOpen && main.ConfirmChoices.Count >= 1 && main.ConfirmChoices[0].Text.Contains("GitHub"),
+        $"passkey: asked where to keep it: {main.ConfirmText} [{string.Join(" | ", main.ConfirmChoices.Select(c => c.Text))}]");
+    Shot("10b-passkey-salva");
+    main.ConfirmChoice = 0;
+    main.ConfirmYesCommand.Execute(null);
+    WaitFor(() => saving.IsCompleted); Pump();
+    Check(saving.Result, "passkey saved");
+    var withKey = VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries().SingleOrDefault(e => e.Passkey?.RpId == "github.com");
+    Check(withKey is { Title: "GitHub (passkey)", UserName: "thomas-gh" } && withKey.Get("KPEX_PASSKEY_PRIVATE_KEY_PEM").StartsWith("-----BEGIN PRIVATE KEY"),
+        $"passkey on disk in KeePassXC's fields: {withKey?.Title}");
+    bool Has(string rp) { var r = false; RunTask(async () => r = await v.HasPasskeyAsync(rp, [passkey.CredentialId])); return r; }
+    Check(Has("github.com") && !Has("gitlab.com"), "the page's exclude list is checked");
+    var choosing = v.ChoosePasskeyAsync("github.com", []); Pump();
+    Check(main.ConfirmDialogOpen && main.ConfirmChoices.Count == 1, $"passkey: asked before signing in: {main.ConfirmText}");
+    Shot("10c-passkey-usa");
+    main.ConfirmYesCommand.Execute(null);
+    WaitFor(() => choosing.IsCompleted); Pump();
+    Check(choosing.Result.Key?.CredentialId == passkey.CredentialId, "passkey chosen");
+    var cancel = v.ChoosePasskeyAsync("github.com", []); Pump();
+    main.ConfirmNoCommand.Execute(null);
+    WaitFor(() => cancel.IsCompleted);
+    Check(cancel.Result.Key is null && cancel.Result.Error == Vault.Core.Browser.WebAuthn.Canceled, "passkey refused by the person");
+    WaitFor(() => true);
+    // Two questions at once (two browsers): the second waits, it never takes the place of the first.
+    var first = v.ChoosePasskeyAsync("github.com", []); Pump();
+    var firstText = main.ConfirmText;
+    var second = v.SavePasskeyAsync("https://github.com", "GitHub", passkey); Pump();
+    Check(main.ConfirmText == firstText && !second.IsCompleted, "a second question waits for the first");
+    main.ConfirmNoCommand.Execute(null);
+    WaitFor(() => first.IsCompleted); Pump();
+    Check(main.ConfirmDialogOpen && main.ConfirmText != firstText, $"then the second is asked: {main.ConfirmText}");
+    main.ConfirmNoCommand.Execute(null);
+    WaitFor(() => second.IsCompleted);
+    Check(first.Result.Key is null && !second.Result, "both refused, each on its own");
+    var none = v.ChoosePasskeyAsync("gitlab.com", []);
+    WaitFor(() => none.IsCompleted);
+    Check(none.Result.Error == Vault.Core.Browser.WebAuthn.NoLogins && !main.ConfirmDialogOpen, "no passkey for another site, nothing asked");
+    main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "GitHub (passkey)")); Pump();
+    Check(main.Detail?.Fields.Any(f => f.Label == "Passkey" && f.Value == "github.com · thomas-gh") == true
+          && main.Detail.Fields.All(f => !f.Label.StartsWith("KPEX_")), $"detail shows the passkey as one line: {string.Join(", ", main.Detail?.Fields.Select(f => f.Label) ?? [])}");
+    Shot("10d-passkey-dettaglio");
+    // The native host as the browser starts it, through the pipe to this running program.
+    var toHost = new MemoryStream();
+    var nonce = Convert.ToBase64String(new byte[24]);
+    var pub = Convert.ToBase64String(Vault.Core.Browser.NaclBox.NewKeyPair().PublicKey);
+    Vault.Core.Browser.NativeMessaging.Write(toHost, System.Text.Encoding.UTF8.GetBytes($"{{\"action\":\"change-public-keys\",\"publicKey\":\"{pub}\",\"nonce\":\"{nonce}\",\"clientID\":\"smoke\"}}"));
+    toHost.Position = 0;
+    var fromHost = new MemoryStream();
+    var hostRun = Task.Run(() => Vault.Core.Browser.NativeHost.Run(new HoldOpen(toHost, 1500), fromHost));
+    WaitFor(() => hostRun.IsCompleted);
+    fromHost.Position = 0;
+    var reply = Vault.Core.Browser.NativeMessaging.Read(fromHost) is { } r ? System.Text.Encoding.UTF8.GetString(r) : "";
+    Check(reply.Contains("\"publicKey\"") && reply.Contains("\"success\":\"true\""), $"native host answers through the pipe: {reply[..Math.Min(60, reply.Length)]}");
+}
+
+main.OpenSettingsCommand.Execute(null); Pump();
+var sv = win.GetVisualDescendants().OfType<Avalonia.Controls.ScrollViewer>().LastOrDefault(v => v.IsEffectivelyVisible && v.DataContext is SettingsViewModel);
+sv?.ScrollToEnd(); Pump();
+Shot("9-impostazioni-importa");
+// 1Password vault: after choosing it the password is asked here; a file that is not a vault is refused.
+if (sv?.DataContext is SettingsViewModel svm)
+{
+    var notVault = Path.Combine(outDir, "non-un-vault.opvault_zip");
+    File.WriteAllText(notVault, "testo");
+    svm.OpVaultPath = notVault; Pump();
+    var box = win.GetVisualDescendants().OfType<Avalonia.Controls.TextBox>()
+        .FirstOrDefault(t => t.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(t) == Loc.Instance["Import_VaultPassword"]);
+    Check(box is not null, "1Password vault password box shown");
+    svm.OpVaultPassword = "qualsiasi";
+    sv.ScrollToEnd(); Pump();
+    Shot("9b-password-1password");
+    RunTask(() => svm.ImportOpVaultCommand.ExecuteAsync(null));
+    Check(svm.ImportMessage == Loc.Instance["Import_Invalid"] && svm.AskOpVaultPassword, $"not a vault: {svm.ImportMessage}");
+    svm.CancelOpVaultCommand.Execute(null); Pump();
+    Check(!svm.AskOpVaultPassword && svm.OpVaultPassword.Length == 0, "Annulla hides the vault password");
+}
+else Check(false, "settings view model found");
+main.OpenSettingsCommand.Execute(null); Pump();
+// Folders: new, rename, delete
+main.SelectNavCommand.Execute(main.Nav[0]);
+main.NewFolderCommand.Execute(null);
+main.FolderName = "Clienti";
+RunTask(() => main.ConfirmFolderCommand.ExecuteAsync(null));
+var clienti = main.Nav.FirstOrDefault(n => n.Label == "Clienti");
+Check(clienti is not null && !main.FolderDialogOpen, "folder created");
+main.RenameFolderCommand.Execute(clienti!);
+main.FolderName = "Clienti TECH.TEAM";
+Shot("6-cartella");
+RunTask(() => main.ConfirmFolderCommand.ExecuteAsync(null));
+var renamed = main.Nav.FirstOrDefault(n => n.Label == "Clienti TECH.TEAM");
+Check(renamed is not null, "folder renamed");
+main.SelectNavCommand.Execute(renamed!);
+main.NewEntryCommand.Execute(null);
+main.Editing!.Title = "Cliente X";
+RunTask(() => main.Editing!.SaveCommand.ExecuteAsync(null));
+Check(VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries().Single(e => e.Title == "Cliente X").Group.Name == "Clienti TECH.TEAM", "new account goes in the selected folder");
+// Deleting a folder with accounts asks first: Cancel keeps it, the second time it goes.
+var asked = main.DeleteFolderCommand.ExecuteAsync(main.Nav.First(n => n.Label == "Clienti TECH.TEAM"));
+WaitFor(() => main.ConfirmDialogOpen, 300);
+Check(main.ConfirmDialogOpen && main.ConfirmText.Contains("Clienti TECH.TEAM"), $"folder delete asks: {main.ConfirmText}");
+Shot("6b-conferma");
+main.ConfirmNoCommand.Execute(null);
+WaitFor(() => asked.IsCompleted, 300);
+Check(main.Nav.Any(n => n.Label == "Clienti TECH.TEAM"), "Cancel keeps the folder");
+asked = main.DeleteFolderCommand.ExecuteAsync(main.Nav.First(n => n.Label == "Clienti TECH.TEAM"));
+WaitFor(() => main.ConfirmDialogOpen, 300);
+main.ConfirmYesCommand.Execute(null);
+RunTask(() => asked);
+Check(main.Nav.All(n => n.Label != "Clienti TECH.TEAM") && main.Rows.All(r => r.Title != "Cliente X"), "folder deleted with its account");
+// History: restore the leaked password version, then put back the new one
+main.SelectNavCommand.Execute(main.Nav[0]);
+main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Banca Esempio"));
+var d = main.Detail!;
+Check(d.HasHistory && d.History[0].Password == "password1", $"history newest first: {string.Join(",", d.History.Select(h => h.Password))}");
+d.ShowHistory = true; d.History[0].Revealed = true;
+Shot("7-versioni");
+RunTask(() => d.History[0].Restore.ExecuteAsync(null));
+Check(main.Detail!.Entry.Password == "password1" && (!leaks || main.Detail.Warning is not null), "old version restored, warning back");
+RunTask(() => main.Detail!.History[0].Restore.ExecuteAsync(null));
+Check(main.Detail!.Entry.Password == generated, "newer version restored again");
+// Another program changes the file while it is open
+var cli = new[] { "/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli", "/usr/bin/keepassxc-cli", @"C:\Program Files\KeePassXC\keepassxc-cli.exe" }.FirstOrDefault(File.Exists);
+if (cli is not null) {
+var psi = new System.Diagnostics.ProcessStartInfo(cli) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+foreach (var a1 in new[] { "add", "-q", "-u", "kx", "-p", archive, "Aggiunta da KeePassXC" }) psi.ArgumentList.Add(a1);
+using (var p1 = System.Diagnostics.Process.Start(psi)!) { p1.StandardInput.Write("prova-principale\nsegreta-kx\n"); p1.StandardInput.Close(); p1.WaitForExit(); }
+WaitFor(() => main.Rows.Any(r => r.Title == "Aggiunta da KeePassXC"), 800);
+Console.WriteLine($"timer joined it by itself: {main.Rows.Any(r => r.Title == "Aggiunta da KeePassXC")}");
+RunTask(() => main.CheckDiskAsync());
+Check(main.Rows.Any(r => r.Title == "Aggiunta da KeePassXC"), "account added by KeePassXC appears while open");
+} else Console.WriteLine("KeePassXC not installed: step skipped");
+// Auto-lock: not before the minutes set, then yes
+shell.LockIfIdle(DateTime.UtcNow.AddMinutes(4));
+Check(shell.CurrentPage is MainViewModel, "not locked after 4 minutes");
+// A page waiting for a passkey when the archive locks: it is told no, nothing stays waiting.
+Task<(Vault.Core.Browser.Passkey? Key, int Error)> waiting;
+using (var lockLink = new Vault.App.Services.BrowserLink(shell))
+{
+    waiting = ((Vault.Core.Browser.IBrowserVault)lockLink).ChoosePasskeyAsync("github.com", []); Pump();
+    Check(((MainViewModel)shell.CurrentPage).ConfirmDialogOpen, "passkey question open before the lock");
+    shell.LockIfIdle(DateTime.UtcNow.AddMinutes(6));
+    WaitFor(() => waiting.IsCompleted);
+}
+Check(shell.CurrentPage is UnlockViewModel, "locked after 6 minutes without use");
+Check(waiting.IsCompleted && waiting.Result.Key is null && waiting.Result.Error == Vault.Core.Browser.WebAuthn.Canceled, "the waiting page is answered at the lock");
+// Lock and reopen from disk
+shell.Lock();
+Check(shell.CurrentPage is UnlockViewModel, "locked");
+var reopened = VaultDatabase.Open(archive, new CompositeKey("prova-principale"));
+var b = reopened.Entries().First(e => e.Title == "Banca Esempio");
+Console.WriteLine($"disk: pw={(b.Password == generated ? "generated" : b.Password)} history=[{string.Join(", ", b.History.Select(h => (h.Password == generated ? "generated" : h.Password) + "@" + h.Modified.ToString("HH:mm:ss")))}]");
+Check(b.Password == generated && b.History.Any(h => h.Password == "password1"), "on disk: new password, old one in history");
+Check(reopened.Entries().Any(e => e.Title == "Nuovo sito") && reopened.Entries(true).First(e => e.Title == "Trenitalia").IsInRecycleBin, "on disk: new entry, deleted one in bin");
+// The master password changed by another computer while the archive is open: said, never a silent failure.
+shell.ShowUnlock(archive);
+var u3 = (UnlockViewModel)shell.CurrentPage;
+u3.Password = "prova-principale";
+u3.UnlockCommand.Execute(null);
+WaitFor(() => shell.CurrentPage is MainViewModel, 1500);
+var m3 = (MainViewModel)shell.CurrentPage;
+var other = VaultDatabase.Open(archive, new CompositeKey("prova-principale"));
+other.ChangeKey(new CompositeKey("cambiata-altrove"));
+other.Save();
+m3.Database.Root.AddEntry("Dopo il cambio", "x", "y");
+RunTask(() => m3.CommitAsync(null));
+Check(m3.SaveError == Loc.Instance["Main_KeyChangedOnDisk"], "master password changed elsewhere: the bar says so: " + m3.SaveError);
+shell.Lock();
+
+// ============================== Company server: account, organization, reserved collection, colleague, import
+string? serverDll = null;
+for (var dirUp = new DirectoryInfo(AppContext.BaseDirectory); dirUp is not null && serverDll is null; dirUp = dirUp.Parent)
+    if (File.Exists(Path.Combine(dirUp.FullName, "src/Vault.Server/bin/Debug/net10.0/Vault.Server.dll"))) serverDll = Path.Combine(dirUp.FullName, "src/Vault.Server/bin/Debug/net10.0/Vault.Server.dll");
+if (serverDll is null) Console.WriteLine("Server not built (dotnet build src/Vault.Server): step skipped");
+else
+{
+    var port = 18000 + Random.Shared.Next(1000);
+    var url = $"http://127.0.0.1:{port}";
+    var spsi = new System.Diagnostics.ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+    spsi.ArgumentList.Add(serverDll);
+    spsi.Environment["ASPNETCORE_URLS"] = url;
+    spsi.Environment["PK_DATA"] = Path.Combine(outDir, "server-data");
+    spsi.Environment["PK_ADMIN_TOKEN"] = "smoke-admin";
+    spsi.Environment["PK_PUBLIC_URL"] = url;
+    if (Directory.Exists(spsi.Environment["PK_DATA"])) Directory.Delete(spsi.Environment["PK_DATA"]!, true);
+    using var server = System.Diagnostics.Process.Start(spsi)!;
+    server.OutputDataReceived += (_, _) => { }; server.ErrorDataReceived += (_, _) => { };
+    server.BeginOutputReadLine(); server.BeginErrorReadLine();
+    try
+    {
+        using var probe = new HttpClient();
+        // (no await here: this thread runs the interface and is not pumping while it waits)
+        for (var i = 0; i < 100; i++) { try { if (probe.GetAsync(url + "/alive").ConfigureAwait(false).GetAwaiter().GetResult().IsSuccessStatusCode) break; } catch (HttpRequestException) { } Thread.Sleep(100); }
+        async Task Invite(string email)
+        {
+            using var admin = new HttpClient(new HttpClientHandler { UseCookies = true, AllowAutoRedirect = false }) { BaseAddress = new Uri(url) };
+            await admin.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "smoke-admin" }));
+            await admin.PostAsync("/admin/invite", new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = email }));
+        }
+        RunTask(() => Invite("anna@esempio.it"));
+        const string spw = "cavallo-batteria-graffetta-2026";
+
+        // The owner creates her account from the unlock screen.
+        shell.ShowUnlock(null);
+        var su = (UnlockViewModel)shell.CurrentPage;
+        su.UseServerCommand.Execute(null);
+        su.ServerUrl = "https://vault azienda.it:abc"; su.ServerEmail = "anna@esempio.it"; su.Password = spw;
+        su.UnlockCommand.Execute(null);
+        WaitFor(() => !su.IsBusy && su.Error is not null, 500);
+        Check(su.Error == Loc.Instance["Server_BadAddress"] && shell.CurrentPage == su, "malformed address: a message, no crash: " + su.Error);
+        su.ServerUrl = url; su.ServerEmail = "anna@esempio.it"; su.Password = spw;
+        su.ToggleCreateAccountCommand.Execute(null);
+        su.RepeatPassword = spw;
+        su.ServerName = "Anna Verdi";
+        Shot("20-server-nuovo-account");
+        su.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su.IsBusy && su.Error is not null), 3000);
+        Check(shell.CurrentPage is MainViewModel { IsServer: true }, $"account created and signed in on the server {su.Error}");
+        var sm = (MainViewModel)shell.CurrentPage;
+        Check(sm.FileName.Contains("anna@esempio.it"), "title shows the account: " + sm.FileName);
+
+        // Organization from the Company panel, a reserved collection.
+        sm.OpenCompanyCommand.Execute(null);
+        var co = sm.CompanyPanel!;
+        WaitFor(() => !co.Busy);
+        Check(co.CanCreate, "no organization yet: offered to create one");
+        co.NewOrgName = "TECH.TEAM"; co.FirstCollection = "Clienti";
+        RunTask(() => co.CreateOrganizationCommand.ExecuteAsync(null));
+        WaitFor(() => !co.Busy);
+        Check(co.ShowAdmin && co.Collections.Any(c => c.Name == "Clienti"), $"organization created, owner is admin: {co.Message}");
+        co.NewCollectionName = "Banche"; co.NewCollectionReserved = true;
+        RunTask(() => co.CreateCollectionCommand.ExecuteAsync(null));
+        WaitFor(() => !co.Busy);
+        Check(co.Collections.Any(c => c.Name == "Banche" && c.Reserved), "reserved collection created");
+        co.InviteEmails = "marco@esempio.it";
+        foreach (var pk in co.InvitePicks) { pk.Selected = true; pk.ReadOnly = pk.Name == "Banche"; }
+        RunTask(() => co.InviteCommand.ExecuteAsync(null));
+        WaitFor(() => !co.Busy);
+        Check(co.Members.Any(m => m.Email == "marco@esempio.it"), "colleague invited");
+        Check(co.IsOwner && co.OnlyAdminsCreate && co.AdminsSeeAll, "owner sees the two collection rules, both on");
+        Shot("21-azienda");
+        co.CloseCommand.Execute(null);
+        Check(sm.Nav.Any(n => n.Label == "TECH.TEAM") && sm.Nav.Any(n => n.Label == "Banche"), "organization and collections in the sidebar");
+
+        // Accounts in the collections, saved to the server.
+        var bancheNav = sm.Nav.First(n => n.Label == "Banche");
+        bancheNav.Group!.AddEntry("Banca aziendale", "tt-azienda", "segreto-banca-2026", "https://banca.it", "codici in cassaforte");
+        sm.Nav.First(n => n.Label == "Clienti").Group!.AddEntry("Gestionale", "admin", "pw-gestionale", "https://gest.it");
+        RunTask(() => sm.CommitAsync(null));
+        Check(sm.SaveError is null, $"saved to the server {sm.SaveError}");
+
+        // KeePass import into a collection, from Settings.
+        var kp = Path.Combine(outDir, "vecchio.kdbx");
+        var old = VaultDatabase.Create("Vecchio", new CompositeKey("vecchia"), Kdf.NewArgon2id(iterations: 2, memory: 8 << 20));
+        old.Root.AddGroup("Fornitori").AddEntry("Fornitore", "f", "pw-fornitore", "https://fornitore.it");
+        old.Save(kp);
+        sm.OpenSettingsCommand.Execute(null);
+        var st = sm.SettingsPanel!;
+        Check(st.IsServer && !st.IsFile, "settings know the archive is on a server");
+        Check(st.DisplayName == "Anna Verdi", "the name given at sign-up shows in Settings: " + st.DisplayName);
+        st.DisplayName = "Anna Verdi Bianchi";
+        RunTask(() => st.SaveNameCommand.ExecuteAsync(null));
+        Check(st.NameMessage == Loc.Instance["Settings_NameSaved"] && sm.Server!.Account.Name == "Anna Verdi Bianchi", "name changed from Settings: " + st.NameMessage);
+        st.SelectedTarget = st.ImportTargets.First(t => t.Name.EndsWith("Clienti"));
+        // A change of language renames the places, the chosen one stays chosen.
+        var langBefore = st.SelectedLanguage;
+        st.SelectedLanguage = st.Languages.First(l => l.Code == "en");
+        Check(st.ImportTargets[0].Name == "Personal" && st.SelectedTarget?.Name.EndsWith("Clienti") == true,
+            $"import places follow the language: {st.ImportTargets[0].Name}, {st.SelectedTarget?.Name}");
+        st.SelectedLanguage = langBefore;
+        Check(st.ImportTargets[0].Name == Loc.Instance["Import_ToPersonal"], "and back: " + st.ImportTargets[0].Name);
+        st.KeePassPath = kp; st.KeePassPassword = "vecchia";
+        RunTask(() => st.ImportKeePassArchiveCommand.ExecuteAsync(null));
+        Check(st.ImportMessage?.Contains('1') == true && sm.SaveError is null, "KeePass archive imported onto the server: " + st.ImportMessage);
+        Shot("22-importa-keepass");
+        st.CloseCommand.Execute(null);
+
+        // The colleague creates his account (from his Passwordkept, here through the library), the owner confirms him.
+        RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "marco@esempio.it", spw + "-marco", "Marco Rossi"));
+        sm.OpenCompanyCommand.Execute(null);
+        co = sm.CompanyPanel!;
+        WaitFor(() => !co.Busy && co.Members.Count > 1);
+        var marcoRow = co.Members.First(m => m.Email == "marco@esempio.it");
+        Check(marcoRow.Title == "Marco Rossi" && marcoRow.HasName, "the colleague's name next to his e-mail: " + marcoRow.Title);
+        Check(co.Members.First(m => m.IsOwner).Title == "Anna Verdi Bianchi", "the owner's new name in the members");
+        Check(marcoRow.CanConfirm, "colleague waits for confirmation: " + marcoRow.StatusText);
+        RunTask(() => marcoRow.ConfirmCommand.ExecuteAsync(null));
+        WaitFor(() => !co.Busy);
+        Check(co.Members.First(m => m.Email == "marco@esempio.it").StatusText == Loc.Instance["Company_StatusConfirmedPq"], "colleague confirmed with the post-quantum keys");
+        // Rules off: the colleague makes his own collections; the owner sees them only when added.
+        co.OnlyAdminsCreate = false;
+        WaitFor(() => !co.Busy && co.Message == Loc.Instance["Company_RulesSaved"], 1500);
+        Check(co.Message == Loc.Instance["Company_RulesSaved"] && !co.OnlyAdminsCreate, "rule saved: anyone makes collections: " + co.Message);
+        co.CloseCommand.Execute(null);
+
+        // The colleague signs in from the unlock screen: sees the reserved item read-only, its secrets fetched when opened.
+        shell.Lock();
+        var su2 = (UnlockViewModel)shell.CurrentPage;
+        Check(su2.ServerMode && su2.ServerEmail == "anna@esempio.it", "lock goes back to the server sign-in");
+        su2.ServerEmail = "marco@esempio.it"; su2.Password = spw + "-marco";
+        su2.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su2.IsBusy && su2.Error is not null), 3000);
+        var mm = (MainViewModel)shell.CurrentPage;
+        using (var link2 = new Vault.App.Services.BrowserLink(shell))
+        {
+            IReadOnlyList<Vault.Core.Browser.BrowserLogin> bl = [];
+            RunTask(async () => bl = await ((Vault.Core.Browser.IBrowserVault)link2).LoginsAsync("https://banca.it/login", ""));
+            Check(bl.Any(l => l.Password == "segreto-banca-2026"), "browser fills a reserved item, fetched from the server");
+        }
+        mm.SelectNavCommand.Execute(mm.Nav.First(n => n.Label == "Banche"));
+        mm.SelectRowCommand.Execute(mm.Rows.First(r => r.Title == "Banca aziendale"));
+        WaitFor(() => mm.Detail?.Fields.Any(f => f.Value == "segreto-banca-2026") == true, 1000);
+        Check(mm.Detail?.Fields.Any(f => f.Value == "segreto-banca-2026") == true, "reserved item: password fetched when opened");
+        Check(mm.Detail is { CanEdit: false, CanChange: false } && mm.Detail.AccessNote?.Contains("TECH.TEAM") == true, "read-only for the colleague: " + mm.Detail?.AccessNote);
+        mm.OpenCompanyCommand.Execute(null);
+        var mco = mm.CompanyPanel!;
+        WaitFor(() => !mco.Busy && mco.Collections.Count > 0);
+        Check(!mco.ShowAdmin && mco.ShowCollections && mco.CanCreateCollection, "colleague: collections shown, may make one");
+        mco.NewCollectionName = "Marco e Anna";
+        RunTask(() => mco.CreateCollectionCommand.ExecuteAsync(null));
+        WaitFor(() => !mco.Busy);
+        var own = mco.Collections.FirstOrDefault(c => c.Name == "Marco e Anna");
+        Check(own is { CanManage: true }, $"colleague made his collection and manages it: {mco.Message}");
+        RunTask(() => own!.ToggleExpandedCommand.ExecuteAsync(null));
+        WaitFor(() => own!.People.Count > 1);
+        Check(own!.People.Any(p => p.Label == "Anna Verdi Bianchi · anna@esempio.it"), "people of a collection show the name: " + string.Join(", ", own.People.Select(p => p.Label)));
+        foreach (var p in own!.People) p.Selected = true;
+        Shot("24-persone-raccolta");
+        RunTask(() => own.SavePeopleCommand.ExecuteAsync(null));
+        WaitFor(() => !mco.Busy);
+        Check(mco.Message == Loc.Instance["Company_Saved"], "people of the collection saved: " + mco.Message);
+        mco.CloseCommand.Execute(null);
+        // The owner changes the rules elsewhere: the page opened right after shows them, and an open page follows them.
+        var annaAcc = RunTaskOf(() => Vault.Core.Server.ServerAccount.SignInAsync(url, "anna@esempio.it", spw, "smoke-anna", "Smoke"));
+        RunTask(() => new Vault.Core.Server.ServerVault(annaAcc).LoadAsync());
+        var annaOrg = annaAcc.Orgs.Values.Single();
+        RunTask(() => new Vault.Core.Server.ServerAdmin(annaAcc).SetCollectionRulesAsync(annaOrg, true, true));
+        mm.OpenCompanyCommand.Execute(null);
+        mco = mm.CompanyPanel!;
+        WaitFor(() => !mco.Busy && mco.Collections.Count > 0);
+        Check(!mco.CanCreateCollection, "page opened right after the change: only administrators make collections now");
+        RunTask(() => new Vault.Core.Server.ServerAdmin(annaAcc).SetCollectionRulesAsync(annaOrg, false, true));
+        RunTask(() => mm.CatchUpWithServerAsync());
+        Check(mco.CanCreateCollection, "open page follows the rules at the next look at the server");
+        mco.CloseCommand.Execute(null);
+        Shot("23-collega-riservata");
+        mm.SelectNavCommand.Execute(mm.Nav.First(n => n.Label == "Clienti"));
+        Check(mm.Rows.Any(r => r.Title == "Fornitore") && !mm.Nav.Any(n => n.Label == "Fornitori"), "imported account straight into the collection, seen by the colleague");
+        shell.Lock();
+
+        // Luca, invited only from the console: the organization exists, he is not offered to create another.
+        RunTask(() => Invite("luca@esempio.it"));
+        RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "luca@esempio.it", spw + "-luca", null));
+        var su3 = (UnlockViewModel)shell.CurrentPage;
+        su3.ServerEmail = "luca@esempio.it"; su3.Password = spw + "-luca";
+        su3.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su3.IsBusy && su3.Error is not null), 3000);
+        var lm = (MainViewModel)shell.CurrentPage;
+        lm.OpenCompanyCommand.Execute(null);
+        var lco = lm.CompanyPanel!;
+        WaitFor(() => !lco.Busy);
+        Check(lco.IsOutside && !lco.CanCreate && !lco.IsWaiting, "outside the organization: told it exists, no Create");
+        Shot("25-fuori-organizzazione");
+        // Invited from the Company page: his open page shows it at the next look, without signing in again.
+        RunTask(() => new Vault.Core.Server.ServerAdmin(annaAcc).InviteAsync(annaOrg, ["luca@esempio.it"], 2, []));
+        RunTask(() => lm.CatchUpWithServerAsync());
+        Check(lco.IsWaiting && !lco.IsOutside && !lco.CanCreate, "invitation seen on the open page");
+        lco.CloseCommand.Execute(null);
+        shell.Lock();
+    }
+    finally
+    {
+        try { server.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+    }
+}
+
+Console.WriteLine(fails == 0 ? "ALL OK" : $"{fails} FAILED");
+return fails == 0 ? 0 : 1;
+
+
+/// <summary>Standard input that stays open a while after the last message, as the browser keeps it.</summary>
+sealed class HoldOpen(Stream inner, int ms) : Stream
+{
+    public override int Read(byte[] buffer, int offset, int count) { var n = inner.Read(buffer, offset, count); if (n == 0) Thread.Sleep(ms); return n; }
+    public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+    public override long Length => inner.Length; public override long Position { get => inner.Position; set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override long Seek(long o, SeekOrigin so) => throw new NotSupportedException();
+    public override void SetLength(long v) => throw new NotSupportedException();
+    public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
+}

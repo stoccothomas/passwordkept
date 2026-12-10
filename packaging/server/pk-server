@@ -1,0 +1,209 @@
+#!/bin/bash
+# Passwordkept Server - password manager
+# Original project by Stocco Thomas, TECH.TEAM Informatica
+# SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+#
+# pk-server: manages a Passwordkept Server installed by install.sh.
+#   status | logs [service] | start | stop | restart | update [version] | backup | restore <folder> [--yes]
+#   renew [--force] | token | uninstall [--purge] [--yes]
+set -euo pipefail
+
+CONF="${PK_CONF:-/etc/passwordkept/server.conf}"
+[ -r "$CONF" ] || { echo "pk-server: $CONF not found: is Passwordkept Server installed?" >&2; exit 1; }
+# shellcheck source=/dev/null
+. "$CONF"
+: "${PK_DIR:?}" "${PK_ETC:?}" "${PK_NAME:?}" "${CERT_MODE:?}"
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/passwordkept}"
+BACKUP_KEEP="${BACKUP_KEEP:-14}"
+LEGO_IMAGE="${LEGO_IMAGE:-goacme/lego:v5.9.0}"
+APP_UID=1654
+PROJECT=passwordkept-server
+
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in it*) IT=1 ;; *) IT=0 ;; esac
+say() { if [ "$IT" = 1 ]; then echo "$1"; else echo "$2"; fi; }
+die() { say "pk-server: $1" "pk-server: $2" >&2; exit 1; }
+
+dc() { docker compose --project-name "$PROJECT" --project-directory "$PK_DIR" -f "$PK_DIR/compose.yml" --env-file "$PK_DIR/.env" "$@"; }
+env_get() { sed -n "s/^$1=//p" "$PK_DIR/.env" | tail -1; }
+env_set() {
+  if grep -q "^$1=" "$PK_DIR/.env"; then sed -i "s|^$1=.*|$1=$2|" "$PK_DIR/.env"; else echo "$1=$2" >> "$PK_DIR/.env"; fi
+}
+image() { echo "$(env_get PK_IMAGE):$(env_get PK_VERSION)"; }
+confirm() { # confirm "question it" "question en": true on y/s
+  local a=""
+  if [ "${YES:-0}" = 1 ]; then return 0; fi
+  [ -r /dev/tty ] || return 1
+  if [ "$IT" = 1 ]; then printf '%s [s/N] ' "$1" > /dev/tty; else printf '%s [y/N] ' "$2" > /dev/tty; fi
+  read -r a < /dev/tty || true
+  case "$a" in [sSyY]*) return 0 ;; *) return 1 ;; esac
+}
+
+wait_healthy() {
+  local id state
+  for _ in $(seq 1 90); do
+    id=$(dc ps -q server 2>/dev/null || true)
+    if [ -n "$id" ]; then
+      state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null || true)
+      [ "$state" = healthy ] && { say "Il server risponde." "The server is answering."; return 0; }
+      [ "$state" = unhealthy ] && break
+    fi
+    sleep 2
+  done
+  dc logs --tail 40 server >&2 || true
+  die "il server non risponde: vedi il registro qui sopra." "the server is not answering: see the log above."
+}
+
+# Puts a certificate and its key where the server reads them, readable by the server only. 0: changed, 1: same.
+install_cert() {
+  local crt="$1" key="$2" dir="$PK_DIR/certs"
+  mkdir -p "$dir"; chmod 755 "$dir"
+  if [ -f "$dir/server.crt" ] && cmp -s "$crt" "$dir/server.crt" && cmp -s "$key" "$dir/server.key"; then return 1; fi
+  install -m 644 -o "$APP_UID" -g "$APP_UID" "$crt" "$dir/server.crt.new"
+  install -m 600 -o "$APP_UID" -g "$APP_UID" "$key" "$dir/server.key.new"
+  mv -f "$dir/server.crt.new" "$dir/server.crt"; mv -f "$dir/server.key.new" "$dir/server.key"
+  return 0
+}
+
+days_left() { # days of validity left of the installed certificate (0 if none)
+  local end
+  end=$(openssl x509 -enddate -noout -in "$PK_DIR/certs/server.crt" 2>/dev/null | cut -d= -f2) || { echo 0; return; }
+  [ -n "$end" ] || { echo 0; return; }
+  echo $(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+}
+
+self_signed() {
+  local tmp; tmp=$(mktemp -d)
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN=$PK_NAME" \
+    -addext "subjectAltName=DNS:$PK_NAME" -keyout "$tmp/k" -out "$tmp/c" 2>/dev/null
+  local rc=0; install_cert "$tmp/c" "$tmp/k" || rc=$?
+  rm -rf "$tmp"; return $rc
+}
+
+lego_run() {
+  local args=(run --path /data --email "$ACME_EMAIL" --dns "$ACME_PROVIDER" -d "$PK_NAME")
+  [ "${ACME_TOS_ACCEPTED:-no}" = yes ] || die "condizioni di Let's Encrypt non accettate: rilancia install.sh." "Let's Encrypt terms not accepted: run install.sh again."
+  args+=(--accept-tos)
+  [ -n "${ACME_WAIT:-}" ] && [ "${ACME_WAIT}" != 0 ] && args+=(--dns.propagation.wait "$ACME_WAIT")
+  [ -n "${ACME_SERVER:-}" ] && args+=(--server "$ACME_SERVER")
+  [ "${FORCE:-0}" = 1 ] && args+=(--renew-force)
+  mkdir -p "$PK_ETC/acme"; chmod 700 "$PK_ETC/acme"
+  docker run --rm --env-file "$PK_ETC/acme.env" -v "$PK_ETC/acme:/data" "$LEGO_IMAGE" "${args[@]}"
+}
+
+cmd_renew() {
+  local changed=1 crt key
+  case "$CERT_MODE" in
+    letsencrypt)
+      say "Controllo il certificato di $PK_NAME con Let's Encrypt..." "Checking the certificate of $PK_NAME with Let's Encrypt..."
+      lego_run
+      crt=$(find "$PK_ETC/acme" -path "*/certificates/$PK_NAME.crt" | head -1)
+      key=$(find "$PK_ETC/acme" -path "*/certificates/$PK_NAME.key" | head -1)
+      [ -n "$crt" ] && [ -n "$key" ] || die "lego non ha scritto il certificato." "lego wrote no certificate."
+      install_cert "$crt" "$key" && changed=0 ;;
+    own)
+      [ -r "$CERT_FILE" ] && [ -r "$KEY_FILE" ] || die "non trovo $CERT_FILE o $KEY_FILE." "cannot read $CERT_FILE or $KEY_FILE."
+      install_cert "$CERT_FILE" "$KEY_FILE" && changed=0 ;;
+    selfsigned)
+      if [ "${FORCE:-0}" = 1 ] || [ "$(days_left)" -lt 30 ]; then self_signed && changed=0; fi ;;
+    *) die "modo del certificato sconosciuto: $CERT_MODE" "unknown certificate mode: $CERT_MODE" ;;
+  esac
+  if [ $changed = 0 ]; then
+    say "Certificato nuovo installato (valido ancora $(days_left) giorni)." "New certificate installed (valid $(days_left) more days)."
+    if [ -n "$(dc ps -q server 2>/dev/null)" ]; then dc restart server; wait_healthy; fi
+  else
+    say "Il certificato non è cambiato (valido ancora $(days_left) giorni)." "The certificate did not change (valid $(days_left) more days)."
+  fi
+}
+
+cmd_status() {
+  dc ps
+  say "Indirizzo: $(env_get PK_PUBLIC_URL)  ·  console: $(env_get PK_PUBLIC_URL)/admin" "Address: $(env_get PK_PUBLIC_URL)  ·  console: $(env_get PK_PUBLIC_URL)/admin"
+  say "Immagine: $(image)" "Image: $(image)"
+  say "Certificato ($CERT_MODE): valido ancora $(days_left) giorni." "Certificate ($CERT_MODE): valid $(days_left) more days."
+  if [ -d /run/systemd/system ]; then systemctl list-timers --no-pager 'pk-server-*' || true; fi
+  local last; last=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -1)
+  say "Ultima copia: ${last:-nessuna}" "Last backup: ${last:-none}"
+}
+
+cmd_update() {
+  [ -n "${1:-}" ] && env_set PK_VERSION "$1"
+  say "Scarico $(image)..." "Downloading $(image)..."
+  if ! dc pull server; then
+    docker image inspect "$(image)" >/dev/null 2>&1 || die "non riesco a scaricare $(image)." "cannot download $(image)."
+    say "Non scaricata: uso quella già presente su questo computer." "Not downloaded: using the one already on this computer."
+  fi
+  dc up -d
+  wait_healthy
+}
+
+cmd_backup() {
+  local ts d vol
+  ts=$(date +%Y%m%d-%H%M%S); d="$BACKUP_DIR/$ts"; vol="$(env_get PK_DATA_VOLUME)"
+  mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"; mkdir -m 700 "$d"
+  dc exec -T db pg_dump -U passwordkept -Fc passwordkept > "$d/db.dump"
+  docker run --rm -v "$vol:/data:ro" --entrypoint tar "$(image)" czf - -C /data . > "$d/data.tar.gz"
+  tar czf "$d/config.tar.gz" -C / "${PK_DIR#/}/.env" "${PK_DIR#/}/certs" "${PK_ETC#/}" 2>/dev/null
+  chmod 600 "$d"/*
+  say "Copia fatta: $d" "Backup made: $d"
+  # Keep the newest BACKUP_KEEP
+  find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' | sort | head -n -"$BACKUP_KEEP" | xargs -r rm -rf
+}
+
+cmd_restore() {
+  local d="${1:-}" vol; vol="$(env_get PK_DATA_VOLUME)"
+  [ -n "$d" ] && [ -f "$d/db.dump" ] && [ -f "$d/data.tar.gz" ] || die "uso: pk-server restore <cartella della copia>" "usage: pk-server restore <backup folder>"
+  confirm "Ripristino $d: i dati attuali del server vengono sostituiti. Procedo?" "Restore $d: the current data of the server is replaced. Go on?" || die "annullato." "cancelled."
+  dc stop server
+  dc exec -T db psql -U passwordkept -d postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE IF EXISTS passwordkept WITH (FORCE)" -c "CREATE DATABASE passwordkept OWNER passwordkept" >/dev/null
+  dc exec -T db pg_restore -U passwordkept -d passwordkept --no-owner < "$d/db.dump"
+  docker run --rm -i --user 0 -v "$vol:/data" --entrypoint sh "$(image)" \
+    -c "find /data -mindepth 1 -delete && tar xzf - -C /data && chown -R $APP_UID:$APP_UID /data" < "$d/data.tar.gz"
+  dc start server
+  wait_healthy
+  say "Ripristinato da $d." "Restored from $d."
+}
+
+cmd_uninstall() {
+  local purge=0; for a in "$@"; do [ "$a" = --purge ] && purge=1; done
+  if [ $purge = 1 ]; then
+    confirm "Tolgo Passwordkept Server e CANCELLO tutti i suoi dati (le copie in $BACKUP_DIR restano). Procedo?" \
+      "Remove Passwordkept Server and DELETE all its data (the backups in $BACKUP_DIR stay). Go on?" || die "annullato." "cancelled."
+    dc down -v
+  else
+    confirm "Tolgo Passwordkept Server? I dati restano e una nuova installazione li ritrova." \
+      "Remove Passwordkept Server? The data stays and a new installation finds it again." || die "annullato." "cancelled."
+    dc down
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl disable --now pk-server-renew.timer pk-server-backup.timer 2>/dev/null || true
+    rm -f /etc/systemd/system/pk-server-renew.* /etc/systemd/system/pk-server-backup.*
+    systemctl daemon-reload
+  fi
+  [ $purge = 1 ] && rm -rf "$PK_DIR" "$PK_ETC"
+  rm -f /usr/local/sbin/pk-server
+  say "Fatto." "Done."
+}
+
+YES=0; FORCE=0; ARGS=()
+for a in "$@"; do
+  case "$a" in --yes|-y) YES=1 ;; --force) FORCE=1 ;; *) ARGS+=("$a") ;; esac
+done
+set -- "${ARGS[@]+"${ARGS[@]}"}"
+[ "$(id -u)" = 0 ] || die "va lanciato da root (sudo pk-server ...)." "run it as root (sudo pk-server ...)."
+
+case "${1:-status}" in
+  status) cmd_status ;;
+  logs) dc logs -f --tail 200 "${2:-server}" ;;
+  start) dc up -d; wait_healthy ;;
+  stop) dc stop ;;
+  restart) dc restart server; wait_healthy ;;
+  update) cmd_update "${2:-}" ;;
+  backup) cmd_backup ;;
+  restore) cmd_restore "${2:-}" ;;
+  renew) cmd_renew ;;
+  token) env_get PK_ADMIN_TOKEN ;;
+  uninstall) shift; cmd_uninstall "$@" ;;
+  -h|--help|help) sed -n '6,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "comando sconosciuto: $1 (pk-server help)" "unknown command: $1 (pk-server help)" ;;
+esac

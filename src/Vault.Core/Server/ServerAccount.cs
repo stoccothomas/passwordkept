@@ -1,0 +1,221 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Vault.Core.Bitwarden;
+
+namespace Vault.Core.Server;
+
+/// <summary>An organization the user belongs to, with its keys when the user has been confirmed.</summary>
+public sealed class OrgInfo
+{
+    public Guid Id { get; init; }
+    public Guid MemberId { get; init; }
+    public string Name { get; init; } = "";
+    /// <summary>0 owner, 1 admin, 2 user, 3 manager.</summary>
+    public int Type { get; init; }
+    /// <summary>0 invited, 1 accepted (waits for an administrator), 2 confirmed.</summary>
+    public int Status { get; init; }
+    /// <summary>The key of the items the Bitwarden apps see too.</summary>
+    public SymmetricKey? Key { get; set; }
+    /// <summary>The key of the reserved collections: only ever handed over with ML-KEM.</summary>
+    public SymmetricKey? ReservedKey { get; set; }
+    /// <summary>Whether this user received the keys post-quantum (ML-KEM) or only through RSA.</summary>
+    public bool HasPqKeys { get; set; }
+    /// <summary>Some member of the organization holds the reserved key already (as the server tells).</summary>
+    public bool ReservedKeyExists { get; init; }
+    /// <summary>Only owners and administrators make collections.</summary>
+    public bool LimitCollectionCreation { get; init; } = true;
+    /// <summary>Owners and administrators reach every collection.</summary>
+    public bool AdminSeesAll { get; init; } = true;
+    public bool IsOwner => Type == 0;
+    /// <summary>This user reaches every collection of the organization.</summary>
+    public bool SeesAll => IsAdmin && AdminSeesAll;
+    /// <summary>This user may make collections.</summary>
+    public bool CanCreateCollections => IsAdmin || !LimitCollectionCreation;
+    public bool IsAdmin => Type is 0 or 1;
+    public bool IsConfirmed => Status == 2;
+}
+
+/// <summary>
+/// A signed-in account on a Passwordkept Server: the keys opened on this computer, never sent anywhere.
+/// The master key is derived here; the server receives only a hash of it.
+/// </summary>
+public sealed class ServerAccount : IDisposable
+{
+    public ServerApi Api { get; }
+    public string Email { get; }
+    public SymmetricKey UserKey { get; }
+    internal byte[]? RsaPrivateKey { get; private set; }
+    internal byte[]? PqSeed { get; private set; }
+    public byte[]? PqPublicKey { get; private set; }
+    /// <summary>Whether the server lets the Bitwarden apps in (then RSA copies of the organization key exist).</summary>
+    public bool BitwardenApps { get; private set; }
+    public Guid UserId { get; private set; }
+    public Dictionary<Guid, OrgInfo> Orgs { get; } = [];
+    /// <summary>The server has its organization already (one per server), whether or not this user is in it.</summary>
+    public bool OrganizationExists { get; private set; }
+    /// <summary>The name shown to colleagues next to the e-mail; null when none was given.</summary>
+    public string? Name { get; private set; }
+
+    /// <summary>The longest name the server keeps, as in the Bitwarden apps.</summary>
+    public const int MaxNameLength = 50;
+
+    /// <summary>A name as the server keeps it: trimmed, empty means none.</summary>
+    public static string? CleanName(string? name)
+    {
+        var n = name?.Trim() ?? "";
+        return n.Length == 0 ? null : n.Length > MaxNameLength ? n[..MaxNameLength] : n;
+    }
+
+    /// <summary>Changes the name shown to colleagues; an empty one removes it.</summary>
+    public async Task SetNameAsync(string? name)
+    {
+        var clean = CleanName(name);
+        var profile = await Api.PutAsync("api/accounts/profile", new { name = clean ?? "" });
+        Name = profile?["name"]?.ToString() is { Length: > 0 } n ? n : null;
+    }
+
+    private ServerAccount(ServerApi api, string email, SymmetricKey userKey)
+    {
+        Api = api;
+        Email = email;
+        UserKey = userKey;
+    }
+
+    /// <summary>The key derivation of new accounts: Argon2id, 64 MiB, 3 passes, 4 lanes.</summary>
+    public static KdfSettings NewAccountKdf => KdfSettings.DefaultArgon2;
+
+    public static async Task<ServerAccount> SignInAsync(string url, string email, string password, string deviceId, string deviceName,
+        HttpMessageHandler? handler = null)
+    {
+        email = email.Trim().ToLowerInvariant();
+        var api = new ServerApi(url, handler);
+        try
+        {
+            var pre = await api.PreloginAsync(email);
+            if (pre["kdf"] is null) throw new ServerRefusedException("This address is not a Passwordkept server.", System.Net.HttpStatusCode.NotFound);
+            var kdf = new KdfSettings((KdfType)((int?)pre["kdf"] ?? 0), (int?)pre["kdfIterations"] ?? 600_000,
+                (int?)pre["kdfMemory"], (int?)pre["kdfParallelism"]);
+            var mk = await Task.Run(() => BwCrypto.MasterKey(password, email, kdf));
+            var token = await api.LoginAsync(email, BwCrypto.MasterPasswordHash(mk, password), deviceId, deviceName);
+            SymmetricKey userKey;
+            try { userKey = new SymmetricKey(BwCrypto.Decrypt(token["Key"]!.ToString(), BwCrypto.StretchMasterKey(mk))); }
+            finally { CryptographicOperations.ZeroMemory(mk); }
+            var acc = new ServerAccount(api, email, userKey);
+            if (token["PrivateKey"]?.ToString() is { Length: > 0 } pk) acc.RsaPrivateKey = BwCrypto.Decrypt(pk, userKey);
+            acc.BitwardenApps = (bool?)(await api.ConfigAsync())["passwordkept"]?["bitwardenApps"] ?? true;
+            await acc.ReadProfileAsync(await api.GetAsync("api/accounts/profile") ?? []);
+            return acc;
+        }
+        catch
+        {
+            api.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Creates the account of an invited address: keys made here (RSA for the Bitwarden apps, ML-KEM for Passwordkept).</summary>
+    public static async Task RegisterAsync(string url, string email, string password, string? name, HttpMessageHandler? handler = null)
+    {
+        email = email.Trim().ToLowerInvariant();
+        using var api = new ServerApi(url, handler);
+        var kdf = NewAccountKdf;
+        var mk = await Task.Run(() => BwCrypto.MasterKey(password, email, kdf));
+        var userKey = SymmetricKey.New();
+        var (pub, priv) = BwCrypto.NewKeyPair();
+        var (pqPub, pqSeed) = PqCrypto.NewKeyPair();
+        await api.RegisterAsync(new
+        {
+            email, name = CleanName(name),
+            masterPasswordHash = BwCrypto.MasterPasswordHash(mk, password),
+            key = BwCrypto.Encrypt(userKey.Bytes, BwCrypto.StretchMasterKey(mk)),
+            kdf = (int)kdf.Type, kdfIterations = kdf.Iterations, kdfMemory = kdf.MemoryMiB, kdfParallelism = kdf.Parallelism,
+            keys = new { publicKey = Convert.ToBase64String(pub), encryptedPrivateKey = BwCrypto.Encrypt(priv, userKey) },
+            pqKeys = new { publicKey = Convert.ToBase64String(pqPub), encryptedPrivateKey = BwCrypto.Encrypt(pqSeed, userKey) },
+        });
+        CryptographicOperations.ZeroMemory(mk);
+        CryptographicOperations.ZeroMemory(pqSeed);
+        CryptographicOperations.ZeroMemory(priv);
+    }
+
+    /// <summary>
+    /// Reads the profile of a synchronization: the post-quantum keys (created now if this account was made
+    /// by a Bitwarden app) and the keys of the organizations.
+    /// </summary>
+    internal async Task ReadProfileAsync(JsonObject profile)
+    {
+        UserId = Guid.Parse(profile["id"]!.ToString());
+        Name = profile["name"]?.ToString() is { Length: > 0 } name ? name : null;
+        if (profile["pqPrivateKey"]?.ToString() is { Length: > 0 } pq && profile["pqPublicKey"]?.ToString() is { Length: > 0 } pqPub)
+        {
+            PqSeed = BwCrypto.Decrypt(pq, UserKey);
+            PqPublicKey = Convert.FromBase64String(pqPub);
+        }
+        else if (PqSeed is null)
+        {
+            var (pub, seed) = PqCrypto.NewKeyPair();
+            await Api.PostAsync("api/pk/keys", new { publicKey = Convert.ToBase64String(pub), encryptedPrivateKey = BwCrypto.Encrypt(seed, UserKey) });
+            PqSeed = seed;
+            PqPublicKey = pub;
+        }
+
+        OrganizationExists = (bool?)profile["pkOrganizationExists"] ?? false;
+        Orgs.Clear();
+        foreach (var o in profile["organizations"]?.AsArray() ?? [])
+        {
+            if (o is null) continue;
+            var org = new OrgInfo
+            {
+                Id = Guid.Parse(o["id"]!.ToString()),
+                MemberId = Guid.TryParse(o["organizationUserId"]?.ToString(), out var mid) ? mid : Guid.Empty,
+                Name = o["name"]?.ToString() ?? "",
+                Type = (int?)o["type"] ?? 2,
+                Status = (int?)o["status"] ?? 0,
+                ReservedKeyExists = (bool?)o["reservedKeyExists"] ?? false,
+                LimitCollectionCreation = (bool?)o["limitCollectionCreation"] ?? true,
+                AdminSeesAll = (bool?)o["allowAdminAccessToAllCollectionItems"] ?? true,
+            };
+            // Post-quantum first: the organization key and the reserved key together (128 bytes).
+            if (o["pqKey"]?.ToString() is { Length: > 0 } sealedPq && PqSeed is not null && TryOpenPq(sealedPq) is { Length: 128 } both)
+            {
+                org.Key = new SymmetricKey(both[..64]);
+                org.ReservedKey = new SymmetricKey(both[64..128]);
+                org.HasPqKeys = true;
+                CryptographicOperations.ZeroMemory(both);
+            }
+            // Without a post-quantum copy, or with one that does not open (altered): the RSA copy, if any.
+            else if (o["key"]?.ToString() is { Length: > 0 } rsa && RsaPrivateKey is not null)
+                org.Key = new SymmetricKey(BwCrypto.DecryptRsa(rsa, RsaPrivateKey));
+            Orgs[org.Id] = org;
+        }
+    }
+
+    private byte[]? TryOpenPq(string sealedValue)
+    {
+        try { return PqCrypto.Open(sealedValue, PqSeed!); }
+        catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { return null; }
+    }
+
+    /// <summary>
+    /// A short fingerprint of a post-quantum public key ("4F2A-9C1B-…"): the administrator and the member read it to
+    /// each other before a confirmation, so that a server that swapped the key is found out.
+    /// </summary>
+    public static string Fingerprint(byte[] pqPublicKey)
+    {
+        var h = Convert.ToHexString(SHA256.HashData(pqPublicKey))[..20];
+        return string.Join("-", Enumerable.Range(0, 5).Select(i => h.Substring(i * 4, 4)));
+    }
+
+    /// <summary>The organization keys of <paramref name="org"/> sealed with ML-KEM for the owner of <paramref name="pqPublicKey"/>.</summary>
+    public static string SealOrgKeys(OrgInfo org, byte[] pqPublicKey) =>
+        PqCrypto.Seal([.. org.Key!.Bytes, .. org.ReservedKey!.Bytes], pqPublicKey);
+
+    /// <summary>A key for data kept on this computer only (the browser links of a server account).</summary>
+    internal SymmetricKey LocalKey() =>
+        new(HKDF.DeriveKey(HashAlgorithmName.SHA256, UserKey.Bytes, 64, info: "passwordkept local data v1"u8.ToArray()));
+
+    public void Dispose() => Api.Dispose();
+}

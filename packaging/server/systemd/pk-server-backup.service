@@ -1,0 +1,8 @@
+[Unit]
+Description=Passwordkept Server: backup of the database and the data of the server
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pk-server backup

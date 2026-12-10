@@ -1,0 +1,20 @@
+# HTTPS served by Passwordkept Server itself, without a reverse proxy in front.
+# Turn it on in .env:   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+# and set PK_CERT_DIR and PK_CERT_NAME (see .env.example). The server then listens on port PK_HTTPS_PORT of the
+# host (443 if not set); with another port, PK_PUBLIC_URL must name it: https://pk.example.com:8443
+#
+# The certificate and its key are PEM files (as Let's Encrypt clients such as lego write them):
+#   ${PK_CERT_DIR}/${PK_CERT_NAME}.crt   the certificate with its chain
+#   ${PK_CERT_DIR}/${PK_CERT_NAME}.key   the private key: it must be readable by the user of the container,
+#                                         uid 1654 ("app"):  chown 1654:1654 <key>; chmod 600 <key>
+# After each renewal: give the key to uid 1654 again, then  docker compose restart server
+services:
+  server:
+    environment:
+      ASPNETCORE_URLS: https://+:8443
+      Kestrel__Certificates__Default__Path: /certs/${PK_CERT_NAME:?set PK_CERT_NAME in .env}.crt
+      Kestrel__Certificates__Default__KeyPath: /certs/${PK_CERT_NAME}.key
+    volumes:
+      - ${PK_CERT_DIR:?set PK_CERT_DIR in .env}:/certs:ro
+    ports: !override
+      - "${PK_HTTPS_PORT:-443}:8443"

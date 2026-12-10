@@ -1,0 +1,33 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Markup.Xaml;
+using Vault.App.Services;
+using Vault.App.ViewModels;
+
+namespace Vault.App.Views;
+
+public partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        AvaloniaXamlLoader.Load(this);
+        Ui.TopLevel = this;
+        AddHandler(KeyDownEvent, (_, _) => Shell?.Activity(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, (_, _) => Shell?.Activity(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        Closing += (_, _) => Shell?.Lock();
+    }
+
+    private ShellViewModel? Shell => DataContext as ShellViewModel;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && WindowState == WindowState.Minimized) Shell?.OnMinimized();
+    }
+}

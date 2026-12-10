@@ -1,0 +1,232 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Vault.App.Services;
+using Vault.Core.Kdbx;
+using Vault.Core.Model;
+
+namespace Vault.App.ViewModels;
+
+public sealed partial class UnlockViewModel : ViewModelBase
+{
+    private readonly ShellViewModel _shell;
+
+    public UnlockViewModel(ShellViewModel shell, string? path, bool? server = null)
+    {
+        _shell = shell;
+        FilePath = path is not null && File.Exists(path) ? path : null;
+        ServerMode = server ?? shell.Settings.UseServer;
+        ServerUrl = shell.Settings.ServerUrl;
+        ServerEmail = shell.Settings.ServerEmail;
+    }
+
+    // ------------------------------------------------------------ company server
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FileMode), nameof(ShowFileUnlock), nameof(ShowOpenFile))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial bool ServerMode { get; set; }
+
+    public bool FileMode => !ServerMode;
+    public bool ShowFileUnlock => !ServerMode && HasFile;
+    public bool ShowOpenFile => !ServerMode && !HasFile;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string ServerUrl { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string ServerEmail { get; set; } = "";
+
+    /// <summary>First time on the server: the account is created (the address must have been invited).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Feedback), nameof(SignInLabel))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial bool CreatingAccount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Feedback))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string RepeatPassword { get; set; } = "";
+
+    /// <summary>The name colleagues see next to the e-mail, asked when the account is created (optional).</summary>
+    [ObservableProperty] public partial string ServerName { get; set; } = "";
+
+    /// <summary>What the check button does, for screen readers: sign in, or create the account.</summary>
+    public string SignInLabel => Loc.Instance[CreatingAccount ? "Server_CreateButton" : "Server_SignIn"];
+
+    /// <summary>The rules for a new master password, while an account is being created.</summary>
+    public string Feedback => CreatingAccount ? CreateViewModel.FeedbackFor(Password, RepeatPassword, _shell) : "";
+
+    [RelayCommand] private void UseServer() { ServerMode = true; Error = null; }
+    [RelayCommand] private void UseFile() { ServerMode = false; CreatingAccount = false; Error = null; }
+    [RelayCommand] private void ToggleCreateAccount() { CreatingAccount = !CreatingAccount; RepeatPassword = ""; Error = null; }
+
+    private async Task SignInServerAsync()
+    {
+        var url = ServerUrl.Trim();
+        var email = ServerEmail.Trim().ToLowerInvariant();
+        try
+        {
+            Vault.Core.Server.ServerApi.Normalize(url);
+            if (CreatingAccount)
+            {
+                await Vault.Core.Server.ServerAccount.RegisterAsync(url, email, Password, ServerName);
+                CreatingAccount = false;
+                RepeatPassword = "";
+            }
+            var account = await Vault.Core.Server.ServerAccount.SignInAsync(url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName);
+            var local = AppSettings.ServerLocalFile(url, email);
+            var vault = new Vault.Core.Server.ServerVault(account)
+            {
+                LocalBlob = File.Exists(local) ? await File.ReadAllTextAsync(local) : null,
+                LocalBlobChanged = blob =>
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+                        File.WriteAllText(local + ".tmp", blob);
+                        File.Move(local + ".tmp", local, overwrite: true);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                },
+            };
+            try { await vault.LoadAsync(); }
+            catch { account.Dispose(); throw; }
+            Password = "";
+            _shell.Settings.UseServer = true;
+            _shell.Settings.ServerUrl = url;
+            _shell.Settings.ServerEmail = email;
+            _shell.Settings.Save();
+            _shell.ShowMain(vault.Database);
+        }
+        catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; }
+        catch (Vault.Core.Server.ServerRefusedException e) { Error = ServerErrorText(e.Message); }
+        catch (HttpRequestException e) when (e.InnerException is System.Security.Authentication.AuthenticationException)
+        {
+            Error = Loc.Instance["Server_BadCertificate"];
+        }
+        catch (HttpRequestException e) { Error = Loc.Instance.Format("Server_Unreachable", e.Message); }
+        catch (TaskCanceledException) { Error = Loc.Instance.Format("Server_Unreachable", "timeout"); }
+        catch (System.Security.Cryptography.CryptographicException) { Error = Loc.Instance["Server_KeysDamaged"]; }
+    }
+
+    /// <summary>The server's messages are in English: the known ones in the user's language.</summary>
+    internal static string ServerErrorText(string message) => message switch
+    {
+        _ when message.StartsWith("Username or password is incorrect", StringComparison.Ordinal) => Loc.Instance["Server_WrongPassword"],
+        _ when message.StartsWith("Sign-up is by invitation only", StringComparison.Ordinal) => Loc.Instance["Server_NotInvited"],
+        _ when message.StartsWith("An account with this address exists", StringComparison.Ordinal) => Loc.Instance["Server_AccountExists"],
+        _ when message.StartsWith("Too many failed attempts", StringComparison.Ordinal) => Loc.Instance["Server_TooManyAttempts"],
+        _ when message.StartsWith("This account is disabled", StringComparison.Ordinal) => Loc.Instance["Server_Disabled"],
+        _ when message.StartsWith("This address is not a Passwordkept server", StringComparison.Ordinal) => Loc.Instance["Server_NotAServer"],
+        _ when message.StartsWith("This server accepts Passwordkept only", StringComparison.Ordinal) => Loc.Instance["Server_Said"].Replace("{0}", message),
+        _ => Loc.Instance.Format("Server_Said", message),
+    };
+
+    // The key file used last time with this archive comes back with it, also after a lock.
+    partial void OnFilePathChanged(string? value) => KeyFilePath = _shell.Settings.KeyFileFor(value);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FileName), nameof(HasFile), nameof(ShowFileUnlock), nameof(ShowOpenFile))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string? FilePath { get; set; }
+
+    public string FileName => FilePath is null ? "" : Path.GetFileName(FilePath);
+    public bool HasFile => FilePath is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Feedback))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string Password { get; set; } = "";
+
+    [ObservableProperty] public partial bool Reveal { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(KeyFileName), nameof(HasKeyFile))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string? KeyFilePath { get; set; }
+
+    public string KeyFileName => KeyFilePath is null ? "" : Path.GetFileName(KeyFilePath);
+    public bool HasKeyFile => KeyFilePath is not null;
+
+    [ObservableProperty] public partial string? Error { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial bool IsBusy { get; set; }
+
+    partial void OnPasswordChanged(string value) => Error = null;
+
+    private bool CanUnlock() => !IsBusy && (ServerMode
+        ? ServerUrl.Trim().Length > 0 && ServerEmail.Contains('@') && Password.Length > 0 && (!CreatingAccount || (RepeatPassword == Password && Feedback.Length == 0))
+        : FilePath is not null && (Password.Length > 0 || KeyFilePath is not null));
+
+    [RelayCommand(CanExecute = nameof(CanUnlock))]
+    private async Task UnlockAsync()
+    {
+        IsBusy = true;
+        Error = null;
+        if (ServerMode)
+        {
+            try { await SignInServerAsync(); }
+            finally { IsBusy = false; }
+            return;
+        }
+        try
+        {
+            var path = FilePath!;
+            var key = new CompositeKey(Password.Length > 0 ? Password : null, KeyFilePath is null ? null : await File.ReadAllBytesAsync(KeyFilePath));
+            // The key derivation takes about a second on purpose: off the interface thread.
+            var db = await Task.Run(() => VaultDatabase.Open(path, key));
+            Password = "";
+            _shell.Settings.RememberKeyFile(path, KeyFilePath);
+            if (_shell.Settings.UseServer) { _shell.Settings.UseServer = false; _shell.Settings.Save(); }
+            _shell.ShowMain(db);
+        }
+        catch (InvalidKeyException) { Error = Loc.Instance[KeyFilePath is null ? "Unlock_WrongPasswordNoKey" : "Unlock_WrongKey"]; }
+        catch (FileNotFoundException) { Error = Loc.Instance["Unlock_FileMissing"]; }
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException or UnauthorizedAccessException or System.Xml.XmlException)
+        {
+            Error = OpenErrorText(e);
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand] private void ToggleReveal() => Reveal = !Reveal;
+
+    [RelayCommand]
+    private async Task ChangeFileAsync()
+    {
+        if (await Ui.PickArchiveToOpenAsync(Loc.Instance["Unlock_ChooseFile"]) is { } p)
+        {
+            FilePath = p;
+            Error = null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ChooseKeyFileAsync()
+    {
+        if (KeyFilePath is not null) { KeyFilePath = null; return; }
+        KeyFilePath = await Ui.PickAnyFileAsync(Loc.Instance["Unlock_ChooseKeyFile"]);
+    }
+
+    [RelayCommand] private void New() => _shell.ShowCreate();
+
+    /// <summary>Why the file cannot be opened, in the user's language (the library's messages are in English).</summary>
+    internal static string OpenErrorText(Exception e) => e switch
+    {
+        NotSupportedException => Loc.Instance["Unlock_Unsupported"],
+        InvalidDataException { Message: "This is not a KeePass file" or "Empty file" } => Loc.Instance["Unlock_NotKeePass"],
+        InvalidDataException d when d.Message.StartsWith("KeePass 1", StringComparison.Ordinal) => Loc.Instance["Unlock_Kdb1"],
+        InvalidDataException { Message: "The file is truncated" } => Loc.Instance["Unlock_Truncated"],
+        InvalidDataException d when d.Message.StartsWith("The key file", StringComparison.Ordinal) => Loc.Instance["Unlock_KeyFileDamaged"],
+        InvalidDataException or System.Xml.XmlException => Loc.Instance["Unlock_Damaged"],
+        _ => Loc.Instance.Format("Unlock_CannotRead", e.Message), // the system's own message, already in its language
+    };
+}

@@ -1,0 +1,68 @@
+# Passwordkept Server: installation
+
+One command on Debian or Ubuntu (Docker is installed if missing, after asking):
+
+```
+curl -fsSL https://raw.githubusercontent.com/stoccothomas/passwordkept/main/packaging/server/install.sh | sudo bash
+```
+
+It asks:
+
+1. **The name** the colleagues use, such as `pk.example.com`. Point it to this computer in the DNS.
+2. **The HTTPS port**: 443, or 8443 when another program already uses 443 (it checks).
+3. **The certificate**:
+   - **Let's Encrypt**, free and renewed by itself. The domain is checked through its DNS: give the code of your DNS
+     provider ([list](https://go-acme.github.io/lego/dns/): `cloudflare`, `cpanel`, `ovh`, ...) and its credentials,
+     which are kept in `/etc/passwordkept/acme.env`, readable by root only. You are asked to accept the Let's Encrypt
+     terms. Providers that publish DNS changes late (the cPanel of many hosts) need a wait such as `65m`.
+   - **Your own certificate**: the PEM file with its chain and the key file.
+   - **Self-signed**, for tests only.
+4. **The Bitwarden apps**: allowed, or Passwordkept only (everything post-quantum).
+
+Then it generates the secrets, starts the server with PostgreSQL from the published image
+(`ghcr.io/stoccothomas/passwordkept-server`), and turns on a daily certificate check and a nightly backup.
+Run it again to update the files: settings, secrets and data are kept.
+
+## Managing it
+
+```
+sudo pk-server status        # containers, address, certificate, timers, last backup
+sudo pk-server logs          # log of the server (logs db for the database)
+sudo pk-server update [ver]  # newest image, or the version given (such as 0.3.10-test)
+sudo pk-server backup        # database, data of the server and settings to /var/backups/passwordkept (last 14 kept)
+sudo pk-server restore DIR   # back to a backup
+sudo pk-server renew         # certificate: renewed when due, the server restarted if it changed
+sudo pk-server token         # the code of the admin console
+sudo pk-server uninstall     # stops and removes it; the data stays (--purge deletes it too)
+```
+
+Files: `/opt/passwordkept-server` (compose.yml, .env, certs), `/etc/passwordkept` (answers, DNS credentials, lego
+account), `/var/backups/passwordkept`. Timers: `pk-server-renew.timer` (daily), `pk-server-backup.timer` (nightly).
+
+A backup holds the database, the data folder of the server (its token-signing key) and the settings with their
+secrets: keep the folder as protected as the server. The passwords inside are encrypted by the apps; the server
+never reads them.
+
+## Without questions
+
+```
+sudo ./install.sh --yes --name pk.example.com --port 8443 --cert-mode letsencrypt \
+     --dns-provider cloudflare --email admin@example.com --accept-tos      # CF_DNS_API_TOKEN=... in the environment
+sudo ./install.sh --yes --name pk.example.com --cert-mode own --cert-file full.crt --key-file key.pem
+```
+
+Other options: `--dns-wait 65m`, `--acme-server letsencrypt-staging`, `--bitwarden-apps false`, `--image`, `--version`.
+
+## Moving an installation made by hand
+
+An installation started with `docker-compose.yml` from the sources (project folder such as `/opt/passwordkept`) is
+taken over with its data and secrets, and a lego folder already used for its certificate is adopted, without asking
+for a new certificate:
+
+```
+sudo ./install.sh --migrate-from /opt/passwordkept --acme-dir /opt/passwordkept-acme \
+     --acme-env /root/acme-cpanel.env --dns-provider cpanel --name pk.example.com --port 8443
+```
+
+The old containers are stopped (their volumes stay and are used by the new installation); the old folder can be
+deleted once everything works.

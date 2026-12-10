@@ -1,0 +1,12 @@
+<Project>
+  <!-- The runtime packed into the self-contained downloads: at least the patch that fixes the known
+       vulnerabilities (10.0.16: CVE-2026-128145), whatever SDK builds them. Raise it with each .NET security patch. -->
+  <PropertyGroup>
+    <PackedRuntimeVersion>10.0.16</PackedRuntimeVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <KnownFrameworkReference Update="Microsoft.NETCore.App" LatestRuntimeFrameworkVersion="$(PackedRuntimeVersion)" />
+    <KnownFrameworkReference Update="Microsoft.AspNetCore.App" LatestRuntimeFrameworkVersion="$(PackedRuntimeVersion)" />
+    <KnownFrameworkReference Update="Microsoft.WindowsDesktop.App" LatestRuntimeFrameworkVersion="$(PackedRuntimeVersion)" />
+  </ItemGroup>
+</Project>

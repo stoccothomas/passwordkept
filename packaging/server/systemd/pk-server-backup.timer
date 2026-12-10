@@ -1,0 +1,10 @@
+[Unit]
+Description=Passwordkept Server: nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:15
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

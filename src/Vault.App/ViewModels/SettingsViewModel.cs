@@ -1,0 +1,323 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Vault.App.Services;
+using Vault.Core.Import;
+using Vault.Core.Kdbx;
+using Vault.Core.Model;
+
+namespace Vault.App.ViewModels;
+
+/// <summary>A few settings, and the master password change.</summary>
+public sealed partial class SettingsViewModel : ObservableObject
+{
+    private readonly ShellViewModel _shell;
+    private readonly MainViewModel _main;
+
+    public SettingsViewModel(ShellViewModel shell, MainViewModel main)
+    {
+        _shell = shell;
+        _main = main;
+        AutoLockMinutes = shell.Settings.AutoLockMinutes;
+        ClearClipboardSeconds = shell.Settings.ClearClipboardSeconds;
+        LockOnMinimize = shell.Settings.LockOnMinimize;
+        _browserIntegration = shell.Settings.BrowserIntegration;
+        RefreshLinks();
+        SelectedLanguage = Languages.FirstOrDefault(l => l.Code == shell.Settings.Language) ?? Languages[0];
+        DisplayName = main.Server?.Account.Name ?? "";
+    }
+
+    public IReadOnlyList<LanguageInfo> Languages { get; } = [new LanguageInfo("", "Automatica / Auto"), .. Loc.Instance.Available];
+
+    [ObservableProperty] public partial LanguageInfo SelectedLanguage { get; set; }
+    [ObservableProperty] public partial int AutoLockMinutes { get; set; }
+    [ObservableProperty] public partial int ClearClipboardSeconds { get; set; }
+    [ObservableProperty] public partial bool LockOnMinimize { get; set; }
+
+    partial void OnSelectedLanguageChanged(LanguageInfo value) { _shell.Settings.Language = value.Code; Loc.Instance.SetLanguage(value.Code); Save(); RenameTargets(); }
+    partial void OnAutoLockMinutesChanged(int value) { _shell.Settings.AutoLockMinutes = value; Save(); }
+    partial void OnClearClipboardSecondsChanged(int value) { _shell.Settings.ClearClipboardSeconds = value; Save(); }
+    partial void OnLockOnMinimizeChanged(bool value) { _shell.Settings.LockOnMinimize = value; Save(); }
+
+    private void Save() => _shell.Settings.Save();
+
+    // Browser: the KeePassXC-Browser extension
+    private bool _browserIntegration;
+    public bool BrowserIntegration
+    {
+        get => _browserIntegration;
+        set
+        {
+            if (!SetProperty(ref _browserIntegration, value)) return;
+            OtherProgram = value && Vault.App.Services.BrowserRegistration.OtherProgramRegistered();
+            _shell.SetBrowserIntegration(value);
+        }
+    }
+
+    /// <summary>KeePassXC was linked to the browsers before: now Passwordkept answers in its place.</summary>
+    [ObservableProperty] public partial bool OtherProgram { get; set; }
+
+    public System.Collections.ObjectModel.ObservableCollection<BrowserLinkRow> Links { get; } = [];
+    public bool HasLinks => Links.Count > 0;
+
+    private void RefreshLinks()
+    {
+        Links.Clear();
+        var data = _main.Database.CustomData;
+        foreach (var key in data.Keys.Where(k => k.StartsWith(Vault.Core.Browser.KeePassXcProtocol.LinkPrefix, StringComparison.Ordinal)).Order())
+        {
+            var name = key[Vault.Core.Browser.KeePassXcProtocol.LinkPrefix.Length..];
+            var created = data.GetValueOrDefault("KPXC_CREATED_" + name);
+            Links.Add(new BrowserLinkRow(name, created, new AsyncRelayCommand(() => UnlinkAsync(name))));
+        }
+        OnPropertyChanged(nameof(HasLinks));
+    }
+
+    private async Task UnlinkAsync(string name)
+    {
+        _main.Database.SetCustomData(Vault.Core.Browser.KeePassXcProtocol.LinkPrefix + name, null);
+        _main.Database.SetCustomData("KPXC_CREATED_" + name, null);
+        await _main.SaveAsync();
+        RefreshLinks();
+    }
+
+    // Master password change
+    [ObservableProperty] public partial string NewPassword { get; set; } = "";
+    [ObservableProperty] public partial string RepeatPassword { get; set; } = "";
+    [ObservableProperty] public partial string? KeyMessage { get; set; }
+
+    [RelayCommand]
+    private async Task ChangePasswordAsync()
+    {
+        if (NewPassword.Length == 0 || NewPassword != RepeatPassword)
+        {
+            KeyMessage = Loc.Instance["Create_Mismatch"];
+            return;
+        }
+        _main.Database.ChangeKey(new CompositeKey(NewPassword));
+        NewPassword = RepeatPassword = "";
+        await _main.SaveAsync();
+        KeyMessage = _main.SaveError ?? Loc.Instance["Settings_PasswordChanged"];
+    }
+
+    // Import from other programs
+    [ObservableProperty] public partial string? ImportMessage { get; set; }
+    [ObservableProperty] public partial bool Importing { get; set; }
+
+    // A 1Password vault (OPVault) is read with its password: the file is chosen first, then the password asked here.
+    [ObservableProperty] public partial string? OpVaultPath { get; set; }
+    [ObservableProperty] public partial string OpVaultPassword { get; set; } = "";
+    public bool AskOpVaultPassword => OpVaultPath is not null;
+    partial void OnOpVaultPathChanged(string? value) => OnPropertyChanged(nameof(AskOpVaultPassword));
+
+    [RelayCommand]
+    private async Task ImportOnePasswordAsync()
+    {
+        ImportMessage = null;
+        OpVaultPath = null;
+        if (await Ui.PickAnyFileAsync(Loc.Instance["Import_PickOnePassword"]) is not { } path) return;
+        if (OnePasswordOpVault.IsOpVault(path))
+        {
+            OpVaultPassword = "";
+            OpVaultPath = path;
+            return;
+        }
+        await RunImportAsync(() =>
+            // 1Password 8 exports .1pux; 1Password 4 to 7 a folder with data.1pif.
+            Path.GetExtension(path).Equals(".1pux", StringComparison.OrdinalIgnoreCase)
+                ? OnePasswordPux.Read(path, Loc.Instance["Import_GeneratedFolder"], Loc.Instance["Import_ArchivedFolder"])
+                : OnePasswordPif.Read(path, Loc.Instance["Import_GeneratedFolder"]));
+    }
+
+    [RelayCommand]
+    private async Task ImportOpVaultAsync()
+    {
+        if (OpVaultPath is not { } path || OpVaultPassword.Length == 0) return;
+        var password = OpVaultPassword;
+        if (await RunImportAsync(() => OnePasswordOpVault.Read(path, password, Loc.Instance["Import_GeneratedFolder"]), "Import_DoneVault"))
+        {
+            OpVaultPath = null;
+            OpVaultPassword = "";
+        }
+    }
+
+    [RelayCommand]
+    private void CancelOpVault()
+    {
+        OpVaultPath = null;
+        OpVaultPassword = "";
+        ImportMessage = null;
+    }
+
+    /// <summary>The archive is on a company server: no master password of a file to change, imports go to the server.</summary>
+    public bool IsServer => _main.IsServer;
+    public bool IsFile => !_main.IsServer;
+
+    // The name colleagues see next to the e-mail (server accounts only).
+    [ObservableProperty] public partial string DisplayName { get; set; } = "";
+    [ObservableProperty] public partial string? NameMessage { get; set; }
+    public int MaxNameLength => Vault.Core.Server.ServerAccount.MaxNameLength;
+
+    [RelayCommand]
+    private async Task SaveNameAsync()
+    {
+        if (_main.Server is not { } server) return;
+        try
+        {
+            await server.Account.SetNameAsync(DisplayName);
+            DisplayName = server.Account.Name ?? "";
+            NameMessage = Loc.Instance[server.Account.Name is null ? "Settings_NameRemoved" : "Settings_NameSaved"];
+        }
+        catch (Exception e) when (e is HttpRequestException or Vault.Core.Server.ServerRefusedException or TaskCanceledException)
+        {
+            NameMessage = Loc.Instance.Format("Server_Said", e.Message);
+        }
+    }
+
+    /// <summary>On a server: where the imported accounts go (personal, or a collection of the company).</summary>
+    public IReadOnlyList<ImportTarget> ImportTargets => _importTargets ??= BuildTargets();
+    private IReadOnlyList<ImportTarget>? _importTargets;
+    [ObservableProperty] public partial ImportTarget? SelectedTarget { get; set; }
+
+    private IReadOnlyList<ImportTarget> BuildTargets()
+    {
+        var list = new List<ImportTarget> { new(Loc.Instance["Import_ToPersonal"], null) };
+        if (_main.Server is { } server)
+            foreach (var g in _main.AllGroups().Where(g => !g.IsRoot && server.IsOrgGroup(g) && !server.IsOrganizationGroup(g) && server.CanAddTo(g)))
+                list.Add(new ImportTarget(PathOf(g), g));
+        SelectedTarget ??= list[0];
+        return list;
+    }
+
+    /// <summary>After a change of language: "Personali" becomes "Personal", the same place stays chosen.</summary>
+    private void RenameTargets()
+    {
+        if (_importTargets is null) return;
+        var chosen = SelectedTarget?.Group;
+        _importTargets = null;
+        var list = ImportTargets;
+        // The list first, then the choice in it: a choice outside the list shown would be dropped by the box.
+        OnPropertyChanged(nameof(ImportTargets));
+        SelectedTarget = list.FirstOrDefault(t => t.Group?.Uuid == chosen?.Uuid) ?? list[0];
+    }
+
+    private static string PathOf(VaultGroup g)
+    {
+        var names = new List<string>();
+        for (var x = g; x is not null && !x.IsRoot; x = x.Parent) names.Add(x.Name);
+        names.Reverse();
+        return string.Join(" › ", names);
+    }
+
+    // A KeePass archive is read with its password (and key file): the file is chosen first, then the password asked here.
+    [ObservableProperty] public partial string? KeePassPath { get; set; }
+    [ObservableProperty] public partial string KeePassPassword { get; set; } = "";
+    [ObservableProperty] public partial string? KeePassKeyFile { get; set; }
+    public bool AskKeePassPassword => KeePassPath is not null;
+    public string KeePassKeyFileName => KeePassKeyFile is null ? Loc.Instance["Unlock_KeyFile"] : Path.GetFileName(KeePassKeyFile);
+    partial void OnKeePassPathChanged(string? value) => OnPropertyChanged(nameof(AskKeePassPassword));
+    partial void OnKeePassKeyFileChanged(string? value) => OnPropertyChanged(nameof(KeePassKeyFileName));
+
+    [RelayCommand]
+    private async Task ImportKeePassAsync()
+    {
+        ImportMessage = null;
+        OpVaultPath = null;
+        if (await Ui.PickArchiveToOpenAsync(Loc.Instance["Import_PickKeePass"]) is not { } path) return;
+        KeePassPassword = "";
+        KeePassKeyFile = null;
+        KeePassPath = path;
+    }
+
+    [RelayCommand]
+    private async Task ChooseKeePassKeyFileAsync()
+    {
+        if (KeePassKeyFile is not null) { KeePassKeyFile = null; return; }
+        KeePassKeyFile = await Ui.PickAnyFileAsync(Loc.Instance["Unlock_ChooseKeyFile"]);
+    }
+
+    [RelayCommand]
+    private async Task ImportKeePassArchiveAsync()
+    {
+        if (KeePassPath is not { } path || (KeePassPassword.Length == 0 && KeePassKeyFile is null)) return;
+        if (path == _main.Database.Path) { ImportMessage = Loc.Instance["Import_SameArchive"]; return; }
+        var password = KeePassPassword;
+        var keyFile = KeePassKeyFile;
+        if (await RunImportAsync(() => KeePassArchive.Read(path,
+                new Vault.Core.Kdbx.CompositeKey(password.Length > 0 ? password : null, keyFile is null ? null : File.ReadAllBytes(keyFile))), "Import_DoneVault"))
+        {
+            KeePassPath = null;
+            KeePassPassword = "";
+            KeePassKeyFile = null;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelKeePass()
+    {
+        KeePassPath = null;
+        KeePassPassword = "";
+        KeePassKeyFile = null;
+        ImportMessage = null;
+    }
+
+    [RelayCommand]
+    private async Task ImportBrowserAsync()
+    {
+        ImportMessage = null;
+        OpVaultPath = null;
+        if (await Ui.PickAnyFileAsync(Loc.Instance["Import_PickBrowser"]) is not { } path) return;
+        await RunImportAsync(() => BrowserCsv.Read(path, Loc.Instance["Import_BrowserFolder"]));
+    }
+
+    /// <summary>Reads and imports; true when the import went through.</summary>
+    private async Task<bool> RunImportAsync(Func<List<ImportedItem>> read, string doneText = "Import_Done")
+    {
+        Importing = true;
+        ImportMessage = Loc.Instance["Import_Running"];
+        try
+        {
+            // First the file is read: these are the errors of the file chosen.
+            List<ImportedItem> items;
+            try { items = await Task.Run(read); }
+            catch (OnePasswordWrongPasswordException) { ImportMessage = Loc.Instance["Import_WrongPassword"]; return false; }
+            catch (Vault.Core.Kdbx.InvalidKeyException) { ImportMessage = Loc.Instance["Unlock_WrongKey"]; return false; }
+            catch (NotSupportedException e) { ImportMessage = UnlockViewModel.OpenErrorText(e); return false; }
+            catch (System.Security.Cryptography.CryptographicException) { ImportMessage = Loc.Instance["Import_Damaged"]; return false; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Not a file of that program, damaged, a key file that is not one: never a message left running.
+                ImportMessage = Loc.Instance["Import_Invalid"];
+                return false;
+            }
+
+            // Then into the archive shown now (the server's copy may have been read again since the list was made).
+            var into = SelectedTarget?.Group is { } g ? _main.Database.FindGroup(g.Uuid) : null;
+            if (SelectedTarget?.Group is not null && into is null) { ImportMessage = Loc.Instance["Import_TargetGone"]; return false; }
+            // Into a collection of the company: everything in it, without folders (sub-collections would need their own rights).
+            if (into is not null) foreach (var i in items) i.Folder.Clear();
+            var result = Importer.Apply(_main.Database, items, into, withAttachments: !_main.IsServer);
+            _main.Reload();
+            await _main.SaveAsync();   // its errors go to the bar of the window, as for any change
+            ImportMessage = _main.SaveError ?? Loc.Instance.Format(doneText, result.Accounts, result.Notes, result.Skipped)
+                + (_main.IsServer && result.Attachments > 0 ? " " + Loc.Instance.Format("Import_AttachmentsLeft", result.Attachments) : "");
+            return _main.SaveError is null;
+        }
+        finally
+        {
+            Importing = false;
+        }
+    }
+
+    [RelayCommand] private void Close() => _main.CloseSettings();
+}
+
+public sealed record ImportTarget(string Name, VaultGroup? Group)
+{
+    public override string ToString() => Name;
+}
+
+public sealed record BrowserLinkRow(string Name, string? Created, IAsyncRelayCommand Unlink);

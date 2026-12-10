@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+    <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- https://publicsuffix.org/list/public_suffix_list.dat, MPL 2.0: refreshed before every release. -->
+    <EmbeddedResource Include="Browser\public_suffix_list.dat" LogicalName="public_suffix_list.dat" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\passwordlisted\src\Passwordlisted.Core\Passwordlisted.Core.csproj" />
+  </ItemGroup>
+
+</Project>

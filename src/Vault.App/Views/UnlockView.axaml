@@ -1,0 +1,96 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vault.App.ViewModels" xmlns:c="using:Vault.App.Controls" xmlns:l="using:Vault.App.Services"
+             x:Class="Vault.App.Views.UnlockView" x:DataType="vm:UnlockViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.mode"><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
+    <Style Selector="Button.mode.on"><Setter Property="Foreground" Value="{StaticResource Accent}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  </UserControl.Styles>
+  <Panel>
+    <StackPanel Width="400" Spacing="22" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border Classes="iconbox" Width="64" Height="64" HorizontalAlignment="Center">
+        <c:StrokeIcon Data="{x:Static c:Icons.Lock}" Stroke="{StaticResource Accent}" Width="32" Height="32" StrokeThickness="1.8"/>
+      </Border>
+      <!-- File or company server -->
+      <StackPanel Orientation="Horizontal" Spacing="18" HorizontalAlignment="Center">
+        <Button Theme="{StaticResource LinkButton}" Classes="mode" Classes.on="{Binding FileMode}" Command="{Binding UseFileCommand}" Content="{l:T Unlock_ModeFile}" FontSize="13.5"/>
+        <Button Theme="{StaticResource LinkButton}" Classes="mode" Classes.on="{Binding ServerMode}" Command="{Binding UseServerCommand}" Content="{l:T Unlock_ModeServer}" FontSize="13.5"/>
+      </StackPanel>
+      <!-- Company server -->
+      <StackPanel Spacing="10" IsVisible="{Binding ServerMode}">
+        <TextBox Classes="edit" Text="{Binding ServerUrl}" PlaceholderText="{l:T Server_Address}" AutomationProperties.Name="{l:T Server_Address}"/>
+        <TextBox Classes="edit" Text="{Binding ServerEmail}" PlaceholderText="{l:T Server_Email}" AutomationProperties.Name="{l:T Server_Email}"/>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBox Classes="edit" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding Reveal}" PlaceholderText="{l:T Unlock_Password}" AutomationProperties.Name="{l:T Unlock_Password}">
+            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
+          </TextBox>
+          <Button Grid.Column="1" Theme="{StaticResource PrimaryButton}" Width="46" Height="40" Padding="0" Command="{Binding UnlockCommand}"
+                  AutomationProperties.Name="{Binding SignInLabel}" ToolTip.Tip="{Binding SignInLabel}">
+            <Panel>
+              <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource Accent}" Width="18" Height="18" StrokeThickness="2.4" IsVisible="{Binding !IsBusy}"/>
+              <ProgressBar IsIndeterminate="True" Width="22" Height="4" MinHeight="4" IsVisible="{Binding IsBusy}"/>
+            </Panel>
+          </Button>
+        </Grid>
+        <StackPanel Spacing="8" IsVisible="{Binding CreatingAccount}">
+          <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}" AutomationProperties.Name="{l:T Create_Repeat}"/>
+          <TextBox Classes="edit" Text="{Binding ServerName}" MaxLength="50" PlaceholderText="{l:T Server_NameOptional}" AutomationProperties.Name="{l:T Server_NameOptional}"/>
+          <TextBlock Text="{Binding Feedback}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+        </StackPanel>
+        <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleCreateAccountCommand}" FontSize="13" HorizontalAlignment="Left" Foreground="{StaticResource Muted2}">
+          <Panel>
+            <TextBlock Text="{l:T Server_CreateAccount}" IsVisible="{Binding !CreatingAccount}"/>
+            <TextBlock Text="{l:T Server_HaveAccount}" IsVisible="{Binding CreatingAccount}"/>
+          </Panel>
+        </Button>
+      </StackPanel>
+      <StackPanel Spacing="4" IsVisible="{Binding FileMode}">
+        <TextBlock Text="{Binding FileName}" IsVisible="{Binding HasFile}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource Text1}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding ChangeFileCommand}" HorizontalAlignment="Center" FontSize="13"
+                Content="{l:T Unlock_ChangeFile}" IsVisible="{Binding HasFile}"/>
+        <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ChangeFileCommand}" HorizontalAlignment="Center"
+                Content="{l:T Unlock_OpenFile}" IsVisible="{Binding !HasFile}"/>
+      </StackPanel>
+      <StackPanel Spacing="10" IsVisible="{Binding ShowFileUnlock}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <Border Classes="field" Height="52" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="10,0,4,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Name="PasswordBox" Classes="bare" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding Reveal}"
+                       PlaceholderText="{l:T Unlock_Password}" AutomationProperties.Name="{l:T Unlock_Password}"
+                       Background="Transparent" BorderThickness="0" FontSize="17" VerticalContentAlignment="Center">
+                <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
+              </TextBox>
+              <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding ToggleRevealCommand}"
+                      AutomationProperties.Name="{l:T Common_Show}">
+                <Panel>
+                  <c:StrokeIcon Data="{x:Static c:Icons.Eye}" Stroke="{StaticResource Muted}" Width="19" Height="19" IsVisible="{Binding !Reveal}"/>
+                  <c:StrokeIcon Data="{x:Static c:Icons.EyeOff}" Stroke="{StaticResource Muted}" Width="19" Height="19" IsVisible="{Binding Reveal}"/>
+                </Panel>
+              </Button>
+            </Grid>
+          </Border>
+          <Button Grid.Column="1" Theme="{StaticResource PrimaryButton}" Width="52" Height="52" Padding="0" CornerRadius="4"
+                  Command="{Binding UnlockCommand}" AutomationProperties.Name="{l:T Unlock_Unlock}" ToolTip.Tip="{l:T Unlock_Unlock}">
+            <Panel>
+              <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource Accent}" Width="20" Height="20" StrokeThickness="2.4" IsVisible="{Binding !IsBusy}"/>
+              <ProgressBar IsIndeterminate="True" Width="24" Height="4" MinHeight="4" IsVisible="{Binding IsBusy}"/>
+            </Panel>
+          </Button>
+        </Grid>
+        <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding ChooseKeyFileCommand}" FontSize="13" HorizontalAlignment="Left" Foreground="{StaticResource Muted2}">
+          <Panel>
+            <TextBlock Text="{l:T Unlock_KeyFile}" IsVisible="{Binding !HasKeyFile}"/>
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasKeyFile}">
+              <c:StrokeIcon Data="{x:Static c:Icons.File}" Stroke="{StaticResource Muted}" Width="14" Height="14"/>
+              <TextBlock Text="{Binding KeyFileName}"/>
+              <c:StrokeIcon Data="{x:Static c:Icons.Close}" Stroke="{StaticResource Muted}" Width="12" Height="12" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Panel>
+        </Button>
+      </StackPanel>
+    </StackPanel>
+    <Button Theme="{StaticResource LinkButton}" Command="{Binding NewCommand}" Content="{l:T Unlock_New}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" FontSize="13" IsVisible="{Binding FileMode}"/>
+    <TextBlock Text="{x:Static l:AppInfo.NameAndVersion}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,30" FontSize="12" Foreground="{StaticResource Muted}"/>
+  </Panel>
+</UserControl>

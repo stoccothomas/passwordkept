@@ -1,0 +1,184 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+namespace Vault.Server.Data;
+
+// Everything marked "sealed" is encrypted on the device of a user: the server stores it as it comes
+// and cannot read it. In clear only what the server needs to decide who gets what.
+
+public sealed class User
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Email { get; set; } = "";
+    public string? Name { get; set; }
+    /// <summary>The client's login hash, derived again by the server (PBKDF2 with a salt of its own).</summary>
+    public string MasterPasswordHash { get; set; } = "";
+    public string? MasterPasswordHint { get; set; }
+    public int Kdf { get; set; }
+    public int KdfIterations { get; set; }
+    public int? KdfMemory { get; set; }
+    public int? KdfParallelism { get; set; }
+    /// <summary>Sealed: the user key, sealed with the stretched master key.</summary>
+    public string Key { get; set; } = "";
+    public string? PublicKey { get; set; }
+    /// <summary>Identifier of the user key, set by the current apps (not secret).</summary>
+    public string? UserKeyId { get; set; }
+    /// <summary>Sealed: the private key, sealed with the user key.</summary>
+    public string? PrivateKey { get; set; }
+    /// <summary>Post-quantum public key (ML-KEM-1024), set by Passwordkept: keys are handed to this user with it.</summary>
+    public string? PqPublicKey { get; set; }
+    /// <summary>Sealed: the post-quantum private key, sealed with the user key.</summary>
+    public string? PqPrivateKey { get; set; }
+    /// <summary>Changes when the master password changes: every token issued before stops working.</summary>
+    public string SecurityStamp { get; set; } = Guid.NewGuid().ToString();
+    public bool Disabled { get; set; }
+    public int FailedLogins { get; set; }
+    public DateTime? LockedUntil { get; set; }
+    public DateTime CreationDate { get; set; } = DateTime.UtcNow;
+    public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
+    public DateTime AccountRevisionDate { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Only invited addresses can create an account: no free sign-up.</summary>
+public sealed class Invitation
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Email { get; set; } = "";
+    public DateTime CreationDate { get; set; } = DateTime.UtcNow;
+    public DateTime ExpirationDate { get; set; } = DateTime.UtcNow.AddDays(14);
+    public string InvitedBy { get; set; } = "";
+}
+
+public sealed class Device
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public string Identifier { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Type { get; set; }
+    /// <summary>Who logged in: "web", "browser", "desktop", "mobile", "cli" (Bitwarden apps) or "passwordkept".</summary>
+    public string ClientId { get; set; } = "";
+    /// <summary>SHA-256 of the refresh token: the token itself is never stored.</summary>
+    public string? RefreshTokenHash { get; set; }
+    public DateTime CreationDate { get; set; } = DateTime.UtcNow;
+    public DateTime LastSeen { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class Folder
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    /// <summary>Sealed.</summary>
+    public string Name { get; set; } = "";
+    public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class Cipher
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    /// <summary>Owner: a user (personal vault) or the organization (shared), never both.</summary>
+    public Guid? UserId { get; set; }
+    public Guid? OrganizationId { get; set; }
+    public int Type { get; set; }
+    /// <summary>Sealed fields as the client sent them (name, notes, login, fields, history...), JSON.</summary>
+    public string Data { get; set; } = "{}";
+    public string? Key { get; set; }
+    public int Reprompt { get; set; }
+    public DateTime CreationDate { get; set; } = DateTime.UtcNow;
+    public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
+    public DateTime? DeletedDate { get; set; }
+}
+
+/// <summary>Personal data of a user on a cipher: folder and favourite.</summary>
+public sealed class CipherUserData
+{
+    public Guid CipherId { get; set; }
+    public Guid UserId { get; set; }
+    public Guid? FolderId { get; set; }
+    public bool Favorite { get; set; }
+}
+
+public sealed class Organization
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string BillingEmail { get; set; } = "";
+    public string? PublicKey { get; set; }
+    /// <summary>Sealed with the organization key.</summary>
+    public string? PrivateKey { get; set; }
+    /// <summary>Only owners and administrators make collections (as in Bitwarden). Off: anyone does, and manages what they make.</summary>
+    public bool LimitCollectionCreation { get; set; } = true;
+    /// <summary>Owners and administrators reach every collection. Off: only the ones they were added to, as everybody else.</summary>
+    public bool AllowAdminAccessAll { get; set; } = true;
+    public DateTime CreationDate { get; set; } = DateTime.UtcNow;
+    public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
+}
+
+public enum OrgUserStatus { Revoked = -1, Invited = 0, Accepted = 1, Confirmed = 2 }
+public enum OrgUserType { Owner = 0, Admin = 1, User = 2, Manager = 3, Custom = 4 }
+
+public sealed class OrgUser
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OrganizationId { get; set; }
+    public Guid? UserId { get; set; }
+    public string Email { get; set; } = "";
+    /// <summary>The organization key sealed for this member with their public key: set at confirmation.</summary>
+    public string? Key { get; set; }
+    /// <summary>
+    /// Post-quantum: the organization key and the key of the reserved collections, sealed for this member with
+    /// ML-KEM-1024 by the Passwordkept of an administrator. The reserved key exists only here, never under RSA.
+    /// </summary>
+    public string? PqKey { get; set; }
+    public OrgUserStatus Status { get; set; }
+    public OrgUserType Type { get; set; } = OrgUserType.User;
+    public bool AccessAll { get; set; }
+    public DateTime CreationDate { get; set; } = DateTime.UtcNow;
+    public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class Collection
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OrganizationId { get; set; }
+    /// <summary>Sealed with the organization key.</summary>
+    public string Name { get; set; } = "";
+    public string? ExternalId { get; set; }
+    /// <summary>Passwordkept only: never sent to the Bitwarden apps, which keep a synced copy on the device.</summary>
+    public bool Reserved { get; set; }
+    public DateTime CreationDate { get; set; } = DateTime.UtcNow;
+    public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class CollectionCipher
+{
+    public Guid CollectionId { get; set; }
+    public Guid CipherId { get; set; }
+}
+
+public sealed class CollectionUser
+{
+    public Guid CollectionId { get; set; }
+    public Guid OrgUserId { get; set; }
+    public bool ReadOnly { get; set; }
+    public bool HidePasswords { get; set; }
+    public bool Manage { get; set; }
+}
+
+/// <summary>The log: who did what, on which item, from which device and address, when. Append-only through the API.</summary>
+public sealed class Event
+{
+    public long Id { get; set; }
+    public DateTime Date { get; set; } = DateTime.UtcNow;
+    public int Type { get; set; }
+    public Guid? UserId { get; set; }
+    public Guid? OrganizationId { get; set; }
+    public Guid? CipherId { get; set; }
+    public Guid? CollectionId { get; set; }
+    public Guid? ActingUserId { get; set; }
+    public string? DeviceName { get; set; }
+    public string? ClientId { get; set; }
+    public string? IpAddress { get; set; }
+    public string? Detail { get; set; }
+}

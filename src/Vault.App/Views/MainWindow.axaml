@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Vault.App.ViewModels"
+        x:Class="Vault.App.Views.MainWindow"
+        xmlns:l="using:Vault.App.Services"
+        x:DataType="vm:ShellViewModel"
+        Title="{x:Static l:AppInfo.NameAndVersion}"
+        Icon="/Assets/passwordkept.ico"
+        Width="1240" Height="800" MinWidth="980" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Bg}">
+  <Panel>
+    <Border Background="{StaticResource DotGrid}" IsHitTestVisible="False"/>
+    <ContentControl Content="{Binding CurrentPage}"/>
+  </Panel>
+</Window>

@@ -1,0 +1,44 @@
+# Passwordkept Server with PostgreSQL. Before the first start, copy .env.example to .env and fill it in.
+# HTTPS, one of two ways (the Bitwarden apps need it):
+# - the server itself, with the certificate files: docker-compose.https.yml (see .env.example);
+# - behind the reverse proxy of the company (or Caddy, Traefik, nginx) with its certificate: then name the
+#   proxy in PK_TRUSTED_PROXIES, or the server ignores the client address and HTTPS the proxy reports.
+services:
+  server:
+    image: passwordkept-server
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PK_PUBLIC_URL: ${PK_PUBLIC_URL}
+      PK_ADMIN_TOKEN: ${PK_ADMIN_TOKEN}
+      # false: only Passwordkept signs in, no key is ever handed over with RSA (everything post-quantum).
+      PK_BITWARDEN_APPS: ${PK_BITWARDEN_APPS:-true}
+      # false: the console no longer looks on GitHub for a newer server (closed networks).
+      PK_UPDATE_CHECK: ${PK_UPDATE_CHECK:-true}
+      # Addresses or networks of the reverse proxies whose X-Forwarded-* headers are believed; empty: none.
+      PK_TRUSTED_PROXIES: ${PK_TRUSTED_PROXIES:-}
+      PK_DATABASE: postgres
+      PK_CONNECTION_STRING: Host=db;Database=passwordkept;Username=passwordkept;Password=${POSTGRES_PASSWORD}
+    volumes:
+      - pk-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: passwordkept
+      POSTGRES_USER: passwordkept
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pk-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U passwordkept"]
+      interval: 10s
+      retries: 5
+volumes:
+  pk-data:
+  pk-db:

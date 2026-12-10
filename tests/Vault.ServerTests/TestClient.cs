@@ -1,0 +1,150 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+#if !BWCOMPAT
+using Microsoft.AspNetCore.Hosting;
+#endif
+#if !BWCOMPAT
+using Microsoft.AspNetCore.Mvc.Testing;
+#endif
+#if !BWCOMPAT
+using Microsoft.Extensions.DependencyInjection;
+#endif
+using Vault.Core.Bitwarden;
+#if !BWCOMPAT
+using Vault.Server.Data;
+#endif
+
+#if BWCOMPAT
+using Xunit;
+#endif
+
+namespace Vault.ServerTests;
+
+#if !BWCOMPAT
+/// <summary>A server in memory, with its own temporary data folder.</summary>
+public sealed class ServerFixture(bool bitwardenApps = true, string? trustedProxies = null, string? publicUrl = null) : WebApplicationFactory<Program>
+{
+    public string Data { get; } = Directory.CreateTempSubdirectory("pk-server-").FullName;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("PK_TEST", "true");
+        builder.UseSetting("PK_DATA", Data);
+        builder.UseSetting("PK_BITWARDEN_APPS", bitwardenApps ? "true" : "false");
+        if (trustedProxies is not null) builder.UseSetting("PK_TRUSTED_PROXIES", trustedProxies);
+        if (publicUrl is not null) builder.UseSetting("PK_PUBLIC_URL", publicUrl);
+        // The test server has no network: the address of the caller comes from X-Test-Peer (203.0.113.9 if absent).
+        builder.ConfigureServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, PeerAddress>());
+    }
+
+    private sealed class PeerAddress : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+        {
+            Microsoft.AspNetCore.Builder.UseExtensions.Use(app, (Microsoft.AspNetCore.Http.HttpContext ctx, Func<Task> go) =>
+            {
+                ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(
+                    ctx.Request.Headers.TryGetValue("X-Test-Peer", out var peer) ? peer.ToString() : "203.0.113.9");
+                return go();
+            });
+            next(app);
+        };
+    }
+
+    public T Db<T>(Func<VaultDb, T> f)
+    {
+        using var scope = Services.CreateScope();
+        return f(scope.ServiceProvider.GetRequiredService<VaultDb>());
+    }
+
+    public void Invite(string email) => Db(db => { db.Invitations.Add(new Invitation { Email = email }); return db.SaveChanges(); });
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        try { Directory.Delete(Data, true); } catch { }
+    }
+}
+#endif
+
+/// <summary>
+/// What a Bitwarden app does, with the real cryptography: keys made and kept on the "device", only
+/// sealed values sent to the server.
+/// </summary>
+public sealed class Client(HttpClient http, string email, string password, string clientId = "browser")
+{
+    private static readonly KdfSettings Kdf = new(KdfType.Pbkdf2, 600_000);
+    public HttpClient Http { get; } = http;
+    public string Email { get; } = email;
+    public SymmetricKey? UserKey { get; private set; }
+    public byte[]? PrivateKey { get; private set; }
+    public byte[]? PublicKey { get; private set; }
+    public string? RefreshToken { get; private set; }
+    public Dictionary<Guid, SymmetricKey> OrgKeys { get; } = [];
+
+    public async Task<HttpResponseMessage> Register()
+    {
+        var mk = BwCrypto.MasterKey(password, Email, Kdf);
+        var userKey = SymmetricKey.New();
+        var (pub, priv) = BwCrypto.NewKeyPair();
+        return await Http.PostAsJsonAsync("/identity/accounts/register", new
+        {
+            email = Email, name = Email.Split('@')[0], masterPasswordHash = BwCrypto.MasterPasswordHash(mk, password),
+            key = BwCrypto.Encrypt(userKey.Bytes, BwCrypto.StretchMasterKey(mk)), kdf = 0, kdfIterations = Kdf.Iterations,
+            keys = new { publicKey = Convert.ToBase64String(pub), encryptedPrivateKey = BwCrypto.Encrypt(priv, userKey) },
+        });
+    }
+
+    public async Task<HttpResponseMessage> TryLogin(string? pw = null)
+    {
+        var pre = await (await Http.PostAsJsonAsync("/identity/accounts/prelogin", new { email = Email })).Content.ReadFromJsonAsync<JsonObject>();
+        var kdf = new KdfSettings((KdfType)(int)pre!["kdf"]!, (int)pre["kdfIterations"]!);
+        var mk = BwCrypto.MasterKey(pw ?? password, Email, kdf);
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "password", ["username"] = Email, ["password"] = BwCrypto.MasterPasswordHash(mk, pw ?? password),
+            ["scope"] = "api offline_access", ["client_id"] = clientId, ["deviceType"] = "2", ["deviceIdentifier"] = $"{clientId}-{Email}", ["deviceName"] = clientId,
+        });
+        var res = await Http.PostAsync("/identity/connect/token", form);
+        if (res.IsSuccessStatusCode)
+        {
+            var t = (await res.Content.ReadFromJsonAsync<JsonObject>())!;
+            Http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", t["access_token"]!.ToString());
+            RefreshToken = t["refresh_token"]!.ToString();
+            UserKey = new SymmetricKey(BwCrypto.Decrypt(t["Key"]!.ToString(), BwCrypto.StretchMasterKey(mk)));
+            PrivateKey = BwCrypto.Decrypt(t["PrivateKey"]!.ToString(), UserKey);
+        }
+        return res;
+    }
+
+    public async Task Login()
+    {
+        var r = await TryLogin();
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>Synchronizes and opens the organization keys found in the profile, with the private key.</summary>
+    public async Task<JsonObject> Sync()
+    {
+        var sync = (await Http.GetFromJsonAsync<JsonObject>("/api/sync"))!;
+        OrgKeys.Clear();
+        foreach (var o in sync["profile"]!["organizations"]!.AsArray())
+            if (o!["key"] is { } k) OrgKeys[Guid.Parse(o["id"]!.ToString())] = new SymmetricKey(BwCrypto.DecryptRsa(k.ToString(), PrivateKey!));
+        return sync;
+    }
+
+    public SymmetricKey KeyFor(JsonNode cipher) =>
+        cipher["organizationId"]?.ToString() is { Length: > 0 } org ? OrgKeys[Guid.Parse(org)] : UserKey!;
+
+    public static object LoginItem(SymmetricKey key, string name, string user, string pw, Guid? org = null) => new
+    {
+        type = 1, organizationId = org, name = BwCrypto.Encrypt(name, key), notes = BwCrypto.Encrypt("nota di " + name, key),
+        login = new { username = BwCrypto.Encrypt(user, key), password = BwCrypto.Encrypt(pw, key),
+            uris = new[] { new { uri = BwCrypto.Encrypt("https://" + name.ToLowerInvariant().Replace(' ', '-') + ".it", key), match = (int?)null } } },
+        favorite = false, reprompt = 0,
+    };
+
+    public static string Open(JsonNode? value, SymmetricKey key) => BwCrypto.DecryptString(value!.ToString(), key);
+}

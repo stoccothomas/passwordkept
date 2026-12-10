@@ -1,0 +1,111 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Text.Json;
+
+namespace Vault.App.Services;
+
+/// <summary>Preferences of the program. Never a password, a key or the contents of an archive.</summary>
+public sealed class AppSettings
+{
+    public static string Directory { get; } = Environment.GetEnvironmentVariable("VAULT_APP_DATA")
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Passwordkept");
+    private static string FilePath => Path.Combine(Directory, "settings.json");
+
+    /// <summary>Empty = follow the operating system.</summary>
+    public string Language { get; set; } = "";
+    /// <summary>The archives opened lately, the last one first.</summary>
+    public List<string> RecentFiles { get; set; } = [];
+    /// <summary>Minutes without use before the archive locks itself; 0 = never.</summary>
+    public int AutoLockMinutes { get; set; } = 5;
+    /// <summary>Seconds after which a copied password is removed from the clipboard; 0 = never.</summary>
+    public int ClearClipboardSeconds { get; set; } = 30;
+    /// <summary>Lock when the window is minimized.</summary>
+    public bool LockOnMinimize { get; set; } = true;
+    /// <summary>Edge and Chrome start Passwordkept for the KeePassXC-Browser extension.</summary>
+    public bool BrowserIntegration { get; set; }
+    /// <summary>The options of the password generator (Passwordlisted's, shared form).</summary>
+    public GeneratorOptions Generator { get; set; } = new();
+
+    public string? LastFile => RecentFiles.FirstOrDefault();
+
+    /// <summary>The unlock screen opens on the company server rather than on a file.</summary>
+    public bool UseServer { get; set; }
+    public string ServerUrl { get; set; } = "";
+    public string ServerEmail { get; set; } = "";
+    /// <summary>The name of this computer for the server: random, made once; the server lists it among the devices.</summary>
+    public string DeviceId { get; set; } = "";
+
+    public string EnsureDeviceId()
+    {
+        if (DeviceId.Length == 0) { DeviceId = Guid.NewGuid().ToString(); Save(); }
+        return DeviceId;
+    }
+
+    /// <summary>
+    /// Where the data of a server account kept on this computer go (the browser links), sealed with a key
+    /// of the account: useless without the master password.
+    /// </summary>
+    public static string ServerLocalFile(string url, string email) =>
+        Path.Combine(Directory, "server", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(url.TrimEnd('/').ToLowerInvariant() + "|" + email.Trim().ToLowerInvariant())))[..24] + ".links");
+
+    /// <summary>
+    /// The key file used with each archive, as KeePass remembers it: only where it is, never its content.
+    /// Without the file itself the path is no use to anyone.
+    /// </summary>
+    public Dictionary<string, string> KeyFiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? KeyFileFor(string? archive) =>
+        archive is not null && KeyFiles.TryGetValue(archive, out var k) && File.Exists(k) ? k : null;
+
+    public void RememberKeyFile(string archive, string? keyFile)
+    {
+        if (keyFile is null) KeyFiles.Remove(archive); else KeyFiles[archive] = keyFile;
+        Save();
+    }
+
+    public void Remember(string path)
+    {
+        RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        RecentFiles.Insert(0, path);
+        if (RecentFiles.Count > 8) RecentFiles.RemoveRange(8, RecentFiles.Count - 8);
+        Save();
+    }
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
+        return new();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(Directory);
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, FilePath, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}
+
+public sealed class GeneratorOptions
+{
+    public int WordCount { get; set; } = 6;
+    public string WordLanguage { get; set; } = "";
+    public string Separator { get; set; } = "-";
+    public bool Capitalize { get; set; }
+    public bool AddDigit { get; set; }
+    public int Length { get; set; } = 16;
+    public bool UseSymbols { get; set; } = true;
+    public string Symbols { get; set; } = Passwordlisted.Core.PasswordGenerator.Symbols;
+    public bool ExcludeLookAlike { get; set; }
+}

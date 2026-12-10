@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Vault.App.ViewModels" xmlns:c="using:Vault.App.Controls" xmlns:l="using:Vault.App.Services"
+             x:Class="Vault.App.Views.CreateView" x:DataType="vm:CreateViewModel">
+  <Panel>
+    <Button Theme="{StaticResource SecondaryButton}" Width="44" Height="44" Padding="0" Margin="24" HorizontalAlignment="Left" VerticalAlignment="Top"
+            Command="{Binding BackCommand}" AutomationProperties.Name="{l:T Common_Back}">
+      <c:StrokeIcon Data="{x:Static c:Icons.Back}" Stroke="{StaticResource Text2}" Width="18" Height="18" StrokeThickness="2.2"/>
+    </Button>
+    <StackPanel Width="420" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <TextBlock Text="{l:T Create_Title}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource Text1}" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+      <Border Classes="field" Height="50" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="10,0,4,0">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Name="PasswordBox" Classes="bare" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding Reveal}" PlaceholderText="{l:T Create_Password}"
+                   Background="Transparent" BorderThickness="0" FontSize="16" VerticalContentAlignment="Center"/>
+          <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding ToggleRevealCommand}" AutomationProperties.Name="{l:T Common_Show}">
+            <Panel>
+              <c:StrokeIcon Data="{x:Static c:Icons.Eye}" Stroke="{StaticResource Muted}" Width="19" Height="19" IsVisible="{Binding !Reveal}"/>
+              <c:StrokeIcon Data="{x:Static c:Icons.EyeOff}" Stroke="{StaticResource Muted}" Width="19" Height="19" IsVisible="{Binding Reveal}"/>
+            </Panel>
+          </Button>
+        </Grid>
+      </Border>
+      <Border Classes="field" Height="50" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="10,0">
+        <TextBox Classes="bare" Text="{Binding Repeat}" PasswordChar="•" RevealPassword="{Binding Reveal}" PlaceholderText="{l:T Create_Repeat}"
+                 Background="Transparent" BorderThickness="0" FontSize="16" VerticalContentAlignment="Center">
+          <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding CreateCommand}"/></TextBox.KeyBindings>
+        </TextBox>
+      </Border>
+      <TextBlock Text="{Binding Feedback}" FontSize="13.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" MinHeight="20"/>
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
+      <Button Theme="{StaticResource PrimaryButton}" Height="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CreateCommand}" Content="{l:T Create_Create}"/>
+    </StackPanel>
+  </Panel>
+</UserControl>

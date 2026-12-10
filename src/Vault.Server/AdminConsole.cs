@@ -1,0 +1,208 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Vault.Server.Data;
+using Vault.Server.Services;
+
+namespace Vault.Server;
+
+/// <summary>
+/// The web console of the server: state, users and invitations, log. It holds no key: it cannot open
+/// any item. Entered with the admin token of the installation (PK_ADMIN_TOKEN).
+/// </summary>
+public static class AdminConsole
+{
+    private static readonly ConcurrentDictionary<string, DateTime> Sessions = new();
+    private static readonly ConcurrentDictionary<string, (int Count, DateTime Since)> Attempts = new();
+    private const string Cookie = "pk_admin";
+
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/admin", async (HttpContext ctx, VaultDb db, ServerSettings s, UpdateCheck updates) =>
+            !Signed(ctx) ? Page("Accesso", LoginForm(s.AdminToken is null)) : Page("Stato", await UpdateNotice(updates) + await Status(db), "stato"));
+        app.MapPost("/admin/login", async (HttpContext ctx, ServerSettings s) =>
+        {
+            var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "";
+            var a = Attempts.GetOrAdd(ip, _ => (0, DateTime.UtcNow));
+            if (DateTime.UtcNow - a.Since > TimeSpan.FromMinutes(15)) a = (0, DateTime.UtcNow);
+            if (a.Count >= 5) return Page("Accesso", "<p class='err'>Troppi tentativi: riprova fra 15 minuti.</p>");
+            var form = await ctx.Request.ReadFormAsync();
+            if (s.AdminToken is null || !Secrets.SameText(form["token"].ToString(), s.AdminToken))
+            {
+                Attempts[ip] = (a.Count + 1, a.Since);
+                return Page("Accesso", "<p class='err'>Token sbagliato.</p>" + LoginForm(false));
+            }
+            var id = Secrets.NewToken();
+            Sessions[id] = DateTime.UtcNow.AddHours(8);
+            ctx.Response.Cookies.Append(Cookie, id, new CookieOptions { HttpOnly = true, Secure = ctx.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/admin" });
+            return Results.Redirect("/admin");
+        }).DisableAntiforgery();
+        app.MapPost("/admin/logout", (HttpContext ctx) =>
+        {
+            if (ctx.Request.Cookies[Cookie] is { } c) Sessions.TryRemove(c, out _);
+            ctx.Response.Cookies.Delete(Cookie, new CookieOptions { Path = "/admin" });
+            return Results.Redirect("/admin");
+        }).DisableAntiforgery();
+        app.MapGet("/admin/users", async (HttpContext ctx, VaultDb db) => !Signed(ctx) ? Results.Redirect("/admin") : Page("Utenti", await Users(db), "utenti"));
+        app.MapPost("/admin/invite", async (HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx) || !SameOrigin(ctx)) return Results.Redirect("/admin");
+            var form = await ctx.Request.ReadFormAsync();
+            var email = form["email"].ToString().Trim().ToLowerInvariant();
+            if (email.Contains('@') && !await db.Users.AnyAsync(u => u.Email == email) && !await db.Invitations.AnyAsync(i => i.Email == email))
+            {
+                db.Invitations.Add(new Invitation { Email = email, InvitedBy = "admin" });
+                Audit.Log(db, EventTypes.InvitationCreated, null, detail: email);
+                await db.SaveChangesAsync();
+            }
+            return Results.Redirect("/admin/users");
+        }).DisableAntiforgery();
+        app.MapPost("/admin/users/{id:guid}/disable", async (Guid id, HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx) || !SameOrigin(ctx)) return Results.Redirect("/admin");
+            if (await db.Users.FindAsync(id) is { } u)
+            {
+                u.Disabled = !u.Disabled;
+                u.SecurityStamp = Guid.NewGuid().ToString(); // every open session ends
+                await db.SaveChangesAsync();
+            }
+            return Results.Redirect("/admin/users");
+        }).DisableAntiforgery();
+        app.MapGet("/admin/log", async (HttpContext ctx, VaultDb db) => !Signed(ctx) ? Results.Redirect("/admin") : Page("Registro", await Log(db, 300), "registro"));
+    }
+
+    private static bool Signed(HttpContext ctx) =>
+        ctx.Request.Cookies[Cookie] is { } c && Sessions.TryGetValue(c, out var until) && until > DateTime.UtcNow;
+
+    /// <summary>Forms are accepted only from the console itself (with the SameSite cookie, against forged requests).</summary>
+    private static bool SameOrigin(HttpContext ctx) =>
+        ctx.Request.Headers.Origin.Count == 0 || ctx.Request.Headers.Origin.ToString() == $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+
+    private static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
+
+    private static string LoginForm(bool disabled) => disabled
+        ? "<p>La console è disattivata: imposta <code>PK_ADMIN_TOKEN</code> nel file di Docker e riavvia.</p>"
+        : "<form method='post' action='/admin/login' class='login'><input type='password' name='token' placeholder='Token di amministrazione' autofocus required><button>Entra</button></form>";
+
+    /// <summary>A newer server is out: what to do, written out. The update itself is done by whoever runs the server.</summary>
+    private static async Task<string> UpdateNotice(UpdateCheck updates)
+    {
+        if (await updates.NewerAsync() is not { } tag) return "";
+        return $"<div class='notice'><b>È disponibile Passwordkept Server {H(tag.TrimStart('v'))}</b> (questo è {H(UpdateCheck.Current)}). " +
+               $"<a href='{UpdateCheck.ReleasesPage}/tag/{H(tag)}' target='_blank' rel='noopener'>Cosa cambia</a>." +
+               "<ol><li>Fai una copia del database (comando di esportazione, oppure copia del volume dei dati).</li>" +
+               "<li><b>Docker</b>: nella cartella di Passwordkept <code>git pull</code>, poi <code>docker compose build</code> e <code>docker compose up -d</code>. " +
+               "<b>Windows</b>: ferma il servizio, sostituisci <code>Passwordkept-Server.exe</code> con quello del nuovo pacchetto, riavvialo.</li>" +
+               "<li>Controlla qui che la versione indicata sia la nuova.</li></ol>" +
+               "Dopo il riavvio Passwordkept e le app si ricollegano da sole. Per non controllare più: <code>PK_UPDATE_CHECK=false</code>.</div>";
+    }
+
+    private static async Task<string> Status(VaultDb db)
+    {
+        var users = await db.Users.CountAsync();
+        var pending = await db.OrgUsers.CountAsync(o => o.Status == OrgUserStatus.Accepted);
+        var items = await db.Ciphers.CountAsync(c => c.DeletedDate == null);
+        var cols = await db.Collections.CountAsync();
+        var alerts = await db.Events.Where(e => e.Type == EventTypes.BulkAccessAlert && e.Date > DateTime.UtcNow.AddDays(-7)).OrderByDescending(e => e.Date).Take(5).ToListAsync();
+        var sb = new StringBuilder("<div class='cards'>");
+        sb.Append($"<div class='card'><div class='label'>Servizio</div><div class='big ok'>Attivo</div><div class='dim mono'>Passwordkept Server {H(UpdateCheck.Current)} · API {Api.Misc.Version}</div></div>");
+        sb.Append($"<div class='card'><div class='label'>Utenti</div><div class='big'>{users}</div><div class='dim'>{pending} da confermare</div></div>");
+        sb.Append($"<div class='card'><div class='label'>Elementi</div><div class='big'>{items:N0}</div><div class='dim'>in {cols} raccolte</div></div></div>");
+        foreach (var a in alerts)
+        {
+            var who = (await db.Users.FindAsync(a.UserId))?.Email;
+            sb.Append($"<div class='alert'><b>[!]</b> {H(who)} ha aperto molti elementi in poco tempo ({H(a.Detail)}) · {a.Date.ToLocalTime():g}</div>");
+        }
+        sb.Append(await Log(db, 12));
+        return sb.ToString();
+    }
+
+    private static async Task<string> Users(VaultDb db)
+    {
+        var sb = new StringBuilder("<form method='post' action='/admin/invite' class='inline'><input type='email' name='email' placeholder='e-mail da invitare' required><button>Invita</button></form>");
+        sb.Append("<table><tr><th class='label'>Persona</th><th class='label'>Stato</th><th class='label'>Creato</th><th></th></tr>");
+        foreach (var u in await db.Users.OrderBy(u => u.Email).ToListAsync())
+        {
+            var state = u.Disabled ? "<span class='err'>Disattivato</span>" : u.LockedUntil > DateTime.UtcNow ? "<span class='warn'>Bloccato</span>" : "<span class='ok'>Attivo</span>";
+            sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td><td class='mono'>{u.CreationDate.ToLocalTime():dd/MM/yyyy}</td>" +
+                      $"<td><form method='post' action='/admin/users/{u.Id}/disable'><button class='link'>{(u.Disabled ? "Riattiva" : "Disattiva")}</button></form></td></tr>");
+        }
+        foreach (var i in await db.Invitations.OrderBy(i => i.Email).ToListAsync())
+            sb.Append($"<tr><td class='t1'>{H(i.Email)}</td><td class='dim'>Invitato</td><td class='mono'>{i.CreationDate.ToLocalTime():dd/MM/yyyy}</td><td></td></tr>");
+        return sb.Append("</table>").ToString();
+    }
+
+    private static async Task<string> Log(VaultDb db, int count)
+    {
+        var events = await db.Events.OrderByDescending(e => e.Date).Take(count).ToListAsync();
+        var emails = await db.Users.ToDictionaryAsync(u => u.Id, u => u.Email);
+        var sb = new StringBuilder("<table><tr><th class='label'>Quando</th><th class='label'>Chi</th><th class='label'>Cosa</th><th class='label'>Da</th></tr>");
+        foreach (var e in events)
+        {
+            var who = e.ActingUserId is { } a && emails.TryGetValue(a, out var em) ? em : e.UserId is { } u && emails.TryGetValue(u, out var em2) ? em2 : "";
+            sb.Append($"<tr><td class='mono'>{e.Date.ToLocalTime():dd/MM HH:mm}</td><td class='t1'>{H(who)}</td><td>{H(EventTypes.Describe(e.Type))}{(e.Detail is null ? "" : " · " + H(e.Detail))}</td><td class='dim'>{H(ClientName(e.ClientId))} {H(e.IpAddress)}</td></tr>");
+        }
+        return sb.Append("</table>").ToString();
+    }
+
+    private static string ClientName(string? clientId) => clientId switch
+    {
+        "passwordkept" => "Passwordkept",
+        "browser" => "Estensione Bitwarden",
+        "mobile" => "App Bitwarden",
+        "desktop" => "Bitwarden per computer",
+        "web" => "Bitwarden web",
+        "cli" => "Bitwarden CLI",
+        _ => clientId ?? "",
+    };
+
+    private static IResult Page(string title, string body, string? current = null)
+    {
+        string Nav(string id, string label, string href) => $"<a href='{href}' class='{(current == id ? "on" : "")}'>{label}</a>";
+        var nav = current is null ? "" :
+            $"<nav>{Nav("stato", "Stato", "/admin")}{Nav("utenti", "Utenti", "/admin/users")}{Nav("registro", "Registro", "/admin/log")}" +
+            "<form method='post' action='/admin/logout'><button class='link'>Esci</button></form></nav>";
+        var html = $$"""
+            <!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>{{H(title)}} · Passwordkept Server</title><style>{{Css}}</style></head>
+            <body><aside><div class="brand"><span class="logo">▣</span>Passwordkept Server</div>{{nav}}</aside>
+            <main><h1>{{H(title)}}</h1>{{body}}</main></body></html>
+            """;
+        return Results.Content(html, "text/html; charset=utf-8");
+    }
+
+    private const string Css = """
+        :root{--line:#1E293B;--t1:#F1F5F9;--t2:#CBD5E1;--muted2:#7C8BA1;--accent:#00E5FF}
+        *{box-sizing:border-box}body{margin:0;background:#07090E;color:var(--t2);font:14px/1.45 Inter,-apple-system,"Segoe UI",sans-serif;display:flex;min-height:100vh;
+        background-image:radial-gradient(#1E293B 1px,transparent 1.4px);background-size:24px 24px}
+        aside{width:232px;background:#0A0D13;border-right:1px solid var(--line);padding:16px 12px;flex-shrink:0}
+        .brand{display:flex;gap:10px;align-items:center;margin:2px 0 22px 8px;color:var(--t1);font-weight:600}
+        .logo{width:30px;height:30px;border:1px solid rgba(0,229,255,.25);background:rgba(0,229,255,.08);border-radius:6px;display:grid;place-items:center;color:var(--accent)}
+        nav a{display:block;padding:8px 10px;border-radius:4px;color:var(--t2);text-decoration:none;margin-bottom:2px}
+        nav a.on{background:rgba(0,229,255,.08);color:var(--t1)}
+        main{flex:1;padding:32px 40px;max-width:1100px}h1{color:var(--t1);font-size:24px;margin:0 0 20px;font-weight:600}
+        .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:22px}
+        .card{background:#0D121A;border:1px solid var(--line);border-radius:4px;padding:16px 18px}
+        .label{font:600 11px/1 Menlo,Consolas,monospace;letter-spacing:.8px;color:var(--muted2);text-transform:uppercase;text-align:left}
+        .big{font-size:28px;color:var(--t1);font-weight:600;margin-top:8px}.ok{color:#00FF66}.warn{color:#FFB800}.err{color:#FF6B8E}.dim{color:var(--muted2)}
+        .mono{font-family:Menlo,Consolas,monospace;font-size:13px}.t1{color:var(--t1)}
+        .alert{background:#0D121A;border:1px solid var(--line);border-left:3px solid #FF2A5F;border-radius:4px;padding:12px 16px;margin-bottom:12px;color:var(--t1);font-family:Menlo,Consolas,monospace}
+        .alert b{color:#FF2A5F}
+        .notice{background:#0D121A;border:1px solid var(--line);border-left:3px solid #00E5FF;border-radius:4px;padding:12px 16px;margin-bottom:12px;color:var(--t1);line-height:1.6}
+        .notice b{color:#00E5FF}
+        .notice a{color:#00E5FF}
+        .notice code{white-space:nowrap;background:#05080C;padding:1px 5px;border-radius:3px}
+        table{width:100%;border-collapse:collapse;background:#0D121A;border:1px solid var(--line);margin-top:16px}
+        th,td{padding:11px 18px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+        input{background:#0A0E14;border:1px solid #273449;color:var(--t1);border-radius:4px;padding:10px 12px;font:inherit;min-width:280px}
+        button{background:rgba(0,229,255,.08);border:1px solid var(--accent);color:var(--accent);border-radius:4px;padding:10px 16px;font:inherit;cursor:pointer;margin-left:8px}
+        button.link{background:none;border:none;padding:0;margin:0;color:var(--accent)}
+        nav form{margin-top:18px;padding:0 10px}form.inline,form.login{display:flex;align-items:center}
+        code{font-family:Menlo,Consolas,monospace;color:var(--t1)}
+        """;
+}

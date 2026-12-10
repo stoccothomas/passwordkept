@@ -1,0 +1,456 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Vault.Server.Data;
+using Vault.Server.Services;
+
+namespace Vault.Server.Api;
+
+/// <summary>Profile, synchronization, items and folders.</summary>
+public static class VaultApi
+{
+    /// <summary>The longest name shown next to the e-mail, as in the Bitwarden apps.</summary>
+    public const int MaxNameLength = 50;
+
+    public static void Map(WebApplication app)
+    {
+        var api = app.MapGroup("/api").RequireAuthorization();
+        api.MapGet("/accounts/profile", async (HttpContext ctx, VaultDb db) =>
+            await With(ctx, db, async c => Results.Json(await Profile(db, c), Json.Options)));
+        // The name shown to colleagues next to the e-mail (the Bitwarden apps change it here too).
+        async Task<IResult> SetProfile(HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            if (body.ContainsKey("name"))
+            {
+                var name = body.Str("name")?.Trim();
+                if (name is { Length: > MaxNameLength }) return Json.Error($"The name is longer than {MaxNameLength} characters.");
+                c.User.Name = string.IsNullOrEmpty(name) ? null : name;
+                c.User.RevisionDate = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+            }
+            return Results.Json(await Profile(db, c), Json.Options);
+        });
+        api.MapPut("/accounts/profile", SetProfile);
+        api.MapPost("/accounts/profile", SetProfile);
+        api.MapGet("/accounts/revision-date", async (HttpContext ctx, VaultDb db) =>
+            await With(ctx, db, c => Task.FromResult(Results.Json(new DateTimeOffset(c.User.AccountRevisionDate).ToUnixTimeMilliseconds()))));
+        api.MapPost("/accounts/keys", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            if (c.User.PublicKey is not null) return Json.Error("The keys are set already.");
+            c.User.PublicKey = body.Str("publicKey");
+            c.User.PrivateKey = body.Str("encryptedPrivateKey");
+            await db.SaveChangesAsync();
+            return Results.Json(await Profile(db, c), Json.Options);
+        }));
+        api.MapPost("/accounts/key-management/user-key-id", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var id = body.Str("userKeyId");
+            if (string.IsNullOrEmpty(id) || id.Length > 64) return Json.Error("Invalid key id.");
+            c.User.UserKeyId = id;
+            await db.SaveChangesAsync();
+            return Results.Ok();
+        }));
+        // Public key of another user, to seal a key for them: only between members of the same organization.
+        api.MapGet("/users/{id:guid}/public-key", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var mine = await db.OrgUsers.Where(o => o.UserId == c.User.Id && o.Status == OrgUserStatus.Confirmed).Select(o => o.OrganizationId).ToListAsync();
+            var shared = await db.OrgUsers.AnyAsync(o => o.UserId == id && mine.Contains(o.OrganizationId));
+            var u = shared ? await db.Users.FindAsync(id) : null;
+            return u?.PublicKey is null ? Results.NotFound() : Results.Json(new { userId = u.Id, publicKey = u.PublicKey, @object = "userKey" }, Json.Options);
+        }));
+        api.MapGet("/sync", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => Sync(ctx, db, c)));
+
+        api.MapGet("/ciphers", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var userData = await db.CipherUserData.Where(u => u.UserId == c.User.Id).ToDictionaryAsync(u => u.CipherId);
+            return Results.Json(new { data = (await Access.Visible(db, c)).Select(a => CipherJson(a, db, c, userData: userData)).ToList(), @object = "list" }, Json.Options);
+        }));
+        api.MapGet("/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db, Audit audit) => await With(ctx, db, async c =>
+        {
+            var a = await Access.One(db, c, id);
+            if (a is null) return Results.NotFound();
+            if (a.Cipher.OrganizationId is not null && !audit.AllowView(db, c, a.Cipher.OrganizationId)) { await db.SaveChangesAsync(); return Json.Error("Too many items opened: wait a minute.", 429); }
+            return Results.Json(CipherJson(a, db, c, full: true), Json.Options);
+        }));
+        api.MapPost("/ciphers", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => CreateCipher(ctx, db, c, null)));
+        api.MapPost("/ciphers/create", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var cipher = body.Get("cipher") as JsonObject ?? [];
+            var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.Parse(n!.ToString())).ToList() ?? [];
+            return await CreateCipher(ctx, db, c, (cipher, cols));
+        }));
+        api.MapPost("/ciphers/admin", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var cipher = body.Get("cipher") as JsonObject ?? [];
+            var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.Parse(n!.ToString())).ToList() ?? [];
+            return await CreateCipher(ctx, db, c, (cipher, cols));
+        }));
+        api.MapPut("/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => UpdateCipher(id, ctx, db, c)));
+        api.MapPost("/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => UpdateCipher(id, ctx, db, c)));
+        // Folder and favourite are personal: anyone who sees the item may set them, read-only or not.
+        api.MapPut("/ciphers/{id:guid}/partial", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var a = await Access.One(db, c, id);
+            if (a is null) return Results.NotFound();
+            await SetUserData(db, c, id, await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? []);
+            c.User.AccountRevisionDate = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            return Results.Json(CipherJson(a, db, c), Json.Options);
+        }));
+        api.MapPut("/ciphers/{id:guid}/share", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => ShareCipher(id, ctx, db, c)));
+        api.MapPost("/ciphers/{id:guid}/share", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => ShareCipher(id, ctx, db, c)));
+        api.MapPut("/ciphers/{id:guid}/collections", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => SetCollections(id, ctx, db, c)));
+        api.MapPost("/ciphers/{id:guid}/collections", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => SetCollections(id, ctx, db, c)));
+        api.MapPut("/ciphers/{id:guid}/delete", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => DeleteCipher(id, db, c, soft: true)));
+        api.MapDelete("/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => DeleteCipher(id, db, c, soft: false)));
+        api.MapPost("/ciphers/{id:guid}/delete", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => DeleteCipher(id, db, c, soft: false)));
+        api.MapPut("/ciphers/{id:guid}/restore", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var a = await Access.One(db, c, id);
+            if (a is null) return Results.NotFound();
+            if (!a.Edit) return Json.Error("You cannot change this item.", 403);
+            a.Cipher.DeletedDate = null;
+            a.Cipher.RevisionDate = DateTime.UtcNow;
+            Audit.Log(db, EventTypes.CipherRestored, c, a.Cipher.OrganizationId, a.Cipher.Id);
+            await Touch(db, a.Cipher);
+            await db.SaveChangesAsync();
+            return Results.Json(CipherJson(a, db, c), Json.Options);
+        }));
+
+        api.MapGet("/folders", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+            Results.Json(new { data = (await db.Folders.Where(f => f.UserId == c.User.Id).ToListAsync()).Select(FolderJson), @object = "list" }, Json.Options)));
+        api.MapPost("/folders", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            if (Json.FirstClearText(body.Get("name")) is not null) return Json.Error("The folder name must be encrypted.");
+            var f = new Folder { UserId = c.User.Id, Name = body.Str("name") ?? "" };
+            db.Folders.Add(f);
+            c.User.AccountRevisionDate = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            return Results.Json(FolderJson(f), Json.Options);
+        }));
+        api.MapPut("/folders/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var f = await db.Folders.FirstOrDefaultAsync(x => x.Id == id && x.UserId == c.User.Id);
+            if (f is null) return Results.NotFound();
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            if (Json.FirstClearText(body.Get("name")) is not null) return Json.Error("The folder name must be encrypted.");
+            f.Name = body.Str("name") ?? f.Name;
+            f.RevisionDate = c.User.AccountRevisionDate = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            return Results.Json(FolderJson(f), Json.Options);
+        }));
+        api.MapDelete("/folders/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        {
+            var f = await db.Folders.FirstOrDefaultAsync(x => x.Id == id && x.UserId == c.User.Id);
+            if (f is null) return Results.NotFound();
+            foreach (var ud in await db.CipherUserData.Where(u => u.UserId == c.User.Id && u.FolderId == id).ToListAsync()) ud.FolderId = null;
+            db.Folders.Remove(f);
+            c.User.AccountRevisionDate = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            return Results.Ok();
+        }));
+    }
+
+    /// <summary>Runs the endpoint for an authenticated, valid caller; 401 otherwise.</summary>
+    public static async Task<IResult> With(HttpContext ctx, VaultDb db, Func<Caller, Task<IResult>> run)
+    {
+        var caller = await Caller.FromAsync(ctx, db);
+        return caller is null ? Results.Unauthorized() : await run(caller);
+    }
+
+    // ------------------------------------------------------------ JSON shapes
+
+    public static async Task<object> Profile(VaultDb db, Caller c)
+    {
+        var orgs = new List<object>();
+        foreach (var m in await db.OrgUsers.Where(o => o.UserId == c.User.Id && o.Status != OrgUserStatus.Invited).ToListAsync())
+        {
+            var org = await db.Organizations.FindAsync(m.OrganizationId);
+            if (org is null) continue;
+            orgs.Add(new Dictionary<string, object?>
+            {
+                ["id"] = org.Id, ["name"] = org.Name, ["key"] = m.Status == OrgUserStatus.Confirmed ? m.Key : null,
+                ["pqKey"] = c.IsPasswordkept && m.Status == OrgUserStatus.Confirmed ? m.PqKey : null,
+                ["reservedKeyExists"] = await db.OrgUsers.AnyAsync(x => x.OrganizationId == org.Id && x.PqKey != null),
+                ["status"] = (int)m.Status, ["type"] = (int)m.Type, ["enabled"] = m.Status != OrgUserStatus.Revoked,
+                ["userId"] = c.User.Id, ["organizationUserId"] = m.Id, ["hasPublicAndPrivateKeys"] = org.PublicKey is not null,
+                ["useGroups"] = false, ["useDirectory"] = false, ["useEvents"] = true, ["useTotp"] = true, ["use2fa"] = true,
+                ["useApi"] = false, ["useSso"] = false, ["useKeyConnector"] = false, ["usePolicies"] = false, ["useResetPassword"] = false,
+                ["useCustomPermissions"] = false, ["useSecretsManager"] = false, ["usePasswordManager"] = true, ["useActivateAutofillPolicy"] = false,
+                ["selfHost"] = true, ["usersGetPremium"] = true, ["seats"] = null, ["maxCollections"] = null, ["maxStorageGb"] = null,
+                ["ssoBound"] = false, ["identifier"] = null, ["resetPasswordEnrolled"] = false, ["accessSecretsManager"] = false,
+                ["planProductType"] = 3, ["productTierType"] = 3, ["limitCollectionCreation"] = org.LimitCollectionCreation, ["limitCollectionDeletion"] = org.LimitCollectionCreation,
+                ["allowAdminAccessToAllCollectionItems"] = org.AllowAdminAccessAll, ["familySponsorshipAvailable"] = false,
+                ["permissions"] = new Dictionary<string, bool>
+                {
+                    ["accessEventLogs"] = Access.IsAdmin(m), ["accessImportExport"] = Access.IsAdmin(m), ["accessReports"] = Access.IsAdmin(m),
+                    ["createNewCollections"] = Access.IsAdmin(m) || !org.LimitCollectionCreation,
+                    ["editAnyCollection"] = Access.IsAdmin(m) && org.AllowAdminAccessAll, ["deleteAnyCollection"] = Access.IsAdmin(m) && org.AllowAdminAccessAll,
+                    ["manageGroups"] = false, ["managePolicies"] = false, ["manageSso"] = false, ["manageUsers"] = Access.IsAdmin(m),
+                    ["manageResetPassword"] = false, ["manageScim"] = false,
+                },
+                ["object"] = "profileOrganization",
+            });
+        }
+        return new Dictionary<string, object?>
+        {
+            ["id"] = c.User.Id, ["name"] = c.User.Name, ["email"] = c.User.Email, ["emailVerified"] = true, ["premium"] = true,
+            ["premiumFromOrganization"] = false, ["masterPasswordHint"] = null, ["culture"] = "it-IT", ["twoFactorEnabled"] = false,
+            ["key"] = c.User.Key, ["privateKey"] = c.User.PrivateKey, ["securityStamp"] = c.User.SecurityStamp,
+            ["accountKeys"] = c.User.PublicKey is null ? null : new Dictionary<string, object>
+            {
+                ["publicKeyEncryptionKeyPair"] = new Dictionary<string, object?> { ["publicKey"] = c.User.PublicKey, ["wrappedPrivateKey"] = c.User.PrivateKey, ["object"] = "publicKeyEncryptionKeyPair" },
+                ["object"] = "privateKeys",
+            },
+            ["pqPublicKey"] = c.IsPasswordkept ? c.User.PqPublicKey : null,
+            ["pqPrivateKey"] = c.IsPasswordkept ? c.User.PqPrivateKey : null,
+            // There is one organization per server: who is not in it must not be offered to create another.
+            ["pkOrganizationExists"] = c.IsPasswordkept ? await db.Organizations.AnyAsync() : (bool?)null,
+            ["forcePasswordReset"] = false, ["usesKeyConnector"] = false, ["avatarColor"] = null, ["creationDate"] = c.User.CreationDate,
+            ["organizations"] = orgs, ["providers"] = Array.Empty<object>(), ["providerOrganizations"] = Array.Empty<object>(),
+            ["object"] = "profile",
+        };
+    }
+
+    private static object FolderJson(Folder f) => new { id = f.Id, name = f.Name, revisionDate = f.RevisionDate, @object = "folder" };
+
+    // Fields of an item that hold secrets: left out of the list Passwordkept gets for reserved collections.
+    private static readonly string[] SecretParts = ["notes", "fields", "passwordHistory", "card", "identity", "sshKey"];
+
+    public static JsonObject CipherJson(CipherAccess a, VaultDb db, Caller c, bool full = false, Dictionary<Guid, CipherUserData>? userData = null)
+    {
+        var o = JsonNode.Parse(a.Cipher.Data) as JsonObject ?? [];
+        // Reserved items reach Passwordkept as a list without secrets; each one is opened on its own, counted and logged.
+        if (a.Reserved && !full)
+        {
+            foreach (var p in SecretParts) o.Remove(p);
+            if (o["login"] is JsonObject login) { login.Remove("password"); login.Remove("totp"); login.Remove("fido2Credentials"); }
+        }
+        var ud = userData is not null ? userData.GetValueOrDefault(a.Cipher.Id)
+                 : db.CipherUserData.Local.FirstOrDefault(u => u.CipherId == a.Cipher.Id && u.UserId == c.User.Id)
+                   ?? db.CipherUserData.FirstOrDefault(u => u.CipherId == a.Cipher.Id && u.UserId == c.User.Id);
+        o["id"] = a.Cipher.Id.ToString();
+        o["organizationId"] = a.Cipher.OrganizationId?.ToString();
+        o["folderId"] = ud?.FolderId?.ToString();
+        o["favorite"] = ud?.Favorite ?? false;
+        o["type"] = a.Cipher.Type;
+        o["reprompt"] = a.Cipher.Reprompt;
+        o["key"] = a.Cipher.Key;
+        o["edit"] = a.Edit;
+        o["viewPassword"] = a.ViewPassword;
+        o["permissions"] = new JsonObject { ["delete"] = a.Edit, ["restore"] = a.Edit };
+        o["organizationUseTotp"] = true;
+        o["collectionIds"] = new JsonArray(a.CollectionIds.Select(x => (JsonNode)x.ToString()).ToArray());
+        o["revisionDate"] = a.Cipher.RevisionDate;
+        o["creationDate"] = a.Cipher.CreationDate;
+        o["deletedDate"] = a.Cipher.DeletedDate;
+        o["attachments"] = null;
+        o["reserved"] = a.Reserved;
+        o["object"] = "cipherDetails";
+        return o;
+    }
+
+    // ------------------------------------------------------------ handlers
+
+    private static async Task<IResult> Sync(HttpContext ctx, VaultDb db, Caller c)
+    {
+        var visible = await Access.Visible(db, c);
+        var collections = new List<object>();
+        foreach (var m in await Access.ConfirmedMemberships(db, c.User.Id))
+            foreach (var (id, cu) in await Access.Collections(db, m))
+            {
+                var col = await db.Collections.FindAsync(id);
+                if (col is null || (col.Reserved && !c.IsPasswordkept)) continue;
+                collections.Add(new { id = col.Id, organizationId = col.OrganizationId, name = col.Name, externalId = col.ExternalId,
+                    readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage, reserved = col.Reserved, @object = "collectionDetails" });
+            }
+        var folders = (await db.Folders.Where(f => f.UserId == c.User.Id).ToListAsync()).Select(FolderJson).ToList();
+        // Folder and favourite of every item, read once (looked up per item, a sync of thousands of items stayed slow).
+        var userData = await db.CipherUserData.Where(u => u.UserId == c.User.Id).ToDictionaryAsync(u => u.CipherId);
+        return Results.Json(new Dictionary<string, object?>
+        {
+            ["profile"] = await Profile(db, c),
+            ["folders"] = folders,
+            ["collections"] = collections,
+            ["ciphers"] = visible.Select(a => CipherJson(a, db, c, userData: userData)).ToList(),
+            ["domains"] = new { equivalentDomains = Array.Empty<object>(), globalEquivalentDomains = Array.Empty<object>(), @object = "domains" },
+            ["policies"] = Array.Empty<object>(),
+            ["sends"] = Array.Empty<object>(),
+            ["object"] = "sync",
+        }, Json.Options);
+    }
+
+    private static readonly string[] ServerParts = ["id", "organizationId", "folderId", "favorite", "lastKnownRevisionDate", "collectionIds",
+        "attachments", "attachments2", "edit", "viewPassword", "permissions", "revisionDate", "creationDate", "deletedDate", "object", "reserved", "organizationUseTotp"];
+
+    /// <summary>Keeps the sealed parts of an item; refuses one with a secret in clear.</summary>
+    private static (string? Data, string? Error) SealedData(JsonObject body)
+    {
+        var data = new JsonObject();
+        foreach (var (k, v) in body)
+            if (!ServerParts.Contains(k, StringComparer.OrdinalIgnoreCase)) data[char.ToLowerInvariant(k[0]) + k[1..]] = v?.DeepClone();
+        if (!Vault.Core.Bitwarden.BwCrypto.IsEncString(data["name"]?.ToString())) return (null, "The item name must be encrypted.");
+        var clear = Json.FirstClearText(data);
+        if (clear is not null && Environment.GetEnvironmentVariable("PK_LOG_UNKNOWN") == "1") Console.WriteLine("REFUSED ITEM " + data.ToJsonString());
+        return clear is null ? (data.ToJsonString(), null) : (null, $"A value is not encrypted: {clear}");
+    }
+
+    private static async Task SetUserData(VaultDb db, Caller c, Guid cipherId, JsonObject body)
+    {
+        var ud = await db.CipherUserData.FindAsync(cipherId, c.User.Id);
+        if (ud is null) { ud = new CipherUserData { CipherId = cipherId, UserId = c.User.Id }; db.CipherUserData.Add(ud); }
+        var folder = body.Str("folderId");
+        ud.FolderId = Guid.TryParse(folder, out var f) && await db.Folders.AnyAsync(x => x.Id == f && x.UserId == c.User.Id) ? f : null;
+        ud.Favorite = bool.TryParse(body.Str("favorite"), out var fav) && fav;
+    }
+
+    private static async Task<IResult> CreateCipher(HttpContext ctx, VaultDb db, Caller c, (JsonObject Cipher, List<Guid> Collections)? shared)
+    {
+        var body = shared?.Cipher ?? await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        var (data, error) = SealedData(body);
+        if (data is null) return Json.Error(error!);
+        var orgId = Guid.TryParse(body.Str("organizationId"), out var o) ? o : (Guid?)null;
+        var cipher = new Cipher { Type = int.TryParse(body.Str("type"), out var t) ? t : 1, Data = data, Key = body.Str("key"), Reprompt = int.TryParse(body.Str("reprompt"), out var r) ? r : 0 };
+        var cols = shared?.Collections ?? [];
+        if (orgId is { } org)
+        {
+            var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == org);
+            if (m is null) return Json.Error("You are not a member of this organization.", 403);
+            if (cols.Count == 0) return Json.Error("An item of the organization needs at least one collection.");
+            var reach = await Access.Collections(db, m);
+            var all = await Access.SeesAll(db, m);
+            if (cols.Any(id => !reach.TryGetValue(id, out var p) || (p.ReadOnly && !all)))
+                return Json.Error("You cannot add items to this collection.", 403);
+            cipher.OrganizationId = org;
+            foreach (var id in cols) db.CollectionCiphers.Add(new CollectionCipher { CollectionId = id, CipherId = cipher.Id });
+        }
+        else cipher.UserId = c.User.Id;
+        db.Ciphers.Add(cipher);
+        await SetUserData(db, c, cipher.Id, body);
+        Audit.Log(db, EventTypes.CipherCreated, c, orgId, cipher.Id);
+        await Touch(db, cipher);
+        await db.SaveChangesAsync();
+        var a = (await Access.One(db, c, cipher.Id))!;
+        return Results.Json(CipherJson(a, db, c, full: true), Json.Options);
+    }
+
+    private static async Task<IResult> UpdateCipher(Guid id, HttpContext ctx, VaultDb db, Caller c)
+    {
+        var a = await Access.One(db, c, id);
+        if (a is null) return Results.NotFound();
+        if (!a.Edit) return Json.Error("You cannot change this item.", 403);
+        var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        await SetUserData(db, c, id, body);
+        {
+            var (data, error) = SealedData(body);
+            if (data is null) return Json.Error(error!);
+            // A stale copy must not overwrite a newer one silently.
+            if (DateTime.TryParse(body.Str("lastKnownRevisionDate"), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var known)
+                // Passwordkept keeps the date exactly: precise to the millisecond, since two clients that come back online
+                // together save within the same second. The Bitwarden apps round it: one second, as their own server does.
+                && a.Cipher.RevisionDate - known > (c.IsPasswordkept ? TimeSpan.FromMilliseconds(1) : TimeSpan.FromSeconds(1)))
+                return Json.Error("The item was changed by someone else: sync and try again.");
+            a.Cipher.Data = data;
+            a.Cipher.Key = body.Str("key");
+            a.Cipher.Type = int.TryParse(body.Str("type"), out var t) ? t : a.Cipher.Type;
+            a.Cipher.Reprompt = int.TryParse(body.Str("reprompt"), out var r) ? r : 0;
+            a.Cipher.RevisionDate = DateTime.UtcNow;
+            Audit.Log(db, EventTypes.CipherUpdated, c, a.Cipher.OrganizationId, id);
+            await Touch(db, a.Cipher);
+        }
+        await db.SaveChangesAsync();
+        return Results.Json(CipherJson((await Access.One(db, c, id))!, db, c, full: true), Json.Options);
+    }
+
+    /// <summary>A personal item moved into the organization, re-encrypted by the client with the organization key.</summary>
+    private static async Task<IResult> ShareCipher(Guid id, HttpContext ctx, VaultDb db, Caller c)
+    {
+        var cipher = await db.Ciphers.FirstOrDefaultAsync(x => x.Id == id && x.UserId == c.User.Id);
+        if (cipher is null) return Results.NotFound();
+        var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        var inner = body.Get("cipher") as JsonObject ?? [];
+        var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.Parse(n!.ToString())).ToList() ?? [];
+        if (!Guid.TryParse(inner.Str("organizationId"), out var org)) return Json.Error("No organization given.");
+        var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == org);
+        if (m is null) return Json.Error("You are not a member of this organization.", 403);
+        var reach = await Access.Collections(db, m);
+        var all = await Access.SeesAll(db, m);
+        if (cols.Count == 0 || cols.Any(x => !reach.TryGetValue(x, out var p) || (p.ReadOnly && !all)))
+            return Json.Error("You cannot add items to this collection.", 403);
+        var (data, error) = SealedData(inner);
+        if (data is null) return Json.Error(error!);
+        cipher.Data = data;
+        cipher.Key = inner.Str("key");
+        cipher.UserId = null;
+        cipher.OrganizationId = org;
+        cipher.RevisionDate = DateTime.UtcNow;
+        foreach (var x in cols) db.CollectionCiphers.Add(new CollectionCipher { CollectionId = x, CipherId = id });
+        Audit.Log(db, EventTypes.CipherUpdated, c, org, id, detail: "condiviso con l'organizzazione");
+        await Touch(db, cipher);
+        await db.SaveChangesAsync();
+        return Results.Json(CipherJson((await Access.One(db, c, id))!, db, c, full: true), Json.Options);
+    }
+
+    private static async Task<IResult> SetCollections(Guid id, HttpContext ctx, VaultDb db, Caller c)
+    {
+        var a = await Access.One(db, c, id);
+        if (a?.Cipher.OrganizationId is not { } org) return Results.NotFound();
+        var m = (await Access.ConfirmedMemberships(db, c.User.Id)).First(x => x.OrganizationId == org);
+        if (!await Access.SeesAll(db, m) && !a.Manage) return Json.Error("You cannot move this item.", 403);
+        var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.Parse(n!.ToString())).ToList() ?? [];
+        var reach = await Access.Collections(db, m);
+        var all = await Access.SeesAll(db, m);
+        // Into a collection the caller can write to; the collections the caller does not reach stay as they are.
+        if (cols.Count == 0 || cols.Any(x => !reach.TryGetValue(x, out var p) || (p.ReadOnly && !all))) return Json.Error("You cannot use this collection.", 403);
+        var links = await db.CollectionCiphers.Where(cc => cc.CipherId == id).ToListAsync();
+        db.CollectionCiphers.RemoveRange(links.Where(l => reach.ContainsKey(l.CollectionId)));
+        foreach (var x in cols) db.CollectionCiphers.Add(new CollectionCipher { CollectionId = x, CipherId = id });
+        a.Cipher.RevisionDate = DateTime.UtcNow;
+        await Touch(db, a.Cipher);
+        await db.SaveChangesAsync();
+        // The item as it is now (its new date): a client that changes it right after does not look stale.
+        return Results.Json(CipherJson((await Access.One(db, c, id)) ?? a, db, c), Json.Options);
+    }
+
+    private static async Task<IResult> DeleteCipher(Guid id, VaultDb db, Caller c, bool soft)
+    {
+        var a = await Access.One(db, c, id);
+        if (a is null) return Results.NotFound();
+        if (!a.Edit) return Json.Error("You cannot delete this item.", 403);
+        if (soft)
+        {
+            a.Cipher.DeletedDate = a.Cipher.RevisionDate = DateTime.UtcNow;
+            Audit.Log(db, EventTypes.CipherSoftDeleted, c, a.Cipher.OrganizationId, id);
+        }
+        else
+        {
+            db.CollectionCiphers.RemoveRange(db.CollectionCiphers.Where(cc => cc.CipherId == id));
+            db.CipherUserData.RemoveRange(db.CipherUserData.Where(u => u.CipherId == id));
+            db.Ciphers.Remove(a.Cipher);
+            Audit.Log(db, EventTypes.CipherDeleted, c, a.Cipher.OrganizationId, id);
+        }
+        await Touch(db, a.Cipher);
+        await db.SaveChangesAsync();
+        return Results.Ok();
+    }
+
+    /// <summary>Tells the clients of everyone concerned that something changed (they compare the revision date).</summary>
+    public static async Task Touch(VaultDb db, Cipher cipher)
+    {
+        var now = DateTime.UtcNow;
+        if (cipher.UserId is { } u && await db.Users.FindAsync(u) is { } owner) owner.AccountRevisionDate = now;
+        if (cipher.OrganizationId is { } org)
+            foreach (var user in await db.OrgUsers.Where(o => o.OrganizationId == org && o.UserId != null).Join(db.Users, o => o.UserId, x => x.Id, (o, x) => x).ToListAsync())
+                user.AccountRevisionDate = now;
+    }
+}

@@ -1,0 +1,376 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Vault.App.Services;
+using Vault.Core.Server;
+
+namespace Vault.App.ViewModels;
+
+/// <summary>A collection with what one member may do in it.</summary>
+public sealed partial class CollectionPick(Guid id, string name, bool reserved) : ObservableObject
+{
+    public Guid Id { get; } = id;
+    public string Name { get; } = name;
+    public bool Reserved { get; } = reserved;
+    [ObservableProperty] public partial bool Selected { get; set; }
+    [ObservableProperty] public partial bool ReadOnly { get; set; }
+    [ObservableProperty] public partial bool HidePasswords { get; set; }
+    /// <summary>Set elsewhere (a Bitwarden app): kept as it is.</summary>
+    public bool Manage { get; init; }
+}
+
+public sealed partial class MemberRow : ObservableObject
+{
+    private readonly CompanyViewModel _owner;
+    public OrgMember Member { get; }
+
+    public MemberRow(CompanyViewModel owner, OrgMember m, IReadOnlyList<OrgCollection> collections)
+    {
+        _owner = owner;
+        Member = m;
+        var loc = Loc.Instance;
+        IsAdmin = m.Type is 0 or 1;
+        StatusText = m.Status switch
+        {
+            0 => loc["Company_StatusInvited"],
+            1 => loc["Company_StatusAccepted"],
+            _ => m.HasPqKey ? loc["Company_StatusConfirmedPq"] : loc["Company_StatusConfirmed"],
+        };
+        RoleText = m.Type switch { 0 => loc["Company_RoleOwner"], 1 => loc["Company_RoleAdmin"], _ => loc["Company_RoleUser"] };
+        Picks = collections.Select(c =>
+        {
+            var a = m.Collections.FirstOrDefault(x => x.CollectionId == c.Id);
+            return new CollectionPick(c.Id, c.Name, c.Reserved) { Selected = a is not null, ReadOnly = a?.ReadOnly ?? false, HidePasswords = a?.HidePasswords ?? false, Manage = a?.Manage ?? false };
+        }).ToList();
+    }
+
+    public string Email => Member.Email;
+    public bool HasName => !string.IsNullOrWhiteSpace(Member.Name);
+    /// <summary>The name the member gave, or the e-mail when there is none.</summary>
+    public string Title => HasName ? Member.Name! : Member.Email;
+    /// <summary>Read to the member before confirming: theirs must show the same in their Company page.</summary>
+    public string? FingerprintText => Member.Fingerprint is { } f ? Loc.Instance.Format("Company_Fingerprint", f) : null;
+    public bool HasFingerprint => Member.Fingerprint is not null;
+    public string StatusText { get; }
+    public string RoleText { get; }
+    public bool CanConfirm => Member.Status == 1;
+    public bool IsOwner => Member.Type == 0;
+    public bool CanChange => !IsOwner;
+    public IReadOnlyList<CollectionPick> Picks { get; }
+    [ObservableProperty] public partial bool IsAdmin { get; set; }
+    [ObservableProperty] public partial bool Expanded { get; set; }
+
+    [RelayCommand] private void ToggleExpanded() => Expanded = !Expanded;
+    [RelayCommand] private Task<bool> ConfirmAsync() => _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member), "Company_Confirmed");
+    // The role is changed only between user and administrator: an owner or a manager (set by a Bitwarden app) keeps theirs.
+    private int Role => IsAdmin ? (Member.Type is 0 or 1 ? Member.Type : 1) : (Member.Type == 3 ? 3 : 2);
+    [RelayCommand] private Task<bool> SaveAsync() => _owner.RunAsync(a => a.UpdateMemberAsync(_owner.Org!, Member, Role, CompanyViewModel.Access(Picks)), "Company_Saved");
+
+    [RelayCommand]
+    private async Task RemoveAsync()
+    {
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmRemove", Email), Loc.Instance["Company_Remove"])) return;
+        await _owner.RunAsync(a => a.RemoveMemberAsync(_owner.Org!, Member), "Company_Removed");
+    }
+}
+
+/// <summary>One member in the people of a collection.</summary>
+public sealed partial class PersonPick(OrgPerson person) : ObservableObject
+{
+    public OrgPerson Person { get; } = person;
+    public string Email => Person.Email;
+    /// <summary>"Thomas Stocco · thomas@…", or the e-mail alone.</summary>
+    public string Label => string.IsNullOrWhiteSpace(Person.Name) ? Person.Email : $"{Person.Name} · {Person.Email}";
+    [ObservableProperty] public partial bool Selected { get; set; }
+    [ObservableProperty] public partial bool ReadOnly { get; set; }
+    [ObservableProperty] public partial bool HidePasswords { get; set; }
+    /// <summary>May change the people of the collection too.</summary>
+    [ObservableProperty] public partial bool Manage { get; set; }
+}
+
+public sealed partial class CollectionRow : ObservableObject
+{
+    private readonly CompanyViewModel _owner;
+    private bool _loading = true;
+
+    public CollectionRow(CompanyViewModel owner, OrgCollection c)
+    {
+        _owner = owner;
+        Collection = c;
+        Reserved = c.Reserved;
+        _loading = false;
+    }
+
+    public OrgCollection Collection { get; }
+    public string Name => Collection.Name;
+    /// <summary>This user may change who is in it, and whether it is reserved.</summary>
+    public bool CanManage => Collection.Manage;
+    [ObservableProperty] public partial bool Reserved { get; set; }
+    [ObservableProperty] public partial bool Expanded { get; set; }
+    public ObservableCollection<PersonPick> People { get; } = [];
+
+    [RelayCommand]
+    private async Task ToggleExpandedAsync()
+    {
+        Expanded = !Expanded;
+        if (Expanded) await _owner.LoadPeopleAsync(this);
+    }
+
+    [RelayCommand]
+    private async Task SavePeopleAsync()
+    {
+        var chosen = People.Where(p => p.Selected).Select(p => (p.Person.Id, new CollectionAccess(Collection.Id, p.ReadOnly, p.HidePasswords, p.Manage))).ToList();
+        if (await _owner.RunAsync(a => a.SetCollectionPeopleAsync(_owner.Org!, Collection.Id, chosen), "Company_Saved")) Expanded = false;
+    }
+
+    partial void OnReservedChanged(bool value)
+    {
+        if (!_loading) _ = _owner.SetReservedAsync(this, value);
+    }
+
+    /// <summary>Back to how it was, without asking again (cancelled or refused).</summary>
+    internal void Reset(bool value)
+    {
+        _loading = true;
+        Reserved = value;
+        _loading = false;
+    }
+}
+
+/// <summary>
+/// The organization on the server, for its administrators: members (invite, confirm, rights, remove) and
+/// collections (new, reserved). Confirming hands the keys over, so it can only be done here, never from the
+/// web console: with ML-KEM for Passwordkept, and with RSA too when the Bitwarden apps are allowed.
+/// </summary>
+public sealed partial class CompanyViewModel : ObservableObject
+{
+    internal MainViewModel Main { get; }
+    private readonly ServerVault _server;
+    private readonly ServerAdmin _admin;
+
+    public CompanyViewModel(MainViewModel main, ServerVault server)
+    {
+        Main = main;
+        _server = server;
+        _admin = new ServerAdmin(server.Account);
+        _ = OpenAsync();
+    }
+
+    private bool _opening = true;
+    private string? _state;
+    private bool _hadOrg;
+
+    /// <summary>What the page depends on: the organization, this user's place in it and its rules.</summary>
+    private string State() => string.Join("|", _server.Account.OrganizationExists, string.Join(",",
+        _server.Account.Orgs.Values.OrderBy(o => o.Id).Select(o => $"{o.Id}:{o.Status}:{o.Type}:{o.Key is not null}:{o.LimitCollectionCreation}:{o.AdminSeesAll}")));
+
+    /// <summary>Opening the page: first what changed on the server since the last look (rules, an invitation).</summary>
+    private async Task OpenAsync()
+    {
+        await Main.CatchUpWithServerAsync();
+        _opening = false;
+        _state = State();
+        _hadOrg = HasOrg;
+        await LoadAsync();
+    }
+
+    /// <summary>
+    /// The server was read again (every 30 s, or after a change here). Only when the organization or this user's place
+    /// in it changed is the page built again: rows being edited are not thrown away for a change elsewhere.
+    /// </summary>
+    internal void ServerReloaded()
+    {
+        if (_opening || Busy) return;
+        var state = State();
+        if (state == _state) return;
+        _state = state;
+        var changedOrg = HasOrg != _hadOrg;
+        _hadOrg = HasOrg;
+        if (changedOrg) _ = LoadAsync();
+        else { ShowRules(); Refresh(); }
+    }
+
+    public OrgInfo? Org => _server.Account.Orgs.Values.FirstOrDefault(o => o.IsConfirmed && o.Key is not null);
+    public bool HasOrg => Org is not null;
+    public bool IsAdmin => Org?.IsAdmin == true;
+    public bool ShowAdmin => HasOrg && IsAdmin;
+    public bool IsOwner => Org?.IsOwner == true;
+    /// <summary>The collections this user reaches: everybody in the organization sees this part.</summary>
+    public bool ShowCollections => HasOrg;
+    public bool CanCreateCollection => Org?.CanCreateCollections == true;
+
+    // The two rules of the organization (owners only).
+    private bool _rulesLoading = true;
+    [ObservableProperty] public partial bool OnlyAdminsCreate { get; set; }
+    [ObservableProperty] public partial bool AdminsSeeAll { get; set; }
+    partial void OnOnlyAdminsCreateChanged(bool value) { if (!_rulesLoading) _ = SaveRulesAsync(); }
+    partial void OnAdminsSeeAllChanged(bool value) { if (!_rulesLoading) _ = SaveRulesAsync(); }
+
+    private async Task SaveRulesAsync()
+    {
+        var onlyAdmins = OnlyAdminsCreate;
+        var seeAll = AdminsSeeAll;
+        if (!await RunAsync(a => a.SetCollectionRulesAsync(Org!, onlyAdmins, seeAll), "Company_RulesSaved")) ShowRules();
+    }
+
+    private void ShowRules()
+    {
+        _rulesLoading = true;
+        OnlyAdminsCreate = Org?.LimitCollectionCreation ?? true;
+        AdminsSeeAll = Org?.AdminSeesAll ?? true;
+        _rulesLoading = false;
+    }
+
+    /// <summary>The members, and who of them is in the collection.</summary>
+    internal async Task LoadPeopleAsync(CollectionRow row)
+    {
+        try
+        {
+            var people = await _admin.PeopleAsync(Org!);
+            var inside = (await _admin.CollectionPeopleAsync(Org!, row.Collection.Id)).ToDictionary(p => p.Member, p => p.Access);
+            row.People.Clear();
+            foreach (var p in people.Where(p => p.Status != 0))
+            {
+                inside.TryGetValue(p.Id, out var a);
+                row.People.Add(new PersonPick(p) { Selected = a is not null, ReadOnly = a?.ReadOnly ?? false, HidePasswords = a?.HidePasswords ?? false, Manage = a?.Manage ?? false });
+            }
+        }
+        catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException)
+        {
+            Message = Loc.Instance.Format("Company_Failed", e.Message);
+        }
+        catch (ObjectDisposedException) { }
+    }
+    public bool ShowMemberOnly => HasOrg && !IsAdmin;
+    /// <summary>Invited or accepted, not yet confirmed by an administrator.</summary>
+    public bool IsWaiting => !HasOrg && _server.Account.Orgs.Count > 0;
+    /// <summary>One organization per server: only on a server without one.</summary>
+    public bool CanCreate => !HasOrg && _server.Account.Orgs.Count == 0 && !_server.Account.OrganizationExists;
+    /// <summary>The server has its organization, and this user is not invited to it (yet).</summary>
+    public bool IsOutside => !HasOrg && _server.Account.Orgs.Count == 0 && _server.Account.OrganizationExists;
+    public string OrgName => Org?.Name ?? "";
+    public string KeysText => Loc.Instance[_server.Account.BitwardenApps ? "Company_KeysMixed" : "Company_KeysPq"];
+    public string MemberText => Loc.Instance.Format(CanCreateCollection ? "Company_MemberTextCreate" : "Company_MemberText", OrgName);
+    /// <summary>This user's fingerprint: read to the administrator who confirms.</summary>
+    /// <summary>Only for who waits to be confirmed: the administrator reads it before confirming.</summary>
+    public string? MyFingerprint => _server.Account.PqPublicKey is { } k && !IsOwner && Org is null ? Loc.Instance.Format("Company_YourFingerprint", ServerAccount.Fingerprint(k)) : null;
+
+    public ObservableCollection<MemberRow> Members { get; } = [];
+    public ObservableCollection<CollectionRow> Collections { get; } = [];
+    public ObservableCollection<CollectionPick> InvitePicks { get; } = [];
+
+    [ObservableProperty] public partial string? Message { get; private set; }
+    [ObservableProperty] public partial bool Busy { get; private set; }
+    [ObservableProperty] public partial string NewOrgName { get; set; } = "";
+    [ObservableProperty] public partial string FirstCollection { get; set; } = "";
+    [ObservableProperty] public partial string InviteEmails { get; set; } = "";
+    [ObservableProperty] public partial bool InviteAdmin { get; set; }
+    [ObservableProperty] public partial string NewCollectionName { get; set; } = "";
+    [ObservableProperty] public partial bool NewCollectionReserved { get; set; }
+
+    internal static IEnumerable<CollectionAccess> Access(IEnumerable<CollectionPick> picks) =>
+        picks.Where(p => p.Selected).Select(p => new CollectionAccess(p.Id, p.ReadOnly, p.HidePasswords, p.Manage));
+
+    private async Task LoadAsync()
+    {
+        ShowRules();
+        if (!HasOrg) { Refresh(); return; }
+        Busy = true;
+        try
+        {
+            var cols = await _admin.CollectionsAsync(Org!);
+            Collections.Clear();
+            foreach (var c in cols) Collections.Add(new CollectionRow(this, c));
+            if (IsAdmin)
+            {
+                // Members confirmed before they had a post-quantum key get it now.
+                if (await _admin.CompletePqKeysAsync(Org!) > 0) Message = Loc.Instance["Company_PqCompleted"];
+                // Rights are given only on the collections this administrator manages; the others stay as they are.
+                var manageable = cols.Where(c => c.Manage).ToList();
+                var members = await _admin.MembersAsync(Org!);
+                Members.Clear();
+                foreach (var m in members) Members.Add(new MemberRow(this, m, manageable));
+                InvitePicks.Clear();
+                foreach (var c in manageable) InvitePicks.Add(new CollectionPick(c.Id, c.Name, c.Reserved));
+            }
+        }
+        catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException)
+        {
+            Message = Loc.Instance.Format("Company_Failed", e.Message);
+        }
+        catch (ObjectDisposedException) { } // locked meanwhile
+        finally { Busy = false; Refresh(); }
+    }
+
+    private void Refresh() => OnPropertyChanged(string.Empty);
+
+    /// <summary>Runs one administrator action, then reads members and collections again.</summary>
+    /// <summary>Runs one administrator action, then reads members and collections again. True when it went through.</summary>
+    internal async Task<bool> RunAsync(Func<ServerAdmin, Task> action, string doneText)
+    {
+        if (Busy) return false;
+        Busy = true;
+        Message = null;
+        var ok = false;
+        try
+        {
+            await action(_admin);
+            await Main.ReloadFromServerAsync();
+            Message = Loc.Instance[doneText];
+            ok = true;
+        }
+        catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException or InvalidOperationException or ServerSaveException)
+        {
+            Message = Loc.Instance.Format("Company_Failed", e.Message);
+        }
+        catch (ObjectDisposedException) { return false; } // locked meanwhile
+        finally { Busy = false; }
+        var result = Message;
+        await LoadAsync();
+        Message = result ?? Message;
+        return ok;
+    }
+
+    [RelayCommand]
+    private Task<bool> CreateOrganizationAsync()
+    {
+        if (NewOrgName.Trim().Length == 0) return Task.FromResult(false);
+        var first = FirstCollection.Trim().Length > 0 ? FirstCollection : Loc.Instance["Company_DefaultCollection"];
+        return RunAsync(a => a.CreateOrganizationAsync(NewOrgName, first), "Company_Created");
+    }
+
+    [RelayCommand]
+    private async Task InviteAsync()
+    {
+        var emails = InviteEmails.Split([',', ';', ' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries).Where(e => e.Contains('@')).ToList();
+        if (emails.Count == 0) return;
+        if (await RunAsync(a => a.InviteAsync(Org!, emails, InviteAdmin ? 1 : 2, Access(InvitePicks)), "Company_Invited"))
+            InviteEmails = "";
+    }
+
+    [RelayCommand]
+    private async Task CreateCollectionAsync()
+    {
+        var name = NewCollectionName.Trim();
+        if (name.Length == 0) return;
+        if (await RunAsync(a => a.CreateCollectionAsync(Org!, name, NewCollectionReserved), "Company_CollectionCreated"))
+        {
+            NewCollectionName = "";
+            NewCollectionReserved = false;
+        }
+    }
+
+    internal async Task SetReservedAsync(CollectionRow row, bool reserved)
+    {
+        var text = Loc.Instance.Format(reserved ? "Company_ConfirmReserve" : "Company_ConfirmUnreserve", row.Name);
+        if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"])) { row.Reset(!reserved); return; }
+        if (!await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved)), reserved ? "Company_Reserved" : "Company_Unreserved"))
+            row.Reset(!reserved);
+    }
+
+    [RelayCommand] private void Close() => Main.CloseCompany();
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Passwordkept Server: renew the HTTPS certificate when due
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pk-server renew
+# A DNS provider that publishes changes slowly may need a long wait (see ACME_WAIT).
+TimeoutStartSec=3h

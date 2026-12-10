@@ -1,0 +1,51 @@
+# Passwordkept Server as installed by install.sh: the published image, PostgreSQL, HTTPS served by the server
+# itself with the certificate in ./certs. Settings in .env next to this file (written by install.sh).
+# Manage it with pk-server (status, logs, update, backup, renew...), not by hand.
+name: passwordkept-server
+services:
+  server:
+    image: ${PK_IMAGE:-ghcr.io/stoccothomas/passwordkept-server}:${PK_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PK_PUBLIC_URL: ${PK_PUBLIC_URL:?PK_PUBLIC_URL missing in .env}
+      PK_ADMIN_TOKEN: ${PK_ADMIN_TOKEN:?PK_ADMIN_TOKEN missing in .env}
+      # false: only Passwordkept signs in, no key is ever handed over with RSA (everything post-quantum).
+      PK_BITWARDEN_APPS: ${PK_BITWARDEN_APPS:-true}
+      # false: the console no longer looks on GitHub for a newer server (closed networks).
+      PK_UPDATE_CHECK: ${PK_UPDATE_CHECK:-true}
+      # Reverse proxies whose X-Forwarded-* headers are believed; empty: none (the server is reached directly).
+      PK_TRUSTED_PROXIES: ${PK_TRUSTED_PROXIES:-}
+      PK_DATABASE: postgres
+      PK_CONNECTION_STRING: Host=db;Database=passwordkept;Username=passwordkept;Password=${POSTGRES_PASSWORD}
+      ASPNETCORE_URLS: https://+:8443
+      Kestrel__Certificates__Default__Path: /certs/server.crt
+      Kestrel__Certificates__Default__KeyPath: /certs/server.key
+    volumes:
+      - pk-data:/data
+      - ./certs:/certs:ro
+    ports:
+      - "${PK_HTTPS_PORT:-443}:8443"
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: passwordkept
+      POSTGRES_USER: passwordkept
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD missing in .env}
+    volumes:
+      - pk-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U passwordkept"]
+      interval: 10s
+      retries: 5
+volumes:
+  # Named here so that an installation moved from docker-compose.yml keeps its data (install.sh --migrate-from).
+  pk-data:
+    name: ${PK_DATA_VOLUME:-passwordkept-server_pk-data}
+    external: ${PK_VOLUMES_EXTERNAL:-false}
+  pk-db:
+    name: ${PK_DB_VOLUME:-passwordkept-server_pk-db}
+    external: ${PK_VOLUMES_EXTERNAL:-false}

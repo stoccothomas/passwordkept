@@ -1,0 +1,74 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using Passwordlisted.Core;
+using Vault.Core.Security;
+
+namespace Vault.App.Services;
+
+public enum LeakState { Missing, Downloading, Paused, Ready, Failed }
+
+/// <summary>
+/// The database of leaked passwords: the same file Passwordlisted uses (its settings decide where),
+/// so it is downloaded once for both programs. The check itself never uses the network.
+/// </summary>
+public sealed partial class LeakService : ObservableObject, IDisposable
+{
+    private CancellationTokenSource? _cts;
+
+    [ObservableProperty] public partial LeakState State { get; private set; }
+    [ObservableProperty] public partial double Progress { get; private set; }
+    [ObservableProperty] public partial string? Error { get; private set; }
+    public LeakDatabase? Database { get; private set; }
+
+    public LeakService() => Refresh();
+
+    public void Refresh()
+    {
+        Database?.Dispose();
+        Database = SecurityCheck.OpenLeakDatabase();
+        State = Database is not null ? LeakState.Ready : DatabaseBuilder.HasPartial(AppPaths.DatabasePath) ? LeakState.Paused : LeakState.Missing;
+    }
+
+    /// <summary>Downloads the complete database (about 34 GB of transfer, 6 GB on disk), resuming a paused download.</summary>
+    public async Task DownloadAsync()
+    {
+        if (State == LeakState.Downloading) return;
+        _cts = new CancellationTokenSource();
+        Error = null;
+        State = LeakState.Downloading;
+        var progress = new Progress<BuildProgress>(p => Progress = p.Fraction);
+        try
+        {
+            using var source = new PwnedPasswordsRangeSource();
+            var builder = new DatabaseBuilder(source, AppPaths.DatabasePath);
+            var token = _cts.Token;
+            await Task.Run(() => builder.BuildAsync(progress, token), token);
+            Refresh();
+        }
+        catch (OperationCanceledException)
+        {
+            State = LeakState.Paused;
+        }
+        catch (NotEnoughSpaceException e)
+        {
+            Error = Loc.Instance.Format("Leak_NoSpace", e.RequiredBytes / 1e9, e.AvailableBytes / 1e9);
+            State = LeakState.Failed;
+        }
+        catch (Exception e)
+        {
+            Error = e.Message;
+            State = LeakState.Failed;
+        }
+    }
+
+    public void Pause() => _cts?.Cancel();
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        Database?.Dispose();
+    }
+}

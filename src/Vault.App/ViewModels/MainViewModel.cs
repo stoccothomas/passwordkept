@@ -1,0 +1,884 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Vault.App.Controls;
+using Vault.App.Services;
+using Vault.Core.Model;
+using Vault.Core.Server;
+using Vault.Core.Security;
+
+namespace Vault.App.ViewModels;
+
+public enum NavKind { All, Favorites, Notes, Group, Security, Trash }
+
+public sealed partial class NavItem(NavKind kind, string label, Geometry icon, VaultGroup? group = null, int depth = 0) : ObservableObject
+{
+    public MainViewModel? Owner { get; init; }
+    public bool IsGroup => Kind == NavKind.Group;
+    public NavKind Kind { get; } = kind;
+    public string Label { get; } = label;
+    public Geometry Icon { get; } = icon;
+    public VaultGroup? Group { get; } = group;
+    public Avalonia.Thickness Indent { get; } = new(depth * 16, 0, 0, 0);
+    [ObservableProperty] public partial string Count { get; set; } = "";
+    [ObservableProperty] public partial string? Badge { get; set; }
+    [ObservableProperty] public partial bool Selected { get; set; }
+}
+
+/// <summary>The mark of a row in the list: one, the worst.</summary>
+public enum RowMark { None, Leaked, BaseLeaked, Reused }
+
+/// <summary>Which accounts the security view shows.</summary>
+public enum SecurityFilter { All, Leaked, BaseLeaked, Reused, Duplicates }
+
+public sealed partial class EntryRow(VaultEntry entry, string subtitle, RowMark mark, string? markTip = null) : ObservableObject
+{
+    public VaultEntry Entry { get; } = entry;
+    public string Title { get; } = entry.Title.Length > 0 ? entry.Title : "—";
+    public string Subtitle { get; } = subtitle;
+    public RowMark Mark { get; } = mark;
+    /// <summary>Red: the password itself is in the leaked lists.</summary>
+    public bool IsLeaked => Mark == RowMark.Leaked;
+    /// <summary>Orange, filled: its simple form (without the added digits or symbols) is leaked.</summary>
+    public bool IsBaseLeaked => Mark == RowMark.BaseLeaked;
+    /// <summary>Orange outline: the same password is used by other accounts.</summary>
+    public bool IsReused => Mark == RowMark.Reused;
+    public string? MarkTip { get; } = markTip;
+    [ObservableProperty] public partial bool Selected { get; set; }
+    public MainViewModel? Owner { get; init; }
+    public bool HasUserName => Entry.UserName.Length > 0;
+    public bool HasPassword => Entry.Password.Length > 0;
+}
+
+/// <summary>The open archive: navigation, list, the account shown or being edited, the security check.</summary>
+public sealed partial class MainViewModel : ViewModelBase
+{
+    private readonly ShellViewModel _shell;
+    private readonly SemaphoreSlim _saving = new(1, 1);
+    private Dictionary<string, EntryCheck> _checks = [];
+
+    public VaultDatabase Database { get; private set; }
+    public LeakService Leaks => _shell.Leaks;
+    public AppSettings Settings => _shell.Settings;
+
+    public MainViewModel(ShellViewModel shell, VaultDatabase db)
+    {
+        _shell = shell;
+        Database = db;
+        Leaks.PropertyChanged += OnLeaksChanged;
+        RunChecks();
+        BuildNav();
+        SelectNav(Nav[0]);
+        // Changes made to the file by another computer (a synced folder) or program are joined in.
+        _watch = new Timer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(async () => await CheckDiskAsync()), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+        Loc.Instance.LanguageChanged += OnLanguageChanged;
+    }
+
+    /// <summary>The texts built here (sidebar, reasons in the list) follow a change of language at once.</summary>
+    private void OnLanguageChanged()
+    {
+        BuildNav();
+        RefreshList();
+        if (Editing is null && SelectedRow is { } row) SelectRowCore(Rows.FirstOrDefault(r => r.Entry.Uuid == row.Entry.Uuid));
+        OnPropertyChanged(string.Empty);
+    }
+
+    private readonly Timer _watch;
+
+    /// <summary>The account on a Passwordkept Server, when the archive is one: saving sends the changes there.</summary>
+    public ServerVault? Server => Database.Store as ServerVault;
+    public bool IsServer => Server is not null;
+    private int _serverTicks;
+
+    /// <summary>The server cannot be reached: changes stay here and are sent at the next save that works.</summary>
+    [ObservableProperty] public partial bool ServerOffline { get; private set; }
+
+    /// <summary>Another archive replaces the one shown (the server's newer copy).</summary>
+    private void ReplaceDatabase(VaultDatabase db)
+    {
+        var selected = SelectedRow?.Entry.Uuid;
+        Database = db;
+        BuildNav();
+        RunChecks();
+        if (CurrentNav is null || !Nav.Contains(CurrentNav)) SelectNav(Nav[0]);
+        else RefreshList(selected);
+        OnPropertyChanged(nameof(Database));
+        OnPropertyChanged(nameof(FileName));
+        OnPropertyChanged(nameof(FileSubtitle));
+        CompanyPanel?.ServerReloaded();
+    }
+
+    /// <summary>Changes that could not reach the server (no network): sent before anything is read again.</summary>
+    private bool _pendingPush;
+
+    /// <summary>Now, not at the next tick: the Company page opening must show what an administrator just changed.</summary>
+    public Task CatchUpWithServerAsync() => Server is { } s ? CheckServerAsync(s, now: true) : Task.CompletedTask;
+
+    /// <summary>Every 30 seconds: whether someone changed something on the server.</summary>
+    private async Task CheckServerAsync(ServerVault server, bool now = false)
+    {
+        if (!now && _serverTicks++ % 6 != 0) return;
+        await _saving.WaitAsync();
+        try
+        {
+            if (_pendingPush)
+            {
+                // Reading the server now would throw away what was changed here while it was unreachable.
+                try
+                {
+                    await Task.Run(() => Database.Save());
+                    _pendingPush = false;
+                    SaveError = null;
+                }
+                catch (ServerSaveException e) when (!e.Refused) { ServerOffline = true; return; }
+                catch (ServerSaveException e)
+                {
+                    _pendingPush = false;
+                    ShowRefused(e);
+                    // The server answered: it is reachable again.
+                    ServerOffline = false;
+                    // What is shown goes back to what the server holds.
+                    await server.LoadAsync();
+                    ReplaceDatabase(server.Database);
+                    return;
+                }
+            }
+            // Not under an open panel or dialog: they hold groups and entries of the copy shown now.
+            // The Company page holds none (only what it read from the server), so the list behind it stays current.
+            var busy = Editing is not null || SettingsPanel is not null || CompanyPanel is { Busy: true } || FolderDialogOpen || ConfirmDialogOpen || LinkDialogOpen;
+            if (!busy && await server.ChangedOnServerAsync())
+            {
+                await server.LoadAsync();
+                ReplaceDatabase(server.Database);
+            }
+            ServerOffline = false;
+        }
+        catch (HttpRequestException) { ServerOffline = true; }
+        catch (TaskCanceledException) { ServerOffline = true; }
+        catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Unauthorized)
+        {
+            // The session ended (password changed elsewhere, account disabled): sign in again.
+            _shell.Lock();
+        }
+        catch (ServerRefusedException) { }
+        catch (ObjectDisposedException) { } // locked meanwhile
+        finally { _saving.Release(); }
+    }
+
+    /// <summary>Joins in the changes made to the file by someone else, unless an edit or a save is under way.</summary>
+    public async Task CheckDiskAsync()
+    {
+        if (Editing is not null || _saving.CurrentCount == 0) return;
+        if (Server is { } server) { await CheckServerAsync(server); return; }
+        if (!await Task.Run(Database.HasChangedOnDisk)) return;
+        await _saving.WaitAsync();
+        try
+        {
+            var changed = await Task.Run(Database.JoinChangesOnDisk);
+            SaveError = null;
+            if (changed && Editing is null) Reload();
+        }
+        catch (Vault.Core.Kdbx.InvalidKeyException)
+        {
+            // The master password was changed elsewhere: saying so, or nothing would be saved again without a word.
+            SaveError = Loc.Instance["Main_KeyChangedOnDisk"];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            // Being written by the other program: try again at the next tick.
+        }
+        finally { _saving.Release(); }
+    }
+
+    public string FileName => Server?.Account.Email ?? (Database.Path is { } p ? Path.GetFileName(p) : Database.Name);
+    /// <summary>On a server, its name under the account (the two did not fit on one line).</summary>
+    public string? FileSubtitle => Server?.Account.Api.BaseAddress.Host;
+    public bool HasFileSubtitle => FileSubtitle is not null;
+
+    // ------------------------------------------------------------ navigation
+
+    public ObservableCollection<NavItem> Nav { get; } = [];
+    [ObservableProperty] public partial NavItem? CurrentNav { get; private set; }
+
+    private void BuildNav()
+    {
+        var selected = CurrentNav;
+        Nav.Clear();
+        Nav.Add(new NavItem(NavKind.All, Loc.Instance["Nav_All"], Icons.Grid) { Owner = this });
+        Nav.Add(new NavItem(NavKind.Favorites, Loc.Instance["Nav_Favorites"], Icons.Star) { Owner = this });
+        Nav.Add(new NavItem(NavKind.Notes, Loc.Instance["Nav_Notes"], Icons.Note) { Owner = this });
+        void AddGroups(VaultGroup parent, int depth)
+        {
+            foreach (var g in parent.Groups.Where(g => !g.IsRecycleBin).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                // On a server: the organization, and its reserved collections (only in Passwordkept, post-quantum).
+                var icon = Server is { } sv && sv.IsOrganizationGroup(g) ? Icons.Server : Server?.IsReservedGroup(g) == true ? Icons.Lock : Icons.Folder;
+                Nav.Add(new NavItem(NavKind.Group, g.Name, icon, g, depth) { Owner = this });
+                AddGroups(g, depth + 1);
+            }
+        }
+        AddGroups(Database.Root, 0);
+        Nav.Add(new NavItem(NavKind.Security, Loc.Instance["Nav_Security"], Icons.Shield) { Owner = this });
+        if (Database.RecycleBin is { } bin && bin.AllEntries.Any()) Nav.Add(new NavItem(NavKind.Trash, Loc.Instance["Nav_Trash"], Icons.Trash, bin) { Owner = this });
+        UpdateCounts();
+        var again = selected is null ? null : Nav.FirstOrDefault(n => n.Kind == selected.Kind && n.Group?.Uuid == selected.Group?.Uuid);
+        if (again is not null) { again.Selected = true; CurrentNav = again; }
+    }
+
+    private void UpdateCounts()
+    {
+        var all = Database.Entries().ToList();
+        foreach (var n in Nav)
+        {
+            n.Count = n.Kind switch
+            {
+                NavKind.All => all.Count.ToString(),
+                NavKind.Favorites => all.Count(e => e.IsFavorite).ToString(),
+                NavKind.Notes => all.Count(e => e.IsNote).ToString(),
+                NavKind.Group => n.Group!.AllEntries.Count().ToString(),
+                NavKind.Trash => n.Group!.AllEntries.Count().ToString(),
+                _ => "",
+            };
+            if (n.Kind == NavKind.Security) n.Badge = _checks.Count > 0 ? _checks.Count.ToString() : null;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectNav(NavItem item)
+    {
+        if (!ConfirmLeaveEdit()) return;
+        foreach (var n in Nav) n.Selected = n == item;
+        CurrentNav = item;
+        RefreshList();
+    }
+
+    public bool IsSecurityView => CurrentNav?.Kind == NavKind.Security;
+    /// <summary>The note on the leaked-password database, only in the security view and only when something is missing.</summary>
+    public bool ShowLeakHint => IsSecurityView && LeakHint is not null;
+    partial void OnCurrentNavChanged(NavItem? value) { OnPropertyChanged(nameof(IsSecurityView)); OnPropertyChanged(nameof(ShowLeakHint)); OnPropertyChanged(nameof(ShowMergeAll)); }
+
+    // ------------------------------------------------------------ list
+
+    [ObservableProperty] public partial string Search { get; set; } = "";
+    partial void OnSearchChanged(string value) => RefreshList();
+
+    /// <summary>The list, replaced as a whole at each refresh: one change for the view instead of one per row.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ListIsEmpty))]
+    public partial IReadOnlyList<EntryRow> Rows { get; private set; } = [];
+    [ObservableProperty] public partial EntryRow? SelectedRow { get; private set; }
+    public bool ListIsEmpty => Rows.Count == 0;
+
+    private IEnumerable<VaultEntry> Scope() => CurrentNav?.Kind switch
+    {
+        NavKind.Favorites => Database.Entries().Where(e => e.IsFavorite),
+        NavKind.Notes => Database.Entries().Where(e => e.IsNote),
+        NavKind.Group or NavKind.Trash => CurrentNav.Group!.AllEntries,
+        NavKind.Security when Filter == SecurityFilter.Duplicates => _duplicates.SelectMany(g => g),
+        NavKind.Security => _checks.Values.Where(c => Filter switch
+        {
+            SecurityFilter.Leaked => c.Issues.HasFlag(PasswordIssue.Leaked),
+            SecurityFilter.BaseLeaked => c.Issues.HasFlag(PasswordIssue.SimpleFormLeaked),
+            SecurityFilter.Reused => c.Issues.HasFlag(PasswordIssue.Reused),
+            _ => true,
+        }).Select(c => c.Entry),
+        _ => Database.Entries(),
+    };
+
+    private void RefreshList(string? select = null)
+    {
+        select ??= SelectedRow?.Entry.Uuid;
+        var rows = new List<EntryRow>();
+        var words = Search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var entries = Scope().Where(e => words.All(w => Matches(e, w)));
+        if (CurrentNav?.Kind != NavKind.Security) entries = entries.OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase);
+        var duplicatesView = CurrentNav?.Kind == NavKind.Security && Filter == SecurityFilter.Duplicates;
+        foreach (var e in entries)
+        {
+            _checks.TryGetValue(e.Uuid, out var check);
+            var subtitle = duplicatesView ? DuplicateText(e) ?? ""
+                : CurrentNav?.Kind == NavKind.Security && check is not null ? IssueText(check)
+                : e.IsNote ? Loc.Instance.Format("List_NoteModified", e.Modified.ToLocalTime().ToString("d", Loc.Instance.Culture)) // never the text: it may be a secret
+                : e.UserName;
+            var mark = MarkOf(check);
+            rows.Add(new EntryRow(e, subtitle, mark, mark == RowMark.None ? null : IssueText(check!)) { Owner = this });
+        }
+        Rows = rows;
+        var row = Rows.FirstOrDefault(r => r.Entry.Uuid == select) ?? (Editing is null ? Rows.FirstOrDefault() : null);
+        SelectRowCore(row);
+    }
+
+    /// <summary>What a note shows under its title in the list: its first line with text.</summary>
+
+    private static bool Matches(VaultEntry e, string word) =>
+        e.Title.Contains(word, StringComparison.CurrentCultureIgnoreCase) || e.UserName.Contains(word, StringComparison.CurrentCultureIgnoreCase) ||
+        e.Url.Contains(word, StringComparison.CurrentCultureIgnoreCase) || e.Notes.Contains(word, StringComparison.CurrentCultureIgnoreCase) ||
+        e.Tags.Any(t => t.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+
+    [RelayCommand]
+    private void SelectRow(EntryRow row)
+    {
+        if (!ConfirmLeaveEdit()) return;
+        SelectRowCore(row);
+    }
+
+    private void SelectRowCore(EntryRow? row)
+    {
+        if (SelectedRow is { } old && old != row) old.Selected = false;
+        if (row is not null) row.Selected = true;
+        SelectedRow = row;
+        Detail = row is null ? null : new EntryDetailViewModel(this, row.Entry, _checks.GetValueOrDefault(row.Entry.Uuid));
+        if (row is not null && Server is { } server && server.Rights(row.Entry) is { NeedsFetch: true }) _ = FetchAsync(server, row);
+    }
+
+    /// <summary>An item of a reserved collection: its secrets come from the server when it is opened (logged there).</summary>
+    private async Task FetchAsync(ServerVault server, EntryRow row)
+    {
+        try
+        {
+            await server.EnsureFullAsync(row.Entry);
+            FetchError = null;
+            if (SelectedRow == row && Editing is null) Detail = new EntryDetailViewModel(this, row.Entry, _checks.GetValueOrDefault(row.Entry.Uuid));
+        }
+        catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException)
+        {
+            FetchError = Loc.Instance.Format("Server_FetchFailed", e.Message);
+        }
+        catch (ObjectDisposedException) { } // locked meanwhile
+    }
+
+    [ObservableProperty] public partial string? FetchError { get; private set; }
+
+    // ------------------------------------------------------------ detail and editing
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDetail))]
+    public partial EntryDetailViewModel? Detail { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDetail), nameof(IsEditing))]
+    public partial EntryEditViewModel? Editing { get; private set; }
+
+    public bool HasDetail => Detail is not null && Editing is null;
+    public bool IsEditing => Editing is not null;
+
+    /// <summary>Leaving an edit with changes: the changes are kept only through Save, so leaving just closes the editor.</summary>
+    private bool ConfirmLeaveEdit()
+    {
+        Editing = null;
+        return true;
+    }
+
+    /// <summary>Ctrl+N: a note in the notes view, an account elsewhere.</summary>
+    [RelayCommand]
+    private void NewEntry() => StartNew(CurrentNav?.Kind == NavKind.Notes);
+
+    [RelayCommand] private void NewAccount() => StartNew(false);
+    [RelayCommand] private void NewNote() => StartNew(true);
+
+    private void StartNew(bool note)
+    {
+        var group = CurrentNav?.Kind == NavKind.Group ? CurrentNav.Group! : Database.Root;
+        // A read-only collection, or the organization itself: the new account is personal.
+        if (Server is { } server && !server.CanAddTo(group)) group = Database.Root;
+        Editing = new EntryEditViewModel(this, null, group, note);
+    }
+
+    public void Edit(VaultEntry entry)
+    {
+        if (Server?.Rights(entry) is { CanEdit: false } or { NeedsFetch: true } or { CanViewPassword: false }) return;
+        Editing = new EntryEditViewModel(this, entry, entry.Group);
+    }
+
+    public void CancelEdit() => Editing = null;
+
+    /// <summary>After a change: save, rebuild the navigation and the list, check again.</summary>
+    public async Task CommitAsync(VaultEntry? select, bool closeEditor = true)
+    {
+        if (closeEditor) Editing = null;
+        BuildNav();
+        RunChecks();
+        RefreshList(select?.Uuid);
+        await SaveAsync();
+    }
+
+    [ObservableProperty] public partial string? SaveError { get; private set; }
+
+    /// <summary>The message is about something done already (a refused change): nothing to retry, only to read.</summary>
+    [ObservableProperty] public partial bool SaveErrorFinal { get; private set; }
+
+    partial void OnSaveErrorChanged(string? value) { if (value is null) SaveErrorFinal = false; }
+
+    private void ShowRefused(ServerSaveException e)
+    {
+        SaveError = e.Conflicts.Count > 0
+            ? Loc.Instance.Format("Server_Conflict", string.Join(", ", e.Conflicts.Select(t => $"\"{t}\"")))
+            : Loc.Instance.Format("Server_Refused", e.Message);
+        SaveErrorFinal = true;
+    }
+
+    [RelayCommand] private void DismissSaveError() => SaveError = null;
+
+    /// <summary>Every change is saved at once, off the interface thread, one save at a time.</summary>
+    public async Task SaveAsync()
+    {
+        await _saving.WaitAsync();
+        try
+        {
+            await Task.Run(() => Database.Save());
+            SaveError = null;
+            ServerOffline = false;
+            _pendingPush = false;
+            if (Database.MergedOnLastSave && Editing is null) Reload();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            SaveError = Loc.Instance.Format("Main_SaveFailed", e.Message);
+        }
+        catch (ServerSaveException e)
+        {
+            if (e.Refused) ShowRefused(e);
+            else SaveError = Loc.Instance.Format("Server_SaveFailed", e.Message);
+            ServerOffline = !e.Refused;
+            _pendingPush = !e.Refused;
+            // Refused: what is shown goes back to what the server holds.
+            if (e.Refused && Server is { } server)
+            {
+                try { await server.LoadAsync(); ReplaceDatabase(server.Database); }
+                catch (Exception again) when (again is HttpRequestException or ServerRefusedException or TaskCanceledException) { }
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException)
+        {
+            SaveError = Loc.Instance.Format("Server_SaveFailed", e.Message);
+            ServerOffline = true;
+            _pendingPush = true;
+        }
+        catch (Vault.Core.Kdbx.InvalidKeyException)
+        {
+            // Another computer changed the master password of the file: this copy can no longer join its changes.
+            SaveError = Loc.Instance["Main_KeyChangedOnDisk"];
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Never a silent failure: the change is still here, the bar says it is not saved.
+            SaveError = Loc.Instance.Format("Main_SaveFailed", e.Message);
+            Services.ErrorLog.Write(e);
+        }
+        finally { _saving.Release(); }
+    }
+
+    [RelayCommand] private Task RetrySaveAsync() => SaveAsync();
+
+    // ------------------------------------------------------------ security
+
+    private void OnLeaksChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LeakService.State) && Leaks.State == LeakState.Ready)
+        {
+            RunChecks();
+            RefreshList();
+        }
+        if (e.PropertyName == nameof(LeakService.State)) { OnPropertyChanged(nameof(LeakHint)); OnPropertyChanged(nameof(LeaksDownloading)); OnPropertyChanged(nameof(ShowLeakHint)); }
+    }
+
+    private void RunChecks()
+    {
+        // On a server only the items this user may change and see are merged.
+        _duplicates = Duplicates.Find(Database.Entries().Where(e => Server?.Rights(e) is null or { CanEdit: true, CanViewPassword: true, NeedsFetch: false }));
+        _duplicateOf = _duplicates.SelectMany(g => g.Select(e => (e.Uuid, g))).ToDictionary(x => x.Uuid, x => x.g);
+        _checks = SecurityCheck.Run(Database.Entries(), Leaks.Database).ToDictionary(c => c.Entry.Uuid);
+        // Two copies of the same account are a duplicate, not a password used twice: they are not counted as reused.
+        foreach (var c in _checks.Values.Where(c => c.Issues.HasFlag(PasswordIssue.Reused)).ToList())
+        {
+            var group = _duplicateOf.GetValueOrDefault(c.Entry.Uuid);
+            var elsewhere = _checks.Values.Any(o => o != c && o.Issues.HasFlag(PasswordIssue.Reused) && o.Entry.Password == c.Entry.Password
+                && (group is null || !group.Any(g => g.Uuid == o.Entry.Uuid)));
+            if (elsewhere) continue;
+            var issues = c.Issues & ~PasswordIssue.Reused;
+            if (issues == PasswordIssue.None) _checks.Remove(c.Entry.Uuid);
+            else _checks[c.Entry.Uuid] = c with { Issues = issues };
+        }
+        // For each account whose password is used elsewhere: the other accounts with the same password.
+        _sharedWith = _checks.Values.Where(c => c.Issues.HasFlag(PasswordIssue.Reused))
+            .GroupBy(c => c.Entry.Password, StringComparer.Ordinal)
+            .SelectMany(g => g.Select(c => (c.Entry.Uuid, Others: g.Where(o => o != c && !SameAccount(o.Entry, c.Entry)).Select(o => o.Entry).ToList())))
+            .ToDictionary(x => x.Uuid, x => x.Others);
+        UpdateCounts();
+        OnPropertyChanged(nameof(LeakedCount));
+        OnPropertyChanged(nameof(BaseLeakedCount));
+        OnPropertyChanged(nameof(ReusedCount));
+        OnPropertyChanged(nameof(AllIssuesCount));
+        OnPropertyChanged(nameof(DuplicatesCount));
+        OnPropertyChanged(nameof(HasDuplicates));
+        OnPropertyChanged(nameof(ShowMergeAll));
+    }
+
+    // ------------------------------------------------------------ duplicates
+
+    private List<List<VaultEntry>> _duplicates = [];
+    private Dictionary<string, List<VaultEntry>> _duplicateOf = [];
+
+    /// <summary>The other copies of this account (same site, user name and password), or none.</summary>
+    public IReadOnlyList<VaultEntry> DuplicatesOf(VaultEntry e) =>
+        _duplicateOf.GetValueOrDefault(e.Uuid)?.Where(o => o.Uuid != e.Uuid).ToList() ?? [];
+
+    /// <summary>"Doppione di: Amazon (Importati da Edge)".</summary>
+    public string? DuplicateText(VaultEntry e)
+    {
+        var others = DuplicatesOf(e);
+        if (others.Count == 0) return null;
+        var names = string.Join(", ", others.Take(3).Select(o => (o.Title.Length > 0 ? o.Title : "—") + (o.Group.IsRoot ? "" : $" ({o.Group.Name})")));
+        if (others.Count > 3) names += " " + Loc.Instance.Format("Issue_ReusedMore", others.Count - 3);
+        return Loc.Instance.Format("Dup_Of", names);
+    }
+
+    public int DuplicatesCount => _duplicates.Sum(g => g.Count);
+    public bool HasDuplicates => _duplicates.Count > 0;
+    public bool FilterDuplicates => Filter == SecurityFilter.Duplicates;
+    public bool ShowMergeAll => IsSecurityView && FilterDuplicates && HasDuplicates;
+
+    /// <summary>Merges the copies of one account into the oldest; the others go to the recycle bin.</summary>
+    public async Task MergeDuplicatesOfAsync(VaultEntry e)
+    {
+        if (_duplicateOf.GetValueOrDefault(e.Uuid) is not { } group) return;
+        var kept = Duplicates.Merge(group);
+        await CommitAsync(kept);
+    }
+
+    [RelayCommand]
+    private async Task MergeAllDuplicatesAsync()
+    {
+        if (_duplicates.Count == 0) return;
+        var extra = _duplicates.Sum(g => g.Count - 1);
+        if (!await AskAsync(Loc.Instance.Format("Dup_ConfirmAll", _duplicates.Count, extra), Loc.Instance["Dup_MergeAll"])) return;
+        foreach (var group in _duplicates.ToList()) Duplicates.Merge(group);
+        await CommitAsync(null);
+    }
+
+    private Dictionary<string, List<VaultEntry>> _sharedWith = [];
+
+    /// <summary>Two copies of the same account (duplicates).</summary>
+    private bool SameAccount(VaultEntry a, VaultEntry b) =>
+        _duplicateOf.GetValueOrDefault(a.Uuid) is { } g && g.Any(x => x.Uuid == b.Uuid);
+
+    /// <summary>The other accounts that use the same password as this one.</summary>
+    public IReadOnlyList<VaultEntry> SharedWith(VaultEntry e) => _sharedWith.GetValueOrDefault(e.Uuid) ?? [];
+
+    public static RowMark MarkOf(EntryCheck? c) =>
+        c is null ? RowMark.None
+        : c.Issues.HasFlag(PasswordIssue.Leaked) ? RowMark.Leaked
+        : c.Issues.HasFlag(PasswordIssue.SimpleFormLeaked) ? RowMark.BaseLeaked
+        : c.Issues.HasFlag(PasswordIssue.Reused) ? RowMark.Reused
+        : RowMark.None;
+
+    public string IssueText(EntryCheck c)
+    {
+        if (c.Issues.HasFlag(PasswordIssue.Leaked)) return Loc.Instance["Issue_Leaked"];
+        if (c.Issues.HasFlag(PasswordIssue.SimpleFormLeaked)) return Loc.Instance.Format("Issue_SimpleLeaked", c.LeakedForm);
+        if (c.Issues.HasFlag(PasswordIssue.Reused)) return ReusedText(c.Entry);
+        return Loc.Instance["Issue_Weak"];
+    }
+
+    /// <summary>"Usata anche in: Amazon, Netflix" (the first five, then how many more).</summary>
+    public string ReusedText(VaultEntry e)
+    {
+        var others = SharedWith(e);
+        if (others.Count == 0) return Loc.Instance["Issue_Reused"];
+        var names = others.Take(5).Select(o => o.Title.Length > 0 ? o.Title : "—").ToList();
+        var list = string.Join(", ", names);
+        if (others.Count > 5) list += " " + Loc.Instance.Format("Issue_ReusedMore", others.Count - 5);
+        return Loc.Instance.Format("Issue_ReusedWith", list);
+    }
+
+    // The filters of the security view, with how many accounts each one shows.
+    [ObservableProperty] public partial SecurityFilter Filter { get; private set; } = SecurityFilter.All;
+    partial void OnFilterChanged(SecurityFilter value)
+    {
+        OnPropertyChanged(nameof(FilterAll)); OnPropertyChanged(nameof(FilterLeaked));
+        OnPropertyChanged(nameof(FilterDuplicates)); OnPropertyChanged(nameof(ShowMergeAll));
+        OnPropertyChanged(nameof(FilterBaseLeaked)); OnPropertyChanged(nameof(FilterReused));
+        RefreshList();
+    }
+    public bool FilterAll => Filter == SecurityFilter.All;
+    public bool FilterLeaked => Filter == SecurityFilter.Leaked;
+    public bool FilterBaseLeaked => Filter == SecurityFilter.BaseLeaked;
+    public bool FilterReused => Filter == SecurityFilter.Reused;
+    public int AllIssuesCount => _checks.Count;
+    public int LeakedCount => _checks.Values.Count(c => c.Issues.HasFlag(PasswordIssue.Leaked));
+    public int BaseLeakedCount => _checks.Values.Count(c => c.Issues.HasFlag(PasswordIssue.SimpleFormLeaked));
+    public int ReusedCount => _checks.Values.Count(c => c.Issues.HasFlag(PasswordIssue.Reused));
+
+    [RelayCommand] private void SetFilter(SecurityFilter filter) => Filter = filter;
+
+    /// <summary>Above the security list: why leaked passwords cannot be checked yet, and the way to fix it.</summary>
+    public string? LeakHint => Leaks.State switch
+    {
+        LeakState.Ready => null,
+        LeakState.Downloading => Loc.Instance["Leak_Downloading"],
+        LeakState.Paused => Loc.Instance["Leak_Paused"],
+        LeakState.Failed => Leaks.Error,
+        _ => Loc.Instance["Leak_Missing"],
+    };
+
+    public bool LeaksDownloading => Leaks.State == LeakState.Downloading;
+
+    [RelayCommand] private Task DownloadLeaksAsync() => Leaks.DownloadAsync();
+    [RelayCommand] private void PauseLeaks() => Leaks.Pause();
+
+    // ------------------------------------------------------------ folders
+
+    [ObservableProperty] public partial bool FolderDialogOpen { get; private set; }
+
+    // ------------------------------------------------------------ a browser asks to be linked
+
+    private TaskCompletionSource<string?>? _linkAnswer;
+    [ObservableProperty] public partial bool LinkDialogOpen { get; private set; }
+    [ObservableProperty] public partial string LinkName { get; set; } = "";
+
+    /// <summary>Asks whether to link the browser; the name of the link, or null.</summary>
+    public Task<string?> AskBrowserLinkAsync()
+    {
+        _linkAnswer?.TrySetResult(null);
+        _linkAnswer = new TaskCompletionSource<string?>();
+        var taken = Database.CustomData.Keys.Where(k => k.StartsWith(Vault.Core.Browser.KeePassXcProtocol.LinkPrefix, StringComparison.Ordinal)).ToHashSet();
+        var name = "Browser";
+        for (var i = 2; taken.Contains(Vault.Core.Browser.KeePassXcProtocol.LinkPrefix + name); i++) name = $"Browser {i}";
+        LinkName = name;
+        LinkDialogOpen = true;
+        return _linkAnswer.Task;
+    }
+
+    [RelayCommand]
+    private void ApproveLink()
+    {
+        var name = LinkName.Trim();
+        if (name.Length == 0) return;
+        LinkDialogOpen = false;
+        _linkAnswer?.TrySetResult(name);
+    }
+
+    [RelayCommand]
+    private void RefuseLink()
+    {
+        LinkDialogOpen = false;
+        _linkAnswer?.TrySetResult(null);
+    }
+    [ObservableProperty] public partial string FolderDialogTitle { get; private set; } = "";
+    [ObservableProperty] public partial string FolderName { get; set; } = "";
+    private Action<string>? _folderAction;
+
+    private void AskFolderName(string title, string initial, Action<string> action)
+    {
+        FolderDialogTitle = title;
+        FolderName = initial;
+        _folderAction = action;
+        FolderDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void NewFolder()
+    {
+        var parent = CurrentNav?.Kind == NavKind.Group ? CurrentNav.Group! : Database.Root;
+        if (Server is { } sv && !sv.CanCreateGroupIn(parent)) parent = Database.Root;
+        AskFolderName(Loc.Instance["Folder_New"], "", name => parent.AddGroup(name));
+    }
+
+    /// <summary>From the menu of a sidebar row: inside that folder, or at the top for the other rows.</summary>
+    [RelayCommand]
+    private void NewSubfolder(NavItem item)
+    {
+        var parent = item.IsGroup ? item.Group! : Database.Root;
+        if (Server is { } sv && !sv.CanCreateGroupIn(parent)) parent = Database.Root;
+        AskFolderName(Loc.Instance["Folder_New"], "", name => parent.AddGroup(name));
+    }
+
+    [RelayCommand]
+    private void RenameFolder(NavItem item)
+    {
+        if (Server?.IsOrganizationGroup(item.Group!) == true) return; // the organization's name is set on the server
+        AskFolderName(Loc.Instance["Folder_Rename"], item.Group!.Name, name => item.Group!.Rename(name));
+    }
+
+    // ------------------------------------------------------------ confirmation
+
+    [ObservableProperty] public partial bool ConfirmDialogOpen { get; private set; }
+    [ObservableProperty] public partial string ConfirmText { get; private set; } = "";
+    [ObservableProperty] public partial string ConfirmButton { get; private set; } = "";
+    private TaskCompletionSource<bool>? _confirm;
+
+    /// <summary>Asks before something that cannot be undone, or that moves many accounts at once.</summary>
+    /// <summary>
+    /// One question at a time: a second one (a passkey from another browser, during a delete) waits for the
+    /// first, never replaces it under the person's cursor.
+    /// </summary>
+    private readonly SemaphoreSlim _dialogs = new(1, 1);
+    private bool _closed;
+
+    public async Task<bool> AskAsync(string text, string button) => await AskCoreAsync(text, button, []) is not null;
+
+    /// <summary>The choices of the dialog, when it asks to pick one (which passkey, where to keep it).</summary>
+    [ObservableProperty] public partial IReadOnlyList<ChoiceItem> ConfirmChoices { get; private set; } = [];
+    public bool HasConfirmChoices => ConfirmChoices.Count > 0;
+    partial void OnConfirmChoicesChanged(IReadOnlyList<ChoiceItem> value) => OnPropertyChanged(nameof(HasConfirmChoices));
+
+    /// <summary>The choice picked in the dialog; the first one at the start.</summary>
+    public int ConfirmChoice
+    {
+        get => ConfirmChoices.ToList().FindIndex(c => c.IsChecked);
+        set { for (var i = 0; i < ConfirmChoices.Count; i++) ConfirmChoices[i].IsChecked = i == value; }
+    }
+
+    /// <summary>Asks to pick one of <paramref name="choices"/>; its index, or null when cancelled.</summary>
+    public Task<int?> AskChoiceAsync(string text, IReadOnlyList<string> choices, string button) => AskCoreAsync(text, button, choices);
+
+    private async Task<int?> AskCoreAsync(string text, string button, IReadOnlyList<string> choices)
+    {
+        await _dialogs.WaitAsync();
+        try
+        {
+            if (_closed) return null;
+            var tcs = _confirm = new TaskCompletionSource<bool>();
+            ConfirmText = text;
+            ConfirmButton = button;
+            ConfirmChoices = choices.Select((c, i) => new ChoiceItem(c) { IsChecked = i == 0 }).ToList();
+            ConfirmDialogOpen = true;
+            var yes = await tcs.Task;
+            var picked = choices.Count == 0 ? 0 : ConfirmChoice;
+            ConfirmDialogOpen = false;
+            ConfirmChoices = [];
+            return yes && (choices.Count == 0 || (picked >= 0 && picked < choices.Count)) ? picked : null;
+        }
+        finally { _dialogs.Release(); }
+    }
+
+    [RelayCommand] private void ConfirmYes() { ConfirmDialogOpen = false; _confirm?.TrySetResult(true); }
+    [RelayCommand] private void ConfirmNo() { ConfirmDialogOpen = false; _confirm?.TrySetResult(false); }
+
+    /// <summary>After the recycle bin is emptied its row disappears: go back to all accounts.</summary>
+    internal void LeaveVanishedNav()
+    {
+        if (CurrentNav is null || !Nav.Contains(CurrentNav)) SelectNav(Nav[0]);
+    }
+
+    [RelayCommand]
+    private async Task DeleteFolderAsync(NavItem item)
+    {
+        if (Server?.IsOrganizationGroup(item.Group!) == true) return;
+        var count = item.Group!.AllEntries.Count();
+        if (count > 0 && !await AskAsync(Loc.Instance.Format("Confirm_DeleteFolder", item.Group.Name, count), Loc.Instance["Folder_Delete"])) return;
+        item.Group!.Delete();
+        if (CurrentNav == item) CurrentNav = null;
+        await CommitAsync(null);
+        if (CurrentNav is null) SelectNav(Nav[0]);
+    }
+
+    [RelayCommand]
+    private async Task ConfirmFolderAsync()
+    {
+        var name = FolderName.Trim();
+        if (name.Length == 0 || _folderAction is null) return;
+        _folderAction(name);
+        FolderDialogOpen = false;
+        await CommitAsync(SelectedRow?.Entry);
+    }
+
+    [RelayCommand] private void CancelFolder() => FolderDialogOpen = false;
+
+    // ------------------------------------------------------------ window
+
+    [RelayCommand] private void Lock() => _shell.Lock();
+
+    [ObservableProperty] public partial SettingsViewModel? SettingsPanel { get; private set; }
+    [RelayCommand]
+    private void OpenSettings()
+    {
+        CompanyPanel = null;
+        SettingsPanel = SettingsPanel is null ? new SettingsViewModel(_shell, this) : null;
+    }
+
+    /// <summary>The organization on the server: members, invitations, collections.</summary>
+    [ObservableProperty] public partial CompanyViewModel? CompanyPanel { get; private set; }
+
+    [RelayCommand]
+    private void OpenCompany()
+    {
+        if (Server is not { } s) return;
+        SettingsPanel = null;
+        CompanyPanel = CompanyPanel is null ? new CompanyViewModel(this, s) : null;
+    }
+
+    public void CloseCompany() => CompanyPanel = null;
+
+    /// <summary>Reads the server again (after an administrator's change) and shows its copy.</summary>
+    public Task ReloadFromServerAsync() => RunOnServerAsync(_ => Task.CompletedTask);
+
+    /// <summary>
+    /// An operation that rewrites items on the server (a collection made reserved): one at a time with the saves,
+    /// then the server's copy is shown.
+    /// </summary>
+    public async Task RunOnServerAsync(Func<ServerVault, Task> action)
+    {
+        if (Server is not { } s) return;
+        await _saving.WaitAsync();
+        try
+        {
+            await action(s);
+            await s.LoadAsync();
+            ReplaceDatabase(s.Database);
+        }
+        finally { _saving.Release(); }
+    }
+    public void CloseSettings() => SettingsPanel = null;
+
+    public void Close()
+    {
+        _watch.Dispose();
+        // Questions still open (a page waiting for a passkey) are answered "no": nothing waits on a locked archive.
+        _closed = true;
+        _confirm?.TrySetResult(false);
+        _linkAnswer?.TrySetResult(null);
+        // The connection closes after a save still under way (a lock can come in the middle of one).
+        if (Server is { } server)
+            _ = Task.Run(async () =>
+            {
+                await _saving.WaitAsync();
+                server.Account.Dispose();
+                _saving.Release();
+            });
+        Loc.Instance.LanguageChanged -= OnLanguageChanged;
+        Leaks.PropertyChanged -= OnLeaksChanged;
+        Editing = null;
+        Detail = null;
+        Rows = [];
+        _checks = [];
+    }
+
+    /// <summary>Copies a value; a secret leaves the clipboard after the seconds set.</summary>
+    /// <summary>Right-click on a row of the list: copy without opening the account.</summary>
+    [RelayCommand] private Task CopyUserNameOfAsync(EntryRow row) => CopyAsync(row.Entry.UserName, false);
+    [RelayCommand]
+    private Task CopyPasswordOfAsync(EntryRow row) =>
+        // A password the company hides from this user is never copied (the browser can still fill it).
+        Server?.Rights(row.Entry) is { CanViewPassword: false } ? Task.CompletedTask : CopyAsync(row.Entry.Password, true);
+
+    public Task CopyAsync(string value, bool secret) => Ui.CopyAsync(value, secret, Settings.ClearClipboardSeconds);
+
+    public IReadOnlyList<VaultGroup> AllGroups() =>
+        [Database.Root, .. Database.Groups().Where(g => !g.IsRoot && !g.IsRecycleBin && !g.Element.Ancestors("Group").Any(a => Database.RecycleBin?.Element == a))];
+
+    internal void Reload() { BuildNav(); RunChecks(); RefreshList(); }
+}
+
+/// <summary>One choice of the dialog, shown as a radio button.</summary>
+public sealed partial class ChoiceItem(string text) : ObservableObject
+{
+    public string Text { get; } = text;
+    [ObservableProperty] public partial bool IsChecked { get; set; }
+}

@@ -1,0 +1,72 @@
+using Passwordlisted.Core;
+using Vault.Core.Kdbx;
+using Vault.Core.Model;
+using Vault.Core.Security;
+
+namespace Vault.Tests;
+
+/// <summary>Every bucket of the database, holding only the given passwords.</summary>
+internal sealed class ListSource(IEnumerable<string> leaked) : IRangeSource
+{
+    private readonly Dictionary<int, uint[]> _buckets = leaked.Select(PasswordHash.FromPassword)
+        .GroupBy(h => h.Prefix).ToDictionary(g => g.Key, g => g.Select(h => h.Fingerprint).Distinct().Order().ToArray());
+
+    public Task<(uint[] Fingerprints, long Bytes)> GetBucketAsync(int prefix, int minOccurrences, CancellationToken ct) =>
+        Task.FromResult((_buckets.TryGetValue(prefix, out var f) ? f : [], 0L));
+}
+
+public sealed class SecurityTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory().FullName;
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    private async Task<LeakDatabase> Leaks(params string[] leaked)
+    {
+        var path = Path.Combine(_dir, "leaks.pwld");
+        await new DatabaseBuilder(new ListSource(leaked), path, PasswordHash.BucketCount) { BatchSize = 1 << 20 }.BuildAsync(null, default);
+        return LeakDatabase.Open(path);
+    }
+
+    [Fact]
+    public async Task Finds_leaked_simple_form_weak_and_reused()
+    {
+        using var leaks = await Leaks("password", "juventus", "123456");
+        var db = VaultDatabase.Create("x", new CompositeKey("k"), Kdf.NewArgon2id(iterations: 2, memory: 1 << 20));
+        db.Root.AddEntry("Trapelata", "", "password");
+        db.Root.AddEntry("Forma semplice", "", "Juventus2024!!");
+        db.Root.AddEntry("Corta", "", "kX9!a");
+        db.Root.AddEntry("Uno", "", "stessa-password-lunga-e-buona");
+        db.Root.AddEntry("Due", "", "stessa-password-lunga-e-buona");
+        db.Root.AddEntry("Buona", "", "tigre-lampada-fiume-nuvola-ago");
+        db.Root.AddEntry("Vuota", "", "");
+        var report = SecurityCheck.Run(db.Entries(), leaks);
+        PasswordIssue Of(string t) => report.FirstOrDefault(r => r.Entry.Title == t)?.Issues ?? PasswordIssue.None;
+        Assert.True(Of("Trapelata").HasFlag(PasswordIssue.Leaked));
+        Assert.Equal(PasswordIssue.SimpleFormLeaked, Of("Forma semplice"));
+        Assert.Equal("juventus", report.Single(r => r.Entry.Title == "Forma semplice").LeakedForm);
+        Assert.Equal(PasswordIssue.Weak, Of("Corta"));
+        Assert.Equal(PasswordIssue.Reused, Of("Uno"));
+        Assert.Equal(PasswordIssue.Reused, Of("Due"));
+        Assert.Equal(PasswordIssue.None, Of("Buona"));
+        Assert.Equal(PasswordIssue.None, Of("Vuota"));
+        Assert.Equal("Trapelata", report[0].Entry.Title); // the worst first
+    }
+
+    [Fact]
+    public void Without_a_database_only_weak_and_reused()
+    {
+        Assert.Equal(PasswordIssue.Weak, SecurityCheck.CheckOne("ciao1234", null, out _));
+        Assert.Equal(PasswordIssue.None, SecurityCheck.CheckOne("tigre-lampada-fiume-nuvola-ago", null, out _));
+    }
+
+    [Fact]
+    public async Task Generated_passwords_have_no_issue()
+    {
+        using var leaks = await Leaks("password");
+        for (var i = 0; i < 200; i++)
+        {
+            var p = PasswordGenerator.Characters(16, CharacterKinds.All);
+            Assert.Equal(PasswordIssue.None, SecurityCheck.CheckOne(p, leaks, out _) & ~PasswordIssue.Weak);
+        }
+    }
+}

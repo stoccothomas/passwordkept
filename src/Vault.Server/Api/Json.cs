@@ -1,0 +1,63 @@
+// Passwordkept - password manager
+// Original project by Stocco Thomas, TECH.TEAM Informatica
+// SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
+
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Vault.Core.Bitwarden;
+
+namespace Vault.Server.Api;
+
+public static class Json
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
+
+    /// <summary>An error as the Bitwarden apps read it.</summary>
+    public static IResult Error(string message, int status = 400) => Results.Json(new
+    {
+        message,
+        validationErrors = new Dictionary<string, string[]> { [""] = [message] },
+        errorModel = new { message, @object = "error" },
+        @object = "error",
+    }, Options, statusCode: status);
+
+    public static string? Str(this JsonObject o, string name) =>
+        o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value?.GetValue<object>()?.ToString();
+
+    public static JsonNode? Get(this JsonObject o, string name) =>
+        o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
+
+    // Values that are not secret and stay in clear inside an item.
+    private static readonly HashSet<string> PlainKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "type", "match", "linkedId", "passwordRevisionDate", "lastUsedDate", "creationDate", "revisionDate",
+        "autofillOnPageLoad", "reprompt", "discoverable", "id", "size", "sizeName", "url",
+        "encryptedFor", "encryptedByKeyId", "archivedDate",
+    };
+
+    /// <summary>
+    /// The first text value of an item that is not sealed, or null when all are. The server refuses an
+    /// item with clear text where a sealed value is due: a broken client must not leak a password to it.
+    /// </summary>
+    public static string? FirstClearText(JsonNode? node, string path = "")
+    {
+        switch (node)
+        {
+            case JsonObject o:
+                foreach (var (k, v) in o)
+                {
+                    if (PlainKeys.Contains(k)) continue;
+                    if (FirstClearText(v, path + "." + k) is { } bad) return bad;
+                }
+                return null;
+            case JsonArray a:
+                for (var i = 0; i < a.Count; i++)
+                    if (FirstClearText(a[i], $"{path}[{i}]") is { } bad) return bad;
+                return null;
+            case JsonValue v when v.TryGetValue<string>(out var s):
+                return s.Length == 0 || BwCrypto.IsEncString(s) ? null : path;
+            default:
+                return null;
+        }
+    }
+}
