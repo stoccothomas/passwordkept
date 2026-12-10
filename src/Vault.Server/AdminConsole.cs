@@ -19,6 +19,8 @@ public static class AdminConsole
 {
     private static readonly ConcurrentDictionary<string, DateTime> Sessions = new();
     private static readonly ConcurrentDictionary<string, (int Count, DateTime Since)> Attempts = new();
+    /// <summary>The outcome of the last form, shown once on the page it leads to: only a random key goes in the address.</summary>
+    private static readonly ConcurrentDictionary<string, (string Html, DateTime Until)> Flashes = new();
     private const string Cookie = "pk_admin";
 
     public static void Map(WebApplication app)
@@ -48,30 +50,32 @@ public static class AdminConsole
             ctx.Response.Cookies.Delete(Cookie, new CookieOptions { Path = "/admin" });
             return Results.Redirect("/admin");
         }).DisableAntiforgery();
-        app.MapGet("/admin/users", async (HttpContext ctx, VaultDb db) => !Signed(ctx) ? Results.Redirect("/admin") : Page("Utenti", await Users(db), "utenti"));
+        app.MapGet("/admin/users", async (HttpContext ctx, VaultDb db) => !Signed(ctx) ? Results.Redirect("/admin") : Page("Utenti", TakeFlash(ctx) + await Users(db), "utenti"));
         app.MapPost("/admin/invite", async (HttpContext ctx, VaultDb db) =>
         {
-            if (!Signed(ctx) || !SameOrigin(ctx)) return Results.Redirect("/admin");
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
             var form = await ctx.Request.ReadFormAsync();
             var email = form["email"].ToString().Trim().ToLowerInvariant();
-            if (email.Contains('@') && !await db.Users.AnyAsync(u => u.Email == email) && !await db.Invitations.AnyAsync(i => i.Email == email))
-            {
-                db.Invitations.Add(new Invitation { Email = email, InvitedBy = "admin" });
-                Audit.Log(db, EventTypes.InvitationCreated, null, detail: email);
-                await db.SaveChangesAsync();
-            }
-            return Results.Redirect("/admin/users");
+            if (!LooksLikeEmail(email)) return Flash("/admin/users", false, "Indirizzo non valido.");
+            if (await db.Users.AnyAsync(u => u.Email == email)) return Flash("/admin/users", false, $"{H(email)} ha già un account.");
+            if (await db.Invitations.AnyAsync(i => i.Email == email)) return Flash("/admin/users", false, $"{H(email)} è già stato invitato.");
+            db.Invitations.Add(new Invitation { Email = email, InvitedBy = "admin" });
+            Audit.Log(db, EventTypes.InvitationCreated, null, detail: email);
+            await db.SaveChangesAsync();
+            return Flash("/admin/users", true, $"Invito registrato per {H(email)}.");
         }).DisableAntiforgery();
         app.MapPost("/admin/users/{id:guid}/disable", async (Guid id, HttpContext ctx, VaultDb db) =>
         {
-            if (!Signed(ctx) || !SameOrigin(ctx)) return Results.Redirect("/admin");
-            if (await db.Users.FindAsync(id) is { } u)
-            {
-                u.Disabled = !u.Disabled;
-                u.SecurityStamp = Guid.NewGuid().ToString(); // every open session ends
-                await db.SaveChangesAsync();
-            }
-            return Results.Redirect("/admin/users");
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
+            u.Disabled = !u.Disabled;
+            u.SecurityStamp = Guid.NewGuid().ToString(); // every open session ends
+            await db.SaveChangesAsync();
+            return Flash("/admin/users", true, u.Disabled
+                ? $"{H(u.Email)} è disattivato: non può più entrare e le sue sessioni aperte sono chiuse."
+                : $"{H(u.Email)} è di nuovo attivo.");
         }).DisableAntiforgery();
         app.MapGet("/admin/log", async (HttpContext ctx, VaultDb db) => !Signed(ctx) ? Results.Redirect("/admin") : Page("Registro", await Log(db, 300), "registro"));
     }
@@ -79,11 +83,44 @@ public static class AdminConsole
     private static bool Signed(HttpContext ctx) =>
         ctx.Request.Cookies[Cookie] is { } c && Sessions.TryGetValue(c, out var until) && until > DateTime.UtcNow;
 
-    /// <summary>Forms are accepted only from the console itself (with the SameSite cookie, against forged requests).</summary>
-    private static bool SameOrigin(HttpContext ctx) =>
-        ctx.Request.Headers.Origin.Count == 0 || ctx.Request.Headers.Origin.ToString() == $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+    /// <summary>
+    /// Forms are accepted only from the console itself (with the SameSite cookie, against forged requests).
+    /// A browser says so with Sec-Fetch-Site, or with an Origin equal to the address of the server; "Origin: null"
+    /// alone or another site is refused. A request with neither header does not come from a web page.
+    /// </summary>
+    private static bool SameOrigin(HttpContext ctx)
+    {
+        var site = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
+        if (site == "same-origin") return true;
+        if (site == "cross-site") return false;
+        if (ctx.Request.Headers.Origin.Count == 0) return site.Length == 0;
+        var origin = ctx.Request.Headers.Origin.ToString();
+        if (origin == "null") return false;
+        var publicUrl = ctx.RequestServices.GetService<ServerSettings>()?.PublicUrl;
+        return string.Equals(origin, $"{ctx.Request.Scheme}://{ctx.Request.Host}", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(origin, publicUrl, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
+
+    private static bool LooksLikeEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        return at > 0 && at == email.LastIndexOf('@') && at < email.Length - 1 && email.Length <= 256 && !email.Any(char.IsWhiteSpace);
+    }
+
+    /// <summary>Back to <paramref name="path"/> with a message shown there once (html already escaped by the caller).</summary>
+    private static IResult Flash(string path, bool ok, string html)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var old in Flashes.Where(f => f.Value.Until < now).Select(f => f.Key).ToList()) Flashes.TryRemove(old, out _);
+        var key = Secrets.NewToken();
+        Flashes[key] = ($"<div class='{(ok ? "notice" : "alert")}' role='status'>{html}</div>", now.AddMinutes(2));
+        return Results.Redirect($"{path}?msg={Uri.EscapeDataString(key)}");
+    }
+
+    private static string TakeFlash(HttpContext ctx) =>
+        ctx.Request.Query["msg"].ToString() is { Length: > 0 } key && Flashes.TryRemove(key, out var f) && f.Until > DateTime.UtcNow ? f.Html : "";
 
     private static string LoginForm(bool disabled) => disabled
         ? "<p>La console è disattivata: imposta <code>PK_ADMIN_TOKEN</code> nel file di Docker e riavvia.</p>"
@@ -96,7 +133,8 @@ public static class AdminConsole
         return $"<div class='notice'><b>È disponibile Passwordkept Server {H(tag.TrimStart('v'))}</b> (questo è {H(UpdateCheck.Current)}). " +
                $"<a href='{UpdateCheck.ReleasesPage}/tag/{H(tag)}' target='_blank' rel='noopener'>Cosa cambia</a>." +
                "<ol><li>Fai una copia del database (comando di esportazione, oppure copia del volume dei dati).</li>" +
-               "<li><b>Docker</b>: nella cartella di Passwordkept <code>git pull</code>, poi <code>docker compose build</code> e <code>docker compose up -d</code>. " +
+               "<li><b>Installato con install.sh</b>: <code>sudo pk-server update</code>. " +
+               "<b>Docker dal codice</b>: nella cartella di Passwordkept <code>git pull</code>, poi <code>docker compose build</code> e <code>docker compose up -d</code>. " +
                "<b>Windows</b>: ferma il servizio, sostituisci <code>Passwordkept-Server.exe</code> con quello del nuovo pacchetto, riavvialo.</li>" +
                "<li>Controlla qui che la versione indicata sia la nuova.</li></ol>" +
                "Dopo il riavvio Passwordkept e le app si ricollegano da sole. Per non controllare più: <code>PK_UPDATE_CHECK=false</code>.</div>";

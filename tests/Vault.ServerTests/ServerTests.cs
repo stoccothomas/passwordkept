@@ -259,6 +259,52 @@ public sealed class ServerTests : IDisposable
         Assert.True(_server.Db(db => db.Invitations.Any(i => i.Email == "nuovo@esempio.it")));
     }
 
+    [Fact]
+    public async Task Admin_console_says_what_each_form_did()
+    {
+        var http = _server.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var ok = await http.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "test-admin-token" }));
+        http.DefaultRequestHeaders.Add("Cookie", ok.Headers.GetValues("Set-Cookie").First().Split(';')[0]);
+
+        async Task<string> Post(string path, string? email = null, string? origin = null, string? fetchSite = null)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(email is null ? [] : new Dictionary<string, string> { ["email"] = email }) };
+            if (origin is not null) req.Headers.Add("Origin", origin);
+            if (fetchSite is not null) req.Headers.Add("Sec-Fetch-Site", fetchSite);
+            var answer = await http.SendAsync(req);
+            Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+            var to = answer.Headers.Location!.ToString();
+            if (email is { Length: > 0 }) Assert.DoesNotContain(email.Split('@')[0], to); // the address never goes in the URL
+            var page = await http.GetStringAsync(to);
+            Assert.DoesNotContain("role='status'", await http.GetStringAsync(to)); // shown once
+            return page;
+        }
+
+        Assert.Contains("Invito registrato per primo.avviso@esempio.it.", await Post("/admin/invite", "Primo.Avviso@esempio.it"));
+        Assert.Contains("primo.avviso@esempio.it è già stato invitato.", await Post("/admin/invite", "primo.avviso@esempio.it"));
+        Assert.Contains("Indirizzo non valido.", await Post("/admin/invite", "senza-chiocciola"));
+        Assert.Contains("&lt;b&gt;@esempio.it", await Post("/admin/invite", "<b>@esempio.it"));
+        Assert.Contains("Richiesta rifiutata", await Post("/admin/invite", "altro@esempio.it", "https://altro.example"));
+        Assert.False(_server.Db(db => db.Invitations.Any(i => i.Email == "altro@esempio.it")));
+        // What a browser sends: "Origin: null" when the page says no-referrer, with Sec-Fetch-Site of the same site.
+        Assert.Contains("Invito registrato per da.browser@esempio.it.", await Post("/admin/invite", "da.browser@esempio.it", "null", "same-origin"));
+        Assert.Contains("Invito registrato per con.origine@esempio.it.", await Post("/admin/invite", "con.origine@esempio.it", "http://localhost", "same-origin"));
+        Assert.Contains("Richiesta rifiutata", await Post("/admin/invite", "solo.null@esempio.it", "null"));
+        Assert.Contains("Richiesta rifiutata", await Post("/admin/invite", "da.fuori@esempio.it", "https://altro.example", "cross-site"));
+        Assert.Contains("Richiesta rifiutata", await Post("/admin/invite", "mentitore@esempio.it", "http://localhost", "cross-site"));
+        Assert.False(_server.Db(db => db.Invitations.Any(i => i.Email == "solo.null@esempio.it" || i.Email == "da.fuori@esempio.it" || i.Email == "mentitore@esempio.it")));
+        Assert.Equal("same-origin", (await http.GetAsync("/admin/users")).Headers.GetValues("Referrer-Policy").Single());
+
+        _server.Invite("attivo.avviso@esempio.it");
+        Assert.True((await New("attivo.avviso@esempio.it").Register()).IsSuccessStatusCode);
+        Assert.Contains("attivo.avviso@esempio.it ha già un account.", await Post("/admin/invite", "attivo.avviso@esempio.it"));
+        var id = _server.Db(db => db.Users.Single(u => u.Email == "attivo.avviso@esempio.it").Id);
+        Assert.Contains("attivo.avviso@esempio.it è disattivato", await Post($"/admin/users/{id}/disable"));
+        Assert.Contains("attivo.avviso@esempio.it è di nuovo attivo.", await Post($"/admin/users/{id}/disable"));
+        Assert.Contains("Questo utente non c'è più.", await Post($"/admin/users/{Guid.NewGuid()}/disable"));
+        Assert.DoesNotContain("role='status'", await http.GetStringAsync("/admin/users?msg=inventato"));
+    }
+
     private static async Task<HttpResponseMessage> AdminLogin(HttpClient http, string token, string? peer, string? forwardedFor, string? proto = null)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, "/admin/login") { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = token }) };

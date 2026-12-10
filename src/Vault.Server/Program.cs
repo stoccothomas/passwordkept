@@ -74,7 +74,8 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["Cache-Control"] = "no-store";
     ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
     ctx.Response.Headers["X-Frame-Options"] = "DENY";
-    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on the console's own forms.
+    ctx.Response.Headers["Referrer-Policy"] = "same-origin";
     await next();
 });
 app.UseCors();
