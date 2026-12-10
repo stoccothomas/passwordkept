@@ -1,0 +1,39 @@
+# Starts the published server image on a real amd64 machine and checks that it answers,
+# after each image build and on demand.
+name: Server image check
+
+on:
+  workflow_run:
+    workflows: ["Server image"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to check
+        default: latest
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  check:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the image with PostgreSQL and check /alive
+        env:
+          TAG: ${{ inputs.tag || 'latest' }}
+        run: |
+          set -eu
+          docker network create pk
+          docker run -d --name db --network pk -e POSTGRES_DB=passwordkept -e POSTGRES_USER=passwordkept -e POSTGRES_PASSWORD=check postgres:17
+          for i in $(seq 30); do docker exec db pg_isready -U passwordkept && break; sleep 2; done
+          docker run -d --name server --network pk -p 8080:8080 \
+            -e PK_ADMIN_TOKEN=check -e PK_PUBLIC_URL=http://localhost:8080 -e PK_DATABASE=postgres \
+            -e "PK_CONNECTION_STRING=Host=db;Database=passwordkept;Username=passwordkept;Password=check" \
+            "ghcr.io/${{ github.repository_owner }}/passwordkept-server:$TAG"
+          for i in $(seq 30); do curl -fsS http://localhost:8080/alive && ok=1 && break; sleep 2; done
+          docker logs server | tail -40
+          [ "${ok:-0}" = 1 ]
+          curl -fsS http://localhost:8080/admin | grep -o "Passwordkept Server [0-9][0-9.a-z-]*" | head -1
