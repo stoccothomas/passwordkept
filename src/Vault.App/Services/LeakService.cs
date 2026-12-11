@@ -5,6 +5,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Passwordlisted.Core;
 using Vault.Core.Security;
+using Vault.Core.Server;
 
 namespace Vault.App.Services;
 
@@ -22,6 +23,32 @@ public sealed partial class LeakService : ObservableObject, IDisposable
     [ObservableProperty] public partial double Progress { get; private set; }
     [ObservableProperty] public partial string? Error { get; private set; }
     public LeakDatabase? Database { get; private set; }
+
+    // ---- the database of the company server
+    /// <summary>
+    /// Signed in to a server that keeps the database: the server decides, nothing to download or set here.
+    /// Off on the server (or no server), this computer's own database works as before.
+    /// </summary>
+    [ObservableProperty] public partial bool ManagedByServer { get; private set; }
+    /// <summary>The server's database can be asked (otherwise it is still being prepared there).</summary>
+    [ObservableProperty] public partial bool ServerReady { get; private set; }
+    [ObservableProperty] public partial DateTime? ServerDate { get; private set; }
+    public ServerLeakChecker? ServerChecker { get; private set; }
+
+    /// <summary>What the checks use: the server's ranges when the server manages it, otherwise the file of this computer.</summary>
+    public ILeakChecker? Checker => ManagedByServer ? (ServerReady ? ServerChecker : null) : Database is { } db ? new LocalLeakChecker(db) : null;
+
+    /// <summary>After signing in to a server (null: signed out, back to this computer's database).</summary>
+    public void UseServer(ServerAccount? account)
+    {
+        ServerChecker = account is not null && account.LeakDatabase != "off" ? new ServerLeakChecker(account.Api) : null;
+        ServerDate = account?.LeakDatabaseDate;
+        ServerReady = account?.LeakDatabase == "ready";
+        ManagedByServer = ServerChecker is not null;
+        // The server manages it: a download of this computer's own copy is not needed (it can resume when signed out).
+        if (ManagedByServer && State == LeakState.Downloading) Pause();
+        OnPropertyChanged(nameof(Checker));
+    }
 
     public LeakService() => Refresh();
 

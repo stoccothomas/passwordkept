@@ -24,8 +24,8 @@ public enum PasswordIssue
 public sealed record EntryCheck(VaultEntry Entry, PasswordIssue Issues, string? LeakedForm);
 
 /// <summary>
-/// The security check of the whole archive, offline: leaked passwords (Passwordlisted database, the
-/// same file Passwordlisted uses), weak ones and reused ones.
+/// The security check of the whole archive: leaked passwords (Passwordlisted database, the same file
+/// Passwordlisted uses, or the one of the company server, asked only by hash ranges), weak ones and reused ones.
 /// </summary>
 public static class SecurityCheck
 {
@@ -38,7 +38,11 @@ public static class SecurityCheck
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return null; }
     }
 
-    public static PasswordIssue CheckOne(string password, LeakDatabase? leaks, out string? leakedForm)
+    public static PasswordIssue CheckOne(string password, LeakDatabase? leaks, out string? leakedForm) =>
+        CheckOne(password, leaks is null ? null : new LocalLeakChecker(leaks), out leakedForm);
+
+    /// <summary>One password, against the database of this computer or the one of the server (or neither: only weak).</summary>
+    public static PasswordIssue CheckOne(string password, ILeakChecker? leaks, out string? leakedForm)
     {
         leakedForm = null;
         if (password.Length == 0) return PasswordIssue.None;
@@ -47,21 +51,24 @@ public static class SecurityCheck
         {
             try
             {
-                if (leaks.Check(password) == LookupResult.Found) issues |= PasswordIssue.Leaked;
-                else if (PasswordPatterns.BaseVariants(password).FirstOrDefault(v => leaks.Check(v) == LookupResult.Found) is { } form)
+                if (LeakLookup.Check(leaks, password) == LookupResult.Found) issues |= PasswordIssue.Leaked;
+                else if (PasswordPatterns.BaseVariants(password).FirstOrDefault(v => LeakLookup.Check(leaks, v) == LookupResult.Found) is { } form)
                 {
                     issues |= PasswordIssue.SimpleFormLeaked;
                     leakedForm = form;
                 }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ObjectDisposedException) { }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ObjectDisposedException) { }
         }
         if (PasswordPatterns.Find(password).RemainingLength < PasswordStrength.OldRulesMinLength) issues |= PasswordIssue.Weak;
         return issues;
     }
 
     /// <summary>Every account with at least one issue, the worst first.</summary>
-    public static IReadOnlyList<EntryCheck> Run(IEnumerable<VaultEntry> entries, LeakDatabase? leaks)
+    public static IReadOnlyList<EntryCheck> Run(IEnumerable<VaultEntry> entries, LeakDatabase? leaks) =>
+        Run(entries, leaks is null ? null : new LocalLeakChecker(leaks));
+
+    public static IReadOnlyList<EntryCheck> Run(IEnumerable<VaultEntry> entries, ILeakChecker? leaks)
     {
         var list = entries.ToList();
         var reused = list.Where(e => e.Password.Length > 0).GroupBy(e => e.Password, StringComparer.Ordinal)

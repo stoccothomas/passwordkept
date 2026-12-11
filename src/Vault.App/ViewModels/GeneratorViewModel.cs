@@ -108,7 +108,7 @@ public sealed partial class GeneratorViewModel : ObservableObject
                 _ => PasswordGenerator.Characters(Length, CharacterKinds.All, ExcludeLookAlike, Symbols),
             };
             if (PasswordPatterns.Find(candidate).Kinds != PatternKind.None) continue;
-            var issues = SecurityCheck.CheckOne(candidate, _leaks.Database, out _);
+            var issues = SecurityCheck.CheckOne(candidate, _leaks.Checker, out _);
             if ((issues & (PasswordIssue.Leaked | PasswordIssue.SimpleFormLeaked)) == 0) break;
         }
         return candidate;

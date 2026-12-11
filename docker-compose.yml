@@ -19,6 +19,7 @@ services:
       # false: the console no longer looks on GitHub for a newer server (closed networks).
       PK_UPDATE_CHECK: ${PK_UPDATE_CHECK:-true}
       PK_LOG_REQUESTS: ${PK_LOG_REQUESTS:-false}
+      PK_LEAK_DATABASE: ${PK_LEAK_DATABASE:-false}
       # Addresses or networks of the reverse proxies whose X-Forwarded-* headers are believed; empty: none.
       PK_TRUSTED_PROXIES: ${PK_TRUSTED_PROXIES:-}
       PK_DATABASE: postgres

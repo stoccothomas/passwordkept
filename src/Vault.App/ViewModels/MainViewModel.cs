@@ -92,6 +92,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         _shell = shell;
         Database = db;
+        Leaks.UseServer(Server?.Account);
         Leaks.PropertyChanged += OnLeaksChanged;
         RunChecks();
         BuildNav();
@@ -791,12 +792,58 @@ public sealed partial class MainViewModel : ViewModelBase
 
     private void OnLeaksChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(LeakService.State) && Leaks.State == LeakState.Ready)
+        if ((e.PropertyName == nameof(LeakService.State) && Leaks.State == LeakState.Ready && !Leaks.ManagedByServer)
+            || e.PropertyName == nameof(LeakService.Checker))
         {
             RunChecks();
             RefreshList();
         }
-        if (e.PropertyName == nameof(LeakService.State)) { OnPropertyChanged(nameof(LeakHint)); OnPropertyChanged(nameof(LeaksDownloading)); OnPropertyChanged(nameof(ShowLeakHint)); }
+        if (e.PropertyName is nameof(LeakService.State) or nameof(LeakService.Checker))
+        {
+            OnPropertyChanged(nameof(LeakHint)); OnPropertyChanged(nameof(LeaksDownloading)); OnPropertyChanged(nameof(ShowLeakHint));
+            OnPropertyChanged(nameof(ShowLeakButtons));
+        }
+    }
+
+    private Timer? _leakPoll;
+    private bool _prefetching;
+
+    /// <summary>
+    /// With the server's database: the ranges the passwords need, fetched in a few requests, then the check again.
+    /// Still being prepared on the server: asked again every few minutes, meanwhile only weak and reused.
+    /// </summary>
+    private void FollowServerLeaks()
+    {
+        if (!Leaks.ManagedByServer || Server is not { } server) return;
+        if (!Leaks.ServerReady)
+        {
+            _leakPoll ??= new Timer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+            {
+                try { await server.Account.ReadSettingsAsync(); }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return; }
+                if (server.Account.LeakDatabase == "ready" || server.Account.LeakDatabase == "off")
+                {
+                    _leakPoll?.Dispose();
+                    _leakPoll = null;
+                    Leaks.UseServer(server.Account);
+                }
+            }), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+            return;
+        }
+        if (_prefetching || Leaks.ServerChecker is not { } checker) return;
+        var passwords = Database.Entries().Select(e => e.Password).Where(p => p.Length > 0).Distinct().ToList();
+        if (checker.Has(passwords)) return;
+        _prefetching = true;
+        _ = Task.Run(async () =>
+        {
+            var ok = await checker.PrefetchAsync(passwords);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                _prefetching = false;
+                if (ok) { RunChecks(); RefreshList(); }
+                else OnPropertyChanged(nameof(LeakHint));
+            });
+        });
     }
 
     private void RunChecks()
@@ -804,7 +851,8 @@ public sealed partial class MainViewModel : ViewModelBase
         // On a server only the items this user may change and see are merged.
         _duplicates = Duplicates.Find(Database.Entries().Where(e => Server?.Rights(e) is null or { CanEdit: true, CanViewPassword: true, NeedsFetch: false }));
         _duplicateOf = _duplicates.SelectMany(g => g.Select(e => (e.Uuid, g))).ToDictionary(x => x.Uuid, x => x.g);
-        _checks = SecurityCheck.Run(Database.Entries(), Leaks.Database).ToDictionary(c => c.Entry.Uuid);
+        _checks = SecurityCheck.Run(Database.Entries(), Leaks.Checker).ToDictionary(c => c.Entry.Uuid);
+        FollowServerLeaks();
         // Two copies of the same account are a duplicate, not a password used twice: they are not counted as reused.
         foreach (var c in _checks.Values.Where(c => c.Issues.HasFlag(PasswordIssue.Reused)).ToList())
         {
@@ -929,7 +977,15 @@ public sealed partial class MainViewModel : ViewModelBase
     [RelayCommand] private void SetFilter(SecurityFilter filter) => Filter = filter;
 
     /// <summary>Above the security list: why leaked passwords cannot be checked yet, and the way to fix it.</summary>
-    public string? LeakHint => Leaks.State switch
+    /// <summary>Download and pause: only for this computer's database, never when the server manages it.</summary>
+    public bool ShowLeakButtons => !Leaks.ManagedByServer;
+
+    public string? LeakHint => Leaks.ManagedByServer
+        ? !Leaks.ServerReady ? Loc.Instance["Leak_ServerBuilding"]
+        : Leaks.ServerChecker?.Failed == true ? Loc.Instance["Leak_ServerUnreachable"]
+        : Leaks.ServerDate is { } d ? Loc.Instance.Format("Leak_ServerDated", d.ToLocalTime().ToString("d"))
+        : Loc.Instance["Leak_Server"]
+        : Leaks.State switch
     {
         LeakState.Ready => null,
         LeakState.Downloading => Loc.Instance["Leak_Downloading"],
@@ -1217,6 +1273,8 @@ public sealed partial class MainViewModel : ViewModelBase
             });
         Loc.Instance.LanguageChanged -= OnLanguageChanged;
         Leaks.PropertyChanged -= OnLeaksChanged;
+        _leakPoll?.Dispose();
+        Leaks.UseServer(null);
         Editing = null;
         Detail = null;
         Rows = [];

@@ -43,7 +43,7 @@ public sealed partial class CreateViewModel : ViewModelBase
     internal static string FeedbackFor(string password, string repeat, ShellViewModel shell)
     {
         if (password.Length == 0) return Loc.Instance.Format("Create_Rule", PasswordStrength.RecommendedLength);
-        var issues = SecurityCheck.CheckOne(password, shell.Leaks.Database, out _);
+        var issues = SecurityCheck.CheckOne(password, shell.Leaks.Checker, out _);
         if (issues.HasFlag(PasswordIssue.Leaked)) return Loc.Instance["Create_Leaked"];
         if (issues.HasFlag(PasswordIssue.SimpleFormLeaked)) return Loc.Instance["Create_SimpleLeaked"];
         var length = PasswordPatterns.Find(password).RemainingLength;

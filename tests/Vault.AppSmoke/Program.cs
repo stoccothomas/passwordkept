@@ -19,6 +19,7 @@ using Vault.App.ViewModels;
 using Vault.App.Views;
 using Vault.Core.Kdbx;
 using Vault.Core.Model;
+using Vault.Core.Security;
 
 var outDir = args.Length > 0 ? args[0] : Directory.CreateTempSubdirectory().FullName;
 Environment.SetEnvironmentVariable("VAULT_APP_DATA", Environment.GetEnvironmentVariable("VAULT_APP_DATA") ?? Path.Combine(outDir, "data"));
@@ -580,6 +581,12 @@ else
     spsi.Environment["PK_ADMIN_TOKEN"] = "smoke-admin";
     spsi.Environment["PK_PUBLIC_URL"] = url;
     if (Directory.Exists(spsi.Environment["PK_DATA"])) Directory.Delete(spsi.Environment["PK_DATA"]!, true);
+    // The leaked-password database of the server, made here from a short list (the real one is 6 GB): the server
+    // keeps it (PK_LEAK_DATABASE) and never looks for newer lists by itself (PK_LEAK_UPDATE_DAYS=0).
+    Task.Run(() => new Passwordlisted.Core.DatabaseBuilder(new SmokeLeaks("password", "juventus"),
+        Path.Combine(spsi.Environment["PK_DATA"]!, "leaks", "pwned-passwords-ntlm.pwld")) { BatchSize = 1 << 20 }.BuildAsync(null, default)).GetAwaiter().GetResult();
+    spsi.Environment["PK_LEAK_DATABASE"] = "true";
+    spsi.Environment["PK_LEAK_UPDATE_DAYS"] = "0";
     using var server = System.Diagnostics.Process.Start(spsi)!;
     server.OutputDataReceived += (_, _) => { }; server.ErrorDataReceived += (_, _) => { };
     server.BeginOutputReadLine(); server.BeginErrorReadLine();
@@ -615,6 +622,37 @@ else
         Check(shell.CurrentPage is MainViewModel { IsServer: true }, $"account created and signed in on the server {su.Error}");
         var sm = (MainViewModel)shell.CurrentPage;
         Check(sm.FileName.Contains("anna@esempio.it"), "title shows the account: " + sm.FileName);
+        // The server keeps the leaked-password database: the client uses it, with nothing to download or set here.
+        WaitFor(() => sm.Leaks.ServerReady, 3000);
+        if (!sm.Leaks.ServerReady)
+        {
+            // The server opens it some seconds after starting: read its settings again, as the client does every few minutes.
+            for (var i = 0; i < 60 && sm.Server!.Account.LeakDatabase != "ready"; i++) { RunTask(() => sm.Server!.Account.ReadSettingsAsync()); Thread.Sleep(500); }
+            sm.Leaks.UseServer(sm.Server!.Account);
+        }
+        Check(sm.Leaks.ManagedByServer && sm.Leaks.ServerReady && sm.Leaks.Checker is Vault.Core.Server.ServerLeakChecker,
+            "the server's leaked-password database is in use: " + sm.Server!.Account.LeakDatabase);
+        Check(!sm.ShowLeakButtons && sm.LeakHint?.Contains("server aziendale") == true, "no download offered, the source is said: " + sm.LeakHint);
+        var serverLeaks = (Vault.Core.Server.ServerLeakChecker)sm.Leaks.Checker!;
+        Check(RunTaskOf(() => serverLeaks.PrefetchAsync(["password", "Juventus2024!!", "tigre-lampada-fiume-nuvola-ago"])), "ranges fetched from the server");
+        Check(SecurityCheck.CheckOne("password", serverLeaks, out _).HasFlag(PasswordIssue.Leaked)
+              && SecurityCheck.CheckOne("Juventus2024!!", serverLeaks, out _) == PasswordIssue.SimpleFormLeaked
+              && SecurityCheck.CheckOne("tigre-lampada-fiume-nuvola-ago", serverLeaks, out _) == PasswordIssue.None,
+            "leaked, simple form and good passwords told apart with the server's ranges");
+        sm.SelectNavCommand.Execute(sm.Nav.First(n => n.Kind == NavKind.Security));
+        WaitFor(() => sm.ShowLeakHint);
+        Check(sm.ShowLeakHint && !sm.ShowLeakButtons, "security view: the source of the check, no buttons");
+        Shot("44-sicurezza-database-server");
+        sm.SelectNavCommand.Execute(sm.Nav[0]);
+        // The console's card, kept as a page to look at.
+        RunTask(async () =>
+        {
+            using var admin = new HttpClient(new HttpClientHandler { UseCookies = true, AllowAutoRedirect = false }) { BaseAddress = new Uri(url) };
+            await admin.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "smoke-admin" }));
+            var page = await admin.GetStringAsync("/admin");
+            Check(page.Contains("Database delle password trapelate sul server") && page.Contains("Pronto"), "the console shows the database ready");
+            await File.WriteAllTextAsync(Path.Combine(outDir, "44b-console-stato.html"), page);
+        });
 
         // Organization from the Company panel, a reserved collection.
         sm.OpenCompanyCommand.Execute(null);
@@ -1060,6 +1098,15 @@ else
 Console.WriteLine(fails == 0 ? "ALL OK" : $"{fails} FAILED");
 return fails == 0 ? 0 : 1;
 
+
+/// <summary>The leaked passwords of the smoke server: every range, only these in it.</summary>
+sealed class SmokeLeaks(params string[] leaked) : Passwordlisted.Core.IRangeSource
+{
+    private readonly Dictionary<int, uint[]> _buckets = leaked.Select(Passwordlisted.Core.PasswordHash.FromPassword)
+        .GroupBy(h => h.Prefix).ToDictionary(g => g.Key, g => g.Select(h => h.Fingerprint).Distinct().Order().ToArray());
+    public Task<(uint[] Fingerprints, long Bytes)> GetBucketAsync(int prefix, int minOccurrences, CancellationToken ct) =>
+        Task.FromResult((_buckets.TryGetValue(prefix, out var f) ? f : [], 0L));
+}
 
 /// <summary>Standard input that stays open a while after the last message, as the browser keeps it.</summary>
 sealed class HoldOpen(Stream inner, int ms) : Stream

@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using Vault.App.Services;
 using Vault.Core.Model;
 using Vault.Core.Security;
+using Vault.Core.Server;
 
 namespace Vault.App.ViewModels;
 
@@ -107,7 +108,8 @@ public sealed partial class EntryEditViewModel : ObservableObject
         get
         {
             if (Password.Length == 0) return null;
-            var issues = SecurityCheck.CheckOne(Password, _main.Leaks.Database, out var form);
+            var issues = SecurityCheck.CheckOne(Password, _main.Leaks.Checker, out var form);
+            FetchRangesFor(Password);
             if (issues.HasFlag(PasswordIssue.Leaked)) return Loc.Instance["Issue_Leaked"];
             if (issues.HasFlag(PasswordIssue.SimpleFormLeaked)) return Loc.Instance.Format("Issue_SimpleLeaked", form);
             if (issues.HasFlag(PasswordIssue.Weak)) return Loc.Instance["Issue_Weak"];
@@ -116,6 +118,22 @@ public sealed partial class EntryEditViewModel : ObservableObject
     }
 
     public bool HasPasswordHint => PasswordHint is not null;
+
+    private string? _fetchedFor;
+
+    /// <summary>With the server's database: the ranges of the password being typed, then the warning again.</summary>
+    private void FetchRangesFor(string password)
+    {
+        if (_main.Leaks.Checker is not ServerLeakChecker checker || password == _fetchedFor || checker.Has([password])) return;
+        _fetchedFor = password;
+        _ = Task.Run(async () =>
+        {
+            // A short pause: the ranges of the last password typed, not of every letter.
+            await Task.Delay(400);
+            if (password != Password || !await checker.PrefetchAsync([password])) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => { OnPropertyChanged(nameof(PasswordHint)); OnPropertyChanged(nameof(HasPasswordHint)); });
+        });
+    }
 
     [RelayCommand] private void ToggleReveal() => Reveal = !Reveal;
     [RelayCommand] private void ToggleGenerator() => ShowGenerator = !ShowGenerator;

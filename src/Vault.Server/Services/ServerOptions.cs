@@ -12,6 +12,21 @@ public static class ServerOptions
 {
     /// <summary>Whether the Passwordkept clients say when a newer version is out. Off when the administrator updates them.</summary>
     public const string ClientUpdateNotices = "client-update-notices";
+    /// <summary>Whether the server keeps the leaked-password database for the clients (default: PK_LEAK_DATABASE).</summary>
+    public const string LeakDatabase = "leak-database";
+    /// <summary>When the server last looked whether the leaked-password lists changed.</summary>
+    public const string LeakDatabaseChecked = "leak-database-checked";
+
+    public static async Task<DateTime?> GetDateAsync(VaultDb db, string name) =>
+        await db.Options.AsNoTracking().FirstOrDefaultAsync(o => o.Name == name) is { } o
+        && DateTime.TryParse(o.Value, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
+
+    public static async Task SetDateAsync(VaultDb db, string name, DateTime value)
+    {
+        var text = value.ToUniversalTime().ToString("O");
+        if (await db.Options.FindAsync(name) is { } o) o.Value = text;
+        else db.Options.Add(new ServerOption { Name = name, Value = text });
+    }
 
     public static async Task<bool> GetFlagAsync(VaultDb db, string name, bool fallback) =>
         await db.Options.AsNoTracking().FirstOrDefaultAsync(o => o.Name == name) is { } o ? o.Value == "true" : fallback;

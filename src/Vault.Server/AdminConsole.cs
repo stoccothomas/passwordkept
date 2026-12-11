@@ -26,8 +26,8 @@ public static class AdminConsole
 
     public static void Map(WebApplication app)
     {
-        app.MapGet("/admin", async (HttpContext ctx, VaultDb db, ServerSettings s, UpdateCheck updates) =>
-            !Signed(ctx) ? Page("Accesso", LoginForm(s.AdminToken is null)) : Page("Stato", TakeFlash(ctx) + await UpdateNotice(updates) + await Status(db), "stato"));
+        app.MapGet("/admin", async (HttpContext ctx, VaultDb db, ServerSettings s, UpdateCheck updates, LeakStore leaks) =>
+            !Signed(ctx) ? Page("Accesso", LoginForm(s.AdminToken is null)) : Page("Stato", TakeFlash(ctx) + await UpdateNotice(updates) + await Status(db, leaks), "stato"));
         // Notices of new versions in the clients: off when the administrator updates them (for example from a shared folder).
         app.MapPost("/admin/client-updates", async (HttpContext ctx, VaultDb db) =>
         {
@@ -41,6 +41,31 @@ public static class AdminConsole
             return Flash("/admin", true, on
                 ? "Avvisi accesi: Passwordkept dice ai colleghi quando esce una versione nuova (vale dal loro prossimo accesso)."
                 : "Avvisi spenti: i colleghi non vedono più il tasto Aggiorna (vale dal loro prossimo accesso).");
+        }).DisableAntiforgery();
+        // The leaked-password database of the server: on, it is downloaded and kept up to date by the server itself.
+        app.MapPost("/admin/leak-database", async (HttpContext ctx, VaultDb db, LeakStore leaks) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            var form = await ctx.Request.ReadFormAsync();
+            var on = form["on"].ToString() == "true";
+            var delete = !on && form["delete"].ToString() == "true";
+            await ServerOptions.SetFlagAsync(db, ServerOptions.LeakDatabase, on);
+            Audit.Log(db, EventTypes.ServerSettingChanged, null, detail: "database delle password trapelate sul server: " + (on ? "acceso" : delete ? "spento, file eliminato" : "spento"));
+            await db.SaveChangesAsync();
+            leaks.Wake();
+            if (delete) { await Task.Delay(200); leaks.DeleteFiles(); }
+            return Flash("/admin", true, on
+                ? "Database acceso: il server lo scarica da solo (circa 6 GB, qualche ora) e lo aggiorna ogni settimana. Intanto Passwordkept controlla solo le password deboli e riusate."
+                : delete ? "Database spento ed eliminato: ogni Passwordkept torna a usare il database del proprio computer, se c'è."
+                : "Database spento: il file resta sul server, se lo riaccendi riparte da lì. Ogni Passwordkept torna a usare il database del proprio computer, se c'è.");
+        }).DisableAntiforgery();
+        app.MapPost("/admin/leak-database/check", (HttpContext ctx, LeakStore leaks) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            leaks.Wake(checkNow: true);
+            return Flash("/admin", true, "Controllo avviato: se le liste sono cambiate, il server prepara il database nuovo e lo sostituisce quando è pronto.");
         }).DisableAntiforgery();
         app.MapPost("/admin/login", async (HttpContext ctx, ServerSettings s) =>
         {
@@ -219,7 +244,7 @@ public static class AdminConsole
                "Dopo il riavvio Passwordkept e le app si ricollegano da sole. Per non controllare più: <code>PK_UPDATE_CHECK=false</code>.</div>";
     }
 
-    private static async Task<string> Status(VaultDb db)
+    private static async Task<string> Status(VaultDb db, LeakStore leaks)
     {
         var users = await db.Users.CountAsync();
         var pending = await db.OrgUsers.CountAsync(o => o.Status == OrgUserStatus.Accepted);
@@ -241,8 +266,51 @@ public static class AdminConsole
                   "<p class='dim'>Spegnilo se aggiorni tu i client, per esempio da una cartella condivisa: i colleghi non vedranno il tasto Aggiorna.</p>" +
                   $"<form method='post' action='/admin/client-updates'><input type='hidden' name='on' value='{(notices ? "false" : "true")}'>" +
                   $"<button>{(notices ? "Spegni gli avvisi" : "Accendi gli avvisi")}</button></form></div>");
+        sb.Append(await LeakCard(db, leaks));
         sb.Append(await Log(db, 12));
         return sb.ToString();
+    }
+
+    private static async Task<string> LeakCard(VaultDb db, LeakStore leaks)
+    {
+        static string Gb(long? b) => b is { } v ? $"{v / 1e9:0.0} GB" : "non noto";
+        static string When(DateTime? d) => d is { } v ? v.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "mai";
+        var on = await leaks.EnabledAsync(db);
+        var (state, css) = !on ? ("Spento", "dim") : leaks.Phase switch
+        {
+            LeakPhase.Ready => ("Pronto", "ok"),
+            LeakPhase.Downloading => ($"Download in corso: {leaks.Progress:P0}", "warn"),
+            LeakPhase.Checking => ("Controllo delle novità in corso", "ok"),
+            LeakPhase.Updating => ($"Aggiornamento in corso: {leaks.Progress:P0} (intanto resta in uso quello di prima)", "ok"),
+            LeakPhase.Failed => ("Non riuscito: riprovo da solo", "err"),
+            _ => ("In partenza", "warn"),
+        };
+        var sb = new StringBuilder("<div class='card'><div class='label'>Database delle password trapelate sul server</div>");
+        sb.Append($"<div class='{css}'><b>{H(state)}</b></div>");
+        sb.Append("<p class='dim'>Acceso, il server scarica da solo l'elenco di Have I Been Pwned (circa 6 GB) e lo tiene aggiornato da solo. " +
+                  "I Passwordkept collegati lo usano al posto di scaricarlo ognuno sul proprio computer: mandano solo i primi 5 caratteri " +
+                  "di un'impronta della password, mai la password.</p>");
+        if (on)
+        {
+            if (leaks.Error is { } e) sb.Append($"<p class='err'>{H(e)}</p>");
+            sb.Append("<table>");
+            sb.Append($"<tr><td class='dim'>Dati del</td><td class='mono'>{When(leaks.DataDate)}</td></tr>");
+            sb.Append($"<tr><td class='dim'>Ultimo controllo</td><td class='mono'>{When(leaks.LastChecked)}</td></tr>");
+            sb.Append($"<tr><td class='dim'>Prossimo controllo</td><td class='mono'>{(leaks.Phase is LeakPhase.Downloading or LeakPhase.Updating or LeakPhase.Checking ? "dopo quello in corso" : leaks.NextRun is null ? "solo con Aggiorna ora" : When(leaks.NextRun))}</td></tr>");
+            sb.Append($"<tr><td class='dim'>Dimensione</td><td class='mono'>{Gb(leaks.FileSize)}</td></tr>");
+            sb.Append($"<tr><td class='dim'>Spazio libero sul disco</td><td class='mono'>{Gb(leaks.FreeBytes)}</td></tr>");
+            sb.Append("</table>");
+            sb.Append("<div style='display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;margin-top:12px'>" +
+                      "<form method='post' action='/admin/leak-database/check'><button>Aggiorna ora</button></form>" +
+                      "<form method='post' action='/admin/leak-database' style='display:flex;flex-wrap:wrap;gap:8px 24px'><input type='hidden' name='on' value='false'>" +
+                      "<button class='link'>Spegni e tieni il file</button><button class='link danger' name='delete' value='true'>Spegni ed elimina il file</button></form></div>");
+        }
+        else
+        {
+            sb.Append($"<p class='dim'>Spazio libero sul disco: {Gb(leaks.FreeBytes)}. Ne servono circa 7 GB.</p>");
+            sb.Append("<form method='post' action='/admin/leak-database'><input type='hidden' name='on' value='true'><button>Accendi</button></form>");
+        }
+        return sb.Append("</div>").ToString();
     }
 
     private static async Task<string> Users(VaultDb db)

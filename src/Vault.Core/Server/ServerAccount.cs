@@ -104,9 +104,20 @@ public sealed class ServerAccount : IDisposable
     /// <summary>The server settings for the client; an older server without them leaves the defaults.</summary>
     public async Task ReadSettingsAsync()
     {
-        try { ClientUpdateNotices = (bool?)(await Api.GetAsync("api/pk/settings"))?["clientUpdateNotices"] ?? true; }
-        catch (ServerRefusedException) { ClientUpdateNotices = true; }
+        try
+        {
+            var settings = await Api.GetAsync("api/pk/settings");
+            ClientUpdateNotices = (bool?)settings?["clientUpdateNotices"] ?? true;
+            LeakDatabase = settings?["leakDatabase"]?.ToString() ?? "off";
+            LeakDatabaseDate = DateTime.TryParse(settings?["leakDatabaseDate"]?.ToString(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
+        }
+        catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; }
     }
+
+    /// <summary>The leaked-password database of the server: "ready", "building" or "off" (also for an older server).</summary>
+    public string LeakDatabase { get; private set; } = "off";
+    /// <summary>The date of the lists in the server's database, when it is ready.</summary>
+    public DateTime? LeakDatabaseDate { get; private set; }
 
     /// <summary>The key derivation of new accounts: Argon2id, 64 MiB, 3 passes, 4 lanes.</summary>
     public static KdfSettings NewAccountKdf => KdfSettings.DefaultArgon2;

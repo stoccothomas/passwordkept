@@ -58,12 +58,37 @@ public static class Misc
         })).RequireAuthorization();
 
         // Passwordkept: the server settings that change how the client behaves, for a signed-in user.
-        app.MapGet("/api/pk/settings", async (HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async _ =>
+        app.MapGet("/api/pk/settings", async (HttpContext ctx, VaultDb db, LeakStore leaks) => await VaultApi.With(ctx, db, async _ =>
             Results.Json(new
             {
                 clientUpdateNotices = await ServerOptions.GetFlagAsync(db, ServerOptions.ClientUpdateNotices, true),
+                // The leaked-password database of the server: "ready", "building" or "off" (the client uses its own).
+                leakDatabase = leaks.ClientState(await leaks.EnabledAsync(db)),
+                leakDatabaseDate = leaks.DataDate,
                 @object = "pkSettings",
             }, Json.Options))).RequireAuthorization();
+
+        // Passwordkept: ranges of the leaked-password database. Only the first 5 hex characters of a hash arrive
+        // (k-anonymity, as with Have I Been Pwned); the answer is every fingerprint of the range, Rice-coded.
+        app.MapGet("/api/pk/leaks/range/{prefix}", async (string prefix, HttpContext ctx, VaultDb db, LeakStore leaks) => await VaultApi.With(ctx, db, async c =>
+            await LeakRanges(db, leaks, c, [prefix]) is { } error ? error : Results.Json(new
+            {
+                prefix = prefix.ToUpperInvariant(),
+                fingerprints = Convert.ToBase64String(leaks.Range(Convert.ToInt32(prefix, 16))!),
+                @object = "leakRange",
+            }, Json.Options))).RequireAuthorization();
+        app.MapPost("/api/pk/leaks/ranges", async (HttpContext ctx, VaultDb db, LeakStore leaks) => await VaultApi.With(ctx, db, async c =>
+        {
+            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var prefixes = (body["prefixes"] as JsonArray ?? []).Select(p => p?.ToString() ?? "").ToList();
+            if (prefixes.Count is 0 or > MaxRangesPerRequest) return Json.Error($"Between 1 and {MaxRangesPerRequest} prefixes per request.");
+            if (await LeakRanges(db, leaks, c, prefixes) is { } error) return error;
+            var ranges = new JsonObject();
+            foreach (var p in prefixes.Select(p => p.ToUpperInvariant()).Distinct())
+                if (leaks.Range(Convert.ToInt32(p, 16)) is { } blob) ranges[p] = Convert.ToBase64String(blob);
+                else return LeaksNotReady("building");
+            return Results.Json(new JsonObject { ["ranges"] = ranges, ["object"] = "leakRanges" }, Json.Options);
+        })).RequireAuthorization();
 
         // Passwordkept: an item of a reserved collection, opened alone, counted and logged.
         app.MapGet("/api/pk/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db, Audit audit) => await VaultApi.With(ctx, db, async c =>
@@ -81,4 +106,29 @@ public static class Misc
             return Results.Json(VaultApi.CipherJson(a, db, c, full: true), Json.Options);
         })).RequireAuthorization();
     }
+
+    /// <summary>Ranges one request may ask; a vault of thousands of passwords needs a few dozen requests.</summary>
+    public const int MaxRangesPerRequest = 200;
+    /// <summary>Ranges one user may ask in ten minutes: a full check of a large vault, several times over.</summary>
+    public const int MaxRangesPerWindow = 20_000;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (int Count, DateTime Since)> RangeUse = new();
+
+    /// <summary>Null when the ranges can be answered; otherwise the answer that says why not.</summary>
+    private static async Task<IResult?> LeakRanges(VaultDb db, LeakStore leaks, Caller c, IReadOnlyList<string> prefixes)
+    {
+        if (prefixes.Any(p => p.Length != 5 || !p.All(Uri.IsHexDigit)))
+            return Results.Json(new { message = "A prefix is 5 hexadecimal characters.", error = "bad_prefix" }, Json.Options, statusCode: 400);
+        if (!await leaks.EnabledAsync(db)) return LeaksNotReady("off");
+        if (!leaks.Ready) return LeaksNotReady("building");
+        var now = DateTime.UtcNow;
+        var use = RangeUse.AddOrUpdate(c.User.Id, _ => (prefixes.Count, now),
+            (_, u) => now - u.Since > TimeSpan.FromMinutes(10) ? (prefixes.Count, now) : (u.Count + prefixes.Count, u.Since));
+        return use.Count > MaxRangesPerWindow
+            ? Results.Json(new { message = "Too many ranges asked: try again in a few minutes.", error = "too_many_ranges" }, Json.Options, statusCode: 429)
+            : null;
+    }
+
+    private static IResult LeaksNotReady(string state) => state == "off"
+        ? Results.Json(new { message = "This server keeps no leaked-password database.", error = "leak_database_off" }, Json.Options, statusCode: 404)
+        : Results.Json(new { message = "The leaked-password database of this server is still being prepared.", error = "leak_database_building" }, Json.Options, statusCode: 503);
 }

@@ -45,6 +45,23 @@ A backup holds the database, the data folder of the server (its token-signing ke
 secrets: keep the folder as protected as the server. The passwords inside are encrypted by the apps; the server
 never reads them.
 
+## Leaked-password database on the server
+
+Passwordkept marks the passwords found in the Have I Been Pwned lists. Without the server, every computer
+downloads its own copy (about 34 GB of transfer, 6 GB on disk). With the server, one copy is enough:
+
+- switch it on in the console, page **Stato**, card "Database delle password trapelate sul server"
+  (or `PK_LEAK_DATABASE=true` in `.env` before the first start: the console's switch, once used, decides);
+- the server downloads it by itself in the background (a few hours; it resumes after a restart), then looks
+  every week whether the lists changed and, if so, builds the new one aside and swaps it in: the clients keep
+  working meanwhile. `PK_LEAK_UPDATE_DAYS` changes the interval (0: only "Aggiorna ora");
+- space: about 6 GB in the data volume, plus about 7 GB more while an update is being built. The console shows
+  the free space; with too little, the download stops with a message and is tried again later;
+- the Passwordkept clients signed in to the server use it instead of their own copy, with nothing to set: they
+  send only the first 5 characters of a hash of each password (one range of about a million) and compare the
+  answer on the computer, as with Have I Been Pwned. No password and no full hash reaches the server.
+- switching it off, the console asks whether to keep the file (switching on again resumes from it) or delete it.
+
 ## Without questions
 
 ```

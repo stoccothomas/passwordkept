@@ -35,6 +35,15 @@ public sealed class ServerSettings
     public bool BitwardenApps { get; init; } = true;
     /// <summary>Looks on GitHub whether a newer server is out (the console shows a notice). Off for closed networks.</summary>
     public bool UpdateCheck { get; init; } = true;
+    /// <summary>
+    /// Whether the server keeps the leaked-password database for the clients (about 6 GB, downloaded and kept up to
+    /// date by itself). Only the starting value: once the console's switch is used, the console decides.
+    /// </summary>
+    public bool LeakDatabase { get; init; }
+    /// <summary>Seconds after start before the leaked-password database is looked at (0 in the tests).</summary>
+    public int LeakStartDelaySeconds { get; init; } = 20;
+    /// <summary>Days between the automatic checks for newer lists (PK_LEAK_UPDATE_DAYS); 0: only "Aggiorna ora" in the console.</summary>
+    public int LeakUpdateDays { get; init; } = 7;
     /// <summary>Where the list of releases is read (GitHub's API format); another address for a mirror of the company.</summary>
     public string UpdateUrl { get; init; } = Services.UpdateCheck.Releases;
     /// <summary>
@@ -65,6 +74,8 @@ public sealed class ServerSettings
             BitwardenApps = !string.Equals(E("PK_BITWARDEN_APPS"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_BITWARDEN_APPS") != "0",
             UpdateCheck = !string.Equals(E("PK_UPDATE_CHECK"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_UPDATE_CHECK") != "0",
             UpdateUrl = E("PK_UPDATE_URL") ?? Services.UpdateCheck.Releases,
+            LeakDatabase = string.Equals(E("PK_LEAK_DATABASE"), "true", StringComparison.OrdinalIgnoreCase) || E("PK_LEAK_DATABASE") == "1",
+            LeakUpdateDays = Math.Max(0, I("PK_LEAK_UPDATE_DAYS", 7)),
             TrustedProxies = List(E("PK_TRUSTED_PROXIES")),
         };
         s.LoadSigningKey();
@@ -75,7 +86,7 @@ public sealed class ServerSettings
     public static ServerSettings ForTests(string dataDirectory, bool bitwardenApps = true, string? trustedProxies = null, string? publicUrl = null)
     {
         var s = new ServerSettings { DataDirectory = dataDirectory, AdminToken = "test-admin-token", PublicUrl = Origin(publicUrl ?? "http://localhost"),
-            MaxItemViewsPerMinute = 5, MaxItemViewsPerHour = 50, BitwardenApps = bitwardenApps, UpdateCheck = false,
+            MaxItemViewsPerMinute = 5, MaxItemViewsPerHour = 50, BitwardenApps = bitwardenApps, UpdateCheck = false, LeakStartDelaySeconds = 0, LeakUpdateDays = 0,
             TrustedProxies = List(trustedProxies) };
         s.LoadSigningKey();
         return s;

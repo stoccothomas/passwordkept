@@ -182,7 +182,7 @@
                 IsVisible="{Binding ShowLeakHint}">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding LeakHint}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-            <StackPanel Orientation="Horizontal" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowLeakButtons}">
               <Button Theme="{StaticResource SecondaryButton}" Command="{Binding DownloadLeaksCommand}" Content="{l:T Leak_Download}" FontSize="13"
                       IsVisible="{Binding !LeaksDownloading}"/>
               <Button Theme="{StaticResource PlainButton}" Command="{Binding PauseLeaksCommand}" Content="{l:T Leak_Pause}" FontSize="13"
