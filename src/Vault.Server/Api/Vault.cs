@@ -105,6 +105,8 @@ public static class VaultApi
             await db.SaveChangesAsync();
             return Results.Json(CipherJson(a, db, c), Json.Options);
         }));
+        api.MapPut("/ciphers/share", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => ShareCiphers(ctx, db, c)));
+        api.MapPost("/ciphers/share", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => ShareCiphers(ctx, db, c)));
         api.MapPut("/ciphers/{id:guid}/share", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => ShareCipher(id, ctx, db, c)));
         api.MapPost("/ciphers/{id:guid}/share", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => ShareCipher(id, ctx, db, c)));
         api.MapPut("/ciphers/{id:guid}/collections", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => SetCollections(id, ctx, db, c)));
@@ -181,6 +183,13 @@ public static class VaultApi
                 ["id"] = org.Id, ["name"] = org.Name, ["key"] = m.Status == OrgUserStatus.Confirmed ? m.Key : null,
                 ["pqKey"] = c.IsPasswordkept && m.Status == OrgUserStatus.Confirmed ? m.PqKey : null,
                 ["reservedKeyExists"] = await db.OrgUsers.AnyAsync(x => x.OrganizationId == org.Id && x.PqKey != null),
+                // Account recovery (Passwordkept only): the rule, its public key, the private key sealed for this
+                // owner or administrator, and whether this member is enrolled.
+                ["pkRecoveryPolicy"] = c.IsPasswordkept ? org.RecoveryPolicy : null,
+                ["pkRecoveryPublicKey"] = c.IsPasswordkept ? org.RecoveryPublicKey : null,
+                ["pkRecoveryPublicKeyCheck"] = c.IsPasswordkept ? org.RecoveryPublicKeyCheck : null,
+                ["pkRecoveryKey"] = c.IsPasswordkept && m.Status == OrgUserStatus.Confirmed && Access.IsAdmin(m) ? m.RecoveryKey : null,
+                ["pkRecoveryEnrolled"] = c.IsPasswordkept ? m.ResetPasswordKey is not null : null,
                 ["status"] = (int)m.Status, ["type"] = (int)m.Type, ["enabled"] = m.Status != OrgUserStatus.Revoked,
                 ["userId"] = c.User.Id, ["organizationUserId"] = m.Id, ["hasPublicAndPrivateKeys"] = org.PublicKey is not null,
                 ["useGroups"] = false, ["useDirectory"] = false, ["useEvents"] = true, ["useTotp"] = true, ["use2fa"] = true,
@@ -215,7 +224,7 @@ public static class VaultApi
             ["pqPrivateKey"] = c.IsPasswordkept ? c.User.PqPrivateKey : null,
             // There is one organization per server: who is not in it must not be offered to create another.
             ["pkOrganizationExists"] = c.IsPasswordkept ? await db.Organizations.AnyAsync() : (bool?)null,
-            ["forcePasswordReset"] = false, ["usesKeyConnector"] = false, ["avatarColor"] = null, ["creationDate"] = c.User.CreationDate,
+            ["forcePasswordReset"] = c.User.ForcePasswordReset, ["usesKeyConnector"] = false, ["avatarColor"] = null, ["creationDate"] = c.User.CreationDate,
             ["organizations"] = orgs, ["providers"] = Array.Empty<object>(), ["providerOrganizations"] = Array.Empty<object>(),
             ["object"] = "profile",
         };
@@ -372,6 +381,57 @@ public static class VaultApi
     }
 
     /// <summary>A personal item moved into the organization, re-encrypted by the client with the organization key.</summary>
+    /// <summary>The most items shared in one request.</summary>
+    public const int MaxBulkShare = 500;
+
+    /// <summary>
+    /// Many personal items into the organization at once (Bitwarden's PUT /api/ciphers/share): all of them or none.
+    /// Each comes sealed again by the client with the organization key, as for one item.
+    /// </summary>
+    private static async Task<IResult> ShareCiphers(HttpContext ctx, VaultDb db, Caller c)
+    {
+        var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        var list = (body.Get("ciphers") as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+        var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.TryParse(n?.ToString(), out var g) ? g : Guid.Empty).ToList() ?? [];
+        if (list.Count == 0) return Json.Error("No items given.");
+        if (list.Count > MaxBulkShare) return Json.Error($"At most {MaxBulkShare} items at a time.");
+        var orgs = list.Select(x => x.Str("organizationId")).Distinct().ToList();
+        if (orgs.Count != 1 || !Guid.TryParse(orgs[0], out var org)) return Json.Error("All the items must go to the same organization.");
+        var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == org);
+        if (m is null) return Json.Error("You are not a member of this organization.", 403);
+        var reach = await Access.Collections(db, m);
+        var all = await Access.SeesAll(db, m);
+        if (cols.Count == 0 || cols.Any(x => !reach.TryGetValue(x, out var p) || (p.ReadOnly && !all)))
+            return Json.Error("You cannot add items to this collection.", 403);
+        // Checked all before anything changes.
+        var ready = new List<(Cipher Cipher, string Data, string? Key)>();
+        foreach (var inner in list)
+        {
+            if (!Guid.TryParse(inner.Str("id"), out var id)) return Json.Error("An item has no id.");
+            var cipher = await db.Ciphers.FirstOrDefaultAsync(x => x.Id == id && x.UserId == c.User.Id);
+            if (cipher is null) return Json.Error($"Item {id} is not one of your personal items.", 404);
+            if (ready.Any(r => r.Cipher.Id == id)) return Json.Error($"Item {id} is given twice.");
+            var (data, error) = SealedData(inner);
+            if (data is null) return Json.Error(error!);
+            ready.Add((cipher, data, inner.Str("key")));
+        }
+        foreach (var (cipher, data, key) in ready)
+        {
+            cipher.Data = data;
+            cipher.Key = key;
+            cipher.UserId = null;
+            cipher.OrganizationId = org;
+            cipher.RevisionDate = DateTime.UtcNow;
+            foreach (var x in cols) db.CollectionCiphers.Add(new CollectionCipher { CollectionId = x, CipherId = cipher.Id });
+            Audit.Log(db, EventTypes.CipherUpdated, c, org, cipher.Id, detail: "condiviso con l'organizzazione");
+        }
+        await Touch(db, ready[0].Cipher);
+        await db.SaveChangesAsync();
+        var answer = new List<JsonObject>();
+        foreach (var (cipher, _, _) in ready) answer.Add(CipherJson((await Access.One(db, c, cipher.Id))!, db, c, full: true));
+        return Results.Json(new { data = answer, @object = "list" }, Json.Options);
+    }
+
     private static async Task<IResult> ShareCipher(Guid id, HttpContext ctx, VaultDb db, Caller c)
     {
         var cipher = await db.Ciphers.FirstOrDefaultAsync(x => x.Id == id && x.UserId == c.User.Id);

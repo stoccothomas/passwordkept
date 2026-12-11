@@ -37,6 +37,14 @@ public sealed class OrgInfo
     public bool CanCreateCollections => IsAdmin || !LimitCollectionCreation;
     public bool IsAdmin => Type is 0 or 1;
     public bool IsConfirmed => Status == 2;
+    /// <summary>Account recovery: 0 off, 1 each member chooses, 2 everybody.</summary>
+    public int RecoveryPolicy { get; init; }
+    /// <summary>The recovery public key, only when its check opened with the organization key (the server did not swap it).</summary>
+    public byte[]? RecoveryPublicKey { get; set; }
+    /// <summary>This member's user key is sealed for recovery.</summary>
+    public bool RecoveryEnrolled { get; set; }
+    /// <summary>Owners and administrators who hold it: the private key of recovery, opened here.</summary>
+    public byte[]? RecoverySeed { get; set; }
 }
 
 /// <summary>
@@ -59,6 +67,12 @@ public sealed class ServerAccount : IDisposable
     public bool OrganizationExists { get; private set; }
     /// <summary>The name shown to colleagues next to the e-mail; null when none was given.</summary>
     public string? Name { get; private set; }
+    /// <summary>An administrator recovered this account: a new master password must be chosen before anything else.</summary>
+    public bool MustChangePassword { get; private set; }
+    /// <summary>Organizations whose rule enrolled this member in account recovery at this sign-in: to be told.</summary>
+    public List<string> RecoveryEnrolledNow { get; } = [];
+    private KdfSettings _kdf = KdfSettings.Default;
+    private string _deviceId = "", _deviceName = "";
 
     /// <summary>The longest name the server keeps, as in the Bitwarden apps.</summary>
     public const int MaxNameLength = 50;
@@ -104,7 +118,11 @@ public sealed class ServerAccount : IDisposable
             SymmetricKey userKey;
             try { userKey = new SymmetricKey(BwCrypto.Decrypt(token["Key"]!.ToString(), BwCrypto.StretchMasterKey(mk))); }
             finally { CryptographicOperations.ZeroMemory(mk); }
-            var acc = new ServerAccount(api, email, userKey);
+            var acc = new ServerAccount(api, email, userKey)
+            {
+                _kdf = kdf, _deviceId = deviceId, _deviceName = deviceName,
+                MustChangePassword = (bool?)token["ForcePasswordReset"] ?? false,
+            };
             if (token["PrivateKey"]?.ToString() is { Length: > 0 } pk) acc.RsaPrivateKey = BwCrypto.Decrypt(pk, userKey);
             acc.BitwardenApps = (bool?)(await api.ConfigAsync())["passwordkept"]?["bitwardenApps"] ?? true;
             await acc.ReadProfileAsync(await api.GetAsync("api/accounts/profile") ?? []);
@@ -177,6 +195,8 @@ public sealed class ServerAccount : IDisposable
                 ReservedKeyExists = (bool?)o["reservedKeyExists"] ?? false,
                 LimitCollectionCreation = (bool?)o["limitCollectionCreation"] ?? true,
                 AdminSeesAll = (bool?)o["allowAdminAccessToAllCollectionItems"] ?? true,
+                RecoveryPolicy = (int?)o["pkRecoveryPolicy"] ?? 0,
+                RecoveryEnrolled = (bool?)o["pkRecoveryEnrolled"] ?? false,
             };
             // Post-quantum first: the organization key and the reserved key together (128 bytes).
             if (o["pqKey"]?.ToString() is { Length: > 0 } sealedPq && PqSeed is not null && TryOpenPq(sealedPq) is { Length: 128 } both)
@@ -189,7 +209,65 @@ public sealed class ServerAccount : IDisposable
             // Without a post-quantum copy, or with one that does not open (altered): the RSA copy, if any.
             else if (o["key"]?.ToString() is { Length: > 0 } rsa && RsaPrivateKey is not null)
                 org.Key = new SymmetricKey(BwCrypto.DecryptRsa(rsa, RsaPrivateKey));
+            if (o["pkRecoveryPublicKey"]?.ToString() is { Length: > 0 } recPub && org.Key is not null
+                && o["pkRecoveryPublicKeyCheck"]?.ToString() is { Length: > 0 } check && RecoveryKeyChecks(recPub, check, org.Key))
+                org.RecoveryPublicKey = Convert.FromBase64String(recPub);
+            if (o["pkRecoveryKey"]?.ToString() is { Length: > 0 } recSeed && PqSeed is not null) org.RecoverySeed = TryOpenPq(recSeed);
             Orgs[org.Id] = org;
+        }
+        // The rule of the organization enrolls everybody: done now, and told.
+        foreach (var org in Orgs.Values.Where(o => o.IsConfirmed && o.RecoveryPolicy == 2 && !o.RecoveryEnrolled && o.RecoveryPublicKey is not null))
+        {
+            await SetRecoveryAsync(org, true);
+            RecoveryEnrolledNow.Add(org.Name);
+        }
+    }
+
+    private static bool RecoveryKeyChecks(string publicKey, string check, SymmetricKey orgKey)
+    {
+        try { return CryptographicOperations.FixedTimeEquals(BwCrypto.Decrypt(check, orgKey), SHA256.HashData(Convert.FromBase64String(publicKey))); }
+        catch (Exception e) when (e is CryptographicException or FormatException) { return false; }
+    }
+
+    /// <summary>
+    /// Enrolls this member in account recovery (the user key sealed with the organization's recovery public key, ML-KEM)
+    /// or, when the rule lets each member choose, takes them out.
+    /// </summary>
+    public async Task SetRecoveryAsync(OrgInfo org, bool enrolled)
+    {
+        if (enrolled)
+        {
+            if (org.RecoveryPublicKey is null) throw new ServerRefusedException("Account recovery is not on.", System.Net.HttpStatusCode.BadRequest);
+            await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/enrollment", new { resetPasswordKey = PqCrypto.Seal(UserKey.Bytes, org.RecoveryPublicKey) });
+        }
+        else await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/enrollment", new { resetPasswordKey = (string?)null });
+        org.RecoveryEnrolled = enrolled;
+    }
+
+    /// <summary>
+    /// Changes the master password: the user key stays and is sealed again; every other session ends, and this one
+    /// signs in again with the new password.
+    /// </summary>
+    public async Task ChangePasswordAsync(string currentPassword, string newPassword)
+    {
+        var current = await Task.Run(() => BwCrypto.MasterKey(currentPassword, Email, _kdf));
+        var next = await Task.Run(() => BwCrypto.MasterKey(newPassword, Email, _kdf));
+        try
+        {
+            var newHash = BwCrypto.MasterPasswordHash(next, newPassword);
+            await Api.PostAsync("api/accounts/password", new
+            {
+                masterPasswordHash = BwCrypto.MasterPasswordHash(current, currentPassword),
+                newMasterPasswordHash = newHash,
+                key = BwCrypto.Encrypt(UserKey.Bytes, BwCrypto.StretchMasterKey(next)),
+            });
+            await Api.LoginAsync(Email, newHash, _deviceId, _deviceName);
+            MustChangePassword = false;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(current);
+            CryptographicOperations.ZeroMemory(next);
         }
     }
 

@@ -15,6 +15,14 @@ using Vault.Core.Model;
 namespace Vault.Core.Server;
 
 /// <summary>What Passwordkept may do with one item of the server.</summary>
+/// <summary>Why an item was not moved with the others.</summary>
+public enum MoveSkip { AlreadyThere, NotAllowed, StaysInOrganization, ReadOnly, Refused, Offline }
+
+public sealed record MoveRefusal(VaultEntry Entry, MoveSkip Reason, string? Detail);
+
+/// <summary>What a move of many items did: the ones moved, and the ones left where they were with the reason.</summary>
+public sealed record MoveOutcome(IReadOnlyList<VaultEntry> Moved, IReadOnlyList<MoveRefusal> NotMoved);
+
 public sealed record ServerItemRights(bool CanEdit, bool CanViewPassword, bool IsReserved, bool IsShared, string? OrganizationName, bool NeedsFetch,
     bool OtherType = false);
 
@@ -857,6 +865,107 @@ public sealed class ServerVault : IVaultStore
             old.Favorite = e.IsFavorite;
             old.FolderId = folder;
         }
+    }
+
+    /// <summary>How many personal items go into the organization in one request.</summary>
+    public const int ShareBatch = 100;
+
+    /// <summary>
+    /// Moves many items into <paramref name="target"/> (a folder, the personal root, or a collection): personal items
+    /// going into the organization are sealed again with its key (the post-quantum reserved key for a reserved
+    /// collection) and sent together; the others one by one. Whatever cannot be moved stays where it was, with the reason.
+    /// </summary>
+    public async Task<MoveOutcome> MoveAsync(IReadOnlyList<VaultEntry> entries, VaultGroup target, IProgress<(int Done, int Total)>? progress = null)
+    {
+        await _gate.WaitAsync();
+        try { return await MoveCoreAsync(entries, target, progress); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<MoveOutcome> MoveCoreAsync(IReadOnlyList<VaultEntry> entries, VaultGroup target, IProgress<(int Done, int Total)>? progress)
+    {
+        var moved = new List<VaultEntry>();
+        var notMoved = new List<MoveRefusal>();
+        var total = entries.Count;
+        void Step() => progress?.Report((moved.Count + notMoved.Count, total));
+        if (IsOrganizationGroup(target) || !CanAddTo(target))
+        {
+            notMoved.AddRange(entries.Select(e => new MoveRefusal(e, MoveSkip.NotAllowed, null)));
+            return new MoveOutcome(moved, notMoved);
+        }
+        var targetOrg = OrgOf(target, _groups);
+        var todo = new List<(VaultEntry Entry, VaultGroup From)>();
+        foreach (var e in entries)
+        {
+            var i = _items.GetValueOrDefault(e.Uuid);
+            if (e.Group.Uuid == target.Uuid) notMoved.Add(new MoveRefusal(e, MoveSkip.AlreadyThere, null));
+            else if (e.IsInRecycleBin) notMoved.Add(new MoveRefusal(e, MoveSkip.NotAllowed, null));
+            else if (i?.OrgId is { } org && targetOrg != org) notMoved.Add(new MoveRefusal(e, MoveSkip.StaysInOrganization, null));
+            else if (i is { OrgId: not null, Edit: false }) notMoved.Add(new MoveRefusal(e, MoveSkip.ReadOnly, null));
+            else { todo.Add((e, e.Group)); continue; }
+            Step();
+        }
+
+        // Personal items into a collection: together, in batches. A batch the server refuses goes one by one below.
+        var single = new List<(VaultEntry Entry, VaultGroup From)>();
+        if (targetOrg is { } toOrg && _groups.TryGetValue(target.Uuid, out var gi) && gi.Kind == GroupKind.Collection && !gi.Virtual)
+        {
+            var shares = todo.Where(t => _items.TryGetValue(t.Entry.Uuid, out var i) && i.OrgId is null && i.Type is 1 or 2).ToList();
+            single.AddRange(todo.Except(shares));
+            foreach (var batch in shares.Chunk(ShareBatch))
+            {
+                try
+                {
+                    var key = KeyFor(toOrg, gi.Reserved);
+                    var bodies = new JsonArray();
+                    foreach (var (e, _) in batch)
+                    {
+                        var old = _items[e.Uuid];
+                        e.MoveTo(target);
+                        var body = BuildContent(e, old, key);
+                        body["id"] = old.Id.ToString();
+                        body["organizationId"] = toOrg.ToString();
+                        body["key"] = null;
+                        body["favorite"] = e.IsFavorite;
+                        bodies.Add(body);
+                    }
+                    var r = await Account.Api.PutAsync("api/ciphers/share", new { ciphers = bodies, collectionIds = new[] { gi.Id } });
+                    var answers = (r?["data"]?.AsArray() ?? []).OfType<JsonObject>().ToDictionary(o => o["id"]!.ToString(), StringComparer.OrdinalIgnoreCase);
+                    foreach (var (e, from) in batch)
+                    {
+                        if (!answers.TryGetValue(_items[e.Uuid].Id.ToString(), out var answer)) { single.Add((e, from)); continue; }
+                        Refresh(e, answer, ContentOf(e), PersonalOf(e));
+                        _items[e.Uuid].Shown = gi.Id;
+                        moved.Add(e);
+                        Step();
+                    }
+                }
+                catch (Exception ex) when (ex is ServerRefusedException or HttpRequestException or TaskCanceledException)
+                {
+                    single.AddRange(batch);
+                }
+            }
+        }
+        else single.AddRange(todo);
+
+        // The rest one by one, as a single move: a refusal puts the item back where it was.
+        foreach (var (e, from) in single)
+        {
+            if (e.Group.Uuid != target.Uuid) e.MoveTo(target);
+            try
+            {
+                await PushEntryAsync(e, new Problems());
+                moved.Add(e);
+            }
+            catch (Exception ex) when (ex is ServerRefusedException or HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                e.MoveTo(from);
+                notMoved.Add(new MoveRefusal(e, ex is HttpRequestException or TaskCanceledException ? MoveSkip.Offline : MoveSkip.Refused, ex.Message));
+            }
+            Step();
+        }
+        _revision = await SafeRevisionAsync();
+        return new MoveOutcome(moved, notMoved);
     }
 
     private async Task UpdateAsync(VaultEntry e, ItemInfo old, SymmetricKey ownerKey, string content, string personal, Guid? folder)

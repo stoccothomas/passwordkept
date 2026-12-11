@@ -67,6 +67,7 @@ public static class Organizations
                     .Select(cu => new { id = cu.CollectionId, readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage }).ToList();
                 list.Add(new { id = ou.Id, userId = ou.UserId, email = ou.Email, name = u?.Name, status = (int)ou.Status, type = (int)ou.Type,
                     accessAll = ou.AccessAll, collections = cols, twoFactorEnabled = false, hasPqKey = ou.PqKey is not null,
+                    resetPasswordEnrolled = ou.ResetPasswordKey is not null, hasRecoveryKey = ou.RecoveryKey is not null,
                     pqPublicKey = u?.PqPublicKey, @object = "organizationUserUserDetails" });
             }
             return Results.Json(new { data = list, @object = "list" }, Json.Options);
@@ -148,6 +149,8 @@ public static class Organizations
             var type = int.TryParse(body.Str("type"), out var t) ? (OrgUserType)t : ou.Type;
             if ((type == OrgUserType.Owner || ou.Type == OrgUserType.Owner) && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can change an owner.", 403);
             ou.Type = type;
+            // Who is no longer an owner or administrator loses the private key of account recovery.
+            if (!Access.IsAdmin(ou)) ou.RecoveryKey = null;
             // Kept when not sent (the current Bitwarden apps no longer send it); changed only by an owner.
             if (m.Type == OrgUserType.Owner && bool.TryParse(body.Str("accessAll"), out var aa)) ou.AccessAll = aa;
             // Only the collections the caller manages change: access to the others stays as it is.
@@ -194,7 +197,11 @@ public static class Organizations
         {
             var reach = await Access.Collections(db, m);
             var cols = await db.Collections.Where(x => x.OrganizationId == orgId && reach.Keys.Contains(x.Id)).ToListAsync();
-            return Results.Json(new { data = cols.Select(x => CollectionJson(x, reach[x.Id].Manage)), @object = "list" }, Json.Options);
+            var ids = cols.Select(x => x.Id).ToList();
+            // How many people are in each: shown on the button that opens them, to who manages the collection.
+            var counts = await db.CollectionUsers.Where(cu => ids.Contains(cu.CollectionId)).GroupBy(cu => cu.CollectionId)
+                .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count);
+            return Results.Json(new { data = cols.Select(x => CollectionJson(x, reach[x.Id].Manage, reach[x.Id].Manage ? counts.GetValueOrDefault(x.Id) : null)), @object = "list" }, Json.Options);
         }, adminOnly: false));
 
         // Who is in a collection: for whoever manages it.
@@ -344,7 +351,7 @@ public static class Organizations
                     Manage = bool.TryParse(o.Str("manage"), out var mg) && mg });
     }
 
-    private static object CollectionJson(Collection c, bool manage = false) => new { id = c.Id, organizationId = c.OrganizationId, name = c.Name, externalId = c.ExternalId, reserved = c.Reserved, manage, @object = "collection" };
+    private static object CollectionJson(Collection c, bool manage = false, int? people = null) => new { id = c.Id, organizationId = c.OrganizationId, name = c.Name, externalId = c.ExternalId, reserved = c.Reserved, manage, peopleCount = people, @object = "collection" };
 
     /// <summary>The two collection rules as the console shows them.</summary>
     internal static string RulesText(bool limit, bool adminsSeeAll) =>

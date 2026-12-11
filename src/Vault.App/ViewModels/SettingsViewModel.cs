@@ -28,6 +28,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         RefreshLinks();
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code == shell.Settings.Language) ?? Languages[0];
         DisplayName = main.Server?.Account.Name ?? "";
+        _recoveryLoading = true;
+        RecoveryEnrolled = RecoveryOrg?.RecoveryEnrolled ?? false;
+        _recoveryLoading = false;
     }
 
     public IReadOnlyList<LanguageInfo> Languages { get; } = [new LanguageInfo("", "Automatica / Auto"), .. Loc.Instance.Available];
@@ -174,6 +177,41 @@ public sealed partial class SettingsViewModel : ObservableObject
         catch (Exception e) when (e is HttpRequestException or Vault.Core.Server.ServerRefusedException or TaskCanceledException)
         {
             NameMessage = Loc.Instance.Format("Server_Said", e.Message);
+        }
+    }
+
+    // Account recovery (server accounts whose organization has it on): enrolled or not.
+    private Vault.Core.Server.OrgInfo? RecoveryOrg =>
+        _main.Server?.Account.Orgs.Values.FirstOrDefault(o => o.IsConfirmed && o.RecoveryPolicy != 0 && o.RecoveryPublicKey is not null);
+    public bool ShowRecovery => RecoveryOrg is not null;
+    public bool RecoveryRequired => RecoveryOrg?.RecoveryPolicy == 2;
+    public bool RecoveryChoosable => ShowRecovery && !RecoveryRequired;
+    public string RecoveryHelp => RecoveryOrg is { } o
+        ? Loc.Instance.Format(o.RecoveryPolicy == 2 ? "Recovery_SettingsHelpRequired" : "Recovery_SettingsHelp", o.Name) : "";
+    [ObservableProperty] public partial string? RecoveryMessage { get; set; }
+    private bool _recoveryLoading;
+
+    [ObservableProperty] public partial bool RecoveryEnrolled { get; set; }
+
+    partial void OnRecoveryEnrolledChanged(bool value)
+    {
+        if (_recoveryLoading || RecoveryOrg is not { } org || org.RecoveryEnrolled == value) return;
+        _ = SetRecoveryAsync(org, value);
+    }
+
+    private async Task SetRecoveryAsync(Vault.Core.Server.OrgInfo org, bool value)
+    {
+        try
+        {
+            await _main.Server!.Account.SetRecoveryAsync(org, value);
+            RecoveryMessage = Loc.Instance[value ? "Recovery_Enrolled" : "Recovery_Left"];
+        }
+        catch (Exception e) when (e is HttpRequestException or Vault.Core.Server.ServerRefusedException or TaskCanceledException)
+        {
+            RecoveryMessage = Loc.Instance.Format("Server_Said", e.Message);
+            _recoveryLoading = true;
+            RecoveryEnrolled = org.RecoveryEnrolled;
+            _recoveryLoading = false;
         }
     }
 

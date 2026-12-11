@@ -9,13 +9,14 @@ namespace Vault.Core.Server;
 
 /// <summary>A member of the organization as an administrator sees it.</summary>
 public sealed record OrgMember(Guid Id, Guid? UserId, string Email, string? Name, int Status, int Type, bool HasPqKey, bool HasPqPublicKey,
-    IReadOnlyList<CollectionAccess> Collections, string? Fingerprint = null);
+    IReadOnlyList<CollectionAccess> Collections, string? Fingerprint = null, bool RecoveryEnrolled = false, bool HasRecoveryKey = false,
+    string? PqPublicKey = null);
 
 /// <summary>What a member may do in one collection.</summary>
 public sealed record CollectionAccess(Guid CollectionId, bool ReadOnly, bool HidePasswords, bool Manage = false);
 
 /// <summary>A collection of the organization, its name opened; Manage when this user may change its people.</summary>
-public sealed record OrgCollection(Guid Id, string Name, bool Reserved, bool Manage = false);
+public sealed record OrgCollection(Guid Id, string Name, bool Reserved, bool Manage = false, int PeopleCount = 0);
 
 /// <summary>A member as anyone who manages a collection sees it: no keys, no rights.</summary>
 public sealed record OrgPerson(Guid Id, string Email, int Status, int Type, string? Name = null);
@@ -57,7 +58,9 @@ public sealed class ServerAdmin(ServerAccount account)
             (bool?)m["hasPqKey"] ?? false, m["pqPublicKey"]?.ToString() is { Length: > 0 },
             (m["collections"]?.AsArray() ?? []).OfType<JsonObject>().Select(c => new CollectionAccess(
                 Guid.Parse(c["id"]!.ToString()), (bool?)c["readOnly"] ?? false, (bool?)c["hidePasswords"] ?? false, (bool?)c["manage"] ?? false)).ToList(),
-            m["pqPublicKey"]?.ToString() is { Length: > 0 } pq ? ServerAccount.Fingerprint(Convert.FromBase64String(pq)) : null
+            m["pqPublicKey"]?.ToString() is { Length: > 0 } pq ? ServerAccount.Fingerprint(Convert.FromBase64String(pq)) : null,
+            (bool?)m["resetPasswordEnrolled"] ?? false, (bool?)m["hasRecoveryKey"] ?? false,
+            m["pqPublicKey"]?.ToString() is { Length: > 0 } pqk ? pqk : null
         )).OrderBy(m => m.Email).ToList();
     }
 
@@ -69,7 +72,7 @@ public sealed class ServerAdmin(ServerAccount account)
             string name;
             try { name = BwCrypto.DecryptString(c["name"]!.ToString(), org.Key!); }
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or FormatException) { name = "?"; }
-            return new OrgCollection(Guid.Parse(c["id"]!.ToString()), name, (bool?)c["reserved"] ?? false, (bool?)c["manage"] ?? false);
+            return new OrgCollection(Guid.Parse(c["id"]!.ToString()), name, (bool?)c["reserved"] ?? false, (bool?)c["manage"] ?? false, (int?)c["peopleCount"] ?? 0);
         }).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
@@ -150,6 +153,82 @@ public sealed class ServerAdmin(ServerAccount account)
             new { limitCollectionCreation = onlyAdminsCreate, allowAdminAccessToAllCollectionItems = adminsSeeAll });
 
     public Task RemoveMemberAsync(OrgInfo org, OrgMember member) => Api.DeleteAsync($"api/organizations/{org.Id}/users/{member.Id}");
+
+    /// <summary>
+    /// Sets the rule of account recovery. Turned on the first time, the recovery key pair is made here (ML-KEM-1024):
+    /// the public key goes to the server with a check sealed with the organization key, the private key only sealed
+    /// for this administrator; the other owners and administrators get it with <see cref="CompleteRecoveryKeysAsync"/>.
+    /// </summary>
+    public async Task SetRecoveryPolicyAsync(OrgInfo org, int policy)
+    {
+        if (policy != 0 && org.RecoveryPublicKey is null && org.RecoverySeed is null)
+        {
+            var (pub, seed) = PqCrypto.NewKeyPair();
+            try
+            {
+                await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/policy", new
+                {
+                    policy, publicKey = Convert.ToBase64String(pub),
+                    publicKeyCheck = BwCrypto.Encrypt(System.Security.Cryptography.SHA256.HashData(pub), org.Key!),
+                    recoveryKey = PqCrypto.Seal(seed, account.PqPublicKey ?? throw new InvalidOperationException("No post-quantum key")),
+                });
+                org.RecoveryPublicKey = pub;
+                org.RecoverySeed = seed;
+            }
+            catch
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(seed);
+                throw;
+            }
+        }
+        else await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/policy", new { policy });
+        await CompleteRecoveryKeysAsync(org);
+    }
+
+    /// <summary>Hands the private key of recovery to the confirmed owners and administrators who lack it.</summary>
+    public async Task<int> CompleteRecoveryKeysAsync(OrgInfo org)
+    {
+        if (org.RecoverySeed is null || !org.IsAdmin) return 0;
+        var keys = (await MembersAsync(org))
+            .Where(m => m.Status == 2 && m.Type is 0 or 1 && !m.HasRecoveryKey && m.PqPublicKey is not null)
+            .Select(m => new { id = m.Id, recoveryKey = PqCrypto.Seal(org.RecoverySeed, Convert.FromBase64String(m.PqPublicKey!)) })
+            .ToArray();
+        if (keys.Length == 0) return 0;
+        var r = await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/keys", new { keys });
+        return (int?)r?["given"] ?? 0;
+    }
+
+    /// <summary>
+    /// Recovers a member's account: opens their user key with the recovery key, checks it is the real one, and seals it
+    /// again under <paramref name="temporaryPassword"/>. The member must choose a new master password at the next sign-in.
+    /// </summary>
+    public async Task RecoverAsync(OrgInfo org, OrgMember member, string temporaryPassword)
+    {
+        if (org.RecoverySeed is null) throw new ServerRefusedException("You do not hold the recovery key.", System.Net.HttpStatusCode.Forbidden);
+        var info = await Api.GetAsync($"api/pk/organizations/{org.Id}/recovery/users/{member.Id}")
+                   ?? throw new ServerRefusedException("This member cannot be recovered.", System.Net.HttpStatusCode.NotFound);
+        var email = info["email"]!.ToString();
+        var kdf = new KdfSettings((KdfType)((int?)info["kdf"] ?? 0), (int?)info["kdfIterations"] ?? 600_000, (int?)info["kdfMemory"], (int?)info["kdfParallelism"]);
+        var userKey = PqCrypto.Open(info["resetPasswordKey"]!.ToString(), org.RecoverySeed);
+        byte[]? mk = null;
+        try
+        {
+            if (userKey.Length != 64) throw new System.Security.Cryptography.CryptographicException("Not a user key.");
+            // The key the member enrolled must open their own private key: otherwise recovering would lock them out.
+            if (info["keyCheck"]?.ToString() is { Length: > 0 } check) BwCrypto.Decrypt(check, new SymmetricKey(userKey));
+            mk = await Task.Run(() => BwCrypto.MasterKey(temporaryPassword, email, kdf));
+            await Api.PostAsync($"api/pk/organizations/{org.Id}/recovery/users/{member.Id}", new
+            {
+                newMasterPasswordHash = BwCrypto.MasterPasswordHash(mk, temporaryPassword),
+                key = BwCrypto.Encrypt(userKey, BwCrypto.StretchMasterKey(mk)),
+            });
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(userKey);
+            if (mk is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(mk);
+        }
+    }
 
     public async Task<Guid> CreateCollectionAsync(OrgInfo org, string name, bool reserved)
     {

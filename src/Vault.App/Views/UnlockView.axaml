@@ -36,8 +36,18 @@
           <TextBox Classes="edit" Text="{Binding ServerName}" MaxLength="50" PlaceholderText="{l:T Server_NameOptional}" AutomationProperties.Name="{l:T Server_NameOptional}"/>
           <TextBlock Text="{Binding Feedback}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
         </StackPanel>
+        <!-- After a recovery by an administrator: the new master password, before the archive opens -->
+        <StackPanel Spacing="8" IsVisible="{Binding ChoosingNewPassword}">
+          <TextBlock Text="{l:T Recovery_ChooseNew}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+          <TextBox Classes="edit" Text="{Binding NewPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Password}" AutomationProperties.Name="{l:T Create_Password}"/>
+          <TextBox Classes="edit" Text="{Binding RepeatNewPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}" AutomationProperties.Name="{l:T Create_Repeat}">
+            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
+          </TextBox>
+          <TextBlock Text="{Binding NewFeedback}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+          <Button Theme="{StaticResource PrimaryButton}" Command="{Binding UnlockCommand}" Content="{l:T Recovery_SaveNew}" HorizontalAlignment="Left"/>
+        </StackPanel>
         <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
-        <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleCreateAccountCommand}" FontSize="13" HorizontalAlignment="Left" Foreground="{StaticResource Muted2}">
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleCreateAccountCommand}" IsVisible="{Binding NotChoosingNewPassword}" FontSize="13" HorizontalAlignment="Left" Foreground="{StaticResource Muted2}">
           <Panel>
             <TextBlock Text="{l:T Server_CreateAccount}" IsVisible="{Binding !CreatingAccount}"/>
             <TextBlock Text="{l:T Server_HaveAccount}" IsVisible="{Binding CreatingAccount}"/>

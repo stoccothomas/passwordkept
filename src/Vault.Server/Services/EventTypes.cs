@@ -13,10 +13,12 @@ public static class EventTypes
         CipherClientToggledCardCodeVisible = 1110, CipherClientCopiedPassword = 1111, CipherClientCopiedHiddenField = 1112,
         CipherClientCopiedCardCode = 1113, CipherClientAutofilled = 1114, CipherSoftDeleted = 1115, CipherRestored = 1116;
     public const int CollectionCreated = 1300, CollectionUpdated = 1301, CollectionDeleted = 1302;
-    public const int OrgUserInvited = 1500, OrgUserConfirmed = 1501, OrgUserUpdated = 1502, OrgUserRemoved = 1503;
+    public const int OrgUserInvited = 1500, OrgUserConfirmed = 1501, OrgUserUpdated = 1502, OrgUserRemoved = 1503,
+        ResetPasswordEnroll = 1506, ResetPasswordWithdraw = 1507, AdminResetPassword = 1508;
     public const int OrganizationUpdated = 1600;
+    public const int PolicyUpdated = 1700;
     // Passwordkept
-    public const int ItemFetched = 9001, RateLimited = 9002, BulkAccessAlert = 9003, AccountLocked = 9004, InvitationCreated = 9005;
+    public const int ItemFetched = 9001, RateLimited = 9002, BulkAccessAlert = 9003, AccountLocked = 9004, InvitationCreated = 9005, UserDeleted = 9006;
 
     public static string Describe(int type) => type switch
     {
@@ -40,6 +42,11 @@ public static class EventTypes
         OrgUserUpdated => "ha cambiato i permessi di un membro",
         OrgUserRemoved => "ha tolto un membro",
         OrganizationUpdated => "ha cambiato le regole delle raccolte",
+        PolicyUpdated => "ha cambiato il recupero dell'account",
+        ResetPasswordEnroll => "si è iscritto al recupero dell'account",
+        ResetPasswordWithdraw => "ha lasciato il recupero dell'account",
+        AdminResetPassword => "ha recuperato l'account di un membro",
+        UserDeleted => "utente eliminato",
         ItemFetched => "ha aperto un elemento riservato",
         RateLimited => "bloccato: troppe richieste",
         BulkAccessAlert => "ha aperto molti elementi in poco tempo",

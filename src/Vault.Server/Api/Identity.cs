@@ -125,7 +125,7 @@ public static class Identity
             ["KdfMemory"] = user.KdfMemory,
             ["KdfParallelism"] = user.KdfParallelism,
             ["ResetMasterPassword"] = false,
-            ["ForcePasswordReset"] = false,
+            ["ForcePasswordReset"] = user.ForcePasswordReset,
             ["MasterPasswordPolicy"] = new { Object = "masterPasswordPolicy" },
             // The account keys as the current apps read them ("V1": RSA key pair, no signing keys).
             ["AccountKeys"] = user.PublicKey is null ? null : new Dictionary<string, object>

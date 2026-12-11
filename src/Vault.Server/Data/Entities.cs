@@ -33,6 +33,8 @@ public sealed class User
     /// <summary>Changes when the master password changes: every token issued before stops working.</summary>
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString();
     public bool Disabled { get; set; }
+    /// <summary>Set when an administrator recovered the account: at the next sign-in the user must choose a new master password.</summary>
+    public bool ForcePasswordReset { get; set; }
     public int FailedLogins { get; set; }
     public DateTime? LockedUntil { get; set; }
     public DateTime CreationDate { get; set; } = DateTime.UtcNow;
@@ -111,6 +113,18 @@ public sealed class Organization
     public bool LimitCollectionCreation { get; set; } = true;
     /// <summary>Owners and administrators reach every collection. Off: only the ones they were added to, as everybody else.</summary>
     public bool AllowAdminAccessAll { get; set; } = true;
+    /// <summary>Account recovery: 0 off, 1 each member chooses, 2 every member is enrolled.</summary>
+    public int RecoveryPolicy { get; set; }
+    /// <summary>
+    /// Post-quantum public key (ML-KEM-1024) of account recovery: members seal their user key with it. Its private key
+    /// exists only sealed for owners and administrators (<see cref="OrgUser.RecoveryKey"/>).
+    /// </summary>
+    public string? RecoveryPublicKey { get; set; }
+    /// <summary>
+    /// SHA-256 of <see cref="RecoveryPublicKey"/> sealed with the organization key: members check it before enrolling,
+    /// so that a server cannot put a key of its own in place of the organization's.
+    /// </summary>
+    public string? RecoveryPublicKeyCheck { get; set; }
     public DateTime CreationDate { get; set; } = DateTime.UtcNow;
     public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
 }
@@ -131,6 +145,10 @@ public sealed class OrgUser
     /// ML-KEM-1024 by the Passwordkept of an administrator. The reserved key exists only here, never under RSA.
     /// </summary>
     public string? PqKey { get; set; }
+    /// <summary>Owners and administrators: the private key of account recovery, sealed for them with ML-KEM-1024.</summary>
+    public string? RecoveryKey { get; set; }
+    /// <summary>Enrolled in account recovery: this member's user key, sealed with the organization's recovery public key.</summary>
+    public string? ResetPasswordKey { get; set; }
     public OrgUserStatus Status { get; set; }
     public OrgUserType Type { get; set; } = OrgUserType.User;
     public bool AccessAll { get; set; }

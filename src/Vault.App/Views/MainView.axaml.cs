@@ -17,6 +17,13 @@ public partial class MainView : UserControl
         AvaloniaXamlLoader.Load(this);
         // Ctrl/Cmd+F: search; Ctrl/Cmd+N: new account; Ctrl/Cmd+L: lock.
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+        // Ctrl/Cmd+click and Shift+click on a row choose several: the click itself only knows it was a click.
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (Vm is not { } vm) return;
+            vm.ClickToggle = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+            vm.ClickRange = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     private MainViewModel? Vm => DataContext as MainViewModel;
@@ -34,9 +41,24 @@ public partial class MainView : UserControl
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
+        // A row chosen with the keyboard (Enter, Space): Ctrl/Cmd adds it to the others, Shift takes the range.
+        if (Vm is { } kv && e.Key is Key.Enter or Key.Space)
+        {
+            kv.ClickToggle = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+            kv.ClickRange = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        }
+        if (e.Key == Key.Escape && Vm is { ShowBulkBar: true } ev && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            ev.CloseBulkCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
         if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Meta)) return;
         switch (e.Key)
         {
+            // Every row of the list, when the focus is not in a text box (there it selects the text).
+            case Key.A when TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox:
+                Vm?.CheckAllCommand.Execute(null); e.Handled = true; break;
             case Key.F: this.FindControl<TextBox>("SearchBox")?.Focus(); e.Handled = true; break;
             case Key.N: Vm?.NewEntryCommand.Execute(null); e.Handled = true; break;
             case Key.L: Vm?.LockCommand.Execute(null); e.Handled = true; break;

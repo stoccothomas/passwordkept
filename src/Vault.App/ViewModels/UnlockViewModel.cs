@@ -57,10 +57,37 @@ public sealed partial class UnlockViewModel : ViewModelBase
     [ObservableProperty] public partial string ServerName { get; set; } = "";
 
     /// <summary>What the check button does, for screen readers: sign in, or create the account.</summary>
-    public string SignInLabel => Loc.Instance[CreatingAccount ? "Server_CreateButton" : "Server_SignIn"];
+    public string SignInLabel => Loc.Instance[ChoosingNewPassword ? "Recovery_SaveNew" : CreatingAccount ? "Server_CreateButton" : "Server_SignIn"];
 
     /// <summary>The rules for a new master password, while an account is being created.</summary>
     public string Feedback => CreatingAccount ? CreateViewModel.FeedbackFor(Password, RepeatPassword, _shell) : "";
+
+    /// <summary>
+    /// An administrator recovered this account: the sign-in with the temporary password worked, and a new master
+    /// password is asked before the archive opens.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewFeedback), nameof(SignInLabel), nameof(NotChoosingNewPassword))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial bool ChoosingNewPassword { get; set; }
+    public bool NotChoosingNewPassword => !ChoosingNewPassword;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewFeedback))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string NewPassword { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewFeedback))]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string RepeatNewPassword { get; set; } = "";
+
+    /// <summary>The rules for the new master password; the temporary one cannot be kept.</summary>
+    public string NewFeedback => !ChoosingNewPassword ? ""
+        : NewPassword.Length > 0 && NewPassword == Password ? Loc.Instance["Recovery_NotTheTemporary"]
+        : CreateViewModel.FeedbackFor(NewPassword, RepeatNewPassword, _shell);
+
+    private Vault.Core.Server.ServerAccount? _recovered;
 
     [RelayCommand] private void UseServer() { ServerMode = true; Error = null; }
     [RelayCommand] private void UseFile() { ServerMode = false; CreatingAccount = false; Error = null; }
@@ -79,7 +106,25 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 CreatingAccount = false;
                 RepeatPassword = "";
             }
-            var account = await Vault.Core.Server.ServerAccount.SignInAsync(url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName);
+            Vault.Core.Server.ServerAccount account;
+            if (_recovered is null)
+            {
+                account = await Vault.Core.Server.ServerAccount.SignInAsync(url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName);
+                if (account.MustChangePassword)
+                {
+                    _recovered = account;
+                    ChoosingNewPassword = true;
+                    return;
+                }
+            }
+            else
+            {
+                await _recovered.ChangePasswordAsync(Password, NewPassword);
+                account = _recovered;
+                _recovered = null;
+                ChoosingNewPassword = false;
+                NewPassword = RepeatNewPassword = "";
+            }
             var local = AppSettings.ServerLocalFile(url, email);
             var vault = new Vault.Core.Server.ServerVault(account)
             {
@@ -103,6 +148,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
             _shell.Settings.ServerEmail = email;
             _shell.Settings.Save();
             _shell.ShowMain(vault.Database);
+            if (_shell.CurrentPage is MainViewModel main) _ = main.AfterServerSignInAsync();
         }
         catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; }
         catch (Vault.Core.Server.ServerRefusedException e) { Error = ServerErrorText(e.Message); }
@@ -162,7 +208,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     partial void OnPasswordChanged(string value) => Error = null;
 
-    private bool CanUnlock() => !IsBusy && (ServerMode
+    private bool CanUnlock() => !IsBusy && (ChoosingNewPassword
+        ? NewPassword.Length > 0 && NewPassword == RepeatNewPassword && NewFeedback.Length == 0
+        : ServerMode
         ? ServerUrl.Trim().Length > 0 && ServerEmail.Contains('@') && Password.Length > 0 && (!CreatingAccount || (RepeatPassword == Password && Feedback.Length == 0))
         : FilePath is not null && (Password.Length > 0 || KeyFilePath is not null));
 

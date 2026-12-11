@@ -76,6 +76,37 @@ public sealed partial class MemberRow : ObservableObject
         if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmRemove", Email), Loc.Instance["Company_Remove"])) return;
         await _owner.RunAsync(a => a.RemoveMemberAsync(_owner.Org!, Member), "Company_Removed");
     }
+
+    // Account recovery of this member: shown when the rule is on; possible when they are enrolled, are not this user,
+    // and (for an owner) when this user is an owner too.
+    public bool ShowRecovery => _owner.Org?.RecoveryPolicy is 1 or 2 && Member.Status == 2;
+    public string RecoveryText => Loc.Instance[Member.RecoveryEnrolled ? "Recovery_MemberEnrolled" : "Recovery_MemberNotEnrolled"];
+    public bool CanRecover => ShowRecovery && Member.RecoveryEnrolled && _owner.Org?.RecoverySeed is not null
+                              && Member.UserId != _owner.MyUserId && (!IsOwner || _owner.IsOwner);
+    [ObservableProperty] public partial bool RecoverExpanded { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TempFeedback))]
+    [NotifyCanExecuteChangedFor(nameof(RecoverCommand))]
+    public partial string TempPassword { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TempFeedback))]
+    [NotifyCanExecuteChangedFor(nameof(RecoverCommand))]
+    public partial string RepeatTempPassword { get; set; } = "";
+    /// <summary>The temporary master password follows the same rules as any other.</summary>
+    public string TempFeedback => CreateViewModel.FeedbackFor(TempPassword, RepeatTempPassword, _owner.Main.Shell);
+
+    [RelayCommand] private void ToggleRecover() { RecoverExpanded = !RecoverExpanded; TempPassword = RepeatTempPassword = ""; }
+
+    private bool CanRecoverNow() => CanRecover && TempPassword.Length > 0 && TempPassword == RepeatTempPassword && TempFeedback.Length == 0;
+
+    [RelayCommand(CanExecute = nameof(CanRecoverNow))]
+    private async Task RecoverAsync()
+    {
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Recovery_ConfirmRecover", Title), Loc.Instance["Recovery_Recover"])) return;
+        var temp = TempPassword;
+        TempPassword = RepeatTempPassword = "";
+        await _owner.RunAsync(a => a.RecoverAsync(_owner.Org!, Member, temp), "Recovery_Recovered");
+    }
 }
 
 /// <summary>One member in the people of a collection.</summary>
@@ -95,21 +126,31 @@ public sealed partial class PersonPick(OrgPerson person) : ObservableObject
 public sealed partial class CollectionRow : ObservableObject
 {
     private readonly CompanyViewModel _owner;
-    private bool _loading = true;
 
     public CollectionRow(CompanyViewModel owner, OrgCollection c)
     {
         _owner = owner;
         Collection = c;
         Reserved = c.Reserved;
-        _loading = false;
     }
 
     public OrgCollection Collection { get; }
     public string Name => Collection.Name;
     /// <summary>This user may change who is in it, and whether it is reserved.</summary>
     public bool CanManage => Collection.Manage;
-    [ObservableProperty] public partial bool Reserved { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TypeText), nameof(TypeName), nameof(ChangeTypeName))]
+    public partial bool Reserved { get; set; }
+    /// <summary>The kind of the collection, on its tag: "Riservata" (lock) or "Normale" (folder).</summary>
+    public string TypeText => Loc.Instance[Reserved ? "Company_TypeReserved" : "Company_TypeNormal"];
+    public string TypeName => Loc.Instance.Format("Company_TypeOf", Name, TypeText);
+    public string ChangeTypeName => Loc.Instance.Format("Company_ChangeTypeOf", Name);
+    /// <summary>"3 persone · permessi": how many are in it, and what the button opens.</summary>
+    public string PeopleText => Loc.Instance.Format(Collection.PeopleCount == 1 ? "Company_PeopleOne" : "Company_PeopleMany", Collection.PeopleCount);
+    public string PeopleName => Loc.Instance.Format("Company_PeopleOf", PeopleText, Name);
+
+    /// <summary>Normal to reserved or back: asked first, saying what changes.</summary>
+    [RelayCommand] private Task ChangeTypeAsync() => _owner.SetReservedAsync(this, !Reserved);
     [ObservableProperty] public partial bool Expanded { get; set; }
     public ObservableCollection<PersonPick> People { get; } = [];
 
@@ -127,18 +168,8 @@ public sealed partial class CollectionRow : ObservableObject
         if (await _owner.RunAsync(a => a.SetCollectionPeopleAsync(_owner.Org!, Collection.Id, chosen), "Company_Saved")) Expanded = false;
     }
 
-    partial void OnReservedChanged(bool value)
-    {
-        if (!_loading) _ = _owner.SetReservedAsync(this, value);
-    }
-
-    /// <summary>Back to how it was, without asking again (cancelled or refused).</summary>
-    internal void Reset(bool value)
-    {
-        _loading = true;
-        Reserved = value;
-        _loading = false;
-    }
+    /// <summary>Shown as it is now on the server.</summary>
+    internal void Reset(bool value) => Reserved = value;
 }
 
 /// <summary>
@@ -166,7 +197,37 @@ public sealed partial class CompanyViewModel : ObservableObject
 
     /// <summary>What the page depends on: the organization, this user's place in it and its rules.</summary>
     private string State() => string.Join("|", _server.Account.OrganizationExists, string.Join(",",
-        _server.Account.Orgs.Values.OrderBy(o => o.Id).Select(o => $"{o.Id}:{o.Status}:{o.Type}:{o.Key is not null}:{o.LimitCollectionCreation}:{o.AdminSeesAll}")));
+        _server.Account.Orgs.Values.OrderBy(o => o.Id).Select(o =>
+            $"{o.Id}:{o.Status}:{o.Type}:{o.Key is not null}:{o.LimitCollectionCreation}:{o.AdminSeesAll}:{o.RecoveryPolicy}:{o.RecoverySeed is not null}")));
+
+    internal Guid MyUserId => _server.Account.UserId;
+
+    // Account recovery (owners and administrators): off, each member chooses, everybody.
+    public IReadOnlyList<string> RecoveryChoices { get; } =
+        [Loc.Instance["Recovery_PolicyOff"], Loc.Instance["Recovery_PolicyOptional"], Loc.Instance["Recovery_PolicyRequired"]];
+    private bool _recoveryLoading = true;
+    [ObservableProperty] public partial int RecoveryPolicy { get; set; }
+    partial void OnRecoveryPolicyChanged(int value) { if (!_recoveryLoading) _ = SaveRecoveryAsync(value); }
+    /// <summary>The rule is on but this administrator has not received the recovery key yet.</summary>
+    public bool RecoveryKeyMissing => Org is { RecoveryPolicy: 1 or 2, RecoverySeed: null, IsAdmin: true };
+
+    private async Task SaveRecoveryAsync(int value)
+    {
+        if (value != 0 && Org?.RecoveryPolicy == 0
+            && !await Main.AskAsync(Loc.Instance["Recovery_ConfirmOn"], Loc.Instance["Recovery_TurnOn"]))
+        {
+            ShowRecoveryPolicy();
+            return;
+        }
+        if (!await RunAsync(a => a.SetRecoveryPolicyAsync(Org!, value), "Recovery_PolicySaved")) ShowRecoveryPolicy();
+    }
+
+    private void ShowRecoveryPolicy()
+    {
+        _recoveryLoading = true;
+        RecoveryPolicy = Org?.RecoveryPolicy ?? 0;
+        _recoveryLoading = false;
+    }
 
     /// <summary>Opening the page: first what changed on the server since the last look (rules, an invitation).</summary>
     private async Task OpenAsync()
@@ -191,7 +252,7 @@ public sealed partial class CompanyViewModel : ObservableObject
         var changedOrg = HasOrg != _hadOrg;
         _hadOrg = HasOrg;
         if (changedOrg) _ = LoadAsync();
-        else { ShowRules(); Refresh(); }
+        else { ShowRules(); ShowRecoveryPolicy(); Refresh(); }
     }
 
     public OrgInfo? Org => _server.Account.Orgs.Values.FirstOrDefault(o => o.IsConfirmed && o.Key is not null);
@@ -278,6 +339,7 @@ public sealed partial class CompanyViewModel : ObservableObject
     private async Task LoadAsync()
     {
         ShowRules();
+        ShowRecoveryPolicy();
         if (!HasOrg) { Refresh(); return; }
         Busy = true;
         try
@@ -289,6 +351,8 @@ public sealed partial class CompanyViewModel : ObservableObject
             {
                 // Members confirmed before they had a post-quantum key get it now.
                 if (await _admin.CompletePqKeysAsync(Org!) > 0) Message = Loc.Instance["Company_PqCompleted"];
+                // Owners and administrators without the key of account recovery get it from this one.
+                await _admin.CompleteRecoveryKeysAsync(Org!);
                 // Rights are given only on the collections this administrator manages; the others stay as they are.
                 var manageable = cols.Where(c => c.Manage).ToList();
                 var members = await _admin.MembersAsync(Org!);
@@ -367,10 +431,22 @@ public sealed partial class CompanyViewModel : ObservableObject
     internal async Task SetReservedAsync(CollectionRow row, bool reserved)
     {
         var text = Loc.Instance.Format(reserved ? "Company_ConfirmReserve" : "Company_ConfirmUnreserve", row.Name);
-        if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"])) { row.Reset(!reserved); return; }
-        if (!await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved)), reserved ? "Company_Reserved" : "Company_Unreserved"))
-            row.Reset(!reserved);
+        if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"])) return;
+        if (await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved)), reserved ? "Company_Reserved" : "Company_Unreserved"))
+            row.Reset(reserved);
     }
+
+    /// <summary>"Cosa cambia?": the comparison of the two kinds of collection, opened on request.</summary>
+    [ObservableProperty] public partial bool ShowTypesHelp { get; set; }
+    [RelayCommand] private void ToggleTypesHelp() => ShowTypesHelp = !ShowTypesHelp;
+
+    /// <summary>The kind of a new collection: normal (the default) or reserved.</summary>
+    public bool NewCollectionNormal
+    {
+        get => !NewCollectionReserved;
+        set => NewCollectionReserved = !value;
+    }
+    partial void OnNewCollectionReservedChanged(bool value) => OnPropertyChanged(nameof(NewCollectionNormal));
 
     [RelayCommand] private void Close() => Main.CloseCompany();
 }

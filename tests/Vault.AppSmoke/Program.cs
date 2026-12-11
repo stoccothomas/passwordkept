@@ -458,10 +458,46 @@ else
         RunTask(() => co.CreateOrganizationCommand.ExecuteAsync(null));
         WaitFor(() => !co.Busy);
         Check(co.ShowAdmin && co.Collections.Any(c => c.Name == "Clienti"), $"organization created, owner is admin: {co.Message}");
+        Check(co.NewCollectionNormal && !co.NewCollectionReserved, "a new collection is normal unless chosen otherwise");
         co.NewCollectionName = "Banche"; co.NewCollectionReserved = true;
+        Check(!co.NewCollectionNormal, "the two kinds are one choice");
         RunTask(() => co.CreateCollectionCommand.ExecuteAsync(null));
         WaitFor(() => !co.Busy);
         Check(co.Collections.Any(c => c.Name == "Banche" && c.Reserved), "reserved collection created");
+        Check(co.NewCollectionNormal, "after adding one, back to normal");
+        var banche = co.Collections.First(c => c.Name == "Banche");
+        var clientiRow = co.Collections.First(c => c.Name == "Clienti");
+        Check(banche.TypeText == Loc.Instance["Company_TypeReserved"] && clientiRow.TypeText == Loc.Instance["Company_TypeNormal"],
+            "each collection shows its kind: " + banche.TypeText + ", " + clientiRow.TypeText);
+        Check(clientiRow.PeopleText == Loc.Instance.Format("Company_PeopleOne", 1) && clientiRow.PeopleName.Contains("Clienti"),
+            "the people button says how many and what it opens: " + clientiRow.PeopleText);
+        // Changing the kind says what changes, and nothing happens when cancelled.
+        clientiRow.ChangeTypeCommand.Execute(null);
+        WaitFor(() => sm.ConfirmDialogOpen, 1500);
+        Check(sm.ConfirmText == Loc.Instance.Format("Company_ConfirmReserve", "Clienti"), "making a collection reserved says what changes: " + sm.ConfirmText);
+        sm.ConfirmNoCommand.Execute(null);
+        WaitFor(() => !co.Busy);
+        Check(!co.Collections.First(c => c.Name == "Clienti").Reserved, "cancelled: still normal");
+        co.NewCollectionName = "Prova tipo";
+        RunTask(() => co.CreateCollectionCommand.ExecuteAsync(null));
+        WaitFor(() => !co.Busy);
+        var prova = co.Collections.First(c => c.Name == "Prova tipo");
+        prova.ChangeTypeCommand.Execute(null);
+        WaitFor(() => sm.ConfirmDialogOpen, 1500);
+        sm.ConfirmYesCommand.Execute(null);
+        WaitFor(() => !co.Busy && co.Collections.FirstOrDefault(c => c.Name == "Prova tipo")?.Reserved == true, 3000);
+        Check(co.Collections.First(c => c.Name == "Prova tipo").Reserved, "confirmed: the collection is reserved now: " + co.Message);
+        co.Collections.First(c => c.Name == "Prova tipo").ChangeTypeCommand.Execute(null);
+        WaitFor(() => sm.ConfirmDialogOpen, 1500);
+        Check(sm.ConfirmText == Loc.Instance.Format("Company_ConfirmUnreserve", "Prova tipo"), "making it normal again says what changes: " + sm.ConfirmText);
+        sm.ConfirmYesCommand.Execute(null);
+        WaitFor(() => !co.Busy && co.Collections.FirstOrDefault(c => c.Name == "Prova tipo")?.Reserved == false, 3000);
+        Check(!co.Collections.First(c => c.Name == "Prova tipo").Reserved, "and normal again");
+        Check(!co.ShowTypesHelp, "the comparison is closed at first");
+        co.ToggleTypesHelpCommand.Execute(null);
+        Check(co.ShowTypesHelp, "\"Cosa cambia?\" opens the comparison");
+        Shot("29-raccolte");
+        co.ToggleTypesHelpCommand.Execute(null);
         co.InviteEmails = "marco@esempio.it";
         foreach (var pk in co.InvitePicks) { pk.Selected = true; pk.ReadOnly = pk.Name == "Banche"; }
         RunTask(() => co.InviteCommand.ExecuteAsync(null));
@@ -596,6 +632,150 @@ else
         RunTask(() => lm.CatchUpWithServerAsync());
         Check(lco.IsWaiting && !lco.IsOutside && !lco.CanCreate, "invitation seen on the open page");
         lco.CloseCommand.Execute(null);
+        shell.Lock();
+
+        // Account recovery: the owner turns it on (each member chooses), Marco enrolls when offered, forgets his
+        // password, Anna gives him a temporary one, he chooses a new one at the sign-in and finds his items.
+        var su4 = (UnlockViewModel)shell.CurrentPage;
+        su4.ServerEmail = "anna@esempio.it"; su4.Password = spw;
+        su4.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su4.IsBusy && su4.Error is not null), 3000);
+        var am = (MainViewModel)shell.CurrentPage;
+        am.OpenCompanyCommand.Execute(null);
+        var aco = am.CompanyPanel!;
+        WaitFor(() => !aco.Busy && aco.Members.Count > 1);
+        Check(aco.RecoveryPolicy == 0 && aco.RecoveryChoices.Count == 3, "recovery off at first, three choices");
+        aco.RecoveryPolicy = 1;
+        WaitFor(() => am.ConfirmDialogOpen, 1500);
+        Check(am.ConfirmDialogOpen && am.ConfirmText == Loc.Instance["Recovery_ConfirmOn"], "turning recovery on asks first: " + am.ConfirmText);
+        am.ConfirmYesCommand.Execute(null);
+        WaitFor(() => !aco.Busy && aco.Message == Loc.Instance["Recovery_PolicySaved"], 3000);
+        Check(aco.Message == Loc.Instance["Recovery_PolicySaved"] && am.Server!.Account.Orgs.Values.Single().RecoverySeed is not null, "recovery on, the owner holds its key: " + aco.Message);
+        var marcoRec = aco.Members.First(m => m.Email == "marco@esempio.it");
+        Check(marcoRec.ShowRecovery && !marcoRec.CanRecover && marcoRec.RecoveryText == Loc.Instance["Recovery_MemberNotEnrolled"], "Marco not enrolled yet: cannot be recovered");
+        Shot("26-recupero-regola");
+        aco.CloseCommand.Execute(null);
+        shell.Lock();
+
+        var su5 = (UnlockViewModel)shell.CurrentPage;
+        su5.ServerEmail = "marco@esempio.it"; su5.Password = spw + "-marco";
+        su5.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel mmv && mmv.ConfirmDialogOpen, 4000);
+        var mr = (MainViewModel)shell.CurrentPage;
+        Check(mr.ConfirmDialogOpen && mr.ConfirmText.Contains("TECH.TEAM") && mr.ConfirmButton == Loc.Instance["Recovery_Join"], "optional recovery offered once: " + mr.ConfirmText);
+        mr.ConfirmYesCommand.Execute(null);
+        WaitFor(() => mr.Server!.Account.Orgs.Values.Single().RecoveryEnrolled, 3000);
+        Check(mr.Server!.Account.Orgs.Values.Single().RecoveryEnrolled, "Marco enrolled");
+        mr.OpenSettingsCommand.Execute(null);
+        var mst = mr.SettingsPanel!;
+        Check(mst.ShowRecovery && mst.RecoveryEnrolled && mst.RecoveryChoosable && mst.RecoveryHelp.Contains("TECH.TEAM"), "Settings show the enrollment, changeable: " + mst.RecoveryHelp);
+        mst.CloseCommand.Execute(null);
+        shell.Lock();
+
+        var su6 = (UnlockViewModel)shell.CurrentPage;
+        su6.ServerEmail = "anna@esempio.it"; su6.Password = spw;
+        su6.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su6.IsBusy && su6.Error is not null), 3000);
+        var am2 = (MainViewModel)shell.CurrentPage;
+        // The owner is offered the enrollment too (another owner could recover her): she declines, not asked again.
+        WaitFor(() => am2.ConfirmDialogOpen, 3000);
+        Check(am2.ConfirmButton == Loc.Instance["Recovery_Join"], "the owner is offered recovery as well: " + am2.ConfirmText);
+        am2.ConfirmNoCommand.Execute(null);
+        am2.OpenCompanyCommand.Execute(null);
+        var aco2 = am2.CompanyPanel!;
+        WaitFor(() => !aco2.Busy && aco2.Members.Count > 1);
+        var mrow = aco2.Members.First(m => m.Email == "marco@esempio.it");
+        Check(mrow.CanRecover && mrow.RecoveryText == Loc.Instance["Recovery_MemberEnrolled"], "Marco enrolled: the owner can recover him");
+        Check(!aco2.Members.First(m => m.IsOwner).CanRecover, "nobody recovers themselves");
+        mrow.ToggleRecoverCommand.Execute(null);
+        mrow.TempPassword = "abc";
+        Check(!mrow.RecoverCommand.CanExecute(null) && mrow.TempFeedback.Length > 0, "a weak temporary password is refused: " + mrow.TempFeedback);
+        var temp = "Provvisoria data da Anna oggi 2026!";
+        mrow.TempPassword = temp; mrow.RepeatTempPassword = temp;
+        Check(mrow.RecoverCommand.CanExecute(null), "temporary password accepted: " + mrow.TempFeedback);
+        Shot("27-recupera-account");
+        mrow.RecoverCommand.Execute(null);
+        WaitFor(() => am2.ConfirmDialogOpen, 1500);
+        Check(am2.ConfirmText.Contains("Marco Rossi"), "recovering asks first: " + am2.ConfirmText);
+        am2.ConfirmYesCommand.Execute(null);
+        WaitFor(() => !aco2.Busy && aco2.Message == Loc.Instance["Recovery_Recovered"], 4000);
+        Check(aco2.Message == Loc.Instance["Recovery_Recovered"], "account recovered: " + aco2.Message);
+        aco2.CloseCommand.Execute(null);
+        shell.Lock();
+
+        var su7 = (UnlockViewModel)shell.CurrentPage;
+        su7.ServerEmail = "marco@esempio.it"; su7.Password = spw + "-marco";
+        su7.UnlockCommand.Execute(null);
+        WaitFor(() => !su7.IsBusy && su7.Error is not null, 3000);
+        Check(su7.Error == Loc.Instance["Server_WrongPassword"], "the old password no longer works: " + su7.Error);
+        su7.Password = temp;
+        su7.UnlockCommand.Execute(null);
+        WaitFor(() => su7.ChoosingNewPassword || (!su7.IsBusy && su7.Error is not null), 3000);
+        Check(su7.ChoosingNewPassword && shell.CurrentPage == su7, "temporary password: a new one is asked before the archive opens");
+        su7.NewPassword = temp; su7.RepeatNewPassword = temp;
+        Check(!su7.UnlockCommand.CanExecute(null) && su7.NewFeedback == Loc.Instance["Recovery_NotTheTemporary"], "the temporary one cannot be kept");
+        Shot("28-nuova-password");
+        var fresh = "La nuova password di Marco 2026!";
+        su7.NewPassword = fresh; su7.RepeatNewPassword = fresh;
+        su7.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su7.IsBusy && su7.Error is not null), 4000);
+        Check(shell.CurrentPage is MainViewModel { IsServer: true } && !su7.ChoosingNewPassword, "new password saved, archive open: " + su7.Error);
+        var mr2 = (MainViewModel)shell.CurrentPage;
+        mr2.SelectNavCommand.Execute(mr2.Nav.First(n => n.Label == "Banche"));
+        Check(mr2.Rows.Any(r => r.Title == "Banca aziendale"), "after the recovery Marco sees what he saw before");
+        shell.Lock();
+        var su8 = (UnlockViewModel)shell.CurrentPage;
+        su8.ServerEmail = "marco@esempio.it"; su8.Password = fresh;
+        su8.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su8.IsBusy && su8.Error is not null), 3000);
+        Check(shell.CurrentPage is MainViewModel && !su8.ChoosingNewPassword, "signs in with the new password, nothing more asked");
+        shell.Lock();
+
+        // Many items at once: Anna chooses three personal accounts (Ctrl+click, Shift+click) and moves them into Clienti.
+        var su9 = (UnlockViewModel)shell.CurrentPage;
+        su9.ServerEmail = "anna@esempio.it"; su9.Password = spw;
+        su9.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su9.IsBusy && su9.Error is not null), 3000);
+        var bm = (MainViewModel)shell.CurrentPage;
+        foreach (var n in new[] { "Gruppo A", "Gruppo B", "Gruppo C" }) bm.Database.Root.AddEntry(n, "anna", "pw-" + n, "https://gruppo.example.com", "");
+        RunTask(() => bm.CommitAsync(null));
+        bm.Search = "Gruppo";
+        WaitFor(() => bm.Rows.Count == 3);
+        var gRows = bm.Rows.ToList();
+        bm.SelectRowCommand.Execute(gRows[0]);
+        bm.ClickToggle = true; bm.SelectRowCommand.Execute(gRows[1]);
+        Check(bm.CheckedCount == 2 && bm.ShowBulkBar && bm.BulkText == Loc.Instance.Format("Bulk_Selected", 2), "Ctrl+click: the row shown and the clicked one are chosen: " + bm.BulkText);
+        bm.ClickRange = true; bm.SelectRowCommand.Execute(gRows[2]);
+        Check(bm.CheckedCount == 3, "Shift+click takes the range: " + bm.CheckedCount);
+        Shot("30-selezione");
+        _ = bm.MoveCheckedCommand.ExecuteAsync(null);
+        WaitFor(() => bm.ConfirmDialogOpen, 2000);
+        var places = bm.ConfirmChoices.Select(c => c.Text).ToList();
+        Check(places.Contains(Loc.Instance["Bulk_Personal"]) && places.Contains("TECH.TEAM › Clienti") && !places.Contains("TECH.TEAM"),
+            "the places: personal, folders, writable collections: " + string.Join(" | ", places));
+        bm.ConfirmChoice = places.IndexOf("TECH.TEAM › Clienti");
+        bm.ConfirmYesCommand.Execute(null);
+        WaitFor(() => !bm.BulkBusy && bm.BulkMessage is not null, 5000);
+        Check(bm.BulkMessage == Loc.Instance.Format("Bulk_Moved", 3), "three moved together: " + bm.BulkMessage);
+        Check(bm.CheckedCount == 0 && bm.SaveError is null, "selection cleared, nothing left to save: " + bm.SaveError);
+        bm.CloseBulkCommand.Execute(null);
+        Check(!bm.ShowBulkBar, "the bar closes");
+        // Select mode: check boxes on the rows, a click toggles.
+        bm.ToggleSelectModeCommand.Execute(null);
+        bm.Search = "Gruppo";
+        WaitFor(() => bm.Rows.Count == 3);
+        bm.SelectRowCommand.Execute(bm.Rows[0]);
+        Check(bm.SelectMode && bm.CheckedCount == 1 && bm.ShowBulkBar, "select mode: one click chooses one row");
+        bm.ToggleSelectModeCommand.Execute(null);
+        Check(!bm.SelectMode && bm.CheckedCount == 0, "select mode off: nothing chosen");
+        shell.Lock();
+        var su10 = (UnlockViewModel)shell.CurrentPage;
+        su10.ServerEmail = "marco@esempio.it"; su10.Password = fresh;
+        su10.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su10.IsBusy && su10.Error is not null), 3000);
+        var bm2 = (MainViewModel)shell.CurrentPage;
+        bm2.SelectNavCommand.Execute(bm2.Nav.First(n => n.Label == "Clienti"));
+        Check(new[] { "Gruppo A", "Gruppo B", "Gruppo C" }.All(t => bm2.Rows.Any(r => r.Title == t)), "the colleague sees the three in Clienti");
         shell.Lock();
     }
     finally

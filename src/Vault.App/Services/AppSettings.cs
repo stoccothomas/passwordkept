@@ -36,6 +36,8 @@ public sealed class AppSettings
     public string ServerEmail { get; set; } = "";
     /// <summary>The name of this computer for the server: random, made once; the server lists it among the devices.</summary>
     public string DeviceId { get; set; } = "";
+    /// <summary>Organizations (server, e-mail, organization) whose optional account recovery was offered once already.</summary>
+    public List<string> RecoveryAsked { get; set; } = [];
 
     public string EnsureDeviceId()
     {

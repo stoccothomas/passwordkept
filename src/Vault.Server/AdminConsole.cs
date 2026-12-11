@@ -77,8 +77,70 @@ public static class AdminConsole
                 ? $"{H(u.Email)} è disattivato: non può più entrare e le sue sessioni aperte sono chiuse."
                 : $"{H(u.Email)} è di nuovo attivo.");
         }).DisableAntiforgery();
+        // Deleting an account asks first, on a page of its own (no script in the console).
+        app.MapGet("/admin/users/{id:guid}/delete", async (Guid id, HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
+            return Page("Utenti", DeleteForm(u, await LastOwner(db, u.Id)), "utenti");
+        });
+        app.MapPost("/admin/users/{id:guid}/delete", async (Guid id, HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
+            var form = await ctx.Request.ReadFormAsync();
+            if (!string.Equals(form["confirm"].ToString().Trim(), u.Email, StringComparison.OrdinalIgnoreCase))
+                return Flash("/admin/users", false, $"{H(u.Email)} non è stato eliminato: l'indirizzo di conferma non corrisponde.");
+            if (await LastOwner(db, u.Id)) return Flash("/admin/users", false,
+                $"{H(u.Email)} è l'unico titolare dell'organizzazione: prima nomina un altro titolare da Passwordkept, poi eliminalo.");
+            await DeleteUser(db, u);
+            return Flash("/admin/users", true, $"{H(u.Email)} è stato eliminato con i suoi elementi personali. Le raccolte dell'azienda restano. " +
+                                               "Ora l'indirizzo si può invitare di nuovo.");
+        }).DisableAntiforgery();
         app.MapGet("/admin/log", async (HttpContext ctx, VaultDb db) => !Signed(ctx) ? Results.Redirect("/admin") : Page("Registro", await Log(db, 300), "registro"));
     }
+
+    /// <summary>The only confirmed owner of an organization: deleting them would leave it without anyone who holds its rules.</summary>
+    private static async Task<bool> LastOwner(VaultDb db, Guid userId)
+    {
+        foreach (var m in await db.OrgUsers.Where(o => o.UserId == userId && o.Type == OrgUserType.Owner && o.Status == OrgUserStatus.Confirmed).ToListAsync())
+            if (await db.OrgUsers.CountAsync(o => o.OrganizationId == m.OrganizationId && o.Type == OrgUserType.Owner && o.Status == OrgUserStatus.Confirmed) <= 1)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Removes an account: its devices, its personal items and folders, its memberships. The items of the organization
+    /// and its collections stay; the log keeps what happened, with the address in the deletion entry.
+    /// </summary>
+    internal static async Task DeleteUser(VaultDb db, User u)
+    {
+        var personal = await db.Ciphers.Where(c => c.UserId == u.Id).Select(c => c.Id).ToListAsync();
+        db.CollectionCiphers.RemoveRange(db.CollectionCiphers.Where(cc => personal.Contains(cc.CipherId)));
+        db.CipherUserData.RemoveRange(db.CipherUserData.Where(d => d.UserId == u.Id || personal.Contains(d.CipherId)));
+        db.Ciphers.RemoveRange(db.Ciphers.Where(c => c.UserId == u.Id));
+        db.Folders.RemoveRange(db.Folders.Where(f => f.UserId == u.Id));
+        db.Devices.RemoveRange(db.Devices.Where(d => d.UserId == u.Id));
+        var memberships = await db.OrgUsers.Where(o => o.UserId == u.Id || o.Email == u.Email).ToListAsync();
+        var ids = memberships.Select(m => m.Id).ToList();
+        db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => ids.Contains(cu.OrgUserId)));
+        db.OrgUsers.RemoveRange(memberships);
+        db.Invitations.RemoveRange(db.Invitations.Where(i => i.Email == u.Email));
+        db.Users.Remove(u);
+        Audit.Log(db, EventTypes.UserDeleted, null, memberships.FirstOrDefault()?.OrganizationId, detail: u.Email);
+        await db.SaveChangesAsync();
+    }
+
+    private static string DeleteForm(User u, bool lastOwner) => lastOwner
+        ? $"<div class='alert' role='status'>{H(u.Email)} è l'unico titolare dell'organizzazione: prima nomina un altro titolare da Passwordkept, poi eliminalo.</div>" +
+          "<p><a href='/admin/users'>Torna agli utenti</a></p>"
+        : $"<div class='alert'><b>Eliminare {H(u.Name ?? u.Email)}?</b><p>Si cancellano l'account di <b>{H(u.Email)}</b>, i suoi elementi personali e le sue cartelle: " +
+          "<b>non si potranno più recuperare</b>. Esce dall'organizzazione; le raccolte e i loro elementi restano agli altri. " +
+          "Le sessioni aperte si chiudono. Dopo, l'indirizzo si può invitare di nuovo.</p></div>" +
+          $"<form method='post' action='/admin/users/{u.Id}/delete' class='inline'><label>Per confermare scrivi l'indirizzo: " +
+          $"<input type='email' name='confirm' required autocomplete='off' placeholder='{H(u.Email)}'></label><button class='danger'>Elimina</button></form>" +
+          "<p><a href='/admin/users'>Annulla</a></p>";
 
     private static bool Signed(HttpContext ctx) =>
         ctx.Request.Cookies[Cookie] is { } c && Sessions.TryGetValue(c, out var until) && until > DateTime.UtcNow;
@@ -133,7 +195,7 @@ public static class AdminConsole
         return $"<div class='notice'><b>È disponibile Passwordkept Server {H(tag.TrimStart('v'))}</b> (questo è {H(UpdateCheck.Current)}). " +
                $"<a href='{UpdateCheck.ReleasesPage}/tag/{H(tag)}' target='_blank' rel='noopener'>Cosa cambia</a>." +
                "<ol><li>Fai una copia del database (comando di esportazione, oppure copia del volume dei dati).</li>" +
-               "<li><b>Installato con install.sh</b>: <code>sudo pk-server update</code>. " +
+               "<li><b>Installato con install.sh</b>: <code>sudo pk-server update</code> (fa da solo la copia dei dati prima di aggiornare). " +
                "<b>Docker dal codice</b>: nella cartella di Passwordkept <code>git pull</code>, poi <code>docker compose build</code> e <code>docker compose up -d</code>. " +
                "<b>Windows</b>: ferma il servizio, sostituisci <code>Passwordkept-Server.exe</code> con quello del nuovo pacchetto, riavvialo.</li>" +
                "<li>Controlla qui che la versione indicata sia la nuova.</li></ol>" +
@@ -168,7 +230,8 @@ public static class AdminConsole
         {
             var state = u.Disabled ? "<span class='err'>Disattivato</span>" : u.LockedUntil > DateTime.UtcNow ? "<span class='warn'>Bloccato</span>" : "<span class='ok'>Attivo</span>";
             sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td><td class='mono'>{u.CreationDate.ToLocalTime():dd/MM/yyyy}</td>" +
-                      $"<td><form method='post' action='/admin/users/{u.Id}/disable'><button class='link'>{(u.Disabled ? "Riattiva" : "Disattiva")}</button></form></td></tr>");
+                      $"<td><form method='post' action='/admin/users/{u.Id}/disable'><button class='link'>{(u.Disabled ? "Riattiva" : "Disattiva")}</button></form> " +
+                      $"<a class='link danger' href='/admin/users/{u.Id}/delete'>Elimina</a></td></tr>");
         }
         foreach (var i in await db.Invitations.OrderBy(i => i.Email).ToListAsync())
             sb.Append($"<tr><td class='t1'>{H(i.Email)}</td><td class='dim'>Invitato</td><td class='mono'>{i.CreationDate.ToLocalTime():dd/MM/yyyy}</td><td></td></tr>");
@@ -240,6 +303,9 @@ public static class AdminConsole
         input{background:#0A0E14;border:1px solid #273449;color:var(--t1);border-radius:4px;padding:10px 12px;font:inherit;min-width:280px}
         button{background:rgba(0,229,255,.08);border:1px solid var(--accent);color:var(--accent);border-radius:4px;padding:10px 16px;font:inherit;cursor:pointer;margin-left:8px}
         button.link{background:none;border:none;padding:0;margin:0;color:var(--accent)}
+        a.link{color:var(--accent);text-decoration:none;margin-left:14px}a.link.danger{color:#FF6B8E}
+        button.danger{background:rgba(255,42,95,.08);border-color:#FF2A5F;color:#FF6B8E}
+        form.inline label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}td form{display:inline}
         nav form{margin-top:18px;padding:0 10px}form.inline,form.login{display:flex;align-items:center}
         code{font-family:Menlo,Consolas,monospace;color:var(--t1)}
         """;

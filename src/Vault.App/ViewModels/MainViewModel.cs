@@ -51,6 +51,11 @@ public sealed partial class EntryRow(VaultEntry entry, string subtitle, RowMark 
     public bool IsReused => Mark == RowMark.Reused;
     public string? MarkTip { get; } = markTip;
     [ObservableProperty] public partial bool Selected { get; set; }
+    /// <summary>Chosen with others, to move or delete them together.</summary>
+    [ObservableProperty] public partial bool Checked { get; set; }
+    partial void OnCheckedChanged(bool value) => Owner?.CheckedChanged();
+    /// <summary>For screen readers, on the check box of the select mode.</summary>
+    public string CheckName => Loc.Instance.Format("Bulk_CheckRow", Title);
     public MainViewModel? Owner { get; init; }
     public bool HasUserName => Entry.UserName.Length > 0;
     public bool HasPassword => Entry.Password.Length > 0;
@@ -65,6 +70,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public VaultDatabase Database { get; private set; }
     public LeakService Leaks => _shell.Leaks;
+    internal ShellViewModel Shell => _shell;
     public AppSettings Settings => _shell.Settings;
 
     public MainViewModel(ShellViewModel shell, VaultDatabase db)
@@ -324,8 +330,177 @@ public sealed partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void SelectRow(EntryRow row)
     {
+        var (toggle, range) = (ClickToggle, ClickRange);
+        ClickToggle = ClickRange = false;
+        if (SelectMode || toggle) { ToggleChecked(row); return; }
+        if (range) { CheckRange(row); return; }
         if (!ConfirmLeaveEdit()) return;
+        ClearChecks();
         SelectRowCore(row);
+        _anchor = row;
+    }
+
+    // ------------------------------------------------------------ several rows at once
+
+    /// <summary>Set by the view from the click being made: Ctrl/Cmd adds or removes a row, Shift takes a range.</summary>
+    public bool ClickToggle { get; set; }
+    public bool ClickRange { get; set; }
+    private EntryRow? _anchor;
+
+    /// <summary>"Seleziona": check boxes on the rows, for who uses only the mouse or touch.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBulkBar))]
+    public partial bool SelectMode { get; set; }
+
+    public IReadOnlyList<EntryRow> CheckedRows => Rows.Where(r => r.Checked).ToList();
+    public int CheckedCount => Rows.Count(r => r.Checked);
+    public bool ShowBulkBar => CheckedCount >= 2 || (SelectMode && CheckedCount >= 1) || BulkBusy || BulkMessage is not null;
+    public string BulkText => Loc.Instance.Format(CheckedCount == 1 ? "Bulk_SelectedOne" : "Bulk_Selected", CheckedCount);
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowBulkBar))] public partial bool BulkBusy { get; private set; }
+    [ObservableProperty] public partial string? BulkProgress { get; private set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowBulkBar))] public partial string? BulkMessage { get; private set; }
+
+    internal void CheckedChanged()
+    {
+        OnPropertyChanged(nameof(CheckedCount));
+        OnPropertyChanged(nameof(BulkText));
+        OnPropertyChanged(nameof(ShowBulkBar));
+        MoveCheckedCommand.NotifyCanExecuteChanged();
+        DeleteCheckedCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ToggleChecked(EntryRow row)
+    {
+        // The row shown so far is the first of the selection, as in a file manager.
+        if (!SelectMode && CheckedCount == 0 && SelectedRow is { } shown && shown != row) shown.Checked = true;
+        row.Checked = !row.Checked;
+        _anchor = row;
+        BulkMessage = null;
+    }
+
+    private void CheckRange(EntryRow row)
+    {
+        var from = Rows.ToList().IndexOf(_anchor ?? SelectedRow ?? row);
+        var to = Rows.ToList().IndexOf(row);
+        if (from < 0) from = to;
+        foreach (var r in Rows.Skip(Math.Min(from, to)).Take(Math.Abs(to - from) + 1)) r.Checked = true;
+        BulkMessage = null;
+    }
+
+    [RelayCommand]
+    private void ToggleSelectMode()
+    {
+        SelectMode = !SelectMode;
+        if (!SelectMode) ClearChecks();
+    }
+
+    /// <summary>Ctrl/Cmd+A on the list: every row shown.</summary>
+    [RelayCommand]
+    private void CheckAll()
+    {
+        foreach (var r in Rows) r.Checked = true;
+        BulkMessage = null;
+    }
+
+    [RelayCommand]
+    private void ClearChecks()
+    {
+        foreach (var r in Rows.Where(r => r.Checked)) r.Checked = false;
+        BulkMessage = null;
+    }
+
+    [RelayCommand]
+    private void CloseBulk()
+    {
+        ClearChecks();
+        SelectMode = false;
+        BulkMessage = null;
+    }
+
+    private bool CanBulk() => CheckedCount > 0 && !BulkBusy && Editing is null;
+
+    /// <summary>The places the chosen items can go: personal, folders, the collections this user may write to.</summary>
+    internal IReadOnlyList<(VaultGroup Group, string Label)> BulkPlaces() =>
+        AllGroups().Where(g => Server is not { } sv || (sv.CanAddTo(g) && !sv.IsOrganizationGroup(g)))
+            .Select(g => (g, g.IsRoot ? Loc.Instance[IsServer ? "Bulk_Personal" : "Edit_NoFolder"] : PlacePath(g))).ToList();
+
+    private static string PlacePath(VaultGroup g)
+    {
+        var names = new List<string>();
+        for (var x = g; x is not null && !x.IsRoot; x = x.Parent) names.Insert(0, x.Name);
+        return string.Join(" › ", names);
+    }
+
+    /// <summary>"Sposta in…": the same places as the editor, then every chosen item there; what cannot go stays, with why.</summary>
+    [RelayCommand(CanExecute = nameof(CanBulk))]
+    private async Task MoveCheckedAsync()
+    {
+        var chosen = CheckedRows.Select(r => r.Entry).ToList();
+        var places = BulkPlaces();
+        var pick = await AskChoiceAsync(Loc.Instance.Format("Bulk_MoveWhere", chosen.Count), places.Select(p => p.Label).ToList(), Loc.Instance["Bulk_Move"]);
+        if (pick is not { } i) return;
+        await MoveEntriesAsync(chosen, places[i].Group);
+    }
+
+    internal async Task MoveEntriesAsync(IReadOnlyList<VaultEntry> chosen, VaultGroup target)
+    {
+        BulkBusy = true;
+        BulkMessage = null;
+        BulkProgress = Loc.Instance.Format("Bulk_Moving", 0, chosen.Count);
+        try
+        {
+            IReadOnlyList<MoveRefusal> refused;
+            if (Server is { } server)
+            {
+                var progress = new Progress<(int Done, int Total)>(p => BulkProgress = Loc.Instance.Format("Bulk_Moving", p.Done, p.Total));
+                var outcome = await server.MoveAsync(chosen, target, progress);
+                refused = outcome.NotMoved;
+            }
+            else
+            {
+                foreach (var e in chosen.Where(e => e.Group.Uuid != target.Uuid)) e.MoveTo(target);
+                refused = chosen.Where(e => e.Group.Uuid != target.Uuid).Select(e => new MoveRefusal(e, MoveSkip.NotAllowed, null)).ToList();
+            }
+            var movedCount = chosen.Count - refused.Count;
+            var notMoved = refused.Where(r => r.Reason != MoveSkip.AlreadyThere).ToList();
+            BulkMessage = notMoved.Count == 0
+                ? Loc.Instance.Format("Bulk_Moved", movedCount)
+                : Loc.Instance.Format("Bulk_MovedSome", movedCount, notMoved.Count,
+                    string.Join("; ", notMoved.GroupBy(r => r.Reason).Select(g => $"{ReasonText(g.Key)}: {string.Join(", ", g.Select(r => r.Entry.Title))}")));
+            foreach (var r in Rows) r.Checked = false;
+            await CommitAsync(SelectedRow?.Entry);
+        }
+        catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException)
+        {
+            BulkMessage = Loc.Instance.Format("Server_SaveFailed", e.Message);
+        }
+        catch (ObjectDisposedException) { } // locked meanwhile
+        finally { BulkBusy = false; BulkProgress = null; CheckedChanged(); }
+    }
+
+    private static string ReasonText(MoveSkip reason) => Loc.Instance[reason switch
+    {
+        MoveSkip.ReadOnly => "Bulk_WhyReadOnly",
+        MoveSkip.StaysInOrganization => "Bulk_WhyOrganization",
+        MoveSkip.NotAllowed => "Bulk_WhyNotAllowed",
+        MoveSkip.Offline => "Bulk_WhyOffline",
+        _ => "Bulk_WhyRefused",
+    }];
+
+    /// <summary>"Elimina": the chosen items go to the recycle bin; those this user cannot change stay.</summary>
+    [RelayCommand(CanExecute = nameof(CanBulk))]
+    private async Task DeleteCheckedAsync()
+    {
+        var chosen = CheckedRows.Select(r => r.Entry).ToList();
+        var allowed = chosen.Where(e => Server?.Rights(e) is not { CanEdit: false }).ToList();
+        if (!await AskAsync(Loc.Instance.Format("Bulk_ConfirmDelete", allowed.Count), Loc.Instance["Bulk_Delete"])) return;
+        foreach (var e in allowed) e.Delete();
+        var kept = chosen.Count - allowed.Count;
+        BulkMessage = kept == 0 ? Loc.Instance.Format("Bulk_Deleted", allowed.Count) : Loc.Instance.Format("Bulk_DeletedSome", allowed.Count, kept);
+        foreach (var r in Rows) r.Checked = false;
+        await CommitAsync(null);
+        LeaveVanishedNav();
+        CheckedChanged();
     }
 
     private void SelectRowCore(EntryRow? row)
@@ -720,6 +895,30 @@ public sealed partial class MainViewModel : ViewModelBase
     /// </summary>
     private readonly SemaphoreSlim _dialogs = new(1, 1);
     private bool _closed;
+
+    /// <summary>
+    /// After signing in to a server: tells when the organization's rule just enrolled this account in account recovery,
+    /// and offers it once when each member chooses.
+    /// </summary>
+    public async Task AfterServerSignInAsync()
+    {
+        if (Server is not { } server) return;
+        var account = server.Account;
+        foreach (var name in account.RecoveryEnrolledNow.ToList())
+            await AskAsync(Loc.Instance.Format("Recovery_EnrolledNotice", name), Loc.Instance["Recovery_Understood"]);
+        account.RecoveryEnrolledNow.Clear();
+        var settings = _shell.Settings;
+        foreach (var org in account.Orgs.Values.Where(o => o.IsConfirmed && o.RecoveryPolicy == 1 && !o.RecoveryEnrolled && o.RecoveryPublicKey is not null))
+        {
+            var key = $"{settings.ServerUrl}|{account.Email}|{org.Id}";
+            if (settings.RecoveryAsked.Contains(key)) continue;
+            settings.RecoveryAsked.Add(key);
+            settings.Save();
+            if (!await AskAsync(Loc.Instance.Format("Recovery_Offer", org.Name), Loc.Instance["Recovery_Join"])) continue;
+            try { await account.SetRecoveryAsync(org, true); }
+            catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException) { }
+        }
+    }
 
     public async Task<bool> AskAsync(string text, string button) => await AskCoreAsync(text, button, []) is not null;
 

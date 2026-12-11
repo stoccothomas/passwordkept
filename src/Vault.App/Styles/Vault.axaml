@@ -86,6 +86,12 @@
     <Setter Property="BorderBrush" Value="{StaticResource AccentTintBorder}"/>
     <Setter Property="BorderThickness" Value="1"/>
   </Style>
+  <!-- Several rows chosen together (to move or delete them at once) -->
+  <Style Selector="Border.row.checked">
+    <Setter Property="Background" Value="{StaticResource AccentTint}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource AccentTintBorder}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
   <!-- Field in the detail -->
   <Style Selector="TextBlock.flabel">
     <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>

@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
 #
 # pk-server: manages a Passwordkept Server installed by install.sh.
-#   status | logs [service] | start | stop | restart | update [version] | backup | restore <folder> [--yes]
+#   status | logs [service] | start | stop | restart | update [version] [--no-backup] | backup | restore <folder> [--yes]
 #   renew [--force] | token | uninstall [--purge] [--yes]
 set -euo pipefail
 
@@ -126,7 +126,24 @@ cmd_status() {
 }
 
 cmd_update() {
-  [ -n "${1:-}" ] && env_set PK_VERSION "$1"
+  local version="" backup=1 a
+  for a in "$@"; do
+    case "$a" in
+      --no-backup) backup=0 ;;
+      -*) die "opzione sconosciuta: $a" "unknown option: $a" ;;
+      *) version="$a" ;;
+    esac
+  done
+  # A copy of the data first: a new version may upgrade the database, and an update can be undone only from a copy.
+  if [ "$backup" = 1 ]; then
+    say "Prima dell'aggiornamento faccio una copia dei dati..." "Backing up the data before the update..."
+    # In a process of its own, so that any failing step of the copy stops it (and the update).
+    if ! "$0" backup; then
+      die "copia dei dati non riuscita: aggiornamento annullato, il server resta com'era. Per aggiornare senza copia: pk-server update --no-backup" \
+          "the backup failed: update cancelled, the server stays as it was. To update without a backup: pk-server update --no-backup"
+    fi
+  fi
+  [ -n "$version" ] && env_set PK_VERSION "$version"
   say "Scarico $(image)..." "Downloading $(image)..."
   if ! dc pull server; then
     docker image inspect "$(image)" >/dev/null 2>&1 || die "non riesco a scaricare $(image)." "cannot download $(image)."
@@ -140,9 +157,13 @@ cmd_backup() {
   local ts d vol
   ts=$(date +%Y%m%d-%H%M%S); d="$BACKUP_DIR/$ts"; vol="$(env_get PK_DATA_VOLUME)"
   mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"; mkdir -m 700 "$d"
-  dc exec -T db pg_dump -U passwordkept -Fc passwordkept > "$d/db.dump"
-  docker run --rm -v "$vol:/data:ro" --entrypoint tar "$(image)" czf - -C /data . > "$d/data.tar.gz"
-  tar czf "$d/config.tar.gz" -C / "${PK_DIR#/}/.env" "${PK_DIR#/}/certs" "${PK_ETC#/}" 2>/dev/null
+  # A copy that did not finish is not left among the good ones (a restore would take it).
+  if ! dc exec -T db pg_dump -U passwordkept -Fc passwordkept > "$d/db.dump" \
+     || ! docker run --rm -v "$vol:/data:ro" --entrypoint tar "$(image)" czf - -C /data . > "$d/data.tar.gz" \
+     || ! tar czf "$d/config.tar.gz" -C / "${PK_DIR#/}/.env" "${PK_DIR#/}/certs" "${PK_ETC#/}" 2>/dev/null; then
+    rm -rf "$d"
+    die "copia non riuscita (il database è acceso?)." "backup failed (is the database running?)."
+  fi
   chmod 600 "$d"/*
   say "Copia fatta: $d" "Backup made: $d"
   # Keep the newest BACKUP_KEEP
@@ -198,7 +219,7 @@ case "${1:-status}" in
   start) dc up -d; wait_healthy ;;
   stop) dc stop ;;
   restart) dc restart server; wait_healthy ;;
-  update) cmd_update "${2:-}" ;;
+  update) shift; cmd_update "$@" ;;
   backup) cmd_backup ;;
   restore) cmd_restore "${2:-}" ;;
   renew) cmd_renew ;;

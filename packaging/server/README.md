@@ -28,7 +28,7 @@ Run it again to update the files: settings, secrets and data are kept.
 ```
 sudo pk-server status        # containers, address, certificate, timers, last backup
 sudo pk-server logs          # log of the server (logs db for the database)
-sudo pk-server update [ver]  # newest image, or the version given (such as 0.3.10-test)
+sudo pk-server update [ver]  # backs up the data, then the newest image or the version given (such as 0.3.10-test); --no-backup skips the copy
 sudo pk-server backup        # database, data of the server and settings to /var/backups/passwordkept (last 14 kept)
 sudo pk-server restore DIR   # back to a backup
 sudo pk-server renew         # certificate: renewed when due, the server restarted if it changed

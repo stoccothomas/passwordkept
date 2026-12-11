@@ -85,7 +85,7 @@ app.UseAuthorization();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<VaultDb>();
-    Schema.Ensure(db);
+    Schema.Ensure(db, scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Vault.Server.Schema"));
     // Old log entries go, as the privacy rules want.
     db.Events.Where(e => e.Date < DateTime.UtcNow.AddDays(-settings.EventRetentionDays)).ExecuteDelete();
 }
@@ -95,6 +95,7 @@ VaultApi.Map(app);
 Organizations.Map(app);
 Misc.Map(app);
 PqKeys.Map(app);
+Recovery.Map(app);
 AdminConsole.Map(app);
 await app.RunAsync();
 return 0;
