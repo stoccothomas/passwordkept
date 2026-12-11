@@ -347,7 +347,7 @@
   "Bulk_DeletedSome": "Nel cestino: {0}. Rimasti {1}: in sola lettura per te.",
   "Update_Button": "Aggiorna",
   "Update_Available": "È disponibile Passwordkept {0}",
-  "Update_Confirm": "È disponibile Passwordkept {0} (ora hai la {1}). Apro il browser per scaricarla? Poi la installi tu: le tue password restano dove sono.",
+  "Update_Confirm": "C'è una versione nuova di Passwordkept: la {0}. Tu hai la {1}.\n\nVuoi scaricarla? Si apre la pagina di download nel browser. Le tue password non vengono toccate.",
   "Update_Download": "Scarica",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Controlla da solo se c'è una versione nuova",
