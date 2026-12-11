@@ -752,6 +752,8 @@
                 </StackPanel>
               </ToggleButton>
               <StackPanel Spacing="12" IsVisible="{Binding ShowOptions}">
+                <!-- The options of Passwordlisted: first the words, then the characters -->
+                <TextBlock Text="{l:T Gen_Words}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
                 <Grid ColumnDefinitions="Auto,*,40,Auto,Auto" ColumnSpacing="12">
                   <TextBlock Text="{l:T Gen_WordCount}" FontSize="13.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
                   <Slider Grid.Column="1" Minimum="4" Maximum="10" Value="{Binding WordCount}" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center"/>
@@ -759,16 +761,34 @@
                   <TextBlock Grid.Column="3" Text="{l:T Gen_Language}" FontSize="13.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
                   <ComboBox Grid.Column="4" ItemsSource="{Binding WordLanguages}" SelectedIndex="{Binding WordLanguageIndex}" MinWidth="120"/>
                 </Grid>
+                <WrapPanel ItemSpacing="18" LineSpacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{l:T Gen_Separator}" FontSize="13.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
+                    <ComboBox ItemsSource="{Binding Separators}" SelectedItem="{Binding Separator}" MinWidth="70" AutomationProperties.Name="{l:T Gen_Separator}"/>
+                  </StackPanel>
+                  <CheckBox IsChecked="{Binding Capitalize}" Content="{l:T Gen_Capitalize}"/>
+                  <CheckBox IsChecked="{Binding AddDigit}" Content="{l:T Gen_AddDigit}"/>
+                </WrapPanel>
+                <TextBlock Text="{l:T Gen_CharactersHeading}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,6,0,0"/>
                 <Grid ColumnDefinitions="Auto,*,40" ColumnSpacing="12">
                   <TextBlock Text="{l:T Gen_Length}" FontSize="13.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
                   <Slider Grid.Column="1" Minimum="15" Maximum="64" Value="{Binding Length}" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="2" Text="{Binding Length}" Classes="mono" Foreground="{StaticResource Accent}" VerticalAlignment="Center"/>
                 </Grid>
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                  <TextBlock Text="{l:T Gen_Symbols}" FontSize="13.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
-                  <TextBox Grid.Column="1" Classes="edit mono" Text="{Binding Symbols}"/>
+                <WrapPanel ItemSpacing="18" LineSpacing="6" IsEnabled="{Binding KindsEnabled}">
+                  <CheckBox IsChecked="{Binding UseUppercase}" Content="A-Z"/>
+                  <CheckBox IsChecked="{Binding UseLowercase}" Content="a-z"/>
+                  <CheckBox IsChecked="{Binding UseDigits}" Content="0-9"/>
+                </WrapPanel>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsEnabled="{Binding KindsEnabled}">
+                  <CheckBox IsChecked="{Binding UseSymbols}" Content="{l:T Gen_Symbols}" VerticalAlignment="Center"/>
+                  <TextBox Grid.Column="1" Classes="edit mono" Text="{Binding Symbols}" IsEnabled="{Binding UseSymbols}" AutomationProperties.Name="{l:T Gen_Symbols}"/>
+                  <Button Grid.Column="2" Theme="{StaticResource LinkButton}" Command="{Binding ResetSymbolsCommand}" Content="{l:T Gen_SymbolsReset}" FontSize="13"
+                          VerticalAlignment="Center" IsEnabled="{Binding UseSymbols}"/>
                 </Grid>
+                <CheckBox IsChecked="{Binding UseHex}" Content="{l:T Gen_Hex}"/>
                 <CheckBox IsChecked="{Binding ExcludeLookAlike}" Content="{l:T Gen_LookAlike}"/>
+                <TextBlock Text="{l:T Gen_KindsHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
               </StackPanel>
             </StackPanel>
           </Border>

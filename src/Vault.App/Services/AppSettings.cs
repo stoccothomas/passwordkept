@@ -109,7 +109,11 @@ public sealed class GeneratorOptions
     public bool Capitalize { get; set; }
     public bool AddDigit { get; set; }
     public int Length { get; set; } = 16;
+    public bool UseUppercase { get; set; } = true;
+    public bool UseLowercase { get; set; } = true;
+    public bool UseDigits { get; set; } = true;
     public bool UseSymbols { get; set; } = true;
+    public bool UseHex { get; set; }
     public string Symbols { get; set; } = Passwordlisted.Core.PasswordGenerator.Symbols;
     public bool ExcludeLookAlike { get; set; }
 }

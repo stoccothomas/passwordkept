@@ -40,8 +40,17 @@ public sealed partial class GeneratorViewModel : ObservableObject
         WordCount = Math.Clamp(o.WordCount, 4, 10);
         WordLanguageIndex = Math.Max(0, Array.IndexOf(WordListCodes, o.WordLanguage.Length > 0 ? o.WordLanguage : Loc.Instance.CurrentCode.Split('-')[0]));
         Length = Math.Clamp(o.Length, PasswordStrength.RecommendedLength, 64);
-        Symbols = o.Symbols;
+        Symbols = string.IsNullOrEmpty(o.Symbols) ? PasswordGenerator.Symbols : o.Symbols;
         ExcludeLookAlike = o.ExcludeLookAlike;
+        Separator = Separators.Contains(o.Separator) ? o.Separator : "-";
+        Capitalize = o.Capitalize;
+        AddDigit = o.AddDigit;
+        UseUppercase = o.UseUppercase;
+        UseLowercase = o.UseLowercase;
+        UseDigits = o.UseDigits;
+        UseSymbols = o.UseSymbols;
+        if (!UseUppercase && !UseLowercase && !UseDigits && !UseSymbols) UseLowercase = true;
+        UseHex = o.UseHex;
         Words = new GeneratedPassword(this, GeneratedKind.Words);
         Mixed = new GeneratedPassword(this, GeneratedKind.Mixed);
         NoSymbols = new GeneratedPassword(this, GeneratedKind.NoSymbols);
@@ -65,6 +74,53 @@ public sealed partial class GeneratorViewModel : ObservableObject
     [ObservableProperty] public partial bool ExcludeLookAlike { get; set; }
     [ObservableProperty] public partial bool ShowOptions { get; set; }
 
+    // Words: as in Passwordlisted
+    public IReadOnlyList<string> Separators { get; } = ["-", ".", "_", " "];
+    [ObservableProperty] public partial string Separator { get; set; } = "-";
+    [ObservableProperty] public partial bool Capitalize { get; set; }
+    [ObservableProperty] public partial bool AddDigit { get; set; }
+    partial void OnSeparatorChanged(string value) => Changed(() => Words.Generate());
+    partial void OnCapitalizeChanged(bool value) => Changed(() => Words.Generate());
+    partial void OnAddDigitChanged(bool value) => Changed(() => Words.Generate());
+
+    // "Va bene quasi ovunque": the kinds of character, or hexadecimal
+    [ObservableProperty] public partial bool UseUppercase { get; set; } = true;
+    [ObservableProperty] public partial bool UseLowercase { get; set; } = true;
+    [ObservableProperty] public partial bool UseDigits { get; set; } = true;
+    [ObservableProperty] public partial bool UseSymbols { get; set; } = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(KindsEnabled))]
+    public partial bool UseHex { get; set; }
+    /// <summary>Hexadecimal is a set of its own: the four kinds do not apply.</summary>
+    public bool KindsEnabled => !UseHex;
+    partial void OnUseUppercaseChanged(bool value) => KeepOneKind(value);
+    partial void OnUseLowercaseChanged(bool value) => KeepOneKind(value);
+    partial void OnUseDigitsChanged(bool value) => KeepOneKind(value);
+    partial void OnUseSymbolsChanged(bool value) => KeepOneKind(value);
+    partial void OnUseHexChanged(bool value) => Changed(() => Mixed.Generate());
+
+    /// <summary>At least one kind stays on: switching off the last one turns lowercase letters back on.</summary>
+    private void KeepOneKind(bool value)
+    {
+        if (!value && !UseUppercase && !UseLowercase && !UseDigits && !UseSymbols) UseLowercase = true;
+        else Changed(() => Mixed.Generate());
+    }
+
+    /// <summary>Back to the usual symbols.</summary>
+    [RelayCommand] private void ResetSymbols() => Symbols = PasswordGenerator.Symbols;
+
+    /// <summary>The kinds switched on; symbols count only while a usable one is left in the box.</summary>
+    private CharacterKinds MixedKinds
+    {
+        get
+        {
+            var kinds = (UseUppercase ? CharacterKinds.Uppercase : 0) | (UseLowercase ? CharacterKinds.Lowercase : 0) |
+                        (UseDigits ? CharacterKinds.Digits : 0) |
+                        (UseSymbols && PasswordGenerator.CleanSymbols(Symbols).Length > 0 ? CharacterKinds.Symbols : 0);
+            return kinds == CharacterKinds.None ? CharacterKinds.Lowercase : kinds;
+        }
+    }
+
     partial void OnWordCountChanged(int value) => Changed(() => Words.Generate());
     partial void OnWordLanguageIndexChanged(int value) => Changed(() => Words.Generate());
     partial void OnLengthChanged(int value) => Changed(() => { Mixed.Generate(); NoSymbols.Generate(); });
@@ -81,6 +137,14 @@ public sealed partial class GeneratorViewModel : ObservableObject
         o.Length = Length;
         o.Symbols = Symbols;
         o.ExcludeLookAlike = ExcludeLookAlike;
+        o.Separator = Separator;
+        o.Capitalize = Capitalize;
+        o.AddDigit = AddDigit;
+        o.UseUppercase = UseUppercase;
+        o.UseLowercase = UseLowercase;
+        o.UseDigits = UseDigits;
+        o.UseSymbols = UseSymbols;
+        o.UseHex = UseHex;
         _settings.Save();
     }
 
@@ -103,9 +167,10 @@ public sealed partial class GeneratorViewModel : ObservableObject
         {
             candidate = kind switch
             {
-                GeneratedKind.Words => PasswordGenerator.Words(WordList(WordListCodes[Math.Clamp(WordLanguageIndex, 0, WordListCodes.Length - 1)]), WordCount, "-"),
+                GeneratedKind.Words => PasswordGenerator.Words(WordList(WordListCodes[Math.Clamp(WordLanguageIndex, 0, WordListCodes.Length - 1)]), WordCount, Separator, Capitalize, AddDigit),
                 GeneratedKind.NoSymbols => PasswordGenerator.Characters(Length, CharacterKinds.All & ~CharacterKinds.Symbols, ExcludeLookAlike),
-                _ => PasswordGenerator.Characters(Length, CharacterKinds.All, ExcludeLookAlike, Symbols),
+                _ when UseHex => PasswordGenerator.Hex(Length),
+                _ => PasswordGenerator.Characters(Length, MixedKinds, ExcludeLookAlike, Symbols),
             };
             if (PasswordPatterns.Find(candidate).Kinds != PatternKind.None) continue;
             var issues = SecurityCheck.CheckOne(candidate, _leaks.Checker, out _);

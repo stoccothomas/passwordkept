@@ -159,6 +159,25 @@ main.Detail!.EditCommand.Execute(null);
 var edit = main.Editing!;
 edit.ShowGenerator = true;
 Shot("4-modifica-generatore");
+// The options of Passwordlisted: separator, capitals, a digit at the end, kinds of character, hexadecimal.
+{
+    var gen = edit.Generator;
+    gen.ShowOptions = true;
+    gen.Separator = "."; gen.Capitalize = true; gen.AddDigit = true; Pump();
+    var w = gen.Words.Password;
+    Check(w.Contains('.') && !w.Contains('-') && char.IsUpper(w[0]) && char.IsDigit(w[^1]), $"words with the options: {w}");
+    gen.UseSymbols = false; gen.UseUppercase = false; Pump();
+    Check(gen.Mixed.Password.All(ch => char.IsLower(ch) || char.IsDigit(ch)), $"kinds: {gen.Mixed.Password}");
+    gen.UseLowercase = false; gen.UseDigits = false; Pump();
+    Check(gen.UseLowercase, "the last kind switched off turns lowercase back on");
+    gen.UseHex = true; Pump();
+    Check(!gen.KindsEnabled && gen.Mixed.Password.All(Uri.IsHexDigit), $"hexadecimal: {gen.Mixed.Password}");
+    gen.Symbols = "#"; gen.ResetSymbolsCommand.Execute(null);
+    Check(gen.Symbols == Passwordlisted.Core.PasswordGenerator.Symbols, "Ripristina brings the usual symbols back");
+    Shot("4b-generatore-opzioni");
+    gen.UseHex = false; gen.UseUppercase = true; gen.UseDigits = true; gen.UseSymbols = true;
+    gen.Separator = "-"; gen.Capitalize = false; gen.AddDigit = false; gen.ShowOptions = false; Pump();
+}
 var generated = edit.Generator.Mixed.Password;
 edit.Generator.Mixed.UseCommand.Execute(null);
 Check(edit.Password == generated && !edit.ShowGenerator, "generated password used");
@@ -564,6 +583,7 @@ RunTask(() => main.CheckDiskAsync());
 Check(main.Rows.Any(r => r.Title == "Aggiunta da KeePassXC"), "account added by KeePassXC appears while open");
 } else Console.WriteLine("KeePassXC not installed: step skipped");
 // Auto-lock: not before the minutes set, then yes
+shell.Activity(); // the minutes count from the last use: the steps above take a while
 shell.LockIfIdle(DateTime.UtcNow.AddMinutes(4));
 Check(shell.CurrentPage is MainViewModel, "not locked after 4 minutes");
 // A page waiting for a passkey when the archive locks: it is told no, nothing stays waiting.
