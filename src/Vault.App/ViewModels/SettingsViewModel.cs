@@ -32,7 +32,32 @@ public sealed partial class SettingsViewModel : ObservableObject
         _recoveryLoading = true;
         RecoveryEnrolled = RecoveryOrg?.RecoveryEnrolled ?? false;
         _recoveryLoading = false;
+        Section = s_lastSection == SettingsSection.Account && !IsServer ? SettingsSection.General : s_lastSection;
     }
+
+    // The tabs: one subject at a time. The last one shown comes back while the program runs.
+    private static SettingsSection s_lastSection = SettingsSection.General;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OnGeneral), nameof(OnSecurity), nameof(OnAccount), nameof(OnImport), nameof(OnBrowser), nameof(SectionHelp))]
+    public partial SettingsSection Section { get; set; }
+
+    partial void OnSectionChanged(SettingsSection value) => s_lastSection = value;
+
+    public bool OnGeneral { get => Section == SettingsSection.General; set { if (value) Section = SettingsSection.General; } }
+    public bool OnSecurity { get => Section == SettingsSection.Security; set { if (value) Section = SettingsSection.Security; } }
+    public bool OnAccount { get => Section == SettingsSection.Account; set { if (value && IsServer) Section = SettingsSection.Account; } }
+    public bool OnImport { get => Section == SettingsSection.Import; set { if (value) Section = SettingsSection.Import; } }
+    public bool OnBrowser { get => Section == SettingsSection.Browser; set { if (value) Section = SettingsSection.Browser; } }
+
+    public string SectionHelp => Loc.Instance[Section switch
+    {
+        SettingsSection.Security => "SettingsTab_SecurityHelp",
+        SettingsSection.Account => "SettingsTab_AccountHelp",
+        SettingsSection.Import => "SettingsTab_ImportHelp",
+        SettingsSection.Browser => "SettingsTab_BrowserHelp",
+        _ => "SettingsTab_GeneralHelp",
+    }];
 
     public IReadOnlyList<LanguageInfo> Languages { get; } = [new LanguageInfo("", "Automatica / Auto"), .. Loc.Instance.Available];
 
@@ -41,7 +66,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial int ClearClipboardSeconds { get; set; }
     [ObservableProperty] public partial bool LockOnMinimize { get; set; }
 
-    partial void OnSelectedLanguageChanged(LanguageInfo value) { _shell.Settings.Language = value.Code; Loc.Instance.SetLanguage(value.Code); Save(); RenameTargets(); }
+    partial void OnSelectedLanguageChanged(LanguageInfo value) { _shell.Settings.Language = value.Code; Loc.Instance.SetLanguage(value.Code); Save(); RenameTargets(); OnPropertyChanged(nameof(SectionHelp)); }
     partial void OnAutoLockMinutesChanged(int value) { _shell.Settings.AutoLockMinutes = value; Save(); }
     partial void OnClearClipboardSecondsChanged(int value) { _shell.Settings.ClearClipboardSeconds = value; Save(); }
     partial void OnLockOnMinimizeChanged(bool value) { _shell.Settings.LockOnMinimize = value; Save(); }
@@ -386,3 +411,5 @@ public sealed record ImportTarget(string Name, VaultGroup? Group)
 }
 
 public sealed record BrowserLinkRow(string Name, string? Created, IAsyncRelayCommand Unlink);
+
+public enum SettingsSection { General, Security, Account, Import, Browser }

@@ -821,139 +821,171 @@
                 <c:StrokeIcon Data="{x:Static c:Icons.Close}" Stroke="{StaticResource Muted}" Width="16" Height="16"/>
               </Button>
             </Grid>
-            <Border Classes="card" Padding="20,8">
-              <StackPanel>
-                <Grid ColumnDefinitions="*,Auto" Margin="0,10">
-                  <TextBlock Text="{l:T Settings_Language}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
+            <!-- Sections: one subject at a time -->
+            <StackPanel Spacing="6">
+              <Grid>
+                <Border Height="1" Background="{StaticResource Border1}" VerticalAlignment="Bottom"/>
+                <WrapPanel AutomationProperties.Name="{l:T SettingsTab_Label}">
+                  <RadioButton Theme="{StaticResource TabButton}" GroupName="SettingsTabs" IsChecked="{Binding OnGeneral}" AutomationProperties.Name="{l:T SettingsTab_General}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{l:T SettingsTab_General}"/>
+                      <Ellipse Width="7" Height="7" Fill="{StaticResource Accent}" VerticalAlignment="Center" IsVisible="{Binding HasNewRelease}" ToolTip.Tip="{l:T SettingsTab_UpdateDot}"/>
+                    </StackPanel>
+                  </RadioButton>
+                  <RadioButton Theme="{StaticResource TabButton}" GroupName="SettingsTabs" IsChecked="{Binding OnSecurity}" Content="{l:T SettingsTab_Security}" AutomationProperties.Name="{l:T SettingsTab_Security}"/>
+                  <RadioButton Theme="{StaticResource TabButton}" GroupName="SettingsTabs" IsChecked="{Binding OnAccount}" IsVisible="{Binding IsServer}" Content="{l:T SettingsTab_Account}" AutomationProperties.Name="{l:T SettingsTab_Account}"/>
+                  <RadioButton Theme="{StaticResource TabButton}" GroupName="SettingsTabs" IsChecked="{Binding OnImport}" Content="{l:T SettingsTab_Import}" AutomationProperties.Name="{l:T SettingsTab_Import}"/>
+                  <RadioButton Theme="{StaticResource TabButton}" GroupName="SettingsTabs" IsChecked="{Binding OnBrowser}" Content="{l:T SettingsTab_Browser}" AutomationProperties.Name="{l:T SettingsTab_Browser}"/>
+                </WrapPanel>
+              </Grid>
+              <TextBlock Text="{Binding SectionHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </StackPanel>
+            <StackPanel Spacing="18" IsVisible="{Binding OnGeneral}">
+              <Border Classes="card" Padding="20,8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,10">
+                  <TextBlock Text="{l:T Settings_Language}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
                   <ComboBox Grid.Column="1" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" MinWidth="180" AutomationProperties.Name="{l:T Settings_Language}"/>
                 </Grid>
-                <Border Height="1" Background="{StaticResource Border1}"/>
-                <Grid ColumnDefinitions="*,Auto" Margin="0,10">
-                  <TextBlock Text="{l:T Settings_AutoLock}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
-                  <NumericUpDown Grid.Column="1" Value="{Binding AutoLockMinutes}" Minimum="0" Maximum="240" Increment="1" FormatString="0" Width="130" AutomationProperties.Name="{l:T Settings_AutoLock}"/>
-                </Grid>
-                <Border Height="1" Background="{StaticResource Border1}"/>
-                <Grid ColumnDefinitions="*,Auto" Margin="0,10">
-                  <TextBlock Text="{l:T Settings_Clipboard}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
-                  <NumericUpDown Grid.Column="1" Value="{Binding ClearClipboardSeconds}" Minimum="0" Maximum="600" Increment="5" FormatString="0" Width="130" AutomationProperties.Name="{l:T Settings_Clipboard}"/>
-                </Grid>
-                <Border Height="1" Background="{StaticResource Border1}"/>
-                <Grid ColumnDefinitions="*,Auto" Margin="0,10">
-                  <TextBlock Text="{l:T Settings_LockOnMinimize}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding LockOnMinimize}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Settings_LockOnMinimize}"/>
-                </Grid>
-              </StackPanel>
-            </Border>
-            <Border Classes="card" Padding="20">
-              <StackPanel Spacing="10">
-                <TextBlock Text="{Binding VersionText}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="{l:T Update_Auto}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckUpdates}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Update_Auto}"/>
-                </Grid>
-                <TextBlock Text="{l:T Update_AutoHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CheckUpdateNowCommand}" IsEnabled="{Binding !CheckingUpdate}" Content="{l:T Update_CheckNow}"/>
-                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding DownloadUpdateCommand}" IsVisible="{Binding HasNewRelease}" Content="{l:T Update_Download}"/>
+              </Border>
+              <Border Classes="card" Padding="20">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Settings_Program}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{Binding VersionText}" FontSize="13.5" Foreground="{StaticResource Text2}"/>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{l:T Update_Auto}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckUpdates}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Update_Auto}"/>
+                  </Grid>
+                  <TextBlock Text="{l:T Update_AutoHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CheckUpdateNowCommand}" IsEnabled="{Binding !CheckingUpdate}" Content="{l:T Update_CheckNow}"/>
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding DownloadUpdateCommand}" IsVisible="{Binding HasNewRelease}" Content="{l:T Update_Download}"/>
+                  </StackPanel>
+                  <TextBlock Text="{Binding UpdateMessage}" IsVisible="{Binding UpdateMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                 </StackPanel>
-                <TextBlock Text="{Binding UpdateMessage}" IsVisible="{Binding UpdateMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-              </StackPanel>
-            </Border>
-            <Border Classes="card" Padding="20" IsVisible="{Binding IsServer}">
-              <StackPanel Spacing="10">
-                <TextBlock Text="{l:T Settings_Name}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                <TextBlock Text="{l:T Settings_NameHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <TextBox Classes="edit" Text="{Binding DisplayName}" MaxLength="{Binding MaxNameLength}" PlaceholderText="{l:T Settings_NamePlaceholder}" AutomationProperties.Name="{l:T Settings_Name}"/>
-                <TextBlock Text="{Binding NameMessage}" IsVisible="{Binding NameMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <Button Theme="{StaticResource SecondaryButton}" Command="{Binding SaveNameCommand}" Content="{l:T Common_Save}" HorizontalAlignment="Left"/>
-              </StackPanel>
-            </Border>
-            <Border Classes="card" Padding="20" IsVisible="{Binding ShowRecovery}">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="{l:T Recovery_Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding RecoveryEnrolled}" IsEnabled="{Binding RecoveryChoosable}" OnContent="" OffContent=""
-                                AutomationProperties.Name="{l:T Recovery_Title}"/>
-                </Grid>
-                <TextBlock Text="{Binding RecoveryHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding RecoveryMessage}" IsVisible="{Binding RecoveryMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-              </StackPanel>
-            </Border>
-            <Border Classes="card" Padding="20" IsVisible="{Binding IsFile}">
-              <StackPanel Spacing="10">
-                <TextBlock Text="{l:T Settings_ChangePassword}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                <TextBox Classes="edit" Text="{Binding NewPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Password}"/>
-                <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}"/>
-                <TextBlock Text="{Binding KeyMessage}" IsVisible="{Binding KeyMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ChangePasswordCommand}" Content="{l:T Settings_ChangePasswordButton}" HorizontalAlignment="Left"/>
-              </StackPanel>
-            </Border>
-            <Border Classes="card" Padding="20">
-              <StackPanel Spacing="10">
-                <TextBlock Text="{l:T Import_Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                <TextBlock Text="{l:T Import_Help}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding IsServer}">
-                  <TextBlock Text="{l:T Import_Into}" FontSize="13.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
-                  <ComboBox Grid.Column="1" ItemsSource="{Binding ImportTargets}" SelectedItem="{Binding SelectedTarget}" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:T Import_Into}"/>
-                </Grid>
-                <WrapPanel ItemSpacing="8" LineSpacing="8" IsEnabled="{Binding !Importing}">
-                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportKeePassCommand}" Content="{l:T Import_KeePass}"/>
-                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportOnePasswordCommand}" Content="{l:T Import_OnePassword}"/>
-                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportBrowserCommand}" Content="{l:T Import_Browser}"/>
-                </WrapPanel>
-                <StackPanel Spacing="8" IsVisible="{Binding AskKeePassPassword}" IsEnabled="{Binding !Importing}">
-                  <TextBlock Text="{l:T Import_KeePassPassword}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-                  <TextBox Classes="edit" Text="{Binding KeePassPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Import_KeePassPassword}">
-                    <TextBox.KeyBindings>
-                      <KeyBinding Gesture="Enter" Command="{Binding ImportKeePassArchiveCommand}"/>
-                    </TextBox.KeyBindings>
-                  </TextBox>
-                  <WrapPanel ItemSpacing="8" LineSpacing="8">
-                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportKeePassArchiveCommand}" Content="{l:T Import_VaultOpen}"/>
-                    <Button Theme="{StaticResource PlainButton}" Command="{Binding ChooseKeePassKeyFileCommand}" Content="{Binding KeePassKeyFileName}"/>
-                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CancelKeePassCommand}" Content="{l:T Common_Cancel}"/>
+              </Border>
+              <TextBlock Text="{l:T Attribution}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Spacing="18" IsVisible="{Binding OnSecurity}">
+              <Border Classes="card" Padding="20,8">
+                <StackPanel>
+                  <TextBlock Text="{l:T Settings_Locking}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" Margin="0,10,0,0"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,10">
+                    <TextBlock Text="{l:T Settings_AutoLock}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <NumericUpDown Grid.Column="1" Value="{Binding AutoLockMinutes}" Minimum="0" Maximum="240" Increment="1" FormatString="0" Width="130" AutomationProperties.Name="{l:T Settings_AutoLock}"/>
+                  </Grid>
+                  <Border Height="1" Background="{StaticResource Border1}"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,10">
+                    <TextBlock Text="{l:T Settings_Clipboard}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <NumericUpDown Grid.Column="1" Value="{Binding ClearClipboardSeconds}" Minimum="0" Maximum="600" Increment="5" FormatString="0" Width="130" AutomationProperties.Name="{l:T Settings_Clipboard}"/>
+                  </Grid>
+                  <Border Height="1" Background="{StaticResource Border1}"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,10">
+                    <TextBlock Text="{l:T Settings_LockOnMinimize}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding LockOnMinimize}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Settings_LockOnMinimize}"/>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Padding="20" IsVisible="{Binding IsFile}">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Settings_ChangePassword}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBox Classes="edit" Text="{Binding NewPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Password}"/>
+                  <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}"/>
+                  <TextBlock Text="{Binding KeyMessage}" IsVisible="{Binding KeyMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ChangePasswordCommand}" Content="{l:T Settings_ChangePasswordButton}" HorizontalAlignment="Left"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <StackPanel Spacing="18" IsVisible="{Binding OnAccount}">
+              <Border Classes="card" Padding="20" IsVisible="{Binding IsServer}">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Settings_Name}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Settings_NameHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <TextBox Classes="edit" Text="{Binding DisplayName}" MaxLength="{Binding MaxNameLength}" PlaceholderText="{l:T Settings_NamePlaceholder}" AutomationProperties.Name="{l:T Settings_Name}"/>
+                  <TextBlock Text="{Binding NameMessage}" IsVisible="{Binding NameMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding SaveNameCommand}" Content="{l:T Common_Save}" HorizontalAlignment="Left"/>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Padding="20" IsVisible="{Binding ShowRecovery}">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{l:T Recovery_Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding RecoveryEnrolled}" IsEnabled="{Binding RecoveryChoosable}" OnContent="" OffContent=""
+                                  AutomationProperties.Name="{l:T Recovery_Title}"/>
+                  </Grid>
+                  <TextBlock Text="{Binding RecoveryHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding RecoveryMessage}" IsVisible="{Binding RecoveryMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <StackPanel Spacing="18" IsVisible="{Binding OnImport}">
+              <Border Classes="card" Padding="20">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Import_Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Import_Help}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding IsServer}">
+                    <TextBlock Text="{l:T Import_Into}" FontSize="13.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding ImportTargets}" SelectedItem="{Binding SelectedTarget}" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:T Import_Into}"/>
+                  </Grid>
+                  <WrapPanel ItemSpacing="8" LineSpacing="8" IsEnabled="{Binding !Importing}">
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportKeePassCommand}" Content="{l:T Import_KeePass}"/>
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportOnePasswordCommand}" Content="{l:T Import_OnePassword}"/>
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportBrowserCommand}" Content="{l:T Import_Browser}"/>
                   </WrapPanel>
+                  <StackPanel Spacing="8" IsVisible="{Binding AskKeePassPassword}" IsEnabled="{Binding !Importing}">
+                    <TextBlock Text="{l:T Import_KeePassPassword}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                    <TextBox Classes="edit" Text="{Binding KeePassPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Import_KeePassPassword}">
+                      <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding ImportKeePassArchiveCommand}"/>
+                      </TextBox.KeyBindings>
+                    </TextBox>
+                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                      <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportKeePassArchiveCommand}" Content="{l:T Import_VaultOpen}"/>
+                      <Button Theme="{StaticResource PlainButton}" Command="{Binding ChooseKeePassKeyFileCommand}" Content="{Binding KeePassKeyFileName}"/>
+                      <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CancelKeePassCommand}" Content="{l:T Common_Cancel}"/>
+                    </WrapPanel>
+                  </StackPanel>
+                  <StackPanel Spacing="8" IsVisible="{Binding AskOpVaultPassword}" IsEnabled="{Binding !Importing}">
+                    <TextBlock Text="{l:T Import_VaultPassword}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                    <TextBox Classes="edit" Text="{Binding OpVaultPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Import_VaultPassword}">
+                      <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding ImportOpVaultCommand}"/>
+                      </TextBox.KeyBindings>
+                    </TextBox>
+                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                      <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportOpVaultCommand}" Content="{l:T Import_VaultOpen}"/>
+                      <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CancelOpVaultCommand}" Content="{l:T Common_Cancel}"/>
+                    </WrapPanel>
+                  </StackPanel>
+                  <TextBlock Text="{Binding ImportMessage}" IsVisible="{Binding ImportMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                 </StackPanel>
-                <StackPanel Spacing="8" IsVisible="{Binding AskOpVaultPassword}" IsEnabled="{Binding !Importing}">
-                  <TextBlock Text="{l:T Import_VaultPassword}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-                  <TextBox Classes="edit" Text="{Binding OpVaultPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Import_VaultPassword}">
-                    <TextBox.KeyBindings>
-                      <KeyBinding Gesture="Enter" Command="{Binding ImportOpVaultCommand}"/>
-                    </TextBox.KeyBindings>
-                  </TextBox>
-                  <WrapPanel ItemSpacing="8" LineSpacing="8">
-                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ImportOpVaultCommand}" Content="{l:T Import_VaultOpen}"/>
-                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CancelOpVaultCommand}" Content="{l:T Common_Cancel}"/>
-                  </WrapPanel>
+              </Border>
+            </StackPanel>
+            <StackPanel Spacing="18" IsVisible="{Binding OnBrowser}">
+              <Border Classes="card" Padding="20">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{l:T Browser_Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding BrowserIntegration}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Browser_Title}"/>
+                  </Grid>
+                  <TextBlock Text="{l:T Browser_Help}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{l:T Browser_OtherProgram}" IsVisible="{Binding OtherProgram}" FontSize="13" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding Links}" IsVisible="{Binding HasLinks}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:BrowserLinkRow">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                          <StackPanel Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
+                            <TextBlock Text="{Binding Created}" FontSize="12" Foreground="{StaticResource Muted2}" IsVisible="{Binding Created, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                          </StackPanel>
+                          <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding Unlink}" Content="{l:T Browser_Unlink}" FontSize="13"/>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
-                <TextBlock Text="{Binding ImportMessage}" IsVisible="{Binding ImportMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-              </StackPanel>
-            </Border>
-            <Border Classes="card" Padding="20">
-              <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="{l:T Browser_Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding BrowserIntegration}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Browser_Title}"/>
-                </Grid>
-                <TextBlock Text="{l:T Browser_Help}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <TextBlock Text="{l:T Browser_OtherProgram}" IsVisible="{Binding OtherProgram}" FontSize="13" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
-                <ItemsControl ItemsSource="{Binding Links}" IsVisible="{Binding HasLinks}">
-                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:BrowserLinkRow">
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                        <StackPanel Spacing="1" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
-                          <TextBlock Text="{Binding Created}" FontSize="12" Foreground="{StaticResource Muted2}" IsVisible="{Binding Created, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding Unlink}" Content="{l:T Browser_Unlink}" FontSize="13"/>
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
-            <TextBlock Text="{l:T Attribution}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+              </Border>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </Border>

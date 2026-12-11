@@ -350,5 +350,19 @@
   "Update_CheckNow": "Proveri ažuriranja",
   "Update_Checking": "Provera u toku…",
   "Update_UpToDate": "Passwordkept {0} je ažuran.",
-  "Update_Failed": "Provera nije moguća: GitHub ne odgovara ili nema veze."
+  "Update_Failed": "Provera nije moguća: GitHub ne odgovara ili nema veze.",
+  "SettingsTab_General": "Opšte",
+  "SettingsTab_Security": "Bezbednost",
+  "SettingsTab_Account": "Nalog",
+  "SettingsTab_Import": "Uvoz",
+  "SettingsTab_Browser": "Pregledač",
+  "SettingsTab_Label": "Odeljci podešavanja",
+  "SettingsTab_GeneralHelp": "Jezik i verzija programa.",
+  "SettingsTab_SecurityHelp": "Kada se Passwordkept zaključava i koliko dugo ostaju kopirane lozinke.",
+  "SettingsTab_AccountHelp": "Kako te kolege vide i oporavak naloga.",
+  "SettingsTab_ImportHelp": "Prenesi lozinke iz KeePass-a, 1Password-a ili pregledača.",
+  "SettingsTab_BrowserHelp": "Popunjavanje lozinki na veb stranicama.",
+  "Settings_Program": "Verzija i ažuriranja",
+  "Settings_Locking": "Zaključavanje i privremena memorija",
+  "SettingsTab_UpdateDot": "Dostupna je nova verzija"
 }

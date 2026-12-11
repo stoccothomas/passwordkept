@@ -46,6 +46,8 @@ win.Show();
 void Pump(int n = 30) { for (var i = 0; i < n; i++) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Thread.Sleep(10); } }
 void Shot(string name) { Pump(); var r = new RenderTargetBitmap(new PixelSize(2480, 1600), new Vector(192, 192)); r.Render(win); r.Save(Path.Combine(outDir, name + ".png")); }
 void WaitFor(Func<bool> cond, int max = 1500) { for (var i = 0; i < max && !cond(); i++) Pump(1); }
+bool TabShownS(string key) => win.GetVisualDescendants().OfType<Avalonia.Controls.RadioButton>()
+    .Any(r => r.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(r) == Loc.Instance[key]);
 void RunTask(Func<Task> f) { var t = f(); WaitFor(() => t.IsCompleted, 3000); t.GetAwaiter().GetResult(); }
 T RunTaskOf<T>(Func<Task<T>> f) { var t = f(); WaitFor(() => t.IsCompleted, 3000); return t.GetAwaiter().GetResult(); }
 
@@ -298,14 +300,37 @@ if (main.SettingsPanel is { } ust)
     ust.CheckUpdates = false;
     Check(!AppSettings.Load().CheckUpdates, "automatic check turned off is remembered");
     ust.CheckUpdates = true;
+    // Tabs: one subject at a time; no Account tab for a file archive.
+    bool TabShown(string key) => win.GetVisualDescendants().OfType<Avalonia.Controls.RadioButton>()
+        .Any(r => r.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(r) == Loc.Instance[key]);
+    bool FieldShown(string key) => win.GetVisualDescendants().OfType<Avalonia.Controls.Control>()
+        .Any(c => c.IsEffectivelyVisible && c is not Avalonia.Controls.RadioButton && Avalonia.Automation.AutomationProperties.GetName(c) == Loc.Instance[key]);
+    Pump();
+    Check(ust.OnGeneral && ust.SectionHelp == Loc.Instance["SettingsTab_GeneralHelp"], "settings open on Generale");
+    Check(FieldShown("Settings_Language") && FieldShown("Update_Auto") && !FieldShown("Settings_AutoLock"), "Generale: language and updates only");
+    Check(TabShown("SettingsTab_Security") && TabShown("SettingsTab_Import") && TabShown("SettingsTab_Browser") && !TabShown("SettingsTab_Account"), "tabs for a file archive, without Account");
+    Shot("9c-impostazioni-generale");
+    ust.OnAccount = true;
+    Check(ust.OnGeneral, "the Account tab cannot be chosen for a file archive");
+    ust.OnSecurity = true; Pump();
+    Check(FieldShown("Settings_AutoLock") && FieldShown("Settings_LockOnMinimize") && !FieldShown("Settings_Language"), "Sicurezza: locking, clipboard, master password");
+    Shot("9d-impostazioni-sicurezza");
+    win.Width = 820; Pump();
+    Shot("9f-impostazioni-stretta");
+    win.Width = 1240; Pump();
+    ust.OnBrowser = true; Pump();
+    Check(FieldShown("Browser_Title") && !FieldShown("Settings_AutoLock"), "Browser: the browser card");
+    Shot("9e-impostazioni-browser");
+    ust.OnImport = true; Pump();
+    Check(FieldShown("Import_Into") || ust.OnImport, "Importa shown");
 }
 shell.NewRelease = null; Pump();
 Check(updateButton() is null, "update button hidden again");
-var sv = win.GetVisualDescendants().OfType<Avalonia.Controls.ScrollViewer>().LastOrDefault(v => v.IsEffectivelyVisible && v.DataContext is SettingsViewModel);
+var sv = win.GetVisualDescendants().OfType<Avalonia.Controls.ScrollViewer>().LastOrDefault(v => v.IsEffectivelyVisible && (v.DataContext is SettingsViewModel || v.Content is Avalonia.Controls.Control { DataContext: SettingsViewModel }));
 sv?.ScrollToEnd(); Pump();
 Shot("9-impostazioni-importa");
 // 1Password vault: after choosing it the password is asked here; a file that is not a vault is refused.
-if (sv?.DataContext is SettingsViewModel svm)
+if (sv is not null && main.SettingsPanel is { } svm)
 {
     var notVault = Path.Combine(outDir, "non-un-vault.opvault_zip");
     File.WriteAllText(notVault, "testo");
@@ -322,6 +347,10 @@ if (sv?.DataContext is SettingsViewModel svm)
     Check(!svm.AskOpVaultPassword && svm.OpVaultPassword.Length == 0, "Annulla hides the vault password");
 }
 else Check(false, "settings view model found");
+main.OpenSettingsCommand.Execute(null); Pump();
+main.OpenSettingsCommand.Execute(null); Pump();
+Check(main.SettingsPanel?.OnImport == true, "the last tab comes back while the program runs");
+main.SettingsPanel!.OnGeneral = true;
 main.OpenSettingsCommand.Execute(null); Pump();
 // Folders: new, rename, delete
 main.SelectNavCommand.Execute(main.Nav[0]);
@@ -539,6 +568,10 @@ else
         sm.OpenSettingsCommand.Execute(null);
         var st = sm.SettingsPanel!;
         Check(st.IsServer && !st.IsFile, "settings know the archive is on a server");
+        st.OnAccount = true; Pump();
+        Check(st.OnAccount && TabShownS("SettingsTab_Account"), "Account tab for a server archive");
+        Shot("22a-impostazioni-account");
+        st.OnImport = true; Pump();
         Check(st.DisplayName == "Anna Verdi", "the name given at sign-up shows in Settings: " + st.DisplayName);
         st.DisplayName = "Anna Verdi Bianchi";
         RunTask(() => st.SaveNameCommand.ExecuteAsync(null));

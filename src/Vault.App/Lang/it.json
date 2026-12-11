@@ -350,5 +350,19 @@
   "Update_CheckNow": "Controlla aggiornamenti",
   "Update_Checking": "Controllo in corso…",
   "Update_UpToDate": "Passwordkept {0} è aggiornato.",
-  "Update_Failed": "Non riesco a controllare: GitHub non risponde o manca la connessione."
+  "Update_Failed": "Non riesco a controllare: GitHub non risponde o manca la connessione.",
+  "SettingsTab_General": "Generale",
+  "SettingsTab_Security": "Sicurezza",
+  "SettingsTab_Account": "Account",
+  "SettingsTab_Import": "Importa",
+  "SettingsTab_Browser": "Browser",
+  "SettingsTab_Label": "Sezioni delle impostazioni",
+  "SettingsTab_GeneralHelp": "Lingua e versione del programma.",
+  "SettingsTab_SecurityHelp": "Quando Passwordkept si blocca e quanto restano le password copiate.",
+  "SettingsTab_AccountHelp": "Come ti vedono i colleghi e il recupero dell'account.",
+  "SettingsTab_ImportHelp": "Porta qui le password da KeePass, 1Password o dal browser.",
+  "SettingsTab_BrowserHelp": "La compilazione delle password nelle pagine web.",
+  "Settings_Program": "Versione e aggiornamenti",
+  "Settings_Locking": "Blocco e appunti",
+  "SettingsTab_UpdateDot": "C'è una versione nuova"
 }

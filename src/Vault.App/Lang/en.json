@@ -350,5 +350,19 @@
   "Update_CheckNow": "Check for updates",
   "Update_Checking": "Checking…",
   "Update_UpToDate": "Passwordkept {0} is up to date.",
-  "Update_Failed": "Cannot check: GitHub does not answer or there is no connection."
+  "Update_Failed": "Cannot check: GitHub does not answer or there is no connection.",
+  "SettingsTab_General": "General",
+  "SettingsTab_Security": "Security",
+  "SettingsTab_Account": "Account",
+  "SettingsTab_Import": "Import",
+  "SettingsTab_Browser": "Browser",
+  "SettingsTab_Label": "Settings sections",
+  "SettingsTab_GeneralHelp": "Language and program version.",
+  "SettingsTab_SecurityHelp": "When Passwordkept locks and how long copied passwords stay.",
+  "SettingsTab_AccountHelp": "How colleagues see you, and account recovery.",
+  "SettingsTab_ImportHelp": "Bring in passwords from KeePass, 1Password or the browser.",
+  "SettingsTab_BrowserHelp": "Filling in passwords on web pages.",
+  "Settings_Program": "Version and updates",
+  "Settings_Locking": "Locking and clipboard",
+  "SettingsTab_UpdateDot": "A new version is available"
 }
