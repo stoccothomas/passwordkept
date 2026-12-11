@@ -689,6 +689,53 @@ else
         Check(mm.Rows.Any(r => r.Title == "Fornitore") && !mm.Nav.Any(n => n.Label == "Fornitori"), "imported account straight into the collection, seen by the colleague");
         shell.Lock();
 
+        // Exit list: Anna opens Marco's. He opened the reserved "Banca aziendale" (logged) and his device received Clienti.
+        var sx = (UnlockViewModel)shell.CurrentPage;
+        sx.ServerEmail = "anna@esempio.it"; sx.Password = spw;
+        sx.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!sx.IsBusy && sx.Error is not null), 3000);
+        var xm = (MainViewModel)shell.CurrentPage;
+        xm.OpenCompanyCommand.Execute(null);
+        var xco = xm.CompanyPanel!;
+        WaitFor(() => !xco.Busy && xco.Members.Count > 1);
+        var marcoX = xco.Members.First(m => m.Email == "marco@esempio.it");
+        Check(marcoX.CanExitList && !xco.Members.First(m => m.IsOwner).CanExitList, "exit list offered for the colleague, not for oneself");
+        RunTask(() => marcoX.ExitListCommand.ExecuteAsync(null));
+        var xl = xco.ExitPanel!;
+        WaitFor(() => !xl.Busy && xl.List is not null, 3000);
+        Check(!xco.ShowPage && xl.List is not null, "the exit list takes the place of the page: " + xl.Message);
+        Check(xl.StillActive && xl.Title == "Marco Rossi", "still active: told to disable first; named: " + xl.Title);
+        Check(xl.Opened.Any(r => r.Title == "Banca aziendale"), "the reserved item Marco opened comes first: " + string.Join(", ", xl.Opened.Select(r => r.Title)));
+        Check(xl.Received.Any(r => r.Title == "Gestionale") && xl.Received.Any(r => r.Title == "Fornitore"), "the normal items reached his devices: " + string.Join(", ", xl.Received.Select(r => r.Title)));
+        Check(xl.Received.All(r => r.StatusText == Loc.Instance["Exit_StatusToChange"]), "nothing changed yet");
+        Check(!ExitListViewModel.Csv(xl.List!).Contains("pw-gestionale") && ExitListViewModel.Csv(xl.List!).Contains("Gestionale"), "CSV with titles, without passwords");
+        Shot("31-elenco-uscita");
+        // A tick by hand, kept on the server; "solo da cambiare" hides it.
+        var forn = xl.Received.First(r => r.Title == "Fornitore");
+        forn.Marked = true;
+        WaitFor(() => false, 300);
+        Check(xl.List!.Items.Single(i => i.Entry.Title == "Fornitore").Marked, "ticked by hand: " + xl.Message);
+        xl.OnlyToChange = true;
+        Check(xl.Received.All(r => r.Title != "Fornitore") && xl.Received.Any(r => r.Title == "Gestionale"), "only to change: the ticked one is hidden");
+        xl.OnlyToChange = false;
+        // "Apri": the item to change, the page set aside; back from "Azienda" the list knows it was changed.
+        xl.Received.First(r => r.Title == "Gestionale").OpenCommand.Execute(null); Pump();
+        Check(xm.CompanyPanel is null && xm.Editing is not null && xm.SelectedRow?.Title == "Gestionale", "the item opens ready to be changed");
+        xm.Editing!.Password = "pw-gestionale-nuova-2026";
+        RunTask(() => xm.Editing!.SaveCommand.ExecuteAsync(null));
+        WaitFor(() => false, 200);
+        Check(xm.SaveError is null, "changed and saved: " + xm.SaveError);
+        xm.OpenCompanyCommand.Execute(null);
+        Check(xm.CompanyPanel == xco && xco.ExitPanel == xl, "\"Azienda\" brings back the exit list");
+        WaitFor(() => !xl.Busy && xl.Received.Any(r => r.Title == "Gestionale" && r.AutoChanged), 3000);
+        Check(xl.Received.Any(r => r.Title == "Gestionale" && r.AutoChanged), "changed after the list was opened: done by itself");
+        Check(xl.Received.All(r => r.Title != "Fornitore" || r.Marked), "the tick is still there after reading again");
+        Shot("31b-elenco-uscita-cambiata");
+        xl.BackCommand.Execute(null);
+        Check(xco.ShowPage, "back to the company page");
+        xco.CloseCommand.Execute(null);
+        shell.Lock();
+
         // Luca, invited only from the console: the organization exists, he is not offered to create another.
         RunTask(() => Invite("luca@esempio.it"));
         RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "luca@esempio.it", spw + "-luca", null));

@@ -65,6 +65,10 @@ public sealed partial class MemberRow : ObservableObject
     [ObservableProperty] public partial bool Expanded { get; set; }
 
     [RelayCommand] private void ToggleExpanded() => Expanded = !Expanded;
+    /// <summary>The exit list: for every member who had the keys, except this user.</summary>
+    public bool CanExitList => Member.Status == 2 && Member.UserId != _owner.MyUserId;
+    public string ExitListName => Loc.Instance.Format("Exit_OpenFor", Title);
+    [RelayCommand] private Task ExitListAsync() => _owner.OpenExitListAsync(Member.Id, Title);
     [RelayCommand] private Task<bool> ConfirmAsync() => _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member), "Company_Confirmed");
     // The role is changed only between user and administrator: an owner or a manager (set by a Bitwarden app) keeps theirs.
     private int Role => IsAdmin ? (Member.Type is 0 or 1 ? Member.Type : 1) : (Member.Type == 3 ? 3 : 2);
@@ -171,6 +175,16 @@ public sealed partial class CollectionRow : ObservableObject
 
     /// <summary>Shown as it is now on the server.</summary>
     internal void Reset(bool value) => Reserved = value;
+}
+
+/// <summary>A member who left: their exit list stays available.</summary>
+public sealed partial class FormerRow(CompanyViewModel owner, FormerMember member)
+{
+    public FormerMember Member { get; } = member;
+    public string Title => string.IsNullOrWhiteSpace(Member.Name) ? Member.Email : Member.Name!;
+    public string Detail => Member.Ended is { } d ? Loc.Instance.Format("Exit_LeftOn", Member.Email, d.ToLocalTime().ToString("d", Loc.Instance.Culture)) : Member.Email;
+    public string ExitListName => Loc.Instance.Format("Exit_OpenFor", Title);
+    [RelayCommand] private Task ExitListAsync() => owner.OpenExitListAsync(Member.Id, Title);
 }
 
 /// <summary>
@@ -322,6 +336,26 @@ public sealed partial class CompanyViewModel : ObservableObject
     public string? MyFingerprint => _server.Account.PqPublicKey is { } k && !IsOwner && Org is null ? Loc.Instance.Format("Company_YourFingerprint", ServerAccount.Fingerprint(k)) : null;
 
     public ObservableCollection<MemberRow> Members { get; } = [];
+    public ObservableCollection<FormerRow> FormerMembers { get; } = [];
+    public bool HasFormerMembers => FormerMembers.Count > 0;
+
+    /// <summary>The exit list being shown, in place of the rest of the page.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPage))]
+    public partial ExitListViewModel? ExitPanel { get; private set; }
+    public bool ShowPage => ExitPanel is null;
+
+    internal async Task OpenExitListAsync(Guid memberId, string title)
+    {
+        if (Org is not { } org) return;
+        ExitPanel = new ExitListViewModel(this, _server, _admin, org, memberId, title);
+        await ExitPanel.LoadAsync();
+    }
+
+    internal void CloseExitList() => ExitPanel = null;
+
+    /// <summary>Back on the page after changing an item: the list is read again.</summary>
+    internal Task ResumeAsync() => ExitPanel?.LoadAsync() ?? Task.CompletedTask;
 
     /// <summary>Something typed here and not sent yet: leaving the page would lose it.</summary>
     public bool HasUnsavedInput =>
@@ -364,6 +398,8 @@ public sealed partial class CompanyViewModel : ObservableObject
                 var members = await _admin.MembersAsync(Org!);
                 Members.Clear();
                 foreach (var m in members) Members.Add(new MemberRow(this, m, manageable));
+                FormerMembers.Clear();
+                foreach (var f in await _admin.FormerMembersAsync(Org!)) FormerMembers.Add(new FormerRow(this, f));
                 InvitePicks.Clear();
                 foreach (var c in manageable) InvitePicks.Add(new CollectionPick(c.Id, c.Name, c.Reserved));
             }

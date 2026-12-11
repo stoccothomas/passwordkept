@@ -1059,7 +1059,34 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (Server is not { } s) return;
         SettingsPanel = null;
-        CompanyPanel = CompanyPanel is null ? new CompanyViewModel(this, s) : null;
+        if (CompanyPanel is not null) { CompanyPanel = null; return; }
+        // Back from an item opened in an exit list: the same page, the list read again.
+        if (_parkedCompany is { } parked)
+        {
+            _parkedCompany = null;
+            CompanyPanel = parked;
+            _ = parked.ResumeAsync();
+            return;
+        }
+        CompanyPanel = new CompanyViewModel(this, s);
+    }
+
+    /// <summary>The company page set aside while an item of an exit list is changed: "Azienda" brings it back.</summary>
+    private CompanyViewModel? _parkedCompany;
+
+    /// <summary>An item of an exit list: shown in the whole list, its editor open, the company page set aside.</summary>
+    internal void OpenFromExitList(VaultEntry entry)
+    {
+        _parkedCompany = CompanyPanel;
+        CompanyPanel = null;
+        SettingsPanel = null;
+        Editing = null;
+        var all = Nav.First(n => n.Kind == NavKind.All);
+        foreach (var n in Nav) n.Selected = n == all;
+        CurrentNav = all;
+        if (Search.Length > 0) Search = "";
+        RefreshList(entry.Uuid);
+        if (SelectedRow?.Entry.Uuid == entry.Uuid && Server?.Rights(entry) is not { CanEdit: false }) Edit(entry);
     }
 
     public void CloseCompany() => CompanyPanel = null;

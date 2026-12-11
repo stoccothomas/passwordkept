@@ -169,6 +169,7 @@ public static class Organizations
             if (ou is null) return Results.NotFound();
             if (ou.Type == OrgUserType.Owner && await db.OrgUsers.CountAsync(o => o.OrganizationId == orgId && o.Type == OrgUserType.Owner && o.Status == OrgUserStatus.Confirmed) <= 1)
                 return Json.Error("The last owner cannot be removed.");
+            await ExitLists.LeaveAsync(db, ou);
             db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => cu.OrgUserId == id));
             db.OrgUsers.Remove(ou);
             if (await db.Users.FindAsync(ou.UserId) is { } u) u.AccountRevisionDate = DateTime.UtcNow;
@@ -364,7 +365,7 @@ public static class Organizations
     }
 
     /// <summary>Runs the handler for a confirmed member of the organization; an administrator unless said otherwise.</summary>
-    private static Task<IResult> Admin(HttpContext ctx, VaultDb db, Guid orgId, Func<Caller, OrgUser, Task<IResult>> run, bool adminOnly = true) =>
+    internal static Task<IResult> Admin(HttpContext ctx, VaultDb db, Guid orgId, Func<Caller, OrgUser, Task<IResult>> run, bool adminOnly = true) =>
         VaultApi.With(ctx, db, async c =>
         {
             var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == orgId);

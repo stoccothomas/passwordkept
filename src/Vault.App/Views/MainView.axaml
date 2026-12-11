@@ -589,6 +589,7 @@
             <TextBlock Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding MyFingerprint}" IsVisible="{Binding MyFingerprint, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
 
+            <StackPanel Spacing="18" IsVisible="{Binding ShowPage}">
             <!-- No organization yet: the first user makes it -->
             <Border Classes="card" Padding="20" IsVisible="{Binding CanCreate}">
               <StackPanel Spacing="10">
@@ -656,6 +657,8 @@
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                               <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ConfirmCommand}" IsVisible="{Binding CanConfirm}" Content="{l:T Company_Confirm}"/>
                               <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleRecoverCommand}" IsVisible="{Binding CanRecover}" Content="{l:T Recovery_Recover}" FontSize="13"/>
+                              <Button Theme="{StaticResource LinkButton}" Command="{Binding ExitListCommand}" IsVisible="{Binding CanExitList}" Content="{l:T Exit_Action}" FontSize="13"
+                                      AutomationProperties.Name="{Binding ExitListName}"/>
                               <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleExpandedCommand}" IsVisible="{Binding CanChange}" Content="{l:T Company_Rights}" FontSize="13"/>
                             </StackPanel>
                           </Grid>
@@ -689,6 +692,27 @@
                             </StackPanel>
                           </Border>
                         </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Padding="20" IsVisible="{Binding HasFormerMembers}">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Exit_Former}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Exit_FormerHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding FormerMembers}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FormerRow">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <StackPanel Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
+                            <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Muted2}"/>
+                          </StackPanel>
+                          <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding ExitListCommand}" Content="{l:T Exit_Action}" FontSize="13"
+                                  AutomationProperties.Name="{Binding ExitListName}"/>
+                        </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
@@ -807,6 +831,99 @@
                 </StackPanel>
               </StackPanel>
             </Border>
+            </StackPanel>
+
+            <!-- The exit list of a member who leaves, in place of the page -->
+            <Panel IsVisible="{Binding !ShowPage}">
+            <StackPanel Spacing="16" DataContext="{Binding ExitPanel}" x:DataType="vm:ExitListViewModel">
+              <StackPanel.Resources>
+                <DataTemplate x:Key="ExitRowTemplate" x:DataType="vm:ExitRow">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,4">
+                    <CheckBox IsChecked="{Binding Marked}" IsEnabled="{Binding CanTick}" IsVisible="{Binding !AutoChanged}" VerticalAlignment="Top"
+                              AutomationProperties.Name="{Binding TickName}" ToolTip.Tip="{l:T Exit_Tick}"/>
+                    <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource CleanIcon}" Width="18" Height="18" Margin="4,2,6,0" VerticalAlignment="Top"
+                                  IsVisible="{Binding AutoChanged}" StrokeThickness="1.8"/>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" FontSize="12" Foreground="{StaticResource Muted2}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap">
+                        <Run Text="{Binding Where}"/><Run Text=" · "/><Run Text="{Binding ReasonText}"/>
+                      </TextBlock>
+                      <TextBlock Text="{Binding StatusText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Text2}"/>
+                    </StackPanel>
+                    <Button Grid.Column="2" Theme="{StaticResource LinkButton}" Command="{Binding OpenCommand}" Content="{l:T Exit_Open}" FontSize="13"
+                            VerticalAlignment="Top" AutomationProperties.Name="{Binding OpenName}"/>
+                  </Grid>
+                </DataTemplate>
+              </StackPanel.Resources>
+              <Button Theme="{StaticResource PlainButton}" Command="{Binding BackCommand}" HorizontalAlignment="Left" Padding="6,4" AutomationProperties.Name="{l:T Exit_Back}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <c:StrokeIcon Data="{x:Static c:Icons.Back}" Stroke="{StaticResource Muted}" Width="16" Height="16" VerticalAlignment="Center"/>
+                  <TextBlock Text="{l:T Exit_Back}" FontSize="13" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+              <StackPanel Spacing="3">
+                <TextBlock Text="{l:T Exit_Title}" FontSize="12.5" Foreground="{StaticResource Muted2}"/>
+                <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding StatusText}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding LastSyncText}" IsVisible="{Binding HasLastSync}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+              </StackPanel>
+              <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" IsVisible="{Binding Busy}"/>
+              <TextBlock Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+              <Border Classes="card" Padding="16" BorderBrush="{StaticResource Warn}">
+                <StackPanel Spacing="6">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <c:StrokeIcon Data="{x:Static c:Icons.AlertCircle}" Stroke="{StaticResource Warn}" Width="18" Height="18" StrokeThickness="1.8" VerticalAlignment="Center"/>
+                    <TextBlock Text="{l:T Exit_NoteTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <TextBlock Text="{l:T Exit_Note}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{l:T Exit_DisableFirst}" IsVisible="{Binding StillActive}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Padding="16">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{Binding CountText}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding ReferenceText}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding NotVisibleText}" IsVisible="{Binding HasNotVisible}" FontSize="12.5" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
+                  <WrapPanel ItemSpacing="12" LineSpacing="8">
+                    <CheckBox IsChecked="{Binding OnlyToChange}" Content="{l:T Exit_OnlyToChange}" VerticalAlignment="Center"/>
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ExportCommand}" AutomationProperties.Name="{l:T Exit_Export}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:StrokeIcon Data="{x:Static c:Icons.Download}" Stroke="{StaticResource Text2}" Width="15" Height="15" VerticalAlignment="Center"/>
+                        <TextBlock Text="{l:T Exit_Export}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource PlainButton}" Command="{Binding LoadCommand}" Content="{l:T Exit_Reload}"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="{l:T Exit_Empty}" IsVisible="{Binding IsEmpty}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+              <Border Classes="card" Padding="16" IsVisible="{Binding HasOpened}">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{l:T Exit_GroupOpened}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Exit_GroupOpenedHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding Opened}" ItemTemplate="{StaticResource ExitRowTemplate}"/>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Padding="16" IsVisible="{Binding HasReceived}">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{l:T Exit_GroupReceived}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Exit_GroupReceivedHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding Received}" ItemTemplate="{StaticResource ExitRowTemplate}"/>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Padding="16" IsVisible="{Binding HasNoNeed}">
+                <StackPanel Spacing="6">
+                  <Button Theme="{StaticResource PlainButton}" Command="{Binding ToggleNoNeedCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,2"
+                          AutomationProperties.Name="{Binding NoNeedHeader}">
+                    <TextBlock Text="{Binding NoNeedHeader}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  </Button>
+                  <TextBlock Text="{l:T Exit_GroupNoNeedHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding NoNeed}" ItemTemplate="{StaticResource ExitRowTemplate}" IsVisible="{Binding ShowNoNeed}"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            </Panel>
           </StackPanel>
         </ScrollViewer>
       </Border>

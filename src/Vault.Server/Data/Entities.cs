@@ -33,6 +33,8 @@ public sealed class User
     /// <summary>Changes when the master password changes: every token issued before stops working.</summary>
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString();
     public bool Disabled { get; set; }
+    /// <summary>When the account was disabled last: from then on nothing reaches it (the exit list counts from here).</summary>
+    public DateTime? DisabledDate { get; set; }
     /// <summary>Set when an administrator recovered the account: at the next sign-in the user must choose a new master password.</summary>
     public bool ForcePasswordReset { get; set; }
     public int FailedLogins { get; set; }
@@ -208,4 +210,47 @@ public sealed class ServerOption
     [System.ComponentModel.DataAnnotations.MaxLength(64)]
     public string Name { get; set; } = "";
     public string Value { get; set; } = "";
+}
+
+/// <summary>
+/// What a member could reach, as it was handed to their devices: one row per collection, written when they synced
+/// (and when they leave). It outlives the membership, so the exit list still works after the member is removed.
+/// <see cref="CollectionId"/> empty means every item of the organization (an administrator who sees all).
+/// </summary>
+public sealed class AccessHistory
+{
+    public long Id { get; set; }
+    public Guid OrganizationId { get; set; }
+    public Guid OrgUserId { get; set; }
+    public Guid? UserId { get; set; }
+    public string Email { get; set; } = "";
+    public Guid CollectionId { get; set; }
+    /// <summary>Could change the items at least once.</summary>
+    public bool CanEdit { get; set; }
+    /// <summary>Received the passwords shown at least once (not hidden by the collection's permission).</summary>
+    public bool SawPasswords { get; set; }
+    public DateTime FirstDate { get; set; } = DateTime.UtcNow;
+    public DateTime LastDate { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>A member who left or is leaving: when the exit list was first opened, when the membership ended.</summary>
+public sealed class MemberExit
+{
+    public Guid OrganizationId { get; set; }
+    public Guid OrgUserId { get; set; }
+    public Guid? UserId { get; set; }
+    public string Email { get; set; } = "";
+    public string? Name { get; set; }
+    public DateTime? Opened { get; set; }
+    public DateTime? Ended { get; set; }
+}
+
+/// <summary>An item of an exit list ticked by an administrator as changed: only ids and a date, nothing of the item.</summary>
+public sealed class ExitMark
+{
+    public Guid OrganizationId { get; set; }
+    public Guid OrgUserId { get; set; }
+    public Guid CipherId { get; set; }
+    public DateTime Date { get; set; } = DateTime.UtcNow;
+    public Guid? MarkedBy { get; set; }
 }

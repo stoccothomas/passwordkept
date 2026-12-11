@@ -96,6 +96,7 @@ Organizations.Map(app);
 Misc.Map(app);
 PqKeys.Map(app);
 Recovery.Map(app);
+ExitLists.Map(app);
 AdminConsole.Map(app);
 await app.RunAsync();
 return 0;

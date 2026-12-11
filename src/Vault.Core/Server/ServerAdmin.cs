@@ -235,4 +235,22 @@ public sealed class ServerAdmin(ServerAccount account)
         var r = await Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = BwCrypto.Encrypt(name.Trim(), org.Key!), reserved });
         return Guid.Parse(r!["id"]!.ToString());
     }
+
+    /// <summary>The members who left: their exit list stays available.</summary>
+    public async Task<IReadOnlyList<FormerMember>> FormerMembersAsync(OrgInfo org)
+    {
+        var r = await Api.GetAsync($"api/organizations/{org.Id}/former-members");
+        return (r?["data"]?.AsArray() ?? []).OfType<JsonObject>().Select(m => new FormerMember(Guid.Parse(m["id"]!.ToString()), m["email"]?.ToString() ?? "",
+            m["name"]?.ToString() is { Length: > 0 } n ? n : null,
+            DateTime.TryParse(m["ended"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var d) ? d : null)).ToList();
+    }
+
+    /// <summary>What the server knows for the exit list of a member (present or former). The first time it sets the date changes count from.</summary>
+    public async Task<ExitListData> ExitListAsync(OrgInfo org, Guid memberId) =>
+        ExitListData.Parse(await Api.PostAsync($"api/organizations/{org.Id}/users/{memberId}/exit-list", new { })
+                           ?? throw new ServerRefusedException("Empty answer", System.Net.HttpStatusCode.NotFound));
+
+    /// <summary>Ticks an item of an exit list as changed by hand, or takes the tick back.</summary>
+    public Task SetExitMarkAsync(OrgInfo org, Guid memberId, Guid cipherId, bool changed) =>
+        Api.PutAsync($"api/organizations/{org.Id}/users/{memberId}/exit-list/marks/{cipherId}", new { changed });
 }

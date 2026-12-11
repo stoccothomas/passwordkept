@@ -1176,6 +1176,62 @@ public sealed class ServerVault : IVaultStore
         _items[e.Uuid] = info;
     }
 
+    // ================================================================ exit list
+
+    /// <summary>
+    /// The exit list of a member: the items they could reach that this user can open, in order of urgency, each with
+    /// whether its password changed after <see cref="ExitListData.Reference"/> (when the member's access ended, or when
+    /// the list was first opened). Reserved items count only if the member opened them; a hidden password still reached
+    /// the member's devices, so it counts as received.
+    /// </summary>
+    public ExitList BuildExitList(ExitListData d, IReadOnlyDictionary<Guid, string> collectionNames)
+    {
+        var cols = d.Collections.ToDictionary(c => c.Id);
+        var byId = _items.Values.Where(i => !i.Deleted).ToDictionary(i => i.Id);
+        var entries = Database.Entries().ToDictionary(e => e.Uuid);
+        var items = new List<ExitItem>();
+        var notVisible = 0;
+        foreach (var (id, itemCols) in d.Items)
+        {
+            if (!byId.TryGetValue(id, out var info) || !entries.TryGetValue(ToUuid(id), out var entry)) { notVisible++; continue; }
+            var reached = itemCols.Where(cols.ContainsKey).Select(c => cols[c]).ToList();
+            // Through "every item" (an administrator who sees all): every right.
+            var viaAll = reached.Count == 0 && d.AllItems;
+            var reserved = info.Reserved || (reached.Count > 0 && reached.All(c => c.Reserved));
+            var opened = d.Opened.TryGetValue(id, out var o) ? o : (DateTime?)null;
+            ExitPriority priority;
+            ExitReason reason;
+            // Reserved items reach a device only when opened, one at a time, and the server logs each opening.
+            if (reserved) { priority = opened is null ? ExitPriority.NoNeed : ExitPriority.Opened; reason = opened is null ? ExitReason.ReservedNotOpened : ExitReason.OpenedReserved; }
+            else
+            {
+                priority = ExitPriority.Received;
+                var see = viaAll || reached.Any(c => c.SawPasswords);
+                var edit = viaAll || reached.Any(c => c.CanEdit);
+                reason = !see ? ExitReason.PasswordHidden : edit ? ExitReason.CouldEdit : ExitReason.ReadOnly;
+            }
+            var changed = PasswordChanged(info);
+            var since = d.Reference is { } r && changed is { } ch && ch > r;
+            var colName = itemCols.Select(c => collectionNames.GetValueOrDefault(c)).FirstOrDefault(n => n is not null) ?? "";
+            items.Add(new ExitItem(id, entry, colName, priority, reason, opened, changed, since, d.Marks.ContainsKey(id)));
+        }
+        var ordered = items.OrderBy(i => i.Priority).ThenBy(i => i.Reason).ThenBy(i => i.Collection, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(i => i.Entry.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return new ExitList(d, ordered, notVisible);
+    }
+
+    /// <summary>When the password of an item was last changed: the date the apps keep, else the newest old password, else the item's change.</summary>
+    private static DateTime? PasswordChanged(ItemInfo info)
+    {
+        static DateTime? Date(JsonNode? n) =>
+            DateTime.TryParse(n?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var d) ? d : null;
+        if (info.Type != 1) return info.Revision;
+        var login = info.Plain["login"] as JsonObject;
+        if (Date(login?["passwordRevisionDate"]) is { } rev) return rev;
+        var old = (info.Plain["passwordHistory"] as JsonArray ?? []).OfType<JsonObject>().Select(h => Date(h["lastUsedDate"])).Where(x => x is not null).Max();
+        return old;
+    }
+
     // ================================================================ helpers
 
     private static string ToUuid(Guid id) => Convert.ToBase64String(id.ToByteArray());

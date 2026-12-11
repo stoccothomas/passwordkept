@@ -9,7 +9,7 @@
     <AssemblyName>Passwordkept</AssemblyName>
     <Product>Passwordkept</Product>
     <RootNamespace>Vault.App</RootNamespace>
-    <Version>0.3.16</Version>
+    <Version>0.3.17</Version>
     <Company>TECH.TEAM Informatica</Company>
     <Copyright>Original project by Stocco Thomas, TECH.TEAM Informatica. GPL-3.0-or-later.</Copyright>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

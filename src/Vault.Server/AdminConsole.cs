@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Vault.Server.Api;
 using Vault.Server.Data;
 using Vault.Server.Services;
 
@@ -85,6 +86,7 @@ public static class AdminConsole
             if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
             if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
             u.Disabled = !u.Disabled;
+            u.DisabledDate = u.Disabled ? DateTime.UtcNow : null;
             u.SecurityStamp = Guid.NewGuid().ToString(); // every open session ends
             await db.SaveChangesAsync();
             return Flash("/admin/users", true, u.Disabled
@@ -138,6 +140,7 @@ public static class AdminConsole
         db.Devices.RemoveRange(db.Devices.Where(d => d.UserId == u.Id));
         var memberships = await db.OrgUsers.Where(o => o.UserId == u.Id || o.Email == u.Email).ToListAsync();
         var ids = memberships.Select(m => m.Id).ToList();
+        foreach (var m in memberships) await ExitLists.LeaveAsync(db, m, u);
         db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => ids.Contains(cu.OrgUserId)));
         db.OrgUsers.RemoveRange(memberships);
         db.Invitations.RemoveRange(db.Invitations.Where(i => i.Email == u.Email));

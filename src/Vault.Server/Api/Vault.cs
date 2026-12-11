@@ -275,13 +275,19 @@ public static class VaultApi
         var visible = await Access.Visible(db, c);
         var collections = new List<object>();
         foreach (var m in await Access.ConfirmedMemberships(db, c.User.Id))
-            foreach (var (id, cu) in await Access.Collections(db, m))
+        {
+            var reach = await Access.Collections(db, m);
+            // What this device now holds: kept for the exit list, also after the member leaves.
+            await ExitLists.RecordAsync(db, m, c.User, reach, await Access.SeesAll(db, m));
+            foreach (var (id, cu) in reach)
             {
                 var col = await db.Collections.FindAsync(id);
                 if (col is null || (col.Reserved && !c.IsPasswordkept)) continue;
                 collections.Add(new { id = col.Id, organizationId = col.OrganizationId, name = col.Name, externalId = col.ExternalId,
                     readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage, reserved = col.Reserved, @object = "collectionDetails" });
             }
+        }
+        await db.SaveChangesAsync();
         var folders = (await db.Folders.Where(f => f.UserId == c.User.Id).ToListAsync()).Select(FolderJson).ToList();
         // Folder and favourite of every item, read once (looked up per item, a sync of thousands of items stayed slow).
         var userData = await db.CipherUserData.Where(u => u.UserId == c.User.Id).ToDictionaryAsync(u => u.CipherId);
