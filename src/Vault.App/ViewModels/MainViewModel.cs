@@ -24,6 +24,8 @@ public sealed partial class NavItem(NavKind kind, string label, Geometry icon, V
     /// <summary>A company collection whose people this user can change: right-click offers to open them.</summary>
     public Guid? CollectionId { get; init; }
     public bool HasPeople => CollectionId is not null;
+    /// <summary>Accounts dragged over this folder can be dropped here: the row lights up.</summary>
+    [ObservableProperty] public partial bool DropHover { get; set; }
     public NavKind Kind { get; } = kind;
     public string Label { get; } = label;
     public Geometry Icon { get; } = icon;
@@ -554,6 +556,26 @@ public sealed partial class MainViewModel : ViewModelBase
         var pick = await AskChoiceAsync(Loc.Instance.Format("Bulk_MoveWhere", chosen.Count), places.Select(p => p.Label).ToList(), Loc.Instance["Bulk_Move"]);
         if (pick is not { } i) return;
         await MoveEntriesAsync(chosen, places[i].Group);
+    }
+
+    // ------------------------------------------------------------ drag and drop
+
+    /// <summary>What a drag from this row carries: the chosen rows when it is one of them, otherwise only itself.</summary>
+    public IReadOnlyList<VaultEntry> DragEntries(EntryRow row) =>
+        SelectMode && row.Checked ? CheckedRows.Select(r => r.Entry).ToList() : [row.Entry];
+
+    /// <summary>A folder or collection takes the dragged accounts when they can go there and one at least is elsewhere.</summary>
+    public bool CanDropOn(NavItem item, IReadOnlyList<VaultEntry> entries) =>
+        item is { Kind: NavKind.Group, Group: { } g } && !BulkBusy && Editing is null && entries.Count > 0
+        && entries.Any(e => e.Group.Uuid != g.Uuid)
+        && (Server is not { } sv || (sv.CanAddTo(g) && !sv.IsOrganizationGroup(g)));
+
+    /// <summary>Accounts dropped on a folder in the sidebar: moved there like "Sposta in…", with the same summary.</summary>
+    public async Task DropOnAsync(NavItem item, IReadOnlyList<VaultEntry> entries)
+    {
+        if (!CanDropOn(item, entries)) return;
+        await MoveEntriesAsync(entries, item.Group!);
+        RefreshList();
     }
 
     internal async Task MoveEntriesAsync(IReadOnlyList<VaultEntry> chosen, VaultGroup target)

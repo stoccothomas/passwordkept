@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
+using Avalonia.VisualTree;
 using Vault.App.ViewModels;
 
 namespace Vault.App.Views;
@@ -24,6 +25,67 @@ public partial class MainView : UserControl
             vm.ClickToggle = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
             vm.ClickRange = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Drag an account (or the chosen ones) onto a folder of the sidebar to move it there.
+        AddHandler(PointerPressedEvent, OnDragPress, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, OnDragMove, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, (_, _) => _press = null, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, (_, e) => { if (NavOf(e) is { } n) n.DropHover = false; });
+        AddHandler(DragDrop.DropEvent, OnDrop);
+    }
+
+    // ---- drag and drop of accounts onto folders
+
+    private static readonly DataFormat<string> EntriesFormat = DataFormat.CreateInProcessFormat<string>("passwordkept-entries");
+    private PointerPressedEventArgs? _press;
+    private EntryRow? _pressRow;
+    private IReadOnlyList<Vault.Core.Model.VaultEntry>? _dragged;
+
+    private void OnDragPress(object? sender, PointerPressedEventArgs e)
+    {
+        _press = null;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (e.Source is not Avalonia.Visual v || v.FindAncestorOfType<Button>(includeSelf: true) is not { } b || !b.Classes.Contains("entryrow")) return;
+        if (b.DataContext is not EntryRow row) return;
+        _press = e;
+        _pressRow = row;
+    }
+
+    private async void OnDragMove(object? sender, PointerEventArgs e)
+    {
+        if (_press is not { } press || _pressRow is not { } row || Vm is not { } vm) return;
+        var d = e.GetPosition(this) - press.GetPosition(this);
+        if (Math.Abs(d.X) < 6 && Math.Abs(d.Y) < 6) return;
+        _press = null;
+        _dragged = vm.DragEntries(row);
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(EntriesFormat, string.Join(",", _dragged.Select(x => x.Uuid))));
+        try { await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Move); }
+        finally
+        {
+            _dragged = null;
+            foreach (var n in vm.Nav) n.DropHover = false;
+        }
+    }
+
+    private static NavItem? NavOf(DragEventArgs e) =>
+        (e.Source as Avalonia.Visual)?.FindAncestorOfType<Button>(includeSelf: true)?.DataContext as NavItem;
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        var target = NavOf(e);
+        var ok = target is not null && _dragged is { } d && Vm is { } vm && e.DataTransfer.Contains(EntriesFormat) && vm.CanDropOn(target, d);
+        if (Vm is { } m) foreach (var n in m.Nav) n.DropHover = ok && n == target;
+        e.DragEffects = ok ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (Vm is not { } vm || _dragged is not { } d || NavOf(e) is not { } target) return;
+        foreach (var n in vm.Nav) n.DropHover = false;
+        e.Handled = true;
+        await vm.DropOnAsync(target, d);
     }
 
     private MainViewModel? Vm => DataContext as MainViewModel;

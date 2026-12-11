@@ -57,8 +57,15 @@
   <!-- Sidebar row -->
   <Style Selector="Border.nav">
     <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="Padding" Value="10,7"/>
     <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <!-- A folder under accounts being dragged: where they will go -->
+  <Style Selector="Border.nav.drop">
+    <Setter Property="Background" Value="{StaticResource AccentTint}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
   </Style>
   <Style Selector="Border.nav.selected">
     <Setter Property="Background" Value="{StaticResource AccentTint}"/>

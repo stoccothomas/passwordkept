@@ -81,7 +81,8 @@
           <ItemsControl ItemsSource="{Binding Nav}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:NavItem">
-                <Button Theme="{StaticResource RowButton}" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectNavCommand}" CommandParameter="{Binding}">
+                <Button Theme="{StaticResource RowButton}" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectNavCommand}" CommandParameter="{Binding}"
+                        DragDrop.AllowDrop="True">
                   <Button.ContextMenu>
                     <ContextMenu>
                       <MenuItem Header="{l:T Folder_New}" Command="{Binding Owner.NewSubfolderCommand}" CommandParameter="{Binding}"/>
@@ -91,7 +92,7 @@
                       <MenuItem Header="{l:T Folder_People}" Command="{Binding Owner.OpenCollectionPeopleCommand}" CommandParameter="{Binding}" IsVisible="{Binding HasPeople}"/>
                     </ContextMenu>
                   </Button.ContextMenu>
-                  <Border Classes="nav" Classes.selected="{Binding Selected}" Padding="10,7">
+                  <Border Classes="nav" Classes.selected="{Binding Selected}" Classes.drop="{Binding DropHover}" Padding="10,7">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11" Margin="{Binding Indent}">
                       <c:StrokeIcon Data="{Binding Icon}" Stroke="{StaticResource Muted}" Width="17" Height="17" StrokeThickness="1.8"/>
                       <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
@@ -242,7 +243,8 @@
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:EntryRow">
-                  <Button Theme="{StaticResource RowButton}" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectRowCommand}" CommandParameter="{Binding}">
+                  <Button Theme="{StaticResource RowButton}" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectRowCommand}" CommandParameter="{Binding}"
+                          Classes="entryrow">
                     <Button.ContextMenu>
                       <ContextMenu>
                         <MenuItem Header="{l:T Row_CopyUserName}" Command="{Binding Owner.CopyUserNameOfCommand}" CommandParameter="{Binding}" IsEnabled="{Binding HasUserName}"/>

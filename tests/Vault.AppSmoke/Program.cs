@@ -390,6 +390,31 @@ main.NewEntryCommand.Execute(null);
 main.Editing!.Title = "Cliente X";
 RunTask(() => main.Editing!.SaveCommand.ExecuteAsync(null));
 Check(VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries().Single(e => e.Title == "Cliente X").Group.Name == "Clienti TECH.TEAM", "new account goes in the selected folder");
+// Drag and drop: an account dropped on a folder of the sidebar moves there, saved; the folder it is in takes nothing.
+{
+    var dropFolder = main.Nav.First(n => n.Label == "Clienti TECH.TEAM");
+    var tren = main.Database.Entries().Single(e => e.Title == "Aruba PEC");
+    main.SelectNavCommand.Execute(main.Nav[0]); Pump();
+    var trenRow = main.Rows.First(r => r.Title == "Aruba PEC");
+    var carried = main.DragEntries(trenRow);
+    Check(carried.Count == 1 && carried[0].Uuid == tren.Uuid, "a drag carries the account under the pointer");
+    Check(main.CanDropOn(dropFolder, carried) && !main.CanDropOn(main.Nav.First(n => n.Kind == NavKind.Favorites), carried),
+        "folders take it, Preferiti does not");
+    RunTask(() => main.DropOnAsync(dropFolder, carried)); Pump();
+    Check(VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries().Single(e => e.Title == "Aruba PEC").Group.Name == "Clienti TECH.TEAM",
+        "dropped on the folder: moved there and saved");
+    Check(!main.CanDropOn(dropFolder, [tren]), "the folder it is in already takes nothing");
+    Check(main.BulkMessage == Loc.Instance.Format("Bulk_Moved", 1), $"the same summary as Sposta in: {main.BulkMessage}");
+    // With rows chosen, dragging one of them carries them all.
+    main.SelectMode = true;
+    foreach (var r in main.Rows) r.Checked = r.Title is "Netflix" or "Amazon";
+    Check(main.DragEntries(main.Rows.First(r => r.Title == "Netflix")).Count == 2 && main.DragEntries(main.Rows.First(r => r.Title == "GitHub")).Count == 1,
+        "a chosen row carries all the chosen ones, another row only itself");
+    foreach (var r in main.Rows) r.Checked = false;
+    main.SelectMode = false;
+    tren.MoveTo(main.Database.Root.Groups.First(g => g.Name == "Lavoro"));
+    RunTask(() => main.CommitAsync(null));
+}
 // Deleting a folder with accounts asks first: Cancel keeps it, the second time it goes.
 var asked = main.DeleteFolderCommand.ExecuteAsync(main.Nav.First(n => n.Label == "Clienti TECH.TEAM"));
 WaitFor(() => main.ConfirmDialogOpen, 300);
