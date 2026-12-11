@@ -99,6 +99,8 @@ public sealed partial class MainViewModel : ViewModelBase
         SelectNav(Nav[0]);
         // Changes made to the file by another computer (a synced folder) or program are joined in.
         _watch = new Timer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(async () => await CheckDiskAsync()), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+        if (IsServer)
+            _settingsPoll = new Timer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(async () => await RefreshServerSettingsAsync()), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
         Loc.Instance.LanguageChanged += OnLanguageChanged;
         _shell.PropertyChanged += OnShellChanged;
     }
@@ -306,7 +308,7 @@ public sealed partial class MainViewModel : ViewModelBase
     public bool IsSecurityView => CurrentNav?.Kind == NavKind.Security;
     /// <summary>The note on the leaked-password database, only in the security view and only when something is missing.</summary>
     public bool ShowLeakHint => IsSecurityView && LeakHint is not null;
-    partial void OnCurrentNavChanged(NavItem? value) { OnPropertyChanged(nameof(IsSecurityView)); OnPropertyChanged(nameof(ShowLeakHint)); OnPropertyChanged(nameof(ShowMergeAll)); }
+    partial void OnCurrentNavChanged(NavItem? value) { if (IsSecurityView) _ = RefreshServerSettingsAsync(); OnPropertyChanged(nameof(IsSecurityView)); OnPropertyChanged(nameof(ShowLeakHint)); OnPropertyChanged(nameof(ShowMergeAll)); }
 
     // ------------------------------------------------------------ list
 
@@ -805,7 +807,25 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
-    private Timer? _leakPoll;
+    private Timer? _settingsPoll;
+    private DateTime _settingsReadAt;
+
+    /// <summary>
+    /// The options the administrator sets in the console (leaked-password database, notices of new versions),
+    /// read again every few minutes and on opening the security view: a change shows without signing in again.
+    /// </summary>
+    private async Task RefreshServerSettingsAsync()
+    {
+        if (Server is not { } server || DateTime.UtcNow - _settingsReadAt < TimeSpan.FromSeconds(20)) return;
+        _settingsReadAt = DateTime.UtcNow;
+        var acc = server.Account;
+        var (leak, date, notices) = (acc.LeakDatabase, acc.LeakDatabaseDate, acc.ClientUpdateNotices);
+        try { await acc.ReadSettingsAsync(); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException) { return; }
+        if (Server != server) return;
+        if (acc.LeakDatabase != leak || acc.LeakDatabaseDate != date) Leaks.UseServer(acc);
+        if (acc.ClientUpdateNotices != notices) { OnPropertyChanged(nameof(UpdatesManaged)); OnPropertyChanged(nameof(HasNewRelease)); }
+    }
     private bool _prefetching;
 
     /// <summary>
@@ -815,21 +835,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private void FollowServerLeaks()
     {
         if (!Leaks.ManagedByServer || Server is not { } server) return;
-        if (!Leaks.ServerReady)
-        {
-            _leakPoll ??= new Timer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
-            {
-                try { await server.Account.ReadSettingsAsync(); }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return; }
-                if (server.Account.LeakDatabase == "ready" || server.Account.LeakDatabase == "off")
-                {
-                    _leakPoll?.Dispose();
-                    _leakPoll = null;
-                    Leaks.UseServer(server.Account);
-                }
-            }), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
-            return;
-        }
+        if (!Leaks.ServerReady) return; // still being prepared: the settings poll notices when it is ready
         if (_prefetching || Leaks.ServerChecker is not { } checker) return;
         var passwords = Database.Entries().Select(e => e.Password).Where(p => p.Length > 0).Distinct().ToList();
         if (checker.Has(passwords)) return;
@@ -1273,7 +1279,7 @@ public sealed partial class MainViewModel : ViewModelBase
             });
         Loc.Instance.LanguageChanged -= OnLanguageChanged;
         Leaks.PropertyChanged -= OnLeaksChanged;
-        _leakPoll?.Dispose();
+        _settingsPoll?.Dispose();
         Leaks.UseServer(null);
         Editing = null;
         Detail = null;

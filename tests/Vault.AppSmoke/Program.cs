@@ -137,6 +137,16 @@ Shot("3-sicurezza");
     main.SetFilterCommand.Execute(SecurityFilter.All); Pump();
     main.SelectNavCommand.Execute(main.Nav[0]); Pump();
     Shot("3c-elenco-con-segni");
+    // A long title is cut with "…" inside its column: it never runs under the marks on the right.
+    var longOne = main.Database.Root.AddEntry("gestionescadenzesicurezza.cloud:2083 accesso amministrazione", "ogestiov", "stessa-password-di-casa", "gestionescadenzesicurezza.cloud");
+    main.SelectNavCommand.Execute(main.Nav[0]); Pump();
+    var longTitle = win.GetVisualDescendants().OfType<Avalonia.Controls.TextBlock>().FirstOrDefault(t => t.Text == longOne.Title);
+    var titleBox = longTitle?.GetVisualParent() as Avalonia.Controls.Control;
+    Check(longTitle is not null && titleBox is not null && longTitle.Bounds.Right <= titleBox.Bounds.Width + 0.5,
+        $"long title inside its column: {longTitle?.Bounds.Right:0} of {titleBox?.Bounds.Width:0}");
+    Shot("3e-titolo-lungo");
+    longOne.Delete(); longOne.Delete(); // through the recycle bin and out
+    main.SelectNavCommand.Execute(main.Nav[0]); Pump();
     Check(win.Title?.StartsWith("Passwordkept 0.") == true, $"version in the title: {win.Title}");
     var backups = Path.Combine(outDir, Vault.Core.Model.ArchiveBackup.FolderName);
     WaitFor(() => Directory.Exists(backups) && Directory.GetFiles(backups, "Personale *.kdbx").Length > 0, 300);

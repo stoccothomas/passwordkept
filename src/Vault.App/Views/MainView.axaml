@@ -252,14 +252,15 @@
                         <CheckBox IsChecked="{Binding Checked}" VerticalAlignment="Center" Padding="0" MinWidth="0"
                                   IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectMode}" AutomationProperties.Name="{Binding CheckName}"/>
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="7">
-                            <Panel IsVisible="{Binding HasKindIcon}" VerticalAlignment="Center">
+                          <!-- DockPanel, not a horizontal StackPanel: the title gets the width left and is cut with "…" before the marks -->
+                          <DockPanel>
+                            <Panel DockPanel.Dock="Left" IsVisible="{Binding HasKindIcon}" VerticalAlignment="Center" Margin="0,0,7,0">
                               <c:StrokeIcon Data="{x:Static c:Icons.Card}" Stroke="{StaticResource Muted}" StrokeThickness="1.6" Width="15" Height="15" IsVisible="{Binding IsCard}"/>
                               <c:StrokeIcon Data="{x:Static c:Icons.Id}" Stroke="{StaticResource Muted}" StrokeThickness="1.6" Width="15" Height="15" IsVisible="{Binding IsIdentity}"/>
                               <c:StrokeIcon Data="{x:Static c:Icons.Terminal}" Stroke="{StaticResource Muted}" StrokeThickness="1.6" Width="15" Height="15" IsVisible="{Binding IsSshKey}"/>
                             </Panel>
                             <TextBlock Text="{Binding Title}" FontSize="14.5" FontWeight="Medium" Foreground="{StaticResource Text1}" TextTrimming="CharacterEllipsis"/>
-                          </StackPanel>
+                          </DockPanel>
                           <TextBlock Text="{Binding Subtitle}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                         <Panel Grid.Column="2" VerticalAlignment="Center" ToolTip.Tip="{Binding MarkTip}">
