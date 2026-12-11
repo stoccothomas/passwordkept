@@ -9,6 +9,7 @@ Passwordkept is the sibling of [Passwordlisted](https://github.com/stoccothomas/
 ## Features
 
 - **KeePass files.** The archive is a standard KeePass file (`.kdbx`, KDBX 4 and 3.1): open the one you already have, and keep using KeePassXC, KeePassDX, Strongbox or KeePass on the same file. Whatever another app writes (auto-type, plugin data, custom icons) is kept as it is.
+- **Duplicates**: the same account entered twice (same site, also as `us04web.zoom.us` and `zoom.us`, same user name and password) is found and merged into one. Services where each customer has an address of their own (SharePoint, Atlassian and others, plus the domains added on the company server) are kept apart.
 - **Accounts** with folders, favourites, search, extra fields (hidden or not), attachments, the previous versions of every account with restore, and a recycle bin.
 - **Security check, offline.** Leaked passwords, passwords whose simple form has leaked (`Password2024!` and `P@ssw0rd` become `Password`), weak ones and reused ones, all in one list. It uses the Pwned Passwords database of [Have I Been Pwned](https://haveibeenpwned.com/Passwords), downloaded once (the same file as Passwordlisted: if you have it, it is used); no password ever leaves the computer.
 - **Password generator**: three new passwords at once, one per situation (random words to remember, every kind of character, letters and digits only), each one looked up in the leaked lists before you see it.
@@ -34,7 +35,7 @@ Checked in the tests against the files of the KeePassXC test suite, against [pyk
 - A new archive uses Argon2id with 64 MiB of memory, with the number of passes chosen so that opening takes about a second on your computer, and AES-256. Everything inside is encrypted, names and websites included.
 - The master password is never stored. Neither is any password in the settings file.
 - While an archive is open its contents are in the memory of the program, as in every password manager; .NET cannot wipe text from memory on request, so lock the archive when you leave the computer (it locks itself after 5 minutes by default).
-- No network use, except downloading the leaked-password database when you ask.
+- Network use: the leaked-password database when you ask, the check for a new version (it can be turned off), and once a week the [Public Suffix List](https://publicsuffix.org/), the same file for everyone, to tell whether two addresses are the same site. Nothing about you or your passwords is sent.
 
 ## Download
 
@@ -67,4 +68,4 @@ The KeePassXC tests run where KeePassXC is installed; the leaked-password steps 
 
 GNU GPL v3 or later, with an additional attribution term (section 7b): see `LICENSE` and `LICENSE-ADDITIONAL-TERMS.md`. In short: use it, study it, change it, share it, as long as the code stays open and *"Original project by Stocco Thomas, TECH.TEAM Informatica"* stays visible.
 
-Data and components: leaked passwords from [Pwned Passwords](https://haveibeenpwned.com/Passwords) by Have I Been Pwned (CC BY 4.0); word lists of the generator as listed in [Passwordlisted](https://github.com/stoccothomas/passwordlisted/blob/main/src/Passwordlisted.App/Words/README.md) (EFF, diceware, srLex); [Avalonia](https://avaloniaui.net/) (MIT), [Bouncy Castle](https://www.bouncycastle.org/) (MIT, Twofish and Salsa20), [Konscious Argon2](https://github.com/kmaragon/Konscious.Security.Cryptography) (MIT), [Public Suffix List](https://publicsuffix.org/) by Mozilla (MPL 2.0, site names of passkeys). KeePass is a trademark of Dominik Reichl; Passwordkept is not affiliated with KeePass or KeePassXC.
+Data and components: leaked passwords from [Pwned Passwords](https://haveibeenpwned.com/Passwords) by Have I Been Pwned (CC BY 4.0); word lists of the generator as listed in [Passwordlisted](https://github.com/stoccothomas/passwordlisted/blob/main/src/Passwordlisted.App/Words/README.md) (EFF, diceware, srLex); [Avalonia](https://avaloniaui.net/) (MIT), [Bouncy Castle](https://www.bouncycastle.org/) (MIT, Twofish and Salsa20), [Konscious Argon2](https://github.com/kmaragon/Konscious.Security.Cryptography) (MIT), [Public Suffix List](https://publicsuffix.org/) by Mozilla (MPL 2.0: site names of passkeys, duplicates). KeePass is a trademark of Dominik Reichl; Passwordkept is not affiliated with KeePass or KeePassXC.

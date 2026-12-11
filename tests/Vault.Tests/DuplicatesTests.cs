@@ -90,6 +90,57 @@ public class DuplicatesTests
         Assert.NotEmpty(kept.History); // the version before the merge can be put back
     }
 
+    [Fact]
+    public void A_subdomain_is_the_same_site_but_two_customers_of_one_service_are_not()
+    {
+        var db = NewDb();
+        db.Root.AddEntry("Zoom", "anna@example.com", "Segreta-1", "https://zoom.us/signin");
+        db.Root.AddEntry("Zoom TECH", "anna@example.com", "Segreta-1", "https://us04web.zoom.us/");
+        db.Root.AddEntry("SharePoint A", "anna@example.com", "Segreta-1", "https://azienda.sharepoint.com/sites/x");
+        db.Root.AddEntry("SharePoint B", "anna@example.com", "Segreta-1", "https://cliente.sharepoint.com");
+        db.Root.AddEntry("Pagine A", "anna@example.com", "Segreta-1", "https://anna.github.io");
+        db.Root.AddEntry("Pagine B", "anna@example.com", "Segreta-1", "https://luca.github.io");
+        db.Root.AddEntry("BBC", "anna@example.com", "Segreta-1", "https://bbc.co.uk");
+        db.Root.AddEntry("Amazon UK", "anna@example.com", "Segreta-1", "https://amazon.co.uk");
+        db.Root.AddEntry("NAS 1", "admin", "Segreta-1", "https://10.0.0.10");
+        db.Root.AddEntry("NAS 2", "admin", "Segreta-1", "https://10.1.1.10");
+        var g = Assert.Single(Duplicates.Find(db.Entries()));
+        Assert.Equal(["Zoom", "Zoom TECH"], g.Select(e => e.Title).Order());
+    }
+
+    [Fact]
+    public void A_domain_added_on_the_server_keeps_its_customers_apart()
+    {
+        var db = NewDb();
+        db.Root.AddEntry("Gestionale 1", "anna", "Segreta-1", "https://uno.gestionale.example");
+        db.Root.AddEntry("Gestionale 2", "anna", "Segreta-1", "https://due.gestionale.example");
+        Assert.Single(Duplicates.Find(db.Entries()));
+        try
+        {
+            Vault.Core.Browser.PublicSuffix.ExtraTenants = ["https://www.gestionale.example/", "nonsense", ""];
+            Assert.Equal(["gestionale.example"], Vault.Core.Browser.PublicSuffix.ExtraTenants);
+            Assert.Empty(Duplicates.Find(db.Entries()));
+        }
+        finally { Vault.Core.Browser.PublicSuffix.ExtraTenants = []; }
+    }
+
+    [Fact]
+    public void Accounts_said_to_be_different_are_not_grouped()
+    {
+        var db = NewDb();
+        var a = db.Root.AddEntry("A", "anna", "Segreta-1", "https://uno.example.com");
+        var b = db.Root.AddEntry("B", "anna", "Segreta-1", "https://due.example.com");
+        var c = db.Root.AddEntry("C", "anna", "Segreta-1", "https://example.com");
+        Assert.Equal(3, Assert.Single(Duplicates.Find(db.Entries())).Count);
+        var apart = new HashSet<string> { Duplicates.PairKey(b, a) };
+        var g = Assert.Single(Duplicates.Find(db.Entries(), (x, y) => apart.Contains(Duplicates.PairKey(x, y))));
+        Assert.Equal(2, g.Count);
+        Assert.Contains(g, e => e.Uuid == c.Uuid);
+        apart.Add(Duplicates.PairKey(a, c));
+        apart.Add(Duplicates.PairKey(c, b));
+        Assert.Empty(Duplicates.Find(db.Entries(), (x, y) => apart.Contains(Duplicates.PairKey(x, y))));
+    }
+
     private static int CountOf(string text, string part) => (text.Length - text.Replace(part, "").Length) / part.Length;
 
     private sealed class UuidComparer : IEqualityComparer<VaultEntry>

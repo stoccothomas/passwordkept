@@ -261,6 +261,7 @@ public sealed partial class EntryDetailViewModel : ObservableObject
     public string? Duplicate { get; }
     public bool IsDuplicate => Duplicate is not null;
     [RelayCommand] private Task MergeAsync() => _main.MergeDuplicatesOfAsync(Entry);
+    [RelayCommand] private void KeepApart() => _main.KeepApart(Entry);
 
     [RelayCommand]
     private async Task ToggleFavoriteAsync()

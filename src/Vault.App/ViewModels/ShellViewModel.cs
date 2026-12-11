@@ -75,7 +75,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         return release;
     }
 
-    /// <summary>Opens the download in the browser, after asking. The program never replaces itself.</summary>
+    /// <summary>Opens the download page in the browser (where the program cannot replace itself).</summary>
     public void OpenNewRelease() => Ui.OpenUrl(NewRelease?.PageUrl ?? ReleaseCheck.ReleasesPage);
 
     /// <summary>The program was replaced on disk: the new one is started (it waits for this one to end) and this one closes.</summary>

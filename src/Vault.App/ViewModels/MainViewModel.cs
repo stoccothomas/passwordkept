@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Vault.App.Controls;
 using Vault.App.Services;
 using Vault.Core.Updates;
+using Vault.Core.Browser;
 using Vault.Core.Model;
 using Vault.Core.Server;
 using Vault.Core.Security;
@@ -100,6 +101,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Database = db;
         Leaks.UseServer(Server?.Account);
         Leaks.PropertyChanged += OnLeaksChanged;
+        PublicSuffix.ExtraTenants = Server?.Account.TenantDomains ?? [];
         RunChecks();
         BuildNav();
         SelectNav(Nav[0]);
@@ -109,6 +111,23 @@ public sealed partial class MainViewModel : ViewModelBase
             _settingsPoll = new Timer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(async () => await RefreshServerSettingsAsync()), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
         Loc.Instance.LanguageChanged += OnLanguageChanged;
         _shell.PropertyChanged += OnShellChanged;
+        _ = UpdateSuffixesAsync();
+    }
+
+    /// <summary>
+    /// The Public Suffix List (where a site ends, for the duplicates) downloaded again once a week from publicsuffix.org;
+    /// when a newer one arrives the checks run again with it.
+    /// </summary>
+    private async Task UpdateSuffixesAsync()
+    {
+        if (Environment.GetEnvironmentVariable("VAULT_NO_UPDATE_CHECK") == "1") return;
+        if (!await Task.Run(() => PublicSuffix.UpdateAsync(AppSettings.Directory))) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_closed) return;
+            RunChecks();
+            RefreshList(SelectedRow?.Entry.Uuid);
+        });
     }
 
     private void OnShellChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -906,12 +925,18 @@ public sealed partial class MainViewModel : ViewModelBase
         if (Server is not { } server || DateTime.UtcNow - _settingsReadAt < TimeSpan.FromSeconds(20)) return;
         _settingsReadAt = DateTime.UtcNow;
         var acc = server.Account;
-        var (leak, date, notices) = (acc.LeakDatabase, acc.LeakDatabaseDate, acc.ClientUpdateNotices);
+        var (leak, date, notices, tenants) = (acc.LeakDatabase, acc.LeakDatabaseDate, acc.ClientUpdateNotices, acc.TenantDomains);
         try { await acc.ReadSettingsAsync(); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException) { return; }
         if (Server != server) return;
         if (acc.LeakDatabase != leak || acc.LeakDatabaseDate != date) Leaks.UseServer(acc);
         if (acc.ClientUpdateNotices != notices) { OnPropertyChanged(nameof(UpdatesManaged)); OnPropertyChanged(nameof(HasNewRelease)); }
+        if (!acc.TenantDomains.SequenceEqual(tenants))
+        {
+            PublicSuffix.ExtraTenants = acc.TenantDomains;
+            RunChecks();
+            RefreshList(SelectedRow?.Entry.Uuid);
+        }
     }
     private bool _prefetching;
 
@@ -942,7 +967,9 @@ public sealed partial class MainViewModel : ViewModelBase
     private void RunChecks()
     {
         // On a server only the items this user may change and see are merged.
-        _duplicates = Duplicates.Find(Database.Entries().Where(e => Server?.Rights(e) is null or { CanEdit: true, CanViewPassword: true, NeedsFetch: false }));
+        var apart = Settings.DistinctAccounts.ToHashSet(StringComparer.Ordinal);
+        _duplicates = Duplicates.Find(Database.Entries().Where(e => Server?.Rights(e) is null or { CanEdit: true, CanViewPassword: true, NeedsFetch: false }),
+            (a, b) => apart.Contains(Duplicates.PairKey(a, b)));
         _duplicateOf = _duplicates.SelectMany(g => g.Select(e => (e.Uuid, g))).ToDictionary(x => x.Uuid, x => x.g);
         _checks = SecurityCheck.Run(Database.Entries(), Leaks.Checker).ToDictionary(c => c.Entry.Uuid);
         FollowServerLeaks();
@@ -1002,6 +1029,24 @@ public sealed partial class MainViewModel : ViewModelBase
         if (_duplicateOf.GetValueOrDefault(e.Uuid) is not { } group) return;
         var kept = Duplicates.Merge(group);
         await CommitAsync(kept);
+    }
+
+    /// <summary>
+    /// "Sono account diversi": the same user and password on two customers of one service (two tenants).
+    /// Remembered on this computer; from then on the password counts as used twice.
+    /// </summary>
+    public void KeepApart(VaultEntry e)
+    {
+        var others = DuplicatesOf(e);
+        if (others.Count == 0) return;
+        foreach (var o in others)
+        {
+            var key = Duplicates.PairKey(e, o);
+            if (!Settings.DistinctAccounts.Contains(key)) Settings.DistinctAccounts.Add(key);
+        }
+        Settings.Save();
+        RunChecks();
+        RefreshList(e.Uuid);
     }
 
     [RelayCommand]

@@ -354,7 +354,10 @@
                   <TextBlock Text="{Binding Duplicate}" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
                   <TextBlock Text="{l:T Dup_Help}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                 </StackPanel>
-                <Button Grid.Column="2" Theme="{StaticResource SecondaryButton}" Height="36" Padding="14,0" Content="{l:T Dup_Merge}" Command="{Binding MergeCommand}"/>
+                <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                  <Button Theme="{StaticResource SecondaryButton}" Height="36" Padding="14,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{l:T Dup_Merge}" Command="{Binding MergeCommand}"/>
+                  <Button Theme="{StaticResource LinkButton}" HorizontalAlignment="Center" Content="{l:T Dup_Apart}" Command="{Binding KeepApartCommand}"/>
+                </StackPanel>
               </Grid>
             </DockPanel>
           </Border>

@@ -23,6 +23,12 @@ public static class SiteMatch
         return host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
     }
 
+    /// <summary>
+    /// The site of an address, for telling whether two accounts are on the same one: "https://us04web.zoom.us"
+    /// and "zoom.us/signin" give "zoom.us"; "azienda.sharepoint.com" stays whole (see <see cref="PublicSuffix.SiteOf"/>).
+    /// </summary>
+    public static string? Site(string url) => Host(url) is { } host ? PublicSuffix.SiteOf(host) : null;
+
     /// <summary>True when the page is on the account's site or on a subdomain of it.</summary>
     public static bool Matches(string entryUrl, string pageUrl)
     {

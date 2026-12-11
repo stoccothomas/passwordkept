@@ -105,41 +105,8 @@ public static class WebAuthn
         return 0;
     }
 
-    /// <summary>
-    /// True for a name anyone can register under, from the Public Suffix List the browsers use:
-    /// "it", "co.uk", but also "github.io" or "blogspot.com", where each user gets a name of their own.
-    /// </summary>
-    internal static bool IsPublicSuffix(string name)
-    {
-        var list = Suffixes.Value;
-        if (list.Exceptions.Contains(name)) return false;
-        if (list.Rules.Contains(name)) return true;
-        var dot = name.IndexOf('.');
-        if (dot < 0) return true;
-        return list.Wildcards.Contains(name[(dot + 1)..]);
-    }
-
-    private sealed record SuffixList(HashSet<string> Rules, HashSet<string> Wildcards, HashSet<string> Exceptions);
-
-    private static readonly Lazy<SuffixList> Suffixes = new(() =>
-    {
-        var list = new SuffixList(new(StringComparer.Ordinal), new(StringComparer.Ordinal), new(StringComparer.Ordinal));
-        var idn = new System.Globalization.IdnMapping();
-        using var stream = typeof(WebAuthn).Assembly.GetManifestResourceStream("public_suffix_list.dat")
-            ?? throw new InvalidOperationException("public_suffix_list.dat missing");
-        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
-        while (reader.ReadLine() is { } line)
-        {
-            var rule = line.Trim();
-            if (rule.Length == 0 || rule.StartsWith("//", StringComparison.Ordinal)) continue;
-            var set = list.Rules;
-            if (rule.StartsWith('!')) { set = list.Exceptions; rule = rule[1..]; }
-            else if (rule.StartsWith("*.", StringComparison.Ordinal)) { set = list.Wildcards; rule = rule[2..]; }
-            try { set.Add(idn.GetAscii(rule.ToLowerInvariant())); }
-            catch (ArgumentException) { }
-        }
-        return list;
-    });
+    /// <summary>True for a name anyone can register under: "it", "co.uk", "github.io".</summary>
+    internal static bool IsPublicSuffix(string name) => PublicSuffix.IsPublicSuffix(name);
 
     private static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 

@@ -40,6 +40,8 @@ public sealed class AppSettings
     public string DeviceId { get; set; } = "";
     /// <summary>Organizations (server, e-mail, organization) whose optional account recovery was offered once already.</summary>
     public List<string> RecoveryAsked { get; set; } = [];
+    /// <summary>Pairs of accounts said to be different although site, user and password match ("uuid|uuid"): not duplicates.</summary>
+    public List<string> DistinctAccounts { get; set; } = [];
 
     public string EnsureDeviceId()
     {

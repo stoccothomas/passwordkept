@@ -110,9 +110,14 @@ public sealed class ServerAccount : IDisposable
             ClientUpdateNotices = (bool?)settings?["clientUpdateNotices"] ?? true;
             LeakDatabase = settings?["leakDatabase"]?.ToString() ?? "off";
             LeakDatabaseDate = DateTime.TryParse(settings?["leakDatabaseDate"]?.ToString(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
+            TenantDomains = settings?["tenantDomains"] is System.Text.Json.Nodes.JsonArray a
+                ? a.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() : [];
         }
-        catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; }
+        catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; TenantDomains = []; }
     }
+
+    /// <summary>Domains where each customer has a name of their own ("gestionale.example"), added in the console: see <see cref="Browser.PublicSuffix"/>.</summary>
+    public IReadOnlyList<string> TenantDomains { get; private set; } = [];
 
     /// <summary>The leaked-password database of the server: "ready", "building" or "off" (also for an older server).</summary>
     public string LeakDatabase { get; private set; } = "off";

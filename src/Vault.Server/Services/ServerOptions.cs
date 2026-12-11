@@ -17,6 +17,22 @@ public static class ServerOptions
     /// <summary>When the server last looked whether the leaked-password lists changed.</summary>
     public const string LeakDatabaseChecked = "leak-database-checked";
 
+    /// <summary>Domains where each customer has a name of their own ("gestionale.example"), one per line: two accounts there are not duplicates.</summary>
+    public const string TenantDomains = "tenant-domains";
+
+    public static async Task<string> GetTextAsync(VaultDb db, string name) =>
+        (await db.Options.AsNoTracking().FirstOrDefaultAsync(o => o.Name == name))?.Value ?? "";
+
+    public static async Task SetTextAsync(VaultDb db, string name, string value)
+    {
+        if (await db.Options.FindAsync(name) is { } o) o.Value = value;
+        else db.Options.Add(new ServerOption { Name = name, Value = value });
+    }
+
+    /// <summary>The domains of <see cref="TenantDomains"/>, cleaned.</summary>
+    public static async Task<List<string>> GetTenantDomainsAsync(VaultDb db) =>
+        (await GetTextAsync(db, TenantDomains)).Split('\n').Select(Vault.Core.Browser.PublicSuffix.Clean).OfType<string>().Distinct().ToList();
+
     public static async Task<DateTime?> GetDateAsync(VaultDb db, string name) =>
         await db.Options.AsNoTracking().FirstOrDefaultAsync(o => o.Name == name) is { } o
         && DateTime.TryParse(o.Value, null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;

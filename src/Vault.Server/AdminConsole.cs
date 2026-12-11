@@ -60,6 +60,22 @@ public static class AdminConsole
                 : delete ? "Database spento ed eliminato: ogni Passwordkept torna a usare il database del proprio computer, se c'è."
                 : "Database spento: il file resta sul server, se lo riaccendi riparte da lì. Ogni Passwordkept torna a usare il database del proprio computer, se c'è.");
         }).DisableAntiforgery();
+        // Domains with one name per customer: "uno.gestionale.example" and "due.gestionale.example" are two sites, not duplicates.
+        app.MapPost("/admin/tenant-domains", async (HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            var form = await ctx.Request.ReadFormAsync();
+            var lines = form["domains"].ToString().Split(['\n', ',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var clean = lines.Select(Vault.Core.Browser.PublicSuffix.Clean).OfType<string>().Distinct().Take(200).ToList();
+            var wrong = lines.Where(l => Vault.Core.Browser.PublicSuffix.Clean(l) is null).ToList();
+            await ServerOptions.SetTextAsync(db, ServerOptions.TenantDomains, string.Join('\n', clean));
+            Audit.Log(db, EventTypes.ServerSettingChanged, null, detail: "domini con più clienti: " + (clean.Count == 0 ? "nessuno" : string.Join(", ", clean)));
+            await db.SaveChangesAsync();
+            return Flash("/admin", wrong.Count == 0, wrong.Count > 0
+                ? "Salvato, tranne questi che non sono domini: " + H(string.Join(", ", wrong))
+                : "Salvato: i Passwordkept collegati lo usano entro pochi minuti.");
+        }).DisableAntiforgery();
         app.MapPost("/admin/leak-database/check", (HttpContext ctx, LeakStore leaks) =>
         {
             if (!Signed(ctx)) return Results.Redirect("/admin");
@@ -267,6 +283,14 @@ public static class AdminConsole
                   $"<form method='post' action='/admin/client-updates'><input type='hidden' name='on' value='{(notices ? "false" : "true")}'>" +
                   $"<button>{(notices ? "Spegni gli avvisi" : "Accendi gli avvisi")}</button></form></div>");
         sb.Append(await LeakCard(db, leaks));
+        var tenants = await ServerOptions.GetTenantDomainsAsync(db);
+        sb.Append("<div class='card'><div class='label'>Domini con più clienti</div>" +
+                  "<p class='dim'>Domini dove ogni cliente ha il suo indirizzo, come <code>cliente1.gestionale.example</code> e <code>cliente2.gestionale.example</code>. " +
+                  "Passwordkept li considera siti diversi: non propone di unire le voci e segnala la stessa password usata su due clienti. " +
+                  "SharePoint, Atlassian, Salesforce e i servizi più diffusi sono già compresi. Uno per riga.</p>" +
+                  "<form method='post' action='/admin/tenant-domains'>" +
+                  $"<textarea name='domains' rows='4' style='width:100%;font-family:inherit' placeholder='gestionale.example'>{H(string.Join("\n", tenants))}</textarea>" +
+                  "<button>Salva</button></form></div>");
         sb.Append(await Log(db, 12));
         return sb.ToString();
     }

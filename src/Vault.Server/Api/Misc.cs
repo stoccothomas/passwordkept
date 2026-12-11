@@ -65,6 +65,8 @@ public static class Misc
                 // The leaked-password database of the server: "ready", "building" or "off" (the client uses its own).
                 leakDatabase = leaks.ClientState(await leaks.EnabledAsync(db)),
                 leakDatabaseDate = leaks.DataDate,
+                // Domains where each customer has a name of their own: two accounts there are two sites.
+                tenantDomains = await ServerOptions.GetTenantDomainsAsync(db),
                 @object = "pkSettings",
             }, Json.Options))).RequireAuthorization();
 
