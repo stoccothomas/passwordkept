@@ -784,6 +784,15 @@ else
         Check(bm.SelectMode && bm.CheckedCount == 1 && bm.ShowBulkBar, "select mode: one click chooses one row");
         bm.ToggleSelectModeCommand.Execute(null);
         Check(!bm.SelectMode && bm.CheckedCount == 0, "select mode off: nothing chosen");
+        // After an operation the select mode ends by itself: the list is back to normal.
+        bm.ToggleSelectModeCommand.Execute(null);
+        bm.SelectRowCommand.Execute(bm.Rows[0]);
+        bm.MoveCheckedCommand.Execute(null);
+        bm.ConfirmChoice = places.IndexOf("TECH.TEAM › Clienti");
+        bm.ConfirmYesCommand.Execute(null);
+        WaitFor(() => !bm.BulkBusy && bm.BulkMessage is not null, 5000);
+        Check(!bm.SelectMode && bm.CheckedCount == 0 && bm.BulkMessage is not null, "select mode ends after the move, the summary stays");
+        bm.CloseBulkCommand.Execute(null);
         shell.Lock();
         var su10 = (UnlockViewModel)shell.CurrentPage;
         su10.ServerEmail = "marco@esempio.it"; su10.Password = fresh;

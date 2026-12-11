@@ -488,6 +488,7 @@ public sealed partial class MainViewModel : ViewModelBase
                 : Loc.Instance.Format("Bulk_MovedSome", movedCount, notMoved.Count,
                     string.Join("; ", notMoved.GroupBy(r => r.Reason).Select(g => $"{ReasonText(g.Key)}: {string.Join(", ", g.Select(r => r.Entry.Title))}")));
             foreach (var r in Rows) r.Checked = false;
+            SelectMode = false; // done: back to the normal list, only the summary stays
             await CommitAsync(SelectedRow?.Entry);
         }
         catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException)
@@ -518,6 +519,7 @@ public sealed partial class MainViewModel : ViewModelBase
         var kept = chosen.Count - allowed.Count;
         BulkMessage = kept == 0 ? Loc.Instance.Format("Bulk_Deleted", allowed.Count) : Loc.Instance.Format("Bulk_DeletedSome", allowed.Count, kept);
         foreach (var r in Rows) r.Checked = false;
+        SelectMode = false;
         await CommitAsync(null);
         LeaveVanishedNav();
         CheckedChanged();
