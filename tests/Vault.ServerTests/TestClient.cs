@@ -129,10 +129,37 @@ public sealed class Client(HttpClient http, string email, string password, strin
     public async Task<JsonObject> Sync()
     {
         var sync = (await Http.GetFromJsonAsync<JsonObject>("/api/sync"))!;
+        RequireAppFields(sync);
         OrgKeys.Clear();
         foreach (var o in sync["profile"]!["organizations"]!.AsArray())
             if (o!["key"] is { } k) OrgKeys[Guid.Parse(o["id"]!.ToString())] = new SymmetricKey(BwCrypto.DecryptRsa(k.ToString(), PrivateKey!));
         return sync;
+    }
+
+    /// <summary>
+    /// The fields the Bitwarden mobile apps cannot do without (non-optional in their response models): one missing
+    /// and the whole synchronization fails on the phone, while the command-line client lets it pass.
+    /// </summary>
+    private static void RequireAppFields(JsonObject sync)
+    {
+        static void Need(JsonNode? o, string what, params string[] keys)
+        {
+            foreach (var k in keys)
+                if (o is not JsonObject obj || !obj.ContainsKey(k) || (obj[k] is null && k is not ("key" or "keyConnectorUrl")))
+                    throw new Xunit.Sdk.XunitException($"sync: {what} without \"{k}\"");
+        }
+        foreach (var k in new[] { "ciphers", "collections", "folders", "sends" })
+            if (sync[k] is not JsonArray) throw new Xunit.Sdk.XunitException($"sync without the list \"{k}\"");
+        Need(sync["profile"], "profile", "id", "emailVerified", "forcePasswordReset", "premium", "twoFactorEnabled");
+        foreach (var o in sync["profile"]!["organizations"]!.AsArray())
+            Need(o, "organization", "enabled", "id", "keyConnectorEnabled", "status", "type", "useEvents", "usePolicies", "usersGetPremium");
+        foreach (var c in sync["collections"]!.AsArray()) Need(c, "collection", "hidePasswords", "id", "name", "organizationId", "readOnly");
+        foreach (var f in sync["folders"]!.AsArray()) Need(f, "folder", "id", "name", "revisionDate");
+        foreach (var c in sync["ciphers"]!.AsArray())
+        {
+            Need(c, "item", "creationDate", "edit", "favorite", "id", "organizationUseTotp", "revisionDate", "type", "viewPassword");
+            Need(c!["permissions"], "item permissions", "delete", "restore");
+        }
     }
 
     public SymmetricKey KeyFor(JsonNode cipher) =>

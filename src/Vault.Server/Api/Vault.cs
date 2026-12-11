@@ -193,7 +193,7 @@ public static class VaultApi
                 ["status"] = (int)m.Status, ["type"] = (int)m.Type, ["enabled"] = m.Status != OrgUserStatus.Revoked,
                 ["userId"] = c.User.Id, ["organizationUserId"] = m.Id, ["hasPublicAndPrivateKeys"] = org.PublicKey is not null,
                 ["useGroups"] = false, ["useDirectory"] = false, ["useEvents"] = true, ["useTotp"] = true, ["use2fa"] = true,
-                ["useApi"] = false, ["useSso"] = false, ["useKeyConnector"] = false, ["usePolicies"] = false, ["useResetPassword"] = false,
+                ["useApi"] = false, ["useSso"] = false, ["useKeyConnector"] = false, ["keyConnectorEnabled"] = false, ["keyConnectorUrl"] = null, ["usePolicies"] = false, ["useResetPassword"] = false,
                 ["useCustomPermissions"] = false, ["useSecretsManager"] = false, ["usePasswordManager"] = true, ["useActivateAutofillPolicy"] = false,
                 ["selfHost"] = true, ["usersGetPremium"] = true, ["seats"] = null, ["maxCollections"] = null, ["maxStorageGb"] = null,
                 ["ssoBound"] = false, ["identifier"] = null, ["resetPasswordEnrolled"] = false, ["accessSecretsManager"] = false,
