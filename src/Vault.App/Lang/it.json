@@ -339,5 +339,16 @@
   "Bulk_WhyRefused": "rifiutati dal server",
   "Bulk_ConfirmDelete": "Spostare {0} elementi nel cestino?",
   "Bulk_Deleted": "Nel cestino: {0}.",
-  "Bulk_DeletedSome": "Nel cestino: {0}. Rimasti {1}: in sola lettura per te."
+  "Bulk_DeletedSome": "Nel cestino: {0}. Rimasti {1}: in sola lettura per te.",
+  "Update_Button": "Aggiorna",
+  "Update_Available": "È disponibile Passwordkept {0}",
+  "Update_Confirm": "È disponibile Passwordkept {0} (ora hai la {1}). Apro il browser per scaricarla? Poi la installi tu: le tue password restano dove sono.",
+  "Update_Download": "Scarica",
+  "Update_ThisVersion": "Passwordkept {0}",
+  "Update_Auto": "Controlla da solo se c'è una versione nuova",
+  "Update_AutoHelp": "Legge solo l'elenco pubblico delle versioni su GitHub: non manda niente delle tue password, del tuo account o del server.",
+  "Update_CheckNow": "Controlla aggiornamenti",
+  "Update_Checking": "Controllo in corso…",
+  "Update_UpToDate": "Passwordkept {0} è aggiornato.",
+  "Update_Failed": "Non riesco a controllare: GitHub non risponde o manca la connessione."
 }

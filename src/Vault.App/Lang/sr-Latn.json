@@ -339,5 +339,16 @@
   "Bulk_WhyRefused": "server ih je odbio",
   "Bulk_ConfirmDelete": "Premestiti stavke ({0}) u korpu?",
   "Bulk_Deleted": "U korpi: {0}.",
-  "Bulk_DeletedSome": "U korpi: {0}. Ostalo {1}: samo za čitanje za vas."
+  "Bulk_DeletedSome": "U korpi: {0}. Ostalo {1}: samo za čitanje za vas.",
+  "Update_Button": "Ažuriraj",
+  "Update_Available": "Dostupan je Passwordkept {0}",
+  "Update_Confirm": "Dostupan je Passwordkept {0} (sada imate {1}). Otvoriti pregledač da ga preuzmete? Instalirate ga sami: vaše lozinke ostaju gde jesu.",
+  "Update_Download": "Preuzmi",
+  "Update_ThisVersion": "Passwordkept {0}",
+  "Update_Auto": "Automatski proveri da li postoji nova verzija",
+  "Update_AutoHelp": "Čita se samo javni spisak verzija na GitHub-u: ništa o vašim lozinkama, nalogu ili serveru se ne šalje.",
+  "Update_CheckNow": "Proveri ažuriranja",
+  "Update_Checking": "Provera u toku…",
+  "Update_UpToDate": "Passwordkept {0} je ažuran.",
+  "Update_Failed": "Provera nije moguća: GitHub ne odgovara ili nema veze."
 }

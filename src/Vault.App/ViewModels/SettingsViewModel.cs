@@ -24,6 +24,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         AutoLockMinutes = shell.Settings.AutoLockMinutes;
         ClearClipboardSeconds = shell.Settings.ClearClipboardSeconds;
         LockOnMinimize = shell.Settings.LockOnMinimize;
+        CheckUpdates = shell.Settings.CheckUpdates;
         _browserIntegration = shell.Settings.BrowserIntegration;
         RefreshLinks();
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code == shell.Settings.Language) ?? Languages[0];
@@ -46,6 +47,32 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnLockOnMinimizeChanged(bool value) { _shell.Settings.LockOnMinimize = value; Save(); }
 
     private void Save() => _shell.Settings.Save();
+
+    // Program version and updates
+    public string VersionText => Loc.Instance.Format("Update_ThisVersion", AppInfo.Version);
+    [ObservableProperty] public partial bool CheckUpdates { get; set; }
+    [ObservableProperty] public partial string? UpdateMessage { get; set; }
+    [ObservableProperty] public partial bool CheckingUpdate { get; set; }
+    public bool HasNewRelease => _shell.NewRelease is not null;
+    partial void OnCheckUpdatesChanged(bool value) { _shell.Settings.CheckUpdates = value; Save(); }
+
+    [RelayCommand]
+    private async Task CheckUpdateNowAsync()
+    {
+        CheckingUpdate = true;
+        UpdateMessage = Loc.Instance["Update_Checking"];
+        try
+        {
+            var release = await _shell.CheckUpdateAsync();
+            UpdateMessage = release is null
+                ? Loc.Instance.Format("Update_UpToDate", AppInfo.Version)
+                : Loc.Instance.Format("Update_Available", release.Version.ToString(3));
+        }
+        catch (Exception) { UpdateMessage = Loc.Instance["Update_Failed"]; }
+        finally { CheckingUpdate = false; OnPropertyChanged(nameof(HasNewRelease)); }
+    }
+
+    [RelayCommand] private Task DownloadUpdateAsync() => _main.OpenNewReleaseCommand.ExecuteAsync(null);
 
     // Browser: the KeePassXC-Browser extension
     private bool _browserIntegration;

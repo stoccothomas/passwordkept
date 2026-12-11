@@ -339,5 +339,16 @@
   "Bulk_WhyRefused": "refused by the server",
   "Bulk_ConfirmDelete": "Move {0} items to the recycle bin?",
   "Bulk_Deleted": "In the recycle bin: {0}.",
-  "Bulk_DeletedSome": "In the recycle bin: {0}. Left {1}: read-only for you."
+  "Bulk_DeletedSome": "In the recycle bin: {0}. Left {1}: read-only for you.",
+  "Update_Button": "Update",
+  "Update_Available": "Passwordkept {0} is available",
+  "Update_Confirm": "Passwordkept {0} is available (you have {1}). Open the browser to download it? You install it yourself: your passwords stay where they are.",
+  "Update_Download": "Download",
+  "Update_ThisVersion": "Passwordkept {0}",
+  "Update_Auto": "Check for a new version automatically",
+  "Update_AutoHelp": "Only the public list of versions on GitHub is read: nothing about your passwords, your account or the server is sent.",
+  "Update_CheckNow": "Check for updates",
+  "Update_Checking": "Checking…",
+  "Update_UpToDate": "Passwordkept {0} is up to date.",
+  "Update_Failed": "Cannot check: GitHub does not answer or there is no connection."
 }

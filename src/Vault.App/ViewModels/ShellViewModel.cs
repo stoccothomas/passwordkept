@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Vault.App.Services;
 using Vault.Core.Model;
+using Vault.Core.Updates;
 
 namespace Vault.App.ViewModels;
 
@@ -49,7 +50,32 @@ public sealed partial class ShellViewModel : ViewModelBase
         _lockTimer = new Timer(_ => Dispatcher.UIThread.Post(() => LockIfIdle()), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
         // The program may have moved since the last time: tell the browsers where it is now.
         if (Settings.BrowserIntegration && Environment.GetEnvironmentVariable("VAULT_NO_BROWSER") != "1") SetBrowserIntegration(true);
+        // A newer version: looked for shortly after the start, then every 12 hours, unless turned off in the settings.
+        _updateTimer = new Timer(_ => Dispatcher.UIThread.Post(async () => await AutoCheckUpdateAsync()), null, TimeSpan.FromSeconds(10), TimeSpan.FromHours(12));
     }
+
+    private readonly Timer _updateTimer;
+
+    /// <summary>The newer version found, or null: the sidebar shows the "Aggiorna" button while it is set.</summary>
+    [ObservableProperty] public partial AppRelease? NewRelease { get; set; }
+
+    private async Task AutoCheckUpdateAsync()
+    {
+        if (!Settings.CheckUpdates || Environment.GetEnvironmentVariable("VAULT_NO_UPDATE_CHECK") == "1") return;
+        try { await CheckUpdateAsync(); } catch (Exception) { } // silent: no network, GitHub down, rate limit
+    }
+
+    /// <summary>Asks GitHub now. Throws when the list cannot be read, so the settings can say so.</summary>
+    public async Task<AppRelease?> CheckUpdateAsync()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var release = await ReleaseCheck.CheckAsync(AppInfo.Version, cts.Token);
+        NewRelease = release;
+        return release;
+    }
+
+    /// <summary>Opens the download in the browser, after asking. The program never replaces itself.</summary>
+    public void OpenNewRelease() => Ui.OpenUrl(NewRelease?.DownloadUrl ?? ReleaseCheck.ReleasesPage);
 
     /// <summary>Locks after the minutes set without use. Public so that it can be checked without waiting.</summary>
     public void LockIfIdle(DateTime? now = null)

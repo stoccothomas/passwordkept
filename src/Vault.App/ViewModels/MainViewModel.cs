@@ -84,6 +84,26 @@ public sealed partial class MainViewModel : ViewModelBase
         // Changes made to the file by another computer (a synced folder) or program are joined in.
         _watch = new Timer(_ => Avalonia.Threading.Dispatcher.UIThread.Post(async () => await CheckDiskAsync()), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
         Loc.Instance.LanguageChanged += OnLanguageChanged;
+        _shell.PropertyChanged += OnShellChanged;
+    }
+
+    private void OnShellChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ShellViewModel.NewRelease)) return;
+        OnPropertyChanged(nameof(HasNewRelease));
+        OnPropertyChanged(nameof(NewReleaseText));
+    }
+
+    /// <summary>A newer Passwordkept is out: the "Aggiorna" button in the sidebar.</summary>
+    public bool HasNewRelease => _shell.NewRelease is not null;
+    public string NewReleaseText => _shell.NewRelease is { } r ? Loc.Instance.Format("Update_Available", r.Version.ToString(3)) : "";
+
+    [RelayCommand]
+    private async Task OpenNewReleaseAsync()
+    {
+        if (_shell.NewRelease is not { } r) return;
+        if (!await AskAsync(Loc.Instance.Format("Update_Confirm", r.Version.ToString(3), AppInfo.Version), Loc.Instance["Update_Download"])) return;
+        _shell.OpenNewRelease();
     }
 
     /// <summary>The texts built here (sidebar, reasons in the list) follow a change of language at once.</summary>
@@ -1039,6 +1059,7 @@ public sealed partial class MainViewModel : ViewModelBase
     public void Close()
     {
         _watch.Dispose();
+        _shell.PropertyChanged -= OnShellChanged;
         // Questions still open (a page waiting for a passkey) are answered "no": nothing waits on a locked archive.
         _closed = true;
         _confirm?.TrySetResult(false);

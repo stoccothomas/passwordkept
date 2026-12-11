@@ -22,6 +22,7 @@ using Vault.Core.Model;
 
 var outDir = args.Length > 0 ? args[0] : Directory.CreateTempSubdirectory().FullName;
 Environment.SetEnvironmentVariable("VAULT_APP_DATA", Environment.GetEnvironmentVariable("VAULT_APP_DATA") ?? Path.Combine(outDir, "data"));
+Environment.SetEnvironmentVariable("VAULT_NO_UPDATE_CHECK", "1"); // no network here: the check is tested with a release set by hand
 Directory.CreateDirectory(outDir);
 var archive = Path.Combine(outDir, "Personale.kdbx");
 File.Delete(archive);
@@ -284,7 +285,22 @@ Shot("5-dopo");
     Check(reply.Contains("\"publicKey\"") && reply.Contains("\"success\":\"true\""), $"native host answers through the pipe: {reply[..Math.Min(60, reply.Length)]}");
 }
 
+// A newer version: the "Aggiorna" button in the sidebar, the version and the switch in the settings.
+var updateButton = () => win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Command == main.OpenNewReleaseCommand);
+Check(updateButton() is null && !main.HasNewRelease, "no update button while the program is the newest");
+shell.NewRelease = new Vault.Core.Updates.AppRelease(new Version(9, 9, 9), "v9.9.9-test", "https://github.com/stoccothomas/passwordkept/releases", "https://github.com/stoccothomas/passwordkept/releases"); Pump();
+Check(updateButton() is not null && main.NewReleaseText == Loc.Instance.Format("Update_Available", "9.9.9"), $"update button shown: {main.NewReleaseText}");
+Shot("9a-aggiorna");
 main.OpenSettingsCommand.Execute(null); Pump();
+if (main.SettingsPanel is { } ust)
+{
+    Check(ust.VersionText.Contains(AppInfo.Version) && ust.CheckUpdates && ust.HasNewRelease, $"settings show the version and the automatic check: {ust.VersionText}");
+    ust.CheckUpdates = false;
+    Check(!AppSettings.Load().CheckUpdates, "automatic check turned off is remembered");
+    ust.CheckUpdates = true;
+}
+shell.NewRelease = null; Pump();
+Check(updateButton() is null, "update button hidden again");
 var sv = win.GetVisualDescendants().OfType<Avalonia.Controls.ScrollViewer>().LastOrDefault(v => v.IsEffectivelyVisible && v.DataContext is SettingsViewModel);
 sv?.ScrollToEnd(); Pump();
 Shot("9-impostazioni-importa");

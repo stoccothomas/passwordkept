@@ -27,6 +27,8 @@ public sealed class AppSettings
     public bool BrowserIntegration { get; set; }
     /// <summary>The options of the password generator (Passwordlisted's, shared form).</summary>
     public GeneratorOptions Generator { get; set; } = new();
+    /// <summary>Look on GitHub for a newer version of the program (only the public list of releases is read).</summary>
+    public bool CheckUpdates { get; set; } = true;
 
     public string? LastFile => RecentFiles.FirstOrDefault();
 
