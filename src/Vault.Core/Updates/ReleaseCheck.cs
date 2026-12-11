@@ -14,7 +14,7 @@ public sealed record AppRelease(Version Version, string Tag, string DownloadUrl,
 /// <summary>
 /// Looks for a newer version of the program among the public GitHub releases. Only the list of releases is read:
 /// nothing about the archive, the account or the server is sent, just the program name and version as User-Agent.
-/// The program never replaces itself: the browser downloads the file and the user installs it.
+/// On Windows the program then replaces itself (see SelfUpdate); elsewhere the browser downloads the file.
 /// </summary>
 public static class ReleaseCheck
 {

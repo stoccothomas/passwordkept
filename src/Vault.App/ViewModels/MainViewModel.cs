@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Vault.App.Controls;
 using Vault.App.Services;
+using Vault.Core.Updates;
 using Vault.Core.Model;
 using Vault.Core.Server;
 using Vault.Core.Security;
@@ -121,15 +122,76 @@ public sealed partial class MainViewModel : ViewModelBase
     /// <summary>The company server says the administrator updates the clients: no notice of new versions here.</summary>
     public bool UpdatesManaged => Server?.Account.ClientUpdateNotices == false;
     public bool HasNewRelease => _shell.NewRelease is not null && !UpdatesManaged;
-    public string NewReleaseText => _shell.NewRelease is { } r ? Loc.Instance.Format("Update_Available", r.Version.ToString(3)) : "";
+    public string NewReleaseText => UpdateStatus ?? (_shell.NewRelease is { } r ? Loc.Instance.Format("Update_Available", r.Version.ToString(3)) : "");
 
+    /// <summary>While the update is downloaded and put in place: under the "Aggiorna" button.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewReleaseText))]
+    public partial string? UpdateStatus { get; private set; }
+
+    /// <summary>
+    /// "Aggiorna". On Windows the program replaces itself where it is (also a shared folder) and opens again;
+    /// when it cannot (a download error, a folder that cannot be written) it offers the download page.
+    /// Elsewhere the download page in the browser, as before.
+    /// </summary>
     [RelayCommand]
     private async Task OpenNewReleaseAsync()
     {
-        if (_shell.NewRelease is not { } r) return;
-        if (!await AskAsync(Loc.Instance.Format("Update_Confirm", r.Version.ToString(3), AppInfo.Version), Loc.Instance["Update_Download"])) return;
-        _shell.OpenNewRelease();
+        if (_shell.NewRelease is not { } r || UpdateStatus is not null) return;
+        var version = r.Version.ToString(3);
+        if (!SelfUpdate.Supported || Environment.ProcessPath is not { } exe)
+        {
+            if (await AskAsync(Loc.Instance.Format("Update_Confirm", version, AppInfo.Version), Loc.Instance["Update_Download"])) _shell.OpenNewRelease();
+            return;
+        }
+        if (!await AskAsync(Loc.Instance.Format("Update_ConfirmInPlace", version, AppInfo.Version), Loc.Instance["Update_Install"])) return;
+        string fresh;
+        try
+        {
+            UpdateStatus = Loc.Instance.Format("Update_Downloading", version, 0);
+            var progress = new Progress<double>(f => UpdateStatus = Loc.Instance.Format("Update_Downloading", version, (int)(f * 100)));
+            fresh = await SelfUpdate.DownloadAsync(r, exe, AppInfo.Version, progress);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            UpdateStatus = null;
+            if (await AskAsync(Loc.Instance["Update_NoWrite"], Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
+            return;
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException)
+        {
+            UpdateStatus = null;
+            if (await AskAsync(Loc.Instance.Format("Update_DownloadFailed", e.Message), Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
+            return;
+        }
+        UpdateStatus = Loc.Instance["Update_Swapping"];
+        while (true)
+        {
+            try
+            {
+                SelfUpdate.Swap(fresh, exe);
+                break;
+            }
+            catch (SelfUpdate.InUseException)
+            {
+                if (await AskAsync(Loc.Instance["Update_InUse"], Loc.Instance["Update_Retry"])) continue;
+                SelfUpdate.Discard(fresh);
+                UpdateStatus = null;
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                SelfUpdate.Discard(fresh);
+                UpdateStatus = null;
+                if (await AskAsync(Loc.Instance.Format("Update_DownloadFailed", e.Message), Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
+                return;
+            }
+        }
+        _shell.RestartUpdated(exe);
     }
+
+    /// <summary>"Scarica dal sito": the download page in the browser, whatever the update setting.</summary>
+    [RelayCommand] private void OpenReleasePage() => _shell.OpenNewRelease();
 
     /// <summary>The texts built here (sidebar, reasons in the list) follow a change of language at once.</summary>
     private void OnLanguageChanged()

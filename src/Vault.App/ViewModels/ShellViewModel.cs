@@ -76,7 +76,19 @@ public sealed partial class ShellViewModel : ViewModelBase
     }
 
     /// <summary>Opens the download in the browser, after asking. The program never replaces itself.</summary>
-    public void OpenNewRelease() => Ui.OpenUrl(NewRelease?.DownloadUrl ?? ReleaseCheck.ReleasesPage);
+    public void OpenNewRelease() => Ui.OpenUrl(NewRelease?.PageUrl ?? ReleaseCheck.ReleasesPage);
+
+    /// <summary>The program was replaced on disk: the new one is started (it waits for this one to end) and this one closes.</summary>
+    public void RestartUpdated(string exe)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
+        psi.ArgumentList.Add(Program.AfterUpdateArg);
+        psi.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        System.Diagnostics.Process.Start(psi);
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.Shutdown();
+        else Environment.Exit(0);
+    }
 
     /// <summary>Locks after the minutes set without use. Public so that it can be checked without waiting.</summary>
     public void LockIfIdle(DateTime? now = null)

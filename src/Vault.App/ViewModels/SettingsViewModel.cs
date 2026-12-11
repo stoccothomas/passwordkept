@@ -100,6 +100,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand] private Task DownloadUpdateAsync() => _main.OpenNewReleaseCommand.ExecuteAsync(null);
+    [RelayCommand] private void OpenReleasePage() => _main.OpenReleasePageCommand.Execute(null);
+    /// <summary>"Aggiorna" where the program replaces itself (Windows), "Scarica" elsewhere.</summary>
+    public string UpdateButtonText => Loc.Instance[Vault.Core.Updates.SelfUpdate.Supported ? "Update_Install" : "Update_Download"];
 
     // Browser: the KeePassXC-Browser extension
     private bool _browserIntegration;
