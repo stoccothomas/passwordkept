@@ -62,6 +62,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     private async Task AutoCheckUpdateAsync()
     {
         if (!Settings.CheckUpdates || Environment.GetEnvironmentVariable("VAULT_NO_UPDATE_CHECK") == "1") return;
+        if (CurrentPage is MainViewModel { UpdatesManaged: true }) return; // the administrator updates the clients
         try { await CheckUpdateAsync(); } catch (Exception) { } // silent: no network, GitHub down, rate limit
     }
 

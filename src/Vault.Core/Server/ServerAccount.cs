@@ -61,6 +61,8 @@ public sealed class ServerAccount : IDisposable
     public byte[]? PqPublicKey { get; private set; }
     /// <summary>Whether the server lets the Bitwarden apps in (then RSA copies of the organization key exist).</summary>
     public bool BitwardenApps { get; private set; }
+    /// <summary>Whether the client may say a newer version is out; off when the administrator updates the clients.</summary>
+    public bool ClientUpdateNotices { get; private set; } = true;
     public Guid UserId { get; private set; }
     public Dictionary<Guid, OrgInfo> Orgs { get; } = [];
     /// <summary>The server has its organization already (one per server), whether or not this user is in it.</summary>
@@ -99,6 +101,13 @@ public sealed class ServerAccount : IDisposable
         UserKey = userKey;
     }
 
+    /// <summary>The server settings for the client; an older server without them leaves the defaults.</summary>
+    public async Task ReadSettingsAsync()
+    {
+        try { ClientUpdateNotices = (bool?)(await Api.GetAsync("api/pk/settings"))?["clientUpdateNotices"] ?? true; }
+        catch (ServerRefusedException) { ClientUpdateNotices = true; }
+    }
+
     /// <summary>The key derivation of new accounts: Argon2id, 64 MiB, 3 passes, 4 lanes.</summary>
     public static KdfSettings NewAccountKdf => KdfSettings.DefaultArgon2;
 
@@ -126,6 +135,7 @@ public sealed class ServerAccount : IDisposable
             if (token["PrivateKey"]?.ToString() is { Length: > 0 } pk) acc.RsaPrivateKey = BwCrypto.Decrypt(pk, userKey);
             acc.BitwardenApps = (bool?)(await api.ConfigAsync())["passwordkept"]?["bitwardenApps"] ?? true;
             await acc.ReadProfileAsync(await api.GetAsync("api/accounts/profile") ?? []);
+            await acc.ReadSettingsAsync();
             return acc;
         }
         catch

@@ -39,6 +39,7 @@ for i in $(seq 60); do curl -fs http://localhost:18081/alive >/dev/null && break
 grep -E "Database: (table|column|index)" "$T/server.log" || true
 PK_UPGRADE_URL=http://localhost:18081 PK_UPGRADE_ADMIN=$ADMIN PK_UPGRADE_PHASE=check \
   dotnet test tests/Vault.ServerTests --filter "FullyQualifiedName~UpgradeTests" --nologo -v q
-grep -q "column OrgUsers.ResetPasswordKey added\|column \"OrgUsers\".\"ResetPasswordKey\" added\|Database: column OrgUsers.ResetPasswordKey added" "$T/server.log" \
+# The columns of 0.3.13 are added only when starting from an older version.
+[[ "$PREVIOUS" > "0.3.13" ]] || grep -q "column OrgUsers.ResetPasswordKey added\|column \"OrgUsers\".\"ResetPasswordKey\" added\|Database: column OrgUsers.ResetPasswordKey added" "$T/server.log" \
   || { echo "FAIL: the new columns were not added"; exit 1; }
 echo "ALL OK"

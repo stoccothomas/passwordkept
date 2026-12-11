@@ -364,5 +364,8 @@
   "SettingsTab_BrowserHelp": "La compilazione delle password nelle pagine web.",
   "Settings_Program": "Versione e aggiornamenti",
   "Settings_Locking": "Blocco e appunti",
-  "SettingsTab_UpdateDot": "C'è una versione nuova"
+  "SettingsTab_UpdateDot": "C'è una versione nuova",
+  "Update_Managed": "Gli aggiornamenti li gestisce l'amministratore: quando c'è una versione nuova, viene installata per tutti.",
+  "Company_LeaveUnsaved": "Nella pagina Azienda c'è qualcosa che hai scritto e non hai ancora inviato. Se esci, va perso.",
+  "Company_Leave": "Esci senza inviare"
 }

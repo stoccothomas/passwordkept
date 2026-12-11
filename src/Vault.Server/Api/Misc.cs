@@ -57,6 +57,14 @@ public static class Misc
             return Results.Ok();
         })).RequireAuthorization();
 
+        // Passwordkept: the server settings that change how the client behaves, for a signed-in user.
+        app.MapGet("/api/pk/settings", async (HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async _ =>
+            Results.Json(new
+            {
+                clientUpdateNotices = await ServerOptions.GetFlagAsync(db, ServerOptions.ClientUpdateNotices, true),
+                @object = "pkSettings",
+            }, Json.Options))).RequireAuthorization();
+
         // Passwordkept: an item of a reserved collection, opened alone, counted and logged.
         app.MapGet("/api/pk/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db, Audit audit) => await VaultApi.With(ctx, db, async c =>
         {

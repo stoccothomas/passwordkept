@@ -95,7 +95,9 @@ public sealed partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>A newer Passwordkept is out: the "Aggiorna" button in the sidebar.</summary>
-    public bool HasNewRelease => _shell.NewRelease is not null;
+    /// <summary>The company server says the administrator updates the clients: no notice of new versions here.</summary>
+    public bool UpdatesManaged => Server?.Account.ClientUpdateNotices == false;
+    public bool HasNewRelease => _shell.NewRelease is not null && !UpdatesManaged;
     public string NewReleaseText => _shell.NewRelease is { } r ? Loc.Instance.Format("Update_Available", r.Version.ToString(3)) : "";
 
     [RelayCommand]
@@ -278,6 +280,7 @@ public sealed partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void SelectNav(NavItem item)
     {
+        if (!LeavePanels(() => SelectNav(item))) return;
         if (!ConfirmLeaveEdit()) return;
         foreach (var n in Nav) n.Selected = n == item;
         CurrentNav = item;
@@ -354,6 +357,7 @@ public sealed partial class MainViewModel : ViewModelBase
         ClickToggle = ClickRange = false;
         if (SelectMode || toggle) { ToggleChecked(row); return; }
         if (range) { CheckRange(row); return; }
+        if (!LeavePanels(() => SelectRow(row))) return;
         if (!ConfirmLeaveEdit()) return;
         ClearChecks();
         SelectRowCore(row);
@@ -566,6 +570,28 @@ public sealed partial class MainViewModel : ViewModelBase
     public bool IsEditing => Editing is not null;
 
     /// <summary>Leaving an edit with changes: the changes are kept only through Save, so leaving just closes the editor.</summary>
+    /// <summary>
+    /// Choosing an item, a section of the list or "Nuovo" leaves Settings and the company page, as switching views.
+    /// The company page asks first when something typed there would be lost, and waits while it is working.
+    /// False when the action must not go on now (it is done again after the answer, if the answer is yes).
+    /// </summary>
+    private bool LeavePanels(Action again)
+    {
+        SettingsPanel = null;
+        if (CompanyPanel is not { } company) return true;
+        if (company.Busy) return false;
+        if (!company.HasUnsavedInput) { CompanyPanel = null; return true; }
+        _ = LeaveCompanyAsync(company, again);
+        return false;
+    }
+
+    private async Task LeaveCompanyAsync(CompanyViewModel company, Action again)
+    {
+        if (!await AskAsync(Loc.Instance["Company_LeaveUnsaved"], Loc.Instance["Company_Leave"])) return;
+        if (CompanyPanel == company) CompanyPanel = null;
+        again();
+    }
+
     private bool ConfirmLeaveEdit()
     {
         Editing = null;
@@ -581,6 +607,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
     private void StartNew(bool note)
     {
+        if (!LeavePanels(() => StartNew(note))) return;
         var group = CurrentNav?.Kind == NavKind.Group ? CurrentNav.Group! : Database.Root;
         // A read-only collection, or the organization itself: the new account is personal.
         if (Server is { } server && !server.CanAddTo(group)) group = Database.Root;

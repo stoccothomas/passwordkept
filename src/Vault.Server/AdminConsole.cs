@@ -26,7 +26,21 @@ public static class AdminConsole
     public static void Map(WebApplication app)
     {
         app.MapGet("/admin", async (HttpContext ctx, VaultDb db, ServerSettings s, UpdateCheck updates) =>
-            !Signed(ctx) ? Page("Accesso", LoginForm(s.AdminToken is null)) : Page("Stato", await UpdateNotice(updates) + await Status(db), "stato"));
+            !Signed(ctx) ? Page("Accesso", LoginForm(s.AdminToken is null)) : Page("Stato", TakeFlash(ctx) + await UpdateNotice(updates) + await Status(db), "stato"));
+        // Notices of new versions in the clients: off when the administrator updates them (for example from a shared folder).
+        app.MapPost("/admin/client-updates", async (HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            var form = await ctx.Request.ReadFormAsync();
+            var on = form["on"].ToString() == "true";
+            await ServerOptions.SetFlagAsync(db, ServerOptions.ClientUpdateNotices, on);
+            Audit.Log(db, EventTypes.ServerSettingChanged, null, detail: "avvisi di nuove versioni nei client: " + (on ? "accesi" : "spenti"));
+            await db.SaveChangesAsync();
+            return Flash("/admin", true, on
+                ? "Avvisi accesi: Passwordkept dice ai colleghi quando esce una versione nuova (vale dal loro prossimo accesso)."
+                : "Avvisi spenti: i colleghi non vedono più il tasto Aggiorna (vale dal loro prossimo accesso).");
+        }).DisableAntiforgery();
         app.MapPost("/admin/login", async (HttpContext ctx, ServerSettings s) =>
         {
             var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "";
@@ -218,6 +232,12 @@ public static class AdminConsole
             var who = (await db.Users.FindAsync(a.UserId))?.Email;
             sb.Append($"<div class='alert'><b>[!]</b> {H(who)} ha aperto molti elementi in poco tempo ({H(a.Detail)}) · {a.Date.ToLocalTime():g}</div>");
         }
+        var notices = await ServerOptions.GetFlagAsync(db, ServerOptions.ClientUpdateNotices, true);
+        sb.Append("<div class='card'><div class='label'>Avvisi di nuove versioni nei client</div>" +
+                  $"<div class='{(notices ? "ok" : "dim")}'><b>{(notices ? "Accesi" : "Spenti")}</b></div>" +
+                  "<p class='dim'>Spegnilo se aggiorni tu i client, per esempio da una cartella condivisa: i colleghi non vedranno il tasto Aggiorna.</p>" +
+                  $"<form method='post' action='/admin/client-updates'><input type='hidden' name='on' value='{(notices ? "false" : "true")}'>" +
+                  $"<button>{(notices ? "Spegni gli avvisi" : "Accendi gli avvisi")}</button></form></div>");
         sb.Append(await Log(db, 12));
         return sb.ToString();
     }

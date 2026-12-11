@@ -18,7 +18,7 @@ public static class EventTypes
     public const int OrganizationUpdated = 1600;
     public const int PolicyUpdated = 1700;
     // Passwordkept
-    public const int ItemFetched = 9001, RateLimited = 9002, BulkAccessAlert = 9003, AccountLocked = 9004, InvitationCreated = 9005, UserDeleted = 9006;
+    public const int ItemFetched = 9001, RateLimited = 9002, BulkAccessAlert = 9003, AccountLocked = 9004, InvitationCreated = 9005, UserDeleted = 9006, ServerSettingChanged = 9007;
 
     public static string Describe(int type) => type switch
     {
@@ -47,6 +47,7 @@ public static class EventTypes
         ResetPasswordWithdraw => "ha lasciato il recupero dell'account",
         AdminResetPassword => "ha recuperato l'account di un membro",
         UserDeleted => "utente eliminato",
+        ServerSettingChanged => "impostazione del server cambiata",
         ItemFetched => "ha aperto un elemento riservato",
         RateLimited => "bloccato: troppe richieste",
         BulkAccessAlert => "ha aperto molti elementi in poco tempo",

@@ -351,7 +351,16 @@ main.OpenSettingsCommand.Execute(null); Pump();
 main.OpenSettingsCommand.Execute(null); Pump();
 Check(main.SettingsPanel?.OnImport == true, "the last tab comes back while the program runs");
 main.SettingsPanel!.OnGeneral = true;
+// Choosing an item, a section or "Nuovo" leaves Settings, as switching views.
+main.SelectRowCommand.Execute(main.Rows[1]); Pump();
+Check(main.SettingsPanel is null && main.SelectedRow == main.Rows[1], "an item chosen: Settings closes and the item shows");
 main.OpenSettingsCommand.Execute(null); Pump();
+main.SelectNavCommand.Execute(main.Nav[0]); Pump();
+Check(main.SettingsPanel is null, "a section chosen: Settings closes");
+main.OpenSettingsCommand.Execute(null); Pump();
+main.NewEntryCommand.Execute(null); Pump();
+Check(main.SettingsPanel is null && main.Editing is not null, "Nuovo: Settings closes and the editor opens");
+main.CancelEdit(); Pump();
 // Folders: new, rename, delete
 main.SelectNavCommand.Execute(main.Nav[0]);
 main.NewFolderCommand.Execute(null);
@@ -606,6 +615,23 @@ else
         co.OnlyAdminsCreate = false;
         WaitFor(() => !co.Busy && co.Message == Loc.Instance["Company_RulesSaved"], 1500);
         Check(co.Message == Loc.Instance["Company_RulesSaved"] && !co.OnlyAdminsCreate, "rule saved: anyone makes collections: " + co.Message);
+        // Choosing an item leaves the company page; with something typed there it asks first.
+        sm.SelectRowCommand.Execute(sm.Rows[0]); Pump();
+        Check(sm.CompanyPanel is null && sm.SelectedRow == sm.Rows[0], "an item chosen: the company page closes and the item shows");
+        sm.OpenCompanyCommand.Execute(null);
+        co = sm.CompanyPanel!;
+        WaitFor(() => !co.Busy);
+        co.InviteEmails = "da.non.perdere@esempio.it";
+        sm.SelectNavCommand.Execute(sm.Nav[0]); Pump();
+        Check(sm.ConfirmDialogOpen && sm.CompanyPanel == co, "something typed on the company page: it asks before leaving");
+        sm.ConfirmNoCommand.Execute(null); Pump();
+        Check(sm.CompanyPanel == co && co.InviteEmails == "da.non.perdere@esempio.it", "no: the page and what was typed stay");
+        sm.SelectNavCommand.Execute(sm.Nav[0]); Pump();
+        sm.ConfirmYesCommand.Execute(null); Pump();
+        Check(sm.CompanyPanel is null && sm.CurrentNav == sm.Nav[0], "yes: the page closes and the section is shown");
+        sm.OpenCompanyCommand.Execute(null);
+        co = sm.CompanyPanel!;
+        WaitFor(() => !co.Busy);
         co.CloseCommand.Execute(null);
 
         // The colleague signs in from the unlock screen: sees the reserved item read-only, its secrets fetched when opened.
@@ -834,6 +860,35 @@ else
         var bm2 = (MainViewModel)shell.CurrentPage;
         bm2.SelectNavCommand.Execute(bm2.Nav.First(n => n.Label == "Clienti"));
         Check(new[] { "Gruppo A", "Gruppo B", "Gruppo C" }.All(t => bm2.Rows.Any(r => r.Title == t)), "the colleague sees the three in Clienti");
+        Check(!bm2.UpdatesManaged, "update notices on by default on the server");
+        shell.Lock();
+
+        // The administrator updates the clients (a shared folder): notices off in the console, no Aggiorna button here.
+        async Task ClientUpdates(bool on)
+        {
+            using var admin = new HttpClient(new HttpClientHandler { UseCookies = true, AllowAutoRedirect = false }) { BaseAddress = new Uri(url) };
+            await admin.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "smoke-admin" }));
+            await admin.PostAsync("/admin/client-updates", new FormUrlEncodedContent(new Dictionary<string, string> { ["on"] = on ? "true" : "false" }));
+        }
+        RunTask(() => ClientUpdates(false));
+        var su11 = (UnlockViewModel)shell.CurrentPage;
+        su11.ServerEmail = "marco@esempio.it"; su11.Password = fresh;
+        su11.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su11.IsBusy && su11.Error is not null), 3000);
+        var bm3 = (MainViewModel)shell.CurrentPage;
+        shell.NewRelease = new Vault.Core.Updates.AppRelease(new Version(9, 9, 9), "v9.9.9-test", "https://github.com/stoccothomas/passwordkept/releases", "https://github.com/stoccothomas/passwordkept/releases"); Pump();
+        var managedButton = win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Command == bm3.OpenNewReleaseCommand);
+        Check(bm3.UpdatesManaged && !bm3.HasNewRelease && managedButton is null, "notices off on the server: no Aggiorna button even with a newer version");
+        bm3.OpenSettingsCommand.Execute(null);
+        var ms = bm3.SettingsPanel!;
+        ms.OnGeneral = true; Pump();
+        bool Shown(string key) => win.GetVisualDescendants().OfType<Avalonia.Controls.Control>()
+            .Any(c => c.IsEffectivelyVisible && (Avalonia.Automation.AutomationProperties.GetName(c) == Loc.Instance[key] || (c is Avalonia.Controls.TextBlock t && t.Text == Loc.Instance[key])));
+        Check(ms.UpdatesManaged && Shown("Update_Managed") && !Shown("Update_Auto") && !ms.HasNewRelease, "Settings: updates managed by the administrator, no switch");
+        Shot("23-aggiornamenti-gestiti");
+        ms.CloseCommand.Execute(null);
+        shell.NewRelease = null;
+        RunTask(() => ClientUpdates(true));
         shell.Lock();
     }
     finally

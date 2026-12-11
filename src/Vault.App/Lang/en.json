@@ -364,5 +364,8 @@
   "SettingsTab_BrowserHelp": "Filling in passwords on web pages.",
   "Settings_Program": "Version and updates",
   "Settings_Locking": "Locking and clipboard",
-  "SettingsTab_UpdateDot": "A new version is available"
+  "SettingsTab_UpdateDot": "A new version is available",
+  "Update_Managed": "Updates are managed by the administrator: when a new version is out, they install it for everyone.",
+  "Company_LeaveUnsaved": "On the Company page there is something you typed and have not sent yet. If you leave, it is lost.",
+  "Company_Leave": "Leave without sending"
 }

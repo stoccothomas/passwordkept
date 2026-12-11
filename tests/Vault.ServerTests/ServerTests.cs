@@ -260,6 +260,42 @@ public sealed class ServerTests : IDisposable
     }
 
     [Fact]
+    public async Task Admin_console_turns_the_client_update_notices_off_and_signed_in_clients_read_it()
+    {
+        _server.Invite("avvisi@esempio.it");
+        var c = New("avvisi@esempio.it");
+        await c.Register();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.Http.GetAsync("/api/pk/settings")).StatusCode); // only signed in
+        await c.Login();
+        async Task<bool> Notices() => (bool)(await c.Http.GetFromJsonAsync<JsonObject>("/api/pk/settings"))!["clientUpdateNotices"]!;
+        Assert.True(await Notices()); // on by default
+
+        var http = _server.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        Assert.Equal(HttpStatusCode.Redirect, (await http.PostAsync("/admin/client-updates", new FormUrlEncodedContent(new Dictionary<string, string> { ["on"] = "false" }))).StatusCode);
+        Assert.True(await Notices()); // not signed in to the console: nothing changes
+        var ok = await http.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "test-admin-token" }));
+        http.DefaultRequestHeaders.Add("Cookie", ok.Headers.GetValues("Set-Cookie").First().Split(';')[0]);
+        async Task<string> Set(bool on, string? origin = null)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/admin/client-updates") { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["on"] = on ? "true" : "false" }) };
+            if (origin is not null) req.Headers.Add("Origin", origin);
+            var answer = await http.SendAsync(req);
+            Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+            return await http.GetStringAsync(answer.Headers.Location!.ToString());
+        }
+        Assert.Contains("Spegnilo se aggiorni tu i client", await http.GetStringAsync("/admin"));
+        Assert.Contains("Richiesta rifiutata", await Set(false, "https://altro.example"));
+        Assert.True(await Notices());
+        var page = await Set(false);
+        Assert.Contains("Avvisi spenti", page);
+        Assert.Contains("Accendi gli avvisi", page);
+        Assert.False(await Notices());
+        Assert.True(_server.Db(db => db.Events.Any(e => e.Type == EventTypes.ServerSettingChanged)));
+        Assert.Contains("Avvisi accesi", await Set(true));
+        Assert.True(await Notices());
+    }
+
+    [Fact]
     public async Task Admin_console_says_what_each_form_did()
     {
         var http = _server.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

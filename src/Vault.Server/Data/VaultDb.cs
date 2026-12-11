@@ -20,6 +20,7 @@ public sealed class VaultDb(DbContextOptions<VaultDb> options) : DbContext(optio
     public DbSet<CollectionCipher> CollectionCiphers => Set<CollectionCipher>();
     public DbSet<CollectionUser> CollectionUsers => Set<CollectionUser>();
     public DbSet<Event> Events => Set<Event>();
+    public DbSet<ServerOption> Options => Set<ServerOption>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {

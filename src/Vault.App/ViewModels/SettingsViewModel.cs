@@ -78,7 +78,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool CheckUpdates { get; set; }
     [ObservableProperty] public partial string? UpdateMessage { get; set; }
     [ObservableProperty] public partial bool CheckingUpdate { get; set; }
-    public bool HasNewRelease => _shell.NewRelease is not null;
+    public bool HasNewRelease => _main.HasNewRelease;
+    public bool UpdatesManaged => _main.UpdatesManaged;
+    public bool UpdatesFree => !_main.UpdatesManaged;
     partial void OnCheckUpdatesChanged(bool value) { _shell.Settings.CheckUpdates = value; Save(); }
 
     [RelayCommand]

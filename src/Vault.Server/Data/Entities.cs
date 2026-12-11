@@ -200,3 +200,12 @@ public sealed class Event
     public string? IpAddress { get; set; }
     public string? Detail { get; set; }
 }
+
+/// <summary>A setting of the whole server chosen in the console, by name; a missing row means the default.</summary>
+public sealed class ServerOption
+{
+    [System.ComponentModel.DataAnnotations.Key]
+    [System.ComponentModel.DataAnnotations.MaxLength(64)]
+    public string Name { get; set; } = "";
+    public string Value { get; set; } = "";
+}

@@ -96,6 +96,7 @@ public sealed partial class MemberRow : ObservableObject
     public string TempFeedback => CreateViewModel.FeedbackFor(TempPassword, RepeatTempPassword, _owner.Main.Shell);
 
     [RelayCommand] private void ToggleRecover() { RecoverExpanded = !RecoverExpanded; TempPassword = RepeatTempPassword = ""; }
+    internal bool HasUnsavedInput => TempPassword.Length > 0 || RepeatTempPassword.Length > 0;
 
     private bool CanRecoverNow() => CanRecover && TempPassword.Length > 0 && TempPassword == RepeatTempPassword && TempFeedback.Length == 0;
 
@@ -321,6 +322,11 @@ public sealed partial class CompanyViewModel : ObservableObject
     public string? MyFingerprint => _server.Account.PqPublicKey is { } k && !IsOwner && Org is null ? Loc.Instance.Format("Company_YourFingerprint", ServerAccount.Fingerprint(k)) : null;
 
     public ObservableCollection<MemberRow> Members { get; } = [];
+
+    /// <summary>Something typed here and not sent yet: leaving the page would lose it.</summary>
+    public bool HasUnsavedInput =>
+        NewOrgName.Trim().Length > 0 || FirstCollection.Trim().Length > 0 || InviteEmails.Trim().Length > 0 || NewCollectionName.Trim().Length > 0
+        || Members.Any(m => m.HasUnsavedInput);
     public ObservableCollection<CollectionRow> Collections { get; } = [];
     public ObservableCollection<CollectionPick> InvitePicks { get; } = [];
 

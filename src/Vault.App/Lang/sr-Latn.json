@@ -364,5 +364,8 @@
   "SettingsTab_BrowserHelp": "Popunjavanje lozinki na veb stranicama.",
   "Settings_Program": "Verzija i ažuriranja",
   "Settings_Locking": "Zaključavanje i privremena memorija",
-  "SettingsTab_UpdateDot": "Dostupna je nova verzija"
+  "SettingsTab_UpdateDot": "Dostupna je nova verzija",
+  "Update_Managed": "Ažuriranjima upravlja administrator: kada izađe nova verzija, instalira se za sve.",
+  "Company_LeaveUnsaved": "Na stranici Firma postoji nešto upisano što još nije poslato. Ako izađeš, biće izgubljeno.",
+  "Company_Leave": "Izađi bez slanja"
 }
