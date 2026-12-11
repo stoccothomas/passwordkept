@@ -27,6 +27,9 @@ public sealed class ImportedItem
     /// <summary>Old passwords with the time they were replaced, oldest first.</summary>
     public List<(string Password, DateTime When)> PasswordHistory { get; } = [];
     public List<(string Name, byte[] Data)> Attachments { get; } = [];
+    /// <summary>A card, an identity or an SSH key in the other program: its parts by Bitwarden's names ("number", "email").</summary>
+    public ItemKind Kind { get; set; } = ItemKind.Login;
+    public Dictionary<string, string> Parts { get; } = [];
     /// <summary>
     /// From another KeePass archive only: what only KeePass archives hold (icon, custom icon, colours, URL override,
     /// expiry, auto-type), as the elements of its entry. Kept when the import goes into an archive.
@@ -58,13 +61,25 @@ public static class Importer
     /// The KeePass-only parts (icon, expiry, auto-type) follow the same rule: a server has no place for them.</param>
     public static ImportResult Apply(VaultDatabase db, IEnumerable<ImportedItem> items, VaultGroup? into = null, bool withAttachments = true)
     {
-        var existing = new HashSet<string>(db.Entries(includeRecycleBin: true).Select(e => Key(e.Title, e.UserName, e.Password, e.Url, e.Notes)));
+        var existing = new HashSet<string>(db.Entries(includeRecycleBin: true).Select(e => Key(e.Title, e.UserName, e.Password, e.Url, e.Notes, PartsKey(e))));
         int accounts = 0, notes = 0, skipped = 0, attachments = 0;
         foreach (var item in items)
         {
-            if (item.Title.Length == 0 && item.UserName.Length == 0 && item.Password.Length == 0 && item.Url.Length == 0 && item.Notes.Length == 0 && item.Fields.Count == 0)
+            if (item.Title.Length == 0 && item.UserName.Length == 0 && item.Password.Length == 0 && item.Url.Length == 0 && item.Notes.Length == 0 && item.Fields.Count == 0
+                && item.Parts.Count == 0)
                 continue;
-            if (!existing.Add(Key(item.Title, item.UserName, item.Password, item.Url, item.Notes)))
+            var typed = item.Kind is ItemKind.Card or ItemKind.Identity or ItemKind.SshKey;
+            if (typed && item.Kind == ItemKind.SshKey && !item.Parts.ContainsKey("publicKey")
+                && SshKeys.Describe(item.Parts.GetValueOrDefault("privateKey", "")) is { } described)
+            {
+                item.Parts["publicKey"] = described.PublicKey;
+                item.Parts["keyFingerprint"] = described.Fingerprint;
+            }
+            var prefix = ItemParts.PrefixOf(item.Kind);
+            var itemParts = typed
+                ? string.Join("\u0002", item.Parts.Where(p => p.Value.Trim().Length > 0).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => prefix + p.Key + "=" + p.Value.Trim()))
+                : "";
+            if (!existing.Add(Key(item.Title, item.UserName, item.Password, item.Url, item.Notes, itemParts)))
             {
                 skipped++;
                 continue;
@@ -79,6 +94,12 @@ public static class Importer
                 if (f.Protected) v.SetAttributeValue("Protected", "True");
                 e.Element("AutoType")!.AddBeforeSelf(new XElement("String", new XElement("Key", name), v));
             }
+            if (typed)
+                entry.EditWithoutHistory(ed =>
+                {
+                    ed.SetKind(item.Kind);
+                    foreach (var (k, v) in item.Parts) ed.SetPart(item.Kind, k, v.Trim());
+                });
             var tags = item.Tags.Where(t => t.Length > 0).ToList();
             if (item.Favorite) tags.Add(VaultEntry.FavoriteTag);
             e.Element("Tags")!.Value = string.Join(";", tags.Distinct(StringComparer.OrdinalIgnoreCase).Select(t => t.Replace(";", ",")));
@@ -141,6 +162,9 @@ public static class Importer
     }
 
     private static string Key(params string[] parts) => string.Join("\u0001", parts);
+
+    private static string PartsKey(VaultEntry e) =>
+        string.Join("\u0002", e.CustomFields.Where(f => ItemParts.IsPart(f.Name) && f.Value.Length > 0).OrderBy(f => f.Name, StringComparer.Ordinal).Select(f => f.Name + "=" + f.Value));
 
     private static VaultGroup FolderFor(VaultGroup start, IReadOnlyList<string> path)
     {

@@ -249,6 +249,54 @@ public sealed class ImportTests : IDisposable
     }
 
     [Fact]
+    public void OnePassword_cards_identities_and_SSH_keys_become_Passwordkept_ones()
+    {
+        var key = SshKeys.Generate();
+        var data = """
+        {"accounts":[{"attrs":{"name":"Prova"},"vaults":[{"attrs":{"uuid":"v1","name":"Privato","type":"P"},"items":[
+          {"uuid":"c1","favIndex":0,"createdAt":1700000000,"updatedAt":1700000000,"state":"active","categoryUuid":"002",
+           "overview":{"title":"Visa aziendale"},"details":{"sections":[{"title":"","name":"","fields":[
+              {"title":"titolare","id":"cardholder","value":{"string":"Mario Rossi"}},
+              {"title":"tipo","id":"type","value":{"creditCardType":"visa"}},
+              {"title":"numero","id":"ccnum","value":{"creditCardNumber":"4111 1111 1111 1111"}},
+              {"title":"CVV","id":"cvv","value":{"concealed":"123"}},
+              {"title":"scadenza","id":"expiry","value":{"monthYear":202703}},
+              {"title":"banca","id":"bank","value":{"string":"Banca Esempio"}}]}]}},
+          {"uuid":"c2","favIndex":0,"createdAt":1700000000,"updatedAt":1700000000,"state":"active","categoryUuid":"004",
+           "overview":{"title":"Io"},"details":{"sections":[{"title":"","name":"name","fields":[
+              {"title":"nome","id":"firstname","value":{"string":"Mario"}},
+              {"title":"cognome","id":"lastname","value":{"string":"Rossi"}},
+              {"title":"indirizzo","id":"address","value":{"address":{"street":"Via Roma 1","city":"Treviso","country":"it","zip":"31100","state":"TV"}}},
+              {"title":"e-mail","id":"email","value":{"email":{"email_address":"mario@esempio.it","provider":null}}},
+              {"title":"nome utente","id":"username","value":{"string":"mrossi"}}]}]}},
+          {"uuid":"c3","favIndex":0,"createdAt":1700000000,"updatedAt":1700000000,"state":"active","categoryUuid":"114",
+           "overview":{"title":"Chiave server"},"details":{"sections":[{"title":"","name":"","fields":[
+              {"title":"chiave privata","id":"private_key","value":{"sshKey":{"privateKey":"PRIVATE","metadata":{}}}}]}]}}]}]}]}
+        """.Replace("PRIVATE", key.PrivateKey.Replace("\n", "\\n"));
+        var db = VaultDatabase.Create("x", Key, Fast);
+        Importer.Apply(db, OnePasswordPux.Read(WritePux(data), "g", "a"));
+        var card = db.Entries().Single(e => e.Title == "Visa aziendale");
+        Assert.Equal(ItemKind.Card, card.Kind);
+        Assert.Equal(("Mario Rossi", "Visa", "4111111111111111", "3", "2027", "123"),
+            (card.Part(ItemKind.Card, "cardholderName"), card.Part(ItemKind.Card, "brand"), card.Part(ItemKind.Card, "number"),
+             card.Part(ItemKind.Card, "expMonth"), card.Part(ItemKind.Card, "expYear"), card.Part(ItemKind.Card, "code")));
+        Assert.Contains(card.ExtraFields, f => f is { Name: "banca", Value: "Banca Esempio" });
+        var me = db.Entries().Single(e => e.Title == "Io");
+        Assert.Equal(ItemKind.Identity, me.Kind);
+        Assert.Equal(("Mario", "Rossi", "Via Roma 1", "Treviso", "31100", "TV", "IT", "mario@esempio.it", "mrossi", ""),
+            (me.Part(ItemKind.Identity, "firstName"), me.Part(ItemKind.Identity, "lastName"), me.Part(ItemKind.Identity, "address1"),
+             me.Part(ItemKind.Identity, "city"), me.Part(ItemKind.Identity, "postalCode"), me.Part(ItemKind.Identity, "state"),
+             me.Part(ItemKind.Identity, "country"), me.Part(ItemKind.Identity, "email"), me.Part(ItemKind.Identity, "username"), me.UserName));
+        var ssh = db.Entries().Single(e => e.Title == "Chiave server");
+        Assert.Equal(ItemKind.SshKey, ssh.Kind);
+        Assert.Equal(key.PublicKey, ssh.Part(ItemKind.SshKey, "publicKey"));
+        Assert.Equal(key.Fingerprint, ssh.Part(ItemKind.SshKey, "keyFingerprint"));
+        // Two cards with the same name are two cards, not a duplicate.
+        var again = Importer.Apply(db, OnePasswordPux.Read(WritePux(data.Replace("4111 1111 1111 1111", "5555 5555 5555 4444")), "g", "a"));
+        Assert.Equal(1, again.Accounts);
+    }
+
+    [Fact]
     public void Other_files_are_not_taken_for_a_1pux()
     {
         File.WriteAllText(F("finto.1pux"), "non è uno zip");

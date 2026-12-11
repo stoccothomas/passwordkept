@@ -83,6 +83,7 @@ public static class OnePasswordPux
         }
 
         if (Str(r, "categoryUuid") == Password) item.Password = Str(details, "password");
+        item.Kind = OnePasswordKinds.Of(Str(r, "categoryUuid"));
 
         // Login form fields: user name and password by designation, the rest as extra fields.
         if (details.ValueKind == JsonValueKind.Object && details.TryGetProperty("loginFields", out var fields) && fields.ValueKind == JsonValueKind.Array)
@@ -108,6 +109,7 @@ public static class OnePasswordPux
                     var (kind, value) = FieldValue(f);
                     if (value.Length == 0) continue;
                     var id = Str(f, "id");
+                    if (OnePasswordKinds.TryPart(item, id, value, f)) continue;
                     var label = FirstNonEmpty(Str(f, "title"), id, "Field");
                     if (id == "username" && item.UserName.Length == 0) { item.UserName = value; continue; }
                     if (id == "password" && item.Password.Length == 0) { item.Password = value; continue; }

@@ -632,6 +632,162 @@ public sealed class PasswordkeptClientTests : IDisposable
     }
 
     [Fact]
+    public async Task Cards_identities_and_SSH_keys_made_by_a_Bitwarden_app_are_changed_here_without_losing_anything()
+    {
+        var acc = await Account("anna@esempio.it");
+        var bw = new Client(_server.CreateClient(), "anna@esempio.it", Pw);
+        await LoginBw(bw);
+        var k = bw.UserKey!;
+        string E(string v) => BwCrypto.Encrypt(v, k);
+        var sshKey = SshKeys.Generate("anna@portatile");
+        // As the iPhone app sends them: every part sealed, the empty ones null, the other parts of the item present.
+        foreach (var body in new object[]
+        {
+            new
+            {
+                type = 3, name = E("Carta aziendale"), notes = E("Limite 2000"), favorite = false, reprompt = 0, login = (object?)null, secureNote = (object?)null,
+                card = new { cardholderName = E("Mario Rossi"), brand = E("Visa"), number = E("4111111111111111"), expMonth = E("3"), expYear = E("2027"), code = E("123"),
+                             newerPart = E("una parte che Passwordkept non conosce") },
+                identity = (object?)null, sshKey = (object?)null,
+                fields = new[] { new { name = E("card_number"), value = E("un campo, non il numero"), type = 0 }, new { name = E("PIN"), value = E("9999"), type = 1 } },
+            },
+            new
+            {
+                type = 4, name = E("Documenti Mario"), notes = (string?)null, favorite = true, reprompt = 0, login = (object?)null, secureNote = (object?)null, card = (object?)null,
+                identity = new
+                {
+                    title = E("Dott."), firstName = E("Mario"), middleName = (string?)null, lastName = E("Rossi"), address1 = E("Via Roma 1"), address2 = (string?)null,
+                    address3 = (string?)null, city = E("Treviso"), state = E("TV"), postalCode = E("31100"), country = E("IT"), company = E("Esempio Srl"),
+                    email = E("mario@esempio.it"), phone = E("+39 0422 000000"), ssn = E("RSSMRA80A01H501U"), username = E("mrossi"),
+                    passportNumber = E("YA0000000"), licenseNumber = E("TV0000000X"),
+                },
+                sshKey = (object?)null, fields = (object?)null,
+            },
+            new
+            {
+                type = 5, name = E("Server di prova"), notes = (string?)null, favorite = false, reprompt = 0, login = (object?)null, secureNote = (object?)null, card = (object?)null,
+                identity = (object?)null, sshKey = new { privateKey = E(sshKey.PrivateKey), publicKey = E(sshKey.PublicKey), keyFingerprint = E(sshKey.Fingerprint) },
+                fields = (object?)null,
+            },
+        })
+        {
+            var created = await bw.Http.PostAsync("/api/ciphers", System.Net.Http.Json.JsonContent.Create(body));
+            Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        }
+
+        var vault = await Open(acc);
+        var card = Find(vault.Database, "Carta aziendale");
+        Assert.Equal(ItemKind.Card, card.Kind);
+        Assert.False(vault.Rights(card)!.OtherType);
+        Assert.True(vault.Rights(card)!.CanEdit);
+        Assert.Equal(("Mario Rossi", "4111111111111111", "3", "2027", "123"),
+            (card.Part(ItemKind.Card, "cardholderName"), card.Part(ItemKind.Card, "number"), card.Part(ItemKind.Card, "expMonth"),
+             card.Part(ItemKind.Card, "expYear"), card.Part(ItemKind.Card, "code")));
+        Assert.Contains(card.ExtraFields, f => f is { Name: "(2) card_number", Value: "un campo, non il numero" });
+        Assert.Contains(card.ExtraFields, f => f is { Name: "PIN", Value: "9999", Protected: true });
+        var id = Find(vault.Database, "Documenti Mario");
+        Assert.Equal(ItemKind.Identity, id.Kind);
+        Assert.Equal("Treviso", id.Part(ItemKind.Identity, "city"));
+        var ssh = Find(vault.Database, "Server di prova");
+        Assert.Equal(ItemKind.SshKey, ssh.Kind);
+        Assert.Equal(sshKey.PrivateKey, ssh.Part(ItemKind.SshKey, "privateKey"));
+
+        // Changed here: one part each, one part emptied, a field added.
+        card.Edit(ed => { ed.SetPart(ItemKind.Card, "code", "456"); ed.SetPart(ItemKind.Card, "brand", ""); ed.Set("Banca", "Banca Esempio", false); });
+        id.Edit(ed => ed.SetPart(ItemKind.Identity, "city", "Venezia"));
+        var newer = SshKeys.Generate();
+        ssh.Edit(ed => { ed.SetPart(ItemKind.SshKey, "privateKey", newer.PrivateKey); ed.SetPart(ItemKind.SshKey, "publicKey", newer.PublicKey); ed.SetPart(ItemKind.SshKey, "keyFingerprint", newer.Fingerprint); });
+        vault.Database.Save();
+        Assert.DoesNotContain("456", string.Concat(_server.Db(db => db.Ciphers.Select(c => c.Data).ToList())));
+        Assert.DoesNotContain("Venezia", string.Concat(_server.Db(db => db.Ciphers.Select(c => c.Data).ToList())));
+
+        // The Bitwarden app reads every part, the changed ones changed, the unknown one still there.
+        var sync = await bw.Sync();
+        JsonNode Item(string name) => sync["ciphers"]!.AsArray().Single(c => Client.Open(c!["name"], k) == name)!;
+        string? O(JsonNode? n) => n is null ? null : Client.Open(n, k);
+        var c = Item("Carta aziendale");
+        Assert.Equal(3, (int)c["type"]!);
+        Assert.Equal(("Mario Rossi", "4111111111111111", "3", "2027", "456", (string?)null),
+            (O(c["card"]!["cardholderName"]), O(c["card"]!["number"]), O(c["card"]!["expMonth"]), O(c["card"]!["expYear"]), O(c["card"]!["code"]), O(c["card"]!["brand"])));
+        Assert.Equal("una parte che Passwordkept non conosce", O(c["card"]!["newerPart"]));
+        Assert.Equal("Limite 2000", O(c["notes"]));
+        Assert.Null(c["login"]);
+        var fields = c["fields"]!.AsArray().Select(f => (O(f!["name"]), O(f["value"]), (int)f["type"]!)).ToList();
+        Assert.Equal([("card_number", "un campo, non il numero", 0), ("PIN", "9999", 1), ("Banca", "Banca Esempio", 0)], fields);
+        var i = Item("Documenti Mario");
+        Assert.Equal(4, (int)i["type"]!);
+        Assert.True((bool)i["favorite"]!);
+        foreach (var (part, value) in new[] { ("title", "Dott."), ("firstName", "Mario"), ("lastName", "Rossi"), ("address1", "Via Roma 1"), ("city", "Venezia"),
+                     ("state", "TV"), ("postalCode", "31100"), ("country", "IT"), ("company", "Esempio Srl"), ("email", "mario@esempio.it"),
+                     ("phone", "+39 0422 000000"), ("ssn", "RSSMRA80A01H501U"), ("username", "mrossi"), ("passportNumber", "YA0000000"), ("licenseNumber", "TV0000000X") })
+            Assert.Equal(value, O(i["identity"]![part]));
+        Assert.Null(i["identity"]!["middleName"]);
+        var s = Item("Server di prova");
+        Assert.Equal(5, (int)s["type"]!);
+        Assert.Equal((newer.PrivateKey, newer.PublicKey, newer.Fingerprint), (O(s["sshKey"]!["privateKey"]), O(s["sshKey"]!["publicKey"]), O(s["sshKey"]!["keyFingerprint"])));
+    }
+
+    [Fact]
+    public async Task Cards_identities_and_SSH_keys_made_here_reach_the_Bitwarden_apps_as_their_own_kinds()
+    {
+        var acc = await Account("anna@esempio.it");
+        var vault = await Open(acc);
+        var db = vault.Database;
+        var card = db.Root.AddEntry("Bancomat");
+        card.Edit(ed => { ed.SetKind(ItemKind.Card); ed.SetPart(ItemKind.Card, "number", "5555555555554444"); ed.SetPart(ItemKind.Card, "code", "321"); });
+        var id = db.Root.AddEntry("Io");
+        id.Edit(ed => { ed.SetKind(ItemKind.Identity); ed.SetPart(ItemKind.Identity, "firstName", "Anna"); ed.SetPart(ItemKind.Identity, "email", "anna@esempio.it"); });
+        var key = SshKeys.Generate();
+        var ssh = db.Root.AddEntry("Chiave NAS");
+        ssh.Edit(ed => { ed.SetKind(ItemKind.SshKey); ed.SetPart(ItemKind.SshKey, "privateKey", key.PrivateKey); ed.SetPart(ItemKind.SshKey, "publicKey", key.PublicKey); });
+        var empty = db.Root.AddEntry("Carta da riempire");
+        empty.Edit(ed => ed.SetKind(ItemKind.Card));
+        db.Save();
+
+        var bw = new Client(_server.CreateClient(), "anna@esempio.it", Pw);
+        await LoginBw(bw);
+        var sync = await bw.Sync(); // also checks the fields the mobile apps cannot do without
+        var k = bw.UserKey!;
+        JsonNode Item(string name) => sync["ciphers"]!.AsArray().Single(c => Client.Open(c!["name"], k) == name)!;
+        Assert.Equal(3, (int)Item("Bancomat")["type"]!);
+        Assert.Equal("5555555555554444", Client.Open(Item("Bancomat")["card"]!["number"], k));
+        Assert.Null(Item("Bancomat")["card"]!["cardholderName"]);
+        Assert.Null(Item("Bancomat")["login"]);
+        Assert.Equal(4, (int)Item("Io")["type"]!);
+        Assert.Equal("anna@esempio.it", Client.Open(Item("Io")["identity"]!["email"], k));
+        Assert.Equal(5, (int)Item("Chiave NAS")["type"]!);
+        Assert.Equal(key.PublicKey, Client.Open(Item("Chiave NAS")["sshKey"]!["publicKey"], k));
+        Assert.Equal(3, (int)Item("Carta da riempire")["type"]!);
+
+        // Read again: the same kinds, also the empty one.
+        var again = await Open(await Account("anna@esempio.it", register: false));
+        Assert.Equal(ItemKind.Card, Find(again.Database, "Bancomat").Kind);
+        Assert.Equal(ItemKind.Identity, Find(again.Database, "Io").Kind);
+        Assert.Equal(ItemKind.SshKey, Find(again.Database, "Chiave NAS").Kind);
+        Assert.Equal(ItemKind.Card, Find(again.Database, "Carta da riempire").Kind);
+        Assert.Equal("321", Find(again.Database, "Bancomat").Part(ItemKind.Card, "code"));
+    }
+
+    [Fact]
+    public async Task A_card_in_a_reserved_collection_comes_without_its_parts_until_opened()
+    {
+        var (owner, ov, org, member) = await Company();
+        var banche = ov.Database.Groups().Single(g => g.Name == "Banche");
+        var card = banche.AddEntry("Carta della banca");
+        card.Edit(ed => { ed.SetKind(ItemKind.Card); ed.SetPart(ItemKind.Card, "number", "4111111111111111"); ed.SetPart(ItemKind.Card, "cardholderName", "TECH"); });
+        ov.Database.Save();
+
+        var mv = await Open(member);
+        var listed = Find(mv.Database, "Carta della banca");
+        Assert.Equal(ItemKind.Card, listed.Kind);             // a card already in the list
+        Assert.Equal("", listed.Part(ItemKind.Card, "number")); // its parts are secrets: not yet
+        Assert.True(mv.Rights(listed)!.NeedsFetch);
+        await mv.EnsureFullAsync(listed);
+        var opened = Find(mv.Database, "Carta della banca");
+        Assert.Equal(("4111111111111111", "TECH"), (opened.Part(ItemKind.Card, "number"), opened.Part(ItemKind.Card, "cardholderName")));
+    }
+
+    [Fact]
     public async Task Fields_named_like_Passwordkept_ones_keep_their_name_on_the_server()
     {
         var acc = await Account("anna@esempio.it");

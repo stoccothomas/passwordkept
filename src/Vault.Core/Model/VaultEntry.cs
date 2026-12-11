@@ -45,7 +45,34 @@ public sealed class VaultEntry
     /// A secure note: no user name, password or site, only text. KeePass has no note type: an entry with
     /// those three fields empty is shown as a note here and stays an ordinary entry in every other app.
     /// </summary>
-    public bool IsNote => UserName.Length == 0 && Password.Length == 0 && Url.Length == 0;
+    public bool IsNote => Kind == ItemKind.Note;
+
+    /// <summary>
+    /// What the item is: a card, an identity or an SSH key by its fields (or by what Passwordkept wrote when it was
+    /// made, while it is still empty), a note when it has no user name, password or site, an account otherwise.
+    /// </summary>
+    public ItemKind Kind
+    {
+        get
+        {
+            var marked = Element.Element("CustomData")?.Elements("Item")
+                .FirstOrDefault(i => i.Element("Key")?.Value == ItemParts.KindDataKey)?.Element("Value")?.Value;
+            if (Enum.TryParse<ItemKind>(marked, out var k) && k is ItemKind.Card or ItemKind.Identity or ItemKind.SshKey) return k;
+            var names = Element.Elements("String").Select(s => s.Element("Key")?.Value ?? "").Where(n => n.Length > 0)
+                .Where(n => Get(n).Length > 0).ToList();
+            if (names.Any(n => n.StartsWith(ItemParts.CardPrefix, StringComparison.Ordinal))) return ItemKind.Card;
+            if (names.Any(n => n.StartsWith(ItemParts.IdentityPrefix, StringComparison.Ordinal))) return ItemKind.Identity;
+            if (names.Any(n => n.StartsWith(ItemParts.SshPrefix, StringComparison.Ordinal))) return ItemKind.SshKey;
+            return UserName.Length == 0 && Password.Length == 0 && Url.Length == 0 ? ItemKind.Note : ItemKind.Login;
+        }
+    }
+
+    /// <summary>One field of a card, an identity or a key: <c>Part(ItemKind.Card, "number")</c>.</summary>
+    public string Part(ItemKind kind, string key) => ItemParts.PrefixOf(kind) is { } prefix ? Get(prefix + key) : "";
+
+    /// <summary>The fields the person added, without those of the card, identity or key the item is.</summary>
+    public IReadOnlyList<CustomField> ExtraFields =>
+        ItemParts.PrefixOf(Kind) is { } prefix ? CustomFields.Where(f => !f.Name.StartsWith(prefix, StringComparison.Ordinal)).ToList() : CustomFields;
 
     public string Get(string key) =>
         Element.Elements("String").FirstOrDefault(s => s.Element("Key")?.Value == key)?.Element("Value")?.Value ?? "";
@@ -240,6 +267,45 @@ public sealed class VaultEntry
             v.Value = value;
             if (shouldProtect) v.SetAttributeValue("Protected", "True"); else v.Attribute("Protected")?.Remove();
             Changed = true;
+        }
+
+        /// <summary>
+        /// Makes the item a card, an identity or a key. Written in the entry's custom data, which the other KeePass
+        /// apps keep and do not show: the fields alone say it too, once one is filled.
+        /// </summary>
+        public void SetKind(ItemKind kind)
+        {
+            var e = _entry.Element;
+            var data = e.Element("CustomData");
+            var item = data?.Elements("Item").FirstOrDefault(i => i.Element("Key")?.Value == ItemParts.KindDataKey);
+            if (kind is not (ItemKind.Card or ItemKind.Identity or ItemKind.SshKey))
+            {
+                if (item is null) return;
+                item.Remove();
+                if (data is not null && !data.HasElements) data.Remove();
+                Changed = true;
+                return;
+            }
+            if (item?.Element("Value")?.Value == kind.ToString()) return;
+            if (data is null)
+            {
+                data = new XElement("CustomData");
+                // KeePass writes it after the times, before the fields.
+                if (e.Element("Times") is { } times) times.AddAfterSelf(data);
+                else if (e.Element("String") is { } first) first.AddBeforeSelf(data);
+                else e.Add(data);
+            }
+            item?.Remove();
+            data.Add(new XElement("Item", new XElement("Key", ItemParts.KindDataKey), new XElement("Value", kind.ToString())));
+            Changed = true;
+        }
+
+        /// <summary>Sets one field of a card, an identity or a key; an empty value removes it.</summary>
+        public void SetPart(ItemKind kind, string key, string value)
+        {
+            var prefix = ItemParts.PrefixOf(kind) ?? throw new ArgumentException("Not a card, an identity or a key.", nameof(kind));
+            if (value.Length == 0) Remove(prefix + key);
+            else Set(prefix + key, value, ItemParts.IsSecret(prefix + key));
         }
 
         /// <summary>Puts a passkey in the account, replacing the one it had.</summary>

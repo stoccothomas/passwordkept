@@ -374,6 +374,18 @@ public sealed class ServerVault : IVaultStore
         var passkey = PasskeyOf(login);
         if (passkey is not null)
             foreach (var (name, value, protect) in passkey.Fields()) Field(Free(name), value, protect);
+        // Cards, identities, SSH keys: their parts as the fields a KeePass archive keeps them in ("card_number").
+        var parts = ItemParts.OfBitwardenType(info.Type);
+        if (parts is { } pt)
+        {
+            if (p[pt.Part] is JsonObject o)
+                foreach (var (k, v) in o)
+                    if (v is JsonValue jv && jv.TryGetValue<string>(out var s) && s.Length > 0)
+                        Field(Free(pt.Prefix + k), s, ItemParts.IsSecret(pt.Prefix + k));
+            // Still empty, or reserved and not opened yet: it is a card all the same.
+            var data = new XElement("CustomData", new XElement("Item", new XElement("Key", ItemParts.KindDataKey), new XElement("Value", pt.Kind.ToString())));
+            e.Element("Times")!.AddAfterSelf(data);
+        }
         info.FieldNames.Clear();
         foreach (var f in (p["fields"] as JsonArray ?? []).OfType<JsonObject>())
         {
@@ -382,17 +394,11 @@ public sealed class ServerVault : IVaultStore
             var name = Str(f["name"]);
             // A field called like the ones Passwordkept gives a meaning to ("otp", "KP2A_URL") is shown under another name.
             // A passkey field is renamed in front: "... (2)" would still start like one and be taken for the passkey.
-            var shown = Free(name.Length == 0 ? "?" : !IsSpecialName(name, passkey is not null) ? name
-                : name.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal) ? "(2) " + name : name + " (2)");
+            var shown = Free(name.Length == 0 ? "?" : !IsSpecialName(name, passkey is not null) && !ItemParts.IsPart(name) ? name
+                : name.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal) || ItemParts.IsPart(name) ? "(2) " + name : name + " (2)");
             if (shown != name) info.FieldNames[shown] = name;
             Field(shown, Str(f["value"]), type == 1);
         }
-        // Cards, identities, SSH keys: their parts shown as fields, kept as they are when saved.
-        if (info.Type is not (1 or 2))
-            foreach (var part in new[] { "card", "identity", "sshKey" })
-                if (p[part] is JsonObject o)
-                    foreach (var (k, v) in o)
-                        if (v is JsonValue jv && jv.TryGetValue<string>(out var s) && s.Length > 0) Field(Free(k), s, true);
         if (info.Favorite) e.Element("Tags")!.Value = VaultEntry.FavoriteTag;
 
         var times = e.Element("Times")!;
@@ -512,7 +518,7 @@ public sealed class ServerVault : IVaultStore
     {
         var p = old?.Plain.DeepClone().AsObject() ?? new JsonObject();
         var paths = new HashSet<string>(old?.SealedPaths ?? []) { "name", "notes" };
-        var type = old?.Type ?? (e.IsNote ? 2 : 1);
+        var type = old?.Type ?? ItemParts.BitwardenType(e.Kind);
         // A note that got a user name, password or site becomes an account.
         if (type == 2 && !e.IsNote)
         {
@@ -521,7 +527,9 @@ public sealed class ServerVault : IVaultStore
         }
         var names = old?.FieldNames ?? [];
         var passkeyMapped = e.Passkey is { } own && Browser.WebAuthn.IsEs256(own);
-        bool Special(CustomField f) => !names.ContainsKey(f.Name) && IsSpecialName(f.Name, passkeyMapped);
+        var parts = ItemParts.OfBitwardenType(type);
+        bool IsOwnPart(CustomField f) => parts is { } pt && !names.ContainsKey(f.Name) && f.Name.StartsWith(pt.Prefix, StringComparison.Ordinal);
+        bool Special(CustomField f) => !names.ContainsKey(f.Name) && (IsSpecialName(f.Name, passkeyMapped) || IsOwnPart(f));
         p["name"] = e.Title;
         p["notes"] = e.Notes.Length > 0 ? e.Notes : null;
         var custom = e.CustomFields;
@@ -557,9 +565,18 @@ public sealed class ServerVault : IVaultStore
                 login["passwordRevisionDate"] = DateTime.UtcNow.ToString("O");
         }
         else if (type == 2) p["secureNote"] ??= new JsonObject { ["type"] = 0 };
+        else if (parts is { } pt)
+        {
+            // The parts of a card, an identity or a key: the ones Passwordkept knows, and any other the item had.
+            var obj = p[pt.Part] as JsonObject ?? new JsonObject();
+            var values = custom.Where(IsOwnPart).ToDictionary(f => f.Name[pt.Prefix.Length..], f => f.Value);
+            foreach (var k in ItemParts.KeysOf(pt.Kind).Concat(obj.Select(x => x.Key)).Concat(values.Keys).Distinct().ToList())
+                obj[k] = values.TryGetValue(k, out var v) && v.Length > 0 ? v : null;
+            p[pt.Part] = obj;
+            paths.UnionWith(obj.Select(x => pt.Part + "." + x.Key));
+        }
 
-        // Extra fields; for cards and identities only the ones they had, the parts stay as they were.
-        if (type is 1 or 2)
+        // Extra fields, on every kind of item.
         {
             var fields = custom.Where(f => !Special(f)).Select(f =>
             {
@@ -801,8 +818,8 @@ public sealed class ServerVault : IVaultStore
         var contentChanged = content != old.Content;
         if (contentChanged && old.Partial)
             throw new ServerRefusedException($"\"{e.Title}\" must be opened before it is changed.", System.Net.HttpStatusCode.BadRequest);
-        if (contentChanged && old.Type is not (1 or 2))
-            throw new ServerRefusedException($"\"{e.Title}\" is a card, an identity or a key: change it in a Bitwarden app.", System.Net.HttpStatusCode.BadRequest);
+        if (contentChanged && !Known(old.Type))
+            throw new ServerRefusedException($"\"{e.Title}\" is a kind of item Passwordkept does not know yet: change it in a Bitwarden app.", System.Net.HttpStatusCode.BadRequest);
 
         // Personal into the organization: sealed again with the organization key.
         if (old.OrgId is null && org is { } target)
@@ -824,7 +841,7 @@ public sealed class ServerVault : IVaultStore
             var wantKey = KeyFor(orgId, reserved);
             var moved = !cols.ToHashSet().SetEquals(old.Collections);
             // Sealed with the wrong key for where it goes (in or out of a reserved collection, or put there by a Bitwarden app).
-            var rekey = !ReferenceEquals(old.OwnerKey, wantKey) && old.Edit && old.Type is 1 or 2;
+            var rekey = !ReferenceEquals(old.OwnerKey, wantKey) && old.Edit && Known(old.Type);
             if (rekey && old.Partial)
             {
                 // Its secrets first, or the new seal would hold empty values.
@@ -910,7 +927,7 @@ public sealed class ServerVault : IVaultStore
         var single = new List<(VaultEntry Entry, VaultGroup From)>();
         if (targetOrg is { } toOrg && _groups.TryGetValue(target.Uuid, out var gi) && gi.Kind == GroupKind.Collection && !gi.Virtual)
         {
-            var shares = todo.Where(t => _items.TryGetValue(t.Entry.Uuid, out var i) && i.OrgId is null && i.Type is 1 or 2).ToList();
+            var shares = todo.Where(t => _items.TryGetValue(t.Entry.Uuid, out var i) && i.OrgId is null && Known(i.Type)).ToList();
             single.AddRange(todo.Except(shares));
             foreach (var batch in shares.Chunk(ShareBatch))
             {
@@ -1039,7 +1056,7 @@ public sealed class ServerVault : IVaultStore
         {
             var nowReserved = _groups.Values.Where(g => g.Kind == GroupKind.Collection && g.Reserved).Select(g => g.Id).Append(collectionId).ToHashSet();
             foreach (var (uuid, info) in _items.ToList())
-                if (info.OrgId == orgId && !info.Deleted && info.Type is 1 or 2 && info.Collections.Count > 0 && info.Collections.All(nowReserved.Contains)
+                if (info.OrgId == orgId && !info.Deleted && Known(info.Type) && info.Collections.Count > 0 && info.Collections.All(nowReserved.Contains)
                     && !ReferenceEquals(info.OwnerKey, org.ReservedKey) && Database.FindEntry(uuid) is { } e)
                 {
                     await EnsureFullCoreAsync(e);
@@ -1071,7 +1088,7 @@ public sealed class ServerVault : IVaultStore
         var n = 0;
         foreach (var (uuid, info) in _items.ToList())
         {
-            if (info.OrgId is not { } org || !info.Edit || info.Deleted || info.Type is not (1 or 2)) continue;
+            if (info.OrgId is not { } org || !info.Edit || info.Deleted || !Known(info.Type)) continue;
             var reserved = ReservedAll(info.Collections);
             if (reserved && Account.Orgs[org].ReservedKey is null) continue;
             var want = KeyFor(org, reserved);
@@ -1086,12 +1103,15 @@ public sealed class ServerVault : IVaultStore
 
     // ================================================================ one item at a time
 
+    /// <summary>Accounts, notes, cards, identities and SSH keys: the kinds of item Passwordkept can change.</summary>
+    private static bool Known(int type) => type is >= 1 and <= 5;
+
     public ServerItemRights? Rights(VaultEntry e)
     {
         if (!_items.TryGetValue(e.Uuid, out var i)) return null;
         var org = i.OrgId is { } o && Account.Orgs.TryGetValue(o, out var oi) ? oi.Name : null;
-        // Cards, identities and keys: Passwordkept shows them, the Bitwarden apps change them.
-        var other = i.Type is not (1 or 2);
+        // A kind of item newer than this Passwordkept (Bitwarden adds some): shown, changed only in the Bitwarden apps.
+        var other = !Known(i.Type);
         return new ServerItemRights(i.Edit && !other, i.ViewPassword, i.Reserved, i.OrgId is not null, org, i.Partial, other);
     }
 

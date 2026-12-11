@@ -71,6 +71,7 @@ public static class OnePasswordPif
                 Modified = Time(r, "updatedAt"),
             };
             item.Folder.AddRange(type == "passwords.Password" ? [generatedFolderName] : FolderPath(Str(r, "folderUuid")));
+            item.Kind = OnePasswordKinds.Of(type);
             if (r.TryGetProperty("openContents", out var open) && open.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Array)
                 item.Tags.AddRange(tags.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0));
 
@@ -118,6 +119,7 @@ public static class OnePasswordPif
                             var value = FieldValue(f, kind);
                             if (value.Length == 0) continue;
                             var name = Str(f, "n");
+                            if (OnePasswordKinds.TryPart(item, name, value, f)) continue;
                             var label = FirstNonEmpty(Str(f, "t"), name, "Field");
                             if (name == "username" && item.UserName.Length == 0) { item.UserName = value; continue; }
                             if (name == "password" && item.Password.Length == 0) { item.Password = value; continue; }

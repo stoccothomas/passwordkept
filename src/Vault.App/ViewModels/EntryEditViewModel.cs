@@ -33,11 +33,11 @@ public sealed partial class EntryEditViewModel : ObservableObject
     private readonly VaultEntry? _entry;
     private readonly List<string> _removedAttachments = [];
 
-    public EntryEditViewModel(MainViewModel main, VaultEntry? entry, VaultGroup group, bool note = false)
+    public EntryEditViewModel(MainViewModel main, VaultEntry? entry, VaultGroup group, ItemKind kind = ItemKind.Login)
     {
         _main = main;
         _entry = entry;
-        IsNote = entry?.IsNote ?? note;
+        Kind = entry?.Kind ?? kind;
         Groups = main.AllGroups().Where(g => main.Server is not { } sv || sv.CanPlace(entry, g))
             .Select(g => new GroupChoice(g, g.IsRoot ? Loc.Instance["Edit_NoFolder"] : FolderPath(g))).ToList();
         SelectedGroup = Groups.FirstOrDefault(g => g.Group.Uuid == group.Uuid) ?? Groups[0];
@@ -48,7 +48,8 @@ public sealed partial class EntryEditViewModel : ObservableObject
             Password = entry.Password;
             Url = entry.Url;
             Notes = entry.Notes;
-            foreach (var c in entry.CustomFields.Where(c => !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
+            LoadParts(entry);
+            foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
                 CustomFields.Add(new CustomFieldRow(this) { Name = c.Name, Value = c.Value, Protected = c.Protected });
             PasskeyText = entry.Passkey is { } pk ? Loc.Instance.Format("Edit_Passkey", pk.UserName.Length > 0 ? $"{pk.RpId} · {pk.UserName}" : pk.RpId) : null;
             foreach (var a in entry.Attachments) Attachments.Add(a.Name);
@@ -61,11 +62,25 @@ public sealed partial class EntryEditViewModel : ObservableObject
 
     public bool IsNew => _entry is null;
     public bool IsExisting => _entry is not null;
-    public string Heading => IsNew ? Loc.Instance[IsNote ? "Edit_NewNote" : "Edit_NewTitle"] : _entry!.Title;
+    public string Heading => IsNew ? Loc.Instance[Kind switch
+    {
+        ItemKind.Note => "Edit_NewNote",
+        ItemKind.Card => "Edit_NewCard",
+        ItemKind.Identity => "Edit_NewIdentity",
+        ItemKind.SshKey => "Edit_NewSshKey",
+        _ => "Edit_NewTitle",
+    }] : _entry!.Title;
 
+    public ItemKind Kind { get; }
     /// <summary>A note has only a title, a folder, its text, extra fields and attachments.</summary>
-    public bool IsNote { get; }
-    public bool IsAccount => !IsNote;
+    public bool IsNote => Kind == ItemKind.Note;
+    /// <summary>An account: user name, password, site.</summary>
+    public bool IsAccount => Kind == ItemKind.Login;
+    public bool IsCard => Kind == ItemKind.Card;
+    public bool IsIdentity => Kind == ItemKind.Identity;
+    public bool IsSshKey => Kind == ItemKind.SshKey;
+    /// <summary>The notes under the other fields, small: everything but a note, whose text is the item.</summary>
+    public bool HasNotesBelow => !IsNote;
 
     [ObservableProperty] public partial string Title { get; set; } = "";
     [ObservableProperty] public partial string UserName { get; set; } = "";
@@ -135,17 +150,26 @@ public sealed partial class EntryEditViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveAsync()
     {
+        if (!CheckParts()) return;
         var entry = _entry ?? SelectedGroup.Group.AddEntry(Title);
+        var oldExtra = entry.ExtraFields;
         entry.Edit(e =>
         {
+            if (Kind is ItemKind.Card or ItemKind.Identity or ItemKind.SshKey)
+            {
+                e.SetKind(Kind);
+                foreach (var (key, value) in PartValues()) e.SetPart(Kind, key, value);
+            }
             e.Title = Title;
             e.UserName = UserName;
             e.Password = Password;
             e.Url = Url;
             e.Notes = Notes;
+            var prefix = ItemParts.PrefixOf(Kind);
             var keep = CustomFields.Where(c => c.Name.Trim().Length > 0 && !VaultEntry.StandardFields.Contains(c.Name.Trim())
-                                               && !c.Name.Trim().StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)).ToList();
-            foreach (var old in entry.CustomFields.Where(o => keep.All(k => k.Name.Trim() != o.Name)
+                                               && !c.Name.Trim().StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)
+                                               && (prefix is null || !c.Name.Trim().StartsWith(prefix, StringComparison.Ordinal))).ToList();
+            foreach (var old in oldExtra.Where(o => keep.All(k => k.Name.Trim() != o.Name)
                                                               && !o.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
                 e.Remove(old.Name);
             if (_removePasskey) e.RemovePasskey();
@@ -165,6 +189,180 @@ public sealed partial class EntryEditViewModel : ObservableObject
         if (_entry is null) return;
         _entry.Delete();
         await _main.CommitAsync(null);
+    }
+
+    // ------------------------------------------------------------ card, identity, SSH key
+
+    [ObservableProperty] public partial string CardholderName { get; set; } = "";
+    [ObservableProperty] public partial string CardBrand { get; set; } = "";
+    [ObservableProperty] public partial string CardNumber { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasExpiryHint))]
+    public partial string CardExpiry { get; set; } = "";
+    [ObservableProperty] public partial string CardCode { get; set; } = "";
+    [ObservableProperty] public partial bool RevealCard { get; set; }
+    [RelayCommand] private void ToggleRevealCard() => RevealCard = !RevealCard;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasExpiryHint))] public partial string? ExpiryHint { get; private set; }
+    public bool HasExpiryHint => ExpiryHint is not null;
+    partial void OnCardExpiryChanged(string value) => ExpiryHint = null;
+
+    [ObservableProperty] public partial string IdTitle { get; set; } = "";
+    [ObservableProperty] public partial string FirstName { get; set; } = "";
+    [ObservableProperty] public partial string MiddleName { get; set; } = "";
+    [ObservableProperty] public partial string LastName { get; set; } = "";
+    [ObservableProperty] public partial string IdUserName { get; set; } = "";
+    [ObservableProperty] public partial string Company { get; set; } = "";
+    [ObservableProperty] public partial string Email { get; set; } = "";
+    [ObservableProperty] public partial string Phone { get; set; } = "";
+    [ObservableProperty] public partial string Address1 { get; set; } = "";
+    [ObservableProperty] public partial string Address2 { get; set; } = "";
+    [ObservableProperty] public partial string Address3 { get; set; } = "";
+    [ObservableProperty] public partial string City { get; set; } = "";
+    [ObservableProperty] public partial string State { get; set; } = "";
+    [ObservableProperty] public partial string PostalCode { get; set; } = "";
+    [ObservableProperty] public partial string Country { get; set; } = "";
+    [ObservableProperty] public partial string Ssn { get; set; } = "";
+    [ObservableProperty] public partial string Passport { get; set; } = "";
+    [ObservableProperty] public partial string License { get; set; } = "";
+
+    /// <summary>The groups of fields that stay closed unless they hold something: the editor shows the essentials first.</summary>
+    [ObservableProperty] public partial bool ShowAddress { get; set; }
+    [ObservableProperty] public partial bool ShowDocuments { get; set; }
+    [ObservableProperty] public partial bool ShowOther { get; set; }
+    [RelayCommand] private void ToggleAddress() => ShowAddress = !ShowAddress;
+    [RelayCommand] private void ToggleDocuments() => ShowDocuments = !ShowDocuments;
+    [RelayCommand] private void ToggleOther() => ShowOther = !ShowOther;
+
+    [ObservableProperty] public partial string SshPrivateKey { get; set; } = "";
+    [ObservableProperty] public partial string SshPublicKey { get; set; } = "";
+    [ObservableProperty] public partial string SshFingerprint { get; private set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasSshHint))] public partial string? SshHint { get; private set; }
+    public bool HasSshHint => SshHint is not null;
+    [ObservableProperty] public partial bool RevealSsh { get; set; }
+    [RelayCommand] private void ToggleRevealSsh() => RevealSsh = !RevealSsh;
+    [ObservableProperty] public partial bool PublicCopied { get; private set; }
+
+    /// <summary>A private key pasted: its public key and fingerprint follow, when it is one Passwordkept reads.</summary>
+    partial void OnSshPrivateKeyChanged(string value)
+    {
+        if (_loading) return;
+        if (value.Trim().Length == 0) { SshHint = null; return; }
+        if (SshKeys.Describe(value) is { } key)
+        {
+            SshPublicKey = key.PublicKey;
+            SshHint = null;
+        }
+        else SshHint = Loc.Instance["Ssh_Unreadable"];
+    }
+
+    partial void OnSshPublicKeyChanged(string value) => SshFingerprint = SshKeys.FingerprintOfLine(value) ?? "";
+
+    [RelayCommand]
+    private async Task GenerateSshKeyAsync()
+    {
+        if (SshPrivateKey.Trim().Length > 0 && !await _main.AskAsync(Loc.Instance["Ssh_ReplaceConfirm"], Loc.Instance["Ssh_Replace"])) return;
+        var key = SshKeys.Generate();
+        _loading = true;
+        SshPrivateKey = key.PrivateKey;
+        _loading = false;
+        SshPublicKey = key.PublicKey;
+        SshHint = null;
+    }
+
+    [RelayCommand]
+    private async Task CopyPublicKeyAsync()
+    {
+        if (SshPublicKey.Length == 0) return;
+        await _main.CopyAsync(SshPublicKey, false);
+        PublicCopied = true;
+        await Task.Delay(1500);
+        PublicCopied = false;
+    }
+
+    private bool _loading;
+
+    private void LoadParts(VaultEntry entry)
+    {
+        _loading = true;
+        string P(string key) => entry.Part(Kind, key);
+        switch (Kind)
+        {
+            case ItemKind.Card:
+                CardholderName = P("cardholderName");
+                CardBrand = P("brand");
+                CardNumber = P("number");
+                CardExpiry = ItemParts.Expiry(P("expMonth"), P("expYear"));
+                CardCode = P("code");
+                ShowOther = CardBrand.Length > 0;
+                break;
+            case ItemKind.Identity:
+                IdTitle = P("title"); FirstName = P("firstName"); MiddleName = P("middleName"); LastName = P("lastName");
+                IdUserName = P("username"); Company = P("company"); Email = P("email"); Phone = P("phone");
+                Address1 = P("address1"); Address2 = P("address2"); Address3 = P("address3"); City = P("city");
+                State = P("state"); PostalCode = P("postalCode"); Country = P("country");
+                Ssn = P("ssn"); Passport = P("passportNumber"); License = P("licenseNumber");
+                ShowAddress = new[] { Address1, Address2, Address3, City, State, PostalCode, Country }.Any(x => x.Length > 0);
+                ShowDocuments = new[] { Ssn, Passport, License }.Any(x => x.Length > 0);
+                ShowOther = new[] { IdTitle, MiddleName, IdUserName, Company }.Any(x => x.Length > 0);
+                break;
+            case ItemKind.SshKey:
+                SshPrivateKey = P("privateKey");
+                SshPublicKey = P("publicKey");
+                if (SshPublicKey.Length == 0 && SshKeys.Describe(SshPrivateKey) is { } k) SshPublicKey = k.PublicKey;
+                break;
+        }
+        _loading = false;
+    }
+
+    /// <summary>The expiry must read as a date: "03/27". The brand is guessed from the number when left empty.</summary>
+    private bool CheckParts()
+    {
+        if (IsCard && ItemParts.ParseExpiry(CardExpiry) is null)
+        {
+            ExpiryHint = Loc.Instance["Card_ExpiryHint"];
+            return false;
+        }
+        if (IsCard && CardBrand.Trim().Length == 0) CardBrand = GuessBrand(CardNumber);
+        return true;
+    }
+
+    private IEnumerable<(string Key, string Value)> PartValues()
+    {
+        switch (Kind)
+        {
+            case ItemKind.Card:
+                var (month, year) = ItemParts.ParseExpiry(CardExpiry) ?? ("", "");
+                return [("cardholderName", CardholderName.Trim()), ("brand", CardBrand.Trim()), ("number", CardNumber.Replace(" ", "").Trim()),
+                        ("expMonth", month), ("expYear", year), ("code", CardCode.Trim())];
+            case ItemKind.Identity:
+                return [("title", IdTitle.Trim()), ("firstName", FirstName.Trim()), ("middleName", MiddleName.Trim()), ("lastName", LastName.Trim()),
+                        ("username", IdUserName.Trim()), ("company", Company.Trim()), ("email", Email.Trim()), ("phone", Phone.Trim()),
+                        ("address1", Address1.Trim()), ("address2", Address2.Trim()), ("address3", Address3.Trim()), ("city", City.Trim()),
+                        ("state", State.Trim()), ("postalCode", PostalCode.Trim()), ("country", Country.Trim()),
+                        ("ssn", Ssn.Trim()), ("passportNumber", Passport.Trim()), ("licenseNumber", License.Trim())];
+            case ItemKind.SshKey:
+                var priv = SshPrivateKey.Replace("\r\n", "\n").Trim();
+                return [("privateKey", priv.Length > 0 ? priv + "\n" : ""), ("publicKey", SshPublicKey.Trim()), ("keyFingerprint", SshFingerprint)];
+            default:
+                return [];
+        }
+    }
+
+    /// <summary>Visa, Mastercard, American Express… from the first digits, as the Bitwarden apps write them.</summary>
+    internal static string GuessBrand(string number)
+    {
+        var d = new string(number.Where(char.IsDigit).ToArray());
+        if (d.Length < 2) return "";
+        var two = int.Parse(d[..2], System.Globalization.CultureInfo.InvariantCulture);
+        var four = d.Length >= 4 ? int.Parse(d[..4], System.Globalization.CultureInfo.InvariantCulture) : 0;
+        if (d[0] == '4') return "Visa";
+        if (two is >= 51 and <= 55 || four is >= 2221 and <= 2720) return "Mastercard";
+        if (two is 34 or 37) return "Amex";
+        if (d.StartsWith("6011", StringComparison.Ordinal) || two == 65) return "Discover";
+        if (four is >= 3528 and <= 3589) return "JCB";
+        if (two is 36 or 38 || four is >= 3000 and <= 3059) return "Diners Club";
+        if (two is 50 or (>= 56 and <= 69)) return "Maestro";
+        return "";
     }
 
     /// <summary>"Lavoro › Banca": a subfolder shows where it is.</summary>

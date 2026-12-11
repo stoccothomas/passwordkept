@@ -39,7 +39,12 @@ public sealed partial class FieldRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(Shown))]
     public partial bool Revealed { get; set; }
 
-    public string Shown => IsSecret && !Revealed ? new string('•', Math.Clamp(Value.Length, 8, 24)) : Value;
+    /// <summary>What a hidden value shows ("•••• •••• •••• 4242" for a card number); dots when not set.</summary>
+    public string? MaskedText { get; init; }
+    /// <summary>What the value shows when visible, when it is not the value itself (the card number in groups).</summary>
+    public string? DisplayText { get; init; }
+
+    public string Shown => IsSecret && !Revealed ? MaskedText ?? new string('•', Math.Clamp(Value.Length, 8, 24)) : DisplayText ?? Value;
 
     [ObservableProperty] public partial bool Copied { get; private set; }
 
@@ -56,6 +61,12 @@ public sealed partial class FieldRow : ObservableObject
     }
 
     [RelayCommand] private void Open() => Ui.OpenUrl(Value);
+}
+
+/// <summary>A group of fields under a small heading ("Contatti", "Indirizzo"); the first group of an item has none.</summary>
+public sealed record FieldSection(string? Heading, IReadOnlyList<FieldRow> Fields)
+{
+    public bool HasHeading => Heading is not null;
 }
 
 public sealed record AttachmentRow(string Name, string Size, IAsyncRelayCommand Save);
@@ -97,17 +108,23 @@ public sealed partial class EntryDetailViewModel : ObservableObject
             rights.OtherType ? loc["Server_OtherType"] : null,
         }.Where(x => x is not null));
         if (AccessNote?.Length == 0) AccessNote = null;
+        var sections = new List<FieldSection>();
         var fields = new List<FieldRow>();
+        var kind = entry.Kind;
+        Kind = kind;
+        if (kind is ItemKind.Card or ItemKind.Identity or ItemKind.SshKey) sections.AddRange(PartSections(main, entry, kind, Locked));
         if (entry.UserName.Length > 0) fields.Add(new FieldRow(main, loc["Field_UserName"], entry.UserName, secret: false, mono: true));
         if (entry.Password.Length > 0) fields.Add(new FieldRow(main, loc["Field_Password"], entry.Password, secret: true, locked: Locked));
         if (entry.Url.Length > 0) fields.Add(new FieldRow(main, loc["Field_Url"], entry.Url, secret: false, link: true));
-        foreach (var c in entry.CustomFields.Where(c => !c.Name.StartsWith("KP2A_", StringComparison.Ordinal) && !c.Name.StartsWith("KPXC_", StringComparison.Ordinal)
+        foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith("KP2A_", StringComparison.Ordinal) && !c.Name.StartsWith("KPXC_", StringComparison.Ordinal)
                      && !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
             fields.Add(new FieldRow(main, c.Name, c.Value, c.Protected, locked: Locked));
         // The passkey as one line: for which site and person. Its key is never shown.
         if (entry.Passkey is { } pk)
             fields.Add(new FieldRow(main, loc["Field_Passkey"], pk.UserName.Length > 0 ? $"{pk.RpId} · {pk.UserName}" : pk.RpId, secret: false));
-        Fields = fields;
+        // The fields the person added: under their own heading after a card, an identity or a key.
+        if (fields.Count > 0) sections.Add(new FieldSection(sections.Count > 0 ? loc["Section_Other"] : null, fields));
+        Sections = sections;
         Attachments = entry.Attachments.Select(a => new AttachmentRow(a.Name, FormatSize(a.Size), new AsyncRelayCommand(() => SaveAttachmentAsync(a.Name)))).ToList();
         if (check is not null)
         {
@@ -143,8 +160,75 @@ public sealed partial class EntryDetailViewModel : ObservableObject
 
     public string Title => Entry.Title.Length > 0 ? Entry.Title : "—";
     public string GroupName => Entry.Group.IsRoot ? "" : Entry.Group.IsRecycleBin ? Loc.Instance["Nav_Trash"] : Entry.Group.Name;
-    public IReadOnlyList<FieldRow> Fields { get; }
-    public bool HasFields => Fields.Count > 0;
+    public IReadOnlyList<FieldSection> Sections { get; }
+    /// <summary>Every field shown, in order, whatever its group.</summary>
+    public IReadOnlyList<FieldRow> Fields => Sections.SelectMany(x => x.Fields).ToList();
+    public bool HasFields => Sections.Count > 0;
+    public ItemKind Kind { get; }
+
+    /// <summary>
+    /// The parts of a card, an identity or a key, grouped, and only those filled in: the column stays short.
+    /// </summary>
+    private static IEnumerable<FieldSection> PartSections(MainViewModel main, VaultEntry e, ItemKind kind, bool locked)
+    {
+        var loc = Loc.Instance;
+        string P(string key) => e.Part(kind, key).Trim();
+        FieldRow Row(string label, string value, bool secret = false, bool mono = false) =>
+            new(main, label, value, secret, mono: mono, locked: locked);
+        IEnumerable<FieldRow> Filled(params (string Label, string Value, bool Secret)[] rows) =>
+            rows.Where(r => r.Value.Length > 0).Select(r => Row(r.Label, r.Value, r.Secret));
+        FieldSection? Section(string? heading, IEnumerable<FieldRow> rows) => rows.ToList() is { Count: > 0 } list ? new FieldSection(heading, list) : null;
+
+        switch (kind)
+        {
+            case ItemKind.Card:
+            {
+                var rows = new List<FieldRow>();
+                if (P("cardholderName") is { Length: > 0 } holder) rows.Add(Row(loc["Card_Holder"], holder));
+                if (P("number") is { Length: > 0 } number)
+                {
+                    var digits = new string(number.Where(char.IsDigit).ToArray());
+                    rows.Add(new FieldRow(main, loc["Card_Number"], digits.Length > 0 ? digits : number, secret: true, locked: locked)
+                    {
+                        DisplayText = ItemParts.GroupCardNumber(number),
+                        MaskedText = digits.Length >= 4 ? "•••• •••• •••• " + digits[^4..] : null,
+                    });
+                }
+                if (ItemParts.Expiry(P("expMonth"), P("expYear")) is { Length: > 0 } exp) rows.Add(Row(loc["Card_Expiry"], exp, mono: true));
+                if (P("code") is { Length: > 0 } code) rows.Add(new FieldRow(main, loc["Card_Code"], code, secret: true, locked: locked) { MaskedText = "•••" });
+                if (P("brand") is { Length: > 0 } brand) rows.Add(Row(loc["Card_Brand"], brand));
+                if (Section(null, rows) is { } s) yield return s;
+                break;
+            }
+            case ItemKind.Identity:
+            {
+                var fullName = string.Join(" ", new[] { P("title"), P("firstName"), P("middleName"), P("lastName") }.Where(x => x.Length > 0));
+                if (Section(loc["Section_Person"], Filled((loc["Id_Name"], fullName, false), (loc["Id_UserName"], P("username"), false),
+                        (loc["Id_Company"], P("company"), false))) is { } person) yield return person;
+                if (Section(loc["Section_Contacts"], Filled((loc["Id_Email"], P("email"), false), (loc["Id_Phone"], P("phone"), false))) is { } contacts)
+                    yield return contacts;
+                var cityLine = string.Join(" ", new[] { P("postalCode"), P("city"), P("state").Length > 0 ? $"({P("state")})" : "" }.Where(x => x.Length > 0));
+                var address = string.Join("\n", new[] { P("address1"), P("address2"), P("address3"), cityLine, P("country") }.Where(x => x.Length > 0));
+                if (Section(loc["Section_Address"], Filled((loc["Id_Address"], address, false))) is { } addr) yield return addr;
+                if (Section(loc["Section_Documents"], Filled((loc["Id_Ssn"], P("ssn"), true), (loc["Id_Passport"], P("passportNumber"), true),
+                        (loc["Id_License"], P("licenseNumber"), true))) is { } docs) yield return docs;
+                break;
+            }
+            case ItemKind.SshKey:
+            {
+                var rows = new List<FieldRow>();
+                var pub = P("publicKey");
+                if (pub.Length > 0) rows.Add(Row(loc["Ssh_Public"], pub, mono: true));
+                var fp = P("keyFingerprint");
+                if (fp.Length == 0) fp = SshKeys.FingerprintOfLine(pub) ?? "";
+                if (fp.Length > 0) rows.Add(Row(loc["Ssh_Fingerprint"], fp, mono: true));
+                if (e.Part(kind, "privateKey") is { Length: > 0 } priv)
+                    rows.Add(new FieldRow(main, loc["Ssh_Private"], priv, secret: true, locked: locked) { MaskedText = loc["Ssh_PrivateHidden"] });
+                if (Section(null, rows) is { } s) yield return s;
+                break;
+            }
+        }
+    }
     /// <summary>The text without blank lines before and after it.</summary>
     public string Notes => Entry.Notes.Trim('\r', '\n');
     public bool HasNotes => Notes.Length > 0;

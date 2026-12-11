@@ -35,6 +35,9 @@ public static class Icons
     public static Geometry License { get; } = G("M4 4 L20 4 L20 16 L4 16 Z M8 8 L16 8 M8 11.5 L13 11.5 M15 16 L15 21 L17 19.5 L19 21 L19 16");
     public static Geometry Card { get; } = G("M3 6 L21 6 L21 18 L3 18 Z M3 10 L21 10 M6 14.5 L10 14.5");
     public static Geometry Id { get; } = G("M3 5 L21 5 L21 19 L3 19 Z M10.5 10 A2 2 0 1 1 6.5 10 A2 2 0 1 1 10.5 10 Z M5.5 16 C6 13.5 11 13.5 11.5 16 M14 10 L18.5 10 M14 13.5 L18.5 13.5");
+    public static Geometry Terminal { get; } = G("M3 5 L21 5 L21 19 L3 19 Z M7 10 L10 12.5 L7 15 M12.5 15 L17 15");
+    public static Geometry ChevronDown { get; } = G("M6 9 L12 15 L18 9");
+    public static Geometry ChevronRight { get; } = G("M9 6 L15 12 L9 18");
     public static Geometry Wifi { get; } = G("M2.5 9 C7.5 4.5 16.5 4.5 21.5 9 M5.5 12.5 C9 9.5 15 9.5 18.5 12.5 M8.5 16 C10.5 14.3 13.5 14.3 15.5 16 M12 19.5 L12 19.51");
     public static Geometry Server { get; } = G("M4 4 L20 4 L20 10 L4 10 Z M4 14 L20 14 L20 20 L4 20 Z M7.5 7 L7.51 7 M7.5 17 L7.51 17 M11 7 L16.5 7 M11 17 L16.5 17");
     public static Geometry Star { get; } = G("M12 3 L14.7 8.8 L21 9.5 L16.3 13.8 L17.6 20 L12 16.8 L6.4 20 L7.7 13.8 L3 9.5 L9.3 8.8 Z");

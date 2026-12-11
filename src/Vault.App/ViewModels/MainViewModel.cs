@@ -59,6 +59,21 @@ public sealed partial class EntryRow(VaultEntry entry, string subtitle, RowMark 
     public MainViewModel? Owner { get; init; }
     public bool HasUserName => Entry.UserName.Length > 0;
     public bool HasPassword => Entry.Password.Length > 0;
+    /// <summary>The kinds that are not accounts or notes show a small sign in front of the title.</summary>
+    public ItemKind Kind { get; } = entry.Kind;
+    public bool IsCard => Kind == ItemKind.Card;
+    public bool IsIdentity => Kind == ItemKind.Identity;
+    public bool IsSshKey => Kind == ItemKind.SshKey;
+    public bool HasKindIcon => Kind is ItemKind.Card or ItemKind.Identity or ItemKind.SshKey;
+}
+
+/// <summary>One choice of the filter by kind over the list: "Tutti", "Account", "Carte"…</summary>
+public sealed partial class KindChip(MainViewModel owner, ItemKind? kind, string label) : ObservableObject
+{
+    public ItemKind? Kind { get; } = kind;
+    public string Label { get; } = label;
+    [ObservableProperty] public partial bool Selected { get; set; }
+    [RelayCommand] private void Choose() => owner.KindFilter = Kind;
 }
 
 /// <summary>The open archive: navigation, list, the account shown or being edited, the security check.</summary>
@@ -320,12 +335,59 @@ public sealed partial class MainViewModel : ViewModelBase
         _ => Database.Entries(),
     };
 
+    /// <summary>Only one kind of item in the list: accounts, notes, cards, identities or SSH keys. Null: all.</summary>
+    [ObservableProperty] public partial ItemKind? KindFilter { get; set; }
+    partial void OnKindFilterChanged(ItemKind? value) { RefreshList(); OnPropertyChanged(nameof(SelectedKindChip)); }
+
+    /// <summary>The filter by kind, with only the kinds the current section holds; hidden when there is only one.</summary>
+    /// <summary>Changed in place, never replaced: the list box keeps the choice it shows.</summary>
+    public ObservableCollection<KindChip> KindChips { get; } = [];
+    public bool ShowKindChips => KindChips.Count > 2;
+
+    /// <summary>The choice shown in the small list over the rows; choosing one filters.</summary>
+    public KindChip? SelectedKindChip
+    {
+        get => KindChips.FirstOrDefault(c => c.Kind == KindFilter);
+        set { if (value is not null && value.Kind != KindFilter) KindFilter = value.Kind; }
+    }
+
+
+    private static readonly ItemKind[] KindOrder = [ItemKind.Login, ItemKind.Note, ItemKind.Card, ItemKind.Identity, ItemKind.SshKey];
+
+    private void RefreshKindChips(IReadOnlyCollection<ItemKind> present)
+    {
+        if (KindFilter is { } f && !present.Contains(f)) { KindFilter = null; return; } // refreshes again
+        var want = new List<(ItemKind? Kind, string Label)> { (null, Loc.Instance["Kind_All"]) };
+        if (present.Count > 1) want.AddRange(KindOrder.Where(present.Contains).Select(k => ((ItemKind?)k, Loc.Instance["Kind_" + k])));
+        if (KindChips.Count == 0 || KindChips[0].Label != want[0].Label)
+        {
+            // First time, or another language: built again, and the choice shown again.
+            KindChips.Clear();
+            foreach (var (k, l) in want) KindChips.Add(new KindChip(this, k, l));
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(SelectedKindChip)));
+        }
+        else
+        {
+            for (var i = KindChips.Count - 1; i >= 1; i--)
+                if (!want.Any(w => w.Kind == KindChips[i].Kind)) KindChips.RemoveAt(i);
+            for (var i = 1; i < want.Count; i++)
+                if (i >= KindChips.Count || KindChips[i].Kind != want[i].Kind) KindChips.Insert(i, new KindChip(this, want[i].Kind, want[i].Label));
+        }
+        foreach (var c in KindChips) c.Selected = c.Kind == KindFilter;
+        OnPropertyChanged(nameof(ShowKindChips));
+        OnPropertyChanged(nameof(SelectedKindChip));
+    }
+
     private void RefreshList(string? select = null)
     {
         select ??= SelectedRow?.Entry.Uuid;
         var rows = new List<EntryRow>();
         var words = Search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var entries = Scope().Where(e => words.All(w => Matches(e, w)));
+        var scope = Scope().ToList();
+        var present = scope.Select(e => e.Kind).ToHashSet();
+        if (KindFilter is { } kf && !present.Contains(kf)) { KindFilter = null; return; }
+        RefreshKindChips(present);
+        var entries = scope.Where(e => (KindFilter is not { } k || e.Kind == k) && words.All(w => Matches(e, w)));
         if (CurrentNav?.Kind != NavKind.Security) entries = entries.OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase);
         var duplicatesView = CurrentNav?.Kind == NavKind.Security && Filter == SecurityFilter.Duplicates;
         foreach (var e in entries)
@@ -333,8 +395,7 @@ public sealed partial class MainViewModel : ViewModelBase
             _checks.TryGetValue(e.Uuid, out var check);
             var subtitle = duplicatesView ? DuplicateText(e) ?? ""
                 : CurrentNav?.Kind == NavKind.Security && check is not null ? IssueText(check)
-                : e.IsNote ? Loc.Instance.Format("List_NoteModified", e.Modified.ToLocalTime().ToString("d", Loc.Instance.Culture)) // never the text: it may be a secret
-                : e.UserName;
+                : KindSubtitle(e);
             var mark = MarkOf(check);
             rows.Add(new EntryRow(e, subtitle, mark, mark == RowMark.None ? null : IssueText(check!)) { Owner = this });
         }
@@ -348,7 +409,30 @@ public sealed partial class MainViewModel : ViewModelBase
     private static bool Matches(VaultEntry e, string word) =>
         e.Title.Contains(word, StringComparison.CurrentCultureIgnoreCase) || e.UserName.Contains(word, StringComparison.CurrentCultureIgnoreCase) ||
         e.Url.Contains(word, StringComparison.CurrentCultureIgnoreCase) || e.Notes.Contains(word, StringComparison.CurrentCultureIgnoreCase) ||
-        e.Tags.Any(t => t.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+        e.Tags.Any(t => t.Contains(word, StringComparison.CurrentCultureIgnoreCase)) ||
+        // The parts of a card, an identity or a key that are not secret: holder, brand, name, e-mail, city, public key…
+        e.CustomFields.Any(f => ItemParts.IsPart(f.Name) && !ItemParts.IsSecret(f.Name) && f.Value.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+
+    /// <summary>What a row shows under the title: the user name, or what tells a card, an identity or a key apart.</summary>
+    private static string KindSubtitle(VaultEntry e)
+    {
+        switch (e.Kind)
+        {
+            case ItemKind.Note:
+                return Loc.Instance.Format("List_NoteModified", e.Modified.ToLocalTime().ToString("d", Loc.Instance.Culture)); // never the text: it may be a secret
+            case ItemKind.Card:
+                return ItemParts.CardSummary(e.Part(ItemKind.Card, "brand"), e.Part(ItemKind.Card, "number")) is { Length: > 0 } card ? card : e.Part(ItemKind.Card, "cardholderName");
+            case ItemKind.Identity:
+                var name = string.Join(" ", new[] { "firstName", "lastName" }.Select(k => e.Part(ItemKind.Identity, k)).Where(x => x.Length > 0));
+                return name.Length > 0 ? name : e.Part(ItemKind.Identity, "email");
+            case ItemKind.SshKey:
+                var fp = e.Part(ItemKind.SshKey, "keyFingerprint");
+                if (fp.Length == 0) fp = SshKeys.FingerprintOfLine(e.Part(ItemKind.SshKey, "publicKey")) ?? "";
+                return SshKeys.ShortFingerprint(fp);
+            default:
+                return e.UserName;
+        }
+    }
 
     [RelayCommand]
     private void SelectRow(EntryRow row)
@@ -600,18 +684,21 @@ public sealed partial class MainViewModel : ViewModelBase
 
     /// <summary>Ctrl+N: a note in the notes view, an account elsewhere.</summary>
     [RelayCommand]
-    private void NewEntry() => StartNew(CurrentNav?.Kind == NavKind.Notes);
+    private void NewEntry() => StartNew(CurrentNav?.Kind == NavKind.Notes ? ItemKind.Note : KindFilter is { } k ? k : ItemKind.Login);
 
-    [RelayCommand] private void NewAccount() => StartNew(false);
-    [RelayCommand] private void NewNote() => StartNew(true);
+    [RelayCommand] private void NewAccount() => StartNew(ItemKind.Login);
+    [RelayCommand] private void NewNote() => StartNew(ItemKind.Note);
+    [RelayCommand] private void NewCard() => StartNew(ItemKind.Card);
+    [RelayCommand] private void NewIdentity() => StartNew(ItemKind.Identity);
+    [RelayCommand] private void NewSshKey() => StartNew(ItemKind.SshKey);
 
-    private void StartNew(bool note)
+    private void StartNew(ItemKind kind)
     {
-        if (!LeavePanels(() => StartNew(note))) return;
+        if (!LeavePanels(() => StartNew(kind))) return;
         var group = CurrentNav?.Kind == NavKind.Group ? CurrentNav.Group! : Database.Root;
         // A read-only collection, or the organization itself: the new account is personal.
         if (Server is { } server && !server.CanAddTo(group)) group = Database.Root;
-        Editing = new EntryEditViewModel(this, null, group, note);
+        Editing = new EntryEditViewModel(this, null, group, kind);
     }
 
     public void Edit(VaultEntry entry)

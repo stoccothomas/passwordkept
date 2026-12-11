@@ -403,6 +403,119 @@ RunTask(() => d.History[0].Restore.ExecuteAsync(null));
 Check(main.Detail!.Entry.Password == "password1" && (!leaks || main.Detail.Warning is not null), "old version restored, warning back");
 RunTask(() => main.Detail!.History[0].Restore.ExecuteAsync(null));
 Check(main.Detail!.Entry.Password == generated, "newer version restored again");
+// Cards, identities, SSH keys: the editor shows the essentials first, the detail only what is filled, the list a filter by kind.
+{
+    main.SelectNavCommand.Execute(main.Nav[0]); Pump();
+    main.NewCardCommand.Execute(null); Pump();
+    var ed = main.Editing!;
+    Check(ed.IsCard && !ed.IsAccount && !ed.HasNotesBelow == false && ed.Heading == "Nuova carta" && !ed.ShowOther, $"card editor: {ed.Heading}, brand closed");
+    ed.Title = "Carta aziendale"; ed.CardholderName = "Mario Rossi"; ed.CardNumber = "4111 1111 1111 1111"; ed.CardExpiry = "13/27"; ed.CardCode = "123";
+    ed.SaveCommand.Execute(null); Pump();
+    Check(main.Editing == ed && ed.HasExpiryHint, $"an expiry that is not a date is refused: {ed.ExpiryHint}");
+    ed.CardExpiry = "03/27";
+    Shot("40a-carta-modifica");
+    ed.SaveCommand.Execute(null); WaitFor(() => main.Editing is null); Pump();
+    var cardRow = main.Rows.First(r => r.Title == "Carta aziendale");
+    Check(cardRow.IsCard && cardRow.Subtitle == "Visa •••• 1111", $"card row: {cardRow.Subtitle}");
+    main.SelectRowCommand.Execute(cardRow); Pump();
+    var cardFields = main.Detail!.Sections.SelectMany(x => x.Fields).ToList();
+    Check(string.Join(",", cardFields.Select(f => f.Label)) == "INTESTATARIO,NUMERO,SCADENZA,CVV,CIRCUITO", $"card detail: {string.Join(",", cardFields.Select(f => f.Label))}");
+    var num = cardFields.First(f => f.Label == "NUMERO");
+    Check(num.Shown == "•••• •••• •••• 1111" && cardFields.First(f => f.Label == "SCADENZA").Shown == "03/27", $"number masked but for the last four: {num.Shown}");
+    Shot("40b-carta");
+    num.Revealed = true;
+    Check(num.Shown == "4111 1111 1111 1111", $"number shown in groups: {num.Shown}");
+    num.CopyCommand.Execute(null); Pump();
+    Check(ReadClipboard() == "4111111111111111", "number copied without spaces");
+    num.Revealed = false;
+
+    main.NewIdentityCommand.Execute(null); Pump();
+    ed = main.Editing!;
+    Check(ed.IsIdentity && !ed.ShowAddress && !ed.ShowDocuments && !ed.ShowOther, "identity editor: address, documents and the rest closed");
+    ed.Title = "Documenti Mario"; ed.FirstName = "Mario"; ed.LastName = "Rossi"; ed.Email = "mario@esempio.it"; ed.Phone = "+39 0422 000000";
+    Shot("41a-identita-modifica");
+    ed.ToggleAddressCommand.Execute(null); ed.ToggleDocumentsCommand.Execute(null);
+    ed.Address1 = "Via Roma 1"; ed.PostalCode = "31100"; ed.City = "Treviso"; ed.State = "TV"; ed.Ssn = "RSSMRA80A01H501U";
+    Shot("41b-identita-modifica-aperta");
+    ed.SaveCommand.Execute(null); WaitFor(() => main.Editing is null); Pump();
+    var idRow = main.Rows.First(r => r.Title == "Documenti Mario");
+    Check(idRow.IsIdentity && idRow.Subtitle == "Mario Rossi", $"identity row: {idRow.Subtitle}");
+    main.SelectRowCommand.Execute(idRow); Pump();
+    var heads = main.Detail!.Sections.Select(x => x.Heading).ToList();
+    Check(string.Join(",", heads) == "Persona,Contatti,Indirizzo,Documenti", $"identity detail, only the groups with something: {string.Join(",", heads)}");
+    Check(main.Detail.Sections[2].Fields[0].Value == "Via Roma 1\n31100 Treviso (TV)", $"address on few lines: {main.Detail.Sections[2].Fields[0].Value}");
+    Check(main.Detail.Sections[3].Fields[0].IsSecret, "tax code hidden");
+    Shot("41c-identita");
+    main.Detail.EditCommand.Execute(null); Pump();
+    Check(main.Editing is { ShowAddress: true, ShowDocuments: true, ShowOther: false, City: "Treviso" }, "editing again: the groups with something are open");
+    main.CancelEdit();
+
+    main.NewSshKeyCommand.Execute(null); Pump();
+    ed = main.Editing!;
+    ed.Title = "Server di prova";
+    ed.GenerateSshKeyCommand.Execute(null);
+    WaitFor(() => ed.SshPublicKey.Length > 0);
+    Check(win.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>().First(c => c.Classes.Contains("kind")).SelectedItem is KindChip { Kind: null },
+        "a kind added to the list: the filter still shows all kinds");
+    Check(ed.SshPrivateKey.StartsWith("-----BEGIN OPENSSH PRIVATE KEY-----") && ed.SshPublicKey.StartsWith("ssh-ed25519 ") && ed.SshFingerprint.StartsWith("SHA256:"),
+        $"key generated: {ed.SshFingerprint}");
+    ed.CopyPublicKeyCommand.Execute(null); WaitFor(() => ed.PublicCopied);
+    Check(ReadClipboard() == ed.SshPublicKey, "public key copied");
+    Shot("42a-chiave-modifica");
+    var fingerprint = ed.SshFingerprint;
+    ed.SaveCommand.Execute(null); WaitFor(() => main.Editing is null); Pump();
+    var sshRow = main.Rows.First(r => r.Title == "Server di prova");
+    Check(sshRow.IsSshKey && sshRow.Subtitle == SshKeys.ShortFingerprint(fingerprint), $"key row: {sshRow.Subtitle}");
+    main.SelectRowCommand.Execute(sshRow); Pump();
+    var sshFields = main.Detail!.Sections.SelectMany(x => x.Fields).ToList();
+    Check(string.Join(",", sshFields.Select(f => f.Label)) == "CHIAVE PUBBLICA,IMPRONTA,CHIAVE PRIVATA" && sshFields[2].IsSecret && !sshFields[2].Shown.Contains("BEGIN"),
+        $"key detail: {string.Join(",", sshFields.Select(f => f.Label))}");
+    Shot("42b-chiave");
+    // A key pasted: the public key follows; text that is not a key says so.
+    main.NewSshKeyCommand.Execute(null); Pump();
+    ed = main.Editing!;
+    var pasted = SshKeys.Generate();
+    ed.SshPrivateKey = pasted.PrivateKey;
+    Check(ed.SshPublicKey == pasted.PublicKey && ed.SshFingerprint == pasted.Fingerprint && !ed.HasSshHint, "pasted key: public key and fingerprint follow");
+    ed.SshPrivateKey = "non è una chiave";
+    Check(ed.HasSshHint, $"not a key: {ed.SshHint}");
+    main.CancelEdit();
+
+    // The filter by kind: only the kinds there are.
+    Check(main.ShowKindChips && string.Join(",", main.KindChips.Select(c => c.Label)) == "Tutti i tipi,Account,Note,Carte,Identità,Chiavi SSH",
+        $"kind filter: {string.Join(",", main.KindChips.Select(c => c.Label))}");
+    var kindBox = win.GetVisualDescendants().OfType<Avalonia.Controls.ComboBox>().First(c => c.Classes.Contains("kind"));
+    Check(kindBox.IsEffectivelyVisible && kindBox.SelectedItem is KindChip { Kind: null }, "kind filter shown, on all kinds");
+    kindBox.SelectedItem = main.KindChips.First(c => c.Label == "Carte"); Pump();
+    Check(main.Rows.Count == 1 && main.Rows[0].Title == "Carta aziendale" && main.KindChips.First(c => c.Label == "Carte").Selected, $"only cards: {main.Rows.Count}");
+    Shot("43-filtro-tipi");
+    Check(kindBox.SelectedItem is KindChip { Label: "Carte" }, "the list shows the kind chosen");
+    kindBox.IsDropDownOpen = true; Pump();
+    Shot("43b-filtro-tipi-aperto");
+    kindBox.IsDropDownOpen = false;
+    kindBox.SelectedItem = main.KindChips[0]; Pump();
+    Check(main.KindFilter is null && main.Rows.Count > 3, "back to all kinds");
+    main.Search = "Treviso"; Pump();
+    Check(main.Rows.Count == 1 && main.Rows[0].Title == "Documenti Mario", "search finds the city of an identity");
+    main.Search = "4111"; Pump();
+    Check(main.Rows.Count == 0, "search does not look into card numbers");
+    main.Search = ""; Pump();
+    main.SelectNavCommand.Execute(main.Nav.First(n => n.Kind == NavKind.Notes)); Pump();
+    Check(!main.ShowKindChips, "one kind only: no filter");
+    main.SelectNavCommand.Execute(main.Nav[0]); Pump();
+    var disk = VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries().ToList();
+    var dc = disk.Single(e => e.Title == "Carta aziendale");
+    Check(dc.Kind == ItemKind.Card && dc.Get("card_number") == "4111111111111111" && dc.Get("card_expMonth") == "3" && dc.Get("card_expYear") == "2027" && dc.Get("card_brand") == "Visa",
+        "card on disk, in KeePassXC's fields");
+    Check(disk.Single(e => e.Title == "Server di prova").Get("ssh_keyFingerprint") == fingerprint, "key on disk");
+    // Out of the way of the steps below, which count the accounts.
+    foreach (var t in new[] { "Carta aziendale", "Documenti Mario", "Server di prova" })
+    {
+        var x = main.Database.Entries().Single(e => e.Title == t);
+        x.Delete(); x = main.Database.Entries(true).Single(e => e.Title == t); x.Delete();
+    }
+    RunTask(() => main.CommitAsync(null));
+}
 // Another program changes the file while it is open
 var cli = new[] { "/Applications/KeePassXC.app/Contents/MacOS/keepassxc-cli", "/usr/bin/keepassxc-cli", @"C:\Program Files\KeePassXC\keepassxc-cli.exe" }.FirstOrDefault(File.Exists);
 if (cli is not null) {
