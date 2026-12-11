@@ -300,6 +300,17 @@ public static class VaultApi
             ["domains"] = new { equivalentDomains = Array.Empty<object>(), globalEquivalentDomains = Array.Empty<object>(), @object = "domains" },
             ["policies"] = Array.Empty<object>(),
             ["sends"] = Array.Empty<object>(),
+            // How this account unlocks: the Android app reads it at every sync and, without it, takes the account for
+            // one with no master password, finds no way to unlock and goes back to the login page.
+            ["userDecryption"] = new Dictionary<string, object?>
+            {
+                ["masterPasswordUnlock"] = c.User.Key is null ? null : new Dictionary<string, object?>
+                {
+                    ["kdf"] = new Dictionary<string, object?> { ["kdfType"] = c.User.Kdf, ["iterations"] = c.User.KdfIterations, ["memory"] = c.User.KdfMemory, ["parallelism"] = c.User.KdfParallelism },
+                    ["masterKeyEncryptedUserKey"] = c.User.Key,
+                    ["salt"] = c.User.Email,
+                },
+            },
             ["object"] = "sync",
         }, Json.Options);
     }

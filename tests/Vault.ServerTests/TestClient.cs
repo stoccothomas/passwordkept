@@ -150,7 +150,10 @@ public sealed class Client(HttpClient http, string email, string password, strin
         }
         foreach (var k in new[] { "ciphers", "collections", "folders", "sends" })
             if (sync[k] is not JsonArray) throw new Xunit.Sdk.XunitException($"sync without the list \"{k}\"");
-        Need(sync["profile"], "profile", "id", "emailVerified", "forcePasswordReset", "premium", "twoFactorEnabled");
+        Need(sync["profile"], "profile", "id", "emailVerified", "forcePasswordReset", "premium", "twoFactorEnabled", "premiumFromOrganization");
+        // Android: without it the account seems to have no master password and the app signs out at once.
+        Need(sync["userDecryption"]?["masterPasswordUnlock"], "userDecryption.masterPasswordUnlock", "kdf", "masterKeyEncryptedUserKey", "salt");
+        Need(sync["userDecryption"]!["masterPasswordUnlock"]!["kdf"], "userDecryption kdf", "kdfType", "iterations");
         foreach (var o in sync["profile"]!["organizations"]!.AsArray())
             Need(o, "organization", "enabled", "id", "keyConnectorEnabled", "status", "type", "useEvents", "usePolicies", "usersGetPremium");
         foreach (var c in sync["collections"]!.AsArray()) Need(c, "collection", "hidePasswords", "id", "name", "organizationId", "readOnly");
