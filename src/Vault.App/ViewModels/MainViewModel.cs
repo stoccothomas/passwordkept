@@ -101,7 +101,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Database = db;
         Leaks.UseServer(Server?.Account);
         Leaks.PropertyChanged += OnLeaksChanged;
-        PublicSuffix.ExtraTenants = Server?.Account.TenantDomains ?? [];
+        ApplyTenantDomains();
         RunChecks();
         BuildNav();
         SelectNav(Nav[0]);
@@ -933,7 +933,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (acc.ClientUpdateNotices != notices) { OnPropertyChanged(nameof(UpdatesManaged)); OnPropertyChanged(nameof(HasNewRelease)); }
         if (!acc.TenantDomains.SequenceEqual(tenants))
         {
-            PublicSuffix.ExtraTenants = acc.TenantDomains;
+            ApplyTenantDomains();
             RunChecks();
             RefreshList(SelectedRow?.Entry.Uuid);
         }
@@ -967,9 +967,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private void RunChecks()
     {
         // On a server only the items this user may change and see are merged.
-        var apart = Settings.DistinctAccounts.ToHashSet(StringComparer.Ordinal);
-        _duplicates = Duplicates.Find(Database.Entries().Where(e => Server?.Rights(e) is null or { CanEdit: true, CanViewPassword: true, NeedsFetch: false }),
-            (a, b) => apart.Contains(Duplicates.PairKey(a, b)));
+        _duplicates = Duplicates.Find(Database.Entries().Where(e => Server?.Rights(e) is null or { CanEdit: true, CanViewPassword: true, NeedsFetch: false }));
         _duplicateOf = _duplicates.SelectMany(g => g.Select(e => (e.Uuid, g))).ToDictionary(x => x.Uuid, x => x.g);
         _checks = SecurityCheck.Run(Database.Entries(), Leaks.Checker).ToDictionary(c => c.Entry.Uuid);
         FollowServerLeaks();
@@ -1032,19 +1030,52 @@ public sealed partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// "Sono account diversi": the same user and password on two customers of one service (two tenants).
-    /// Remembered on this computer; from then on the password counts as used twice.
+    /// The domains with one address per customer known here: those of this computer (Settings) and those of the
+    /// company server. Two accounts under them are two sites, never duplicates.
     /// </summary>
-    public void KeepApart(VaultEntry e)
+    public void ApplyTenantDomains() =>
+        PublicSuffix.ExtraTenants = Settings.TenantDomains.Concat(Server?.Account.TenantDomains ?? []).ToList();
+
+    /// <summary>The list of this computer changed in Settings: the checks again.</summary>
+    public void TenantDomainsChanged()
     {
-        var others = DuplicatesOf(e);
-        if (others.Count == 0) return;
-        foreach (var o in others)
+        ApplyTenantDomains();
+        RunChecks();
+        RefreshList(SelectedRow?.Entry.Uuid);
+    }
+
+    /// <summary>
+    /// "Tieni separati i siti di azienda.it": the domain of a duplicate whose copies are on different addresses of it
+    /// (router.azienda.it, nas.azienda.it), when this user may add it: always on this computer, on a server only
+    /// owners and administrators. Null otherwise.
+    /// </summary>
+    public string? SeparableDomain(VaultEntry e)
+    {
+        var group = _duplicateOf.GetValueOrDefault(e.Uuid);
+        if (group is null || group.Select(x => SiteMatch.Host(x.Url)).Distinct().Count() < 2) return null;
+        if (Server is { } s && !s.Account.CanAddTenantDomains) return null;
+        return SiteMatch.Site(e.Url) is { } site && PublicSuffix.Clean(site) is { } d ? d : null;
+    }
+
+    /// <summary>The domain added to the list (the server's or this computer's), then the checks again.</summary>
+    public async Task SeparateDomainAsync(VaultEntry e)
+    {
+        if (SeparableDomain(e) is not { } domain) return;
+        if (Server is { } server)
         {
-            var key = Duplicates.PairKey(e, o);
-            if (!Settings.DistinctAccounts.Contains(key)) Settings.DistinctAccounts.Add(key);
+            try { await server.Account.AddTenantDomainAsync(domain); }
+            catch (Exception x) when (x is ServerRefusedException or HttpRequestException or TaskCanceledException)
+            {
+                FetchError = Loc.Instance.Format("Dup_SeparateFailed", x.Message);
+                return;
+            }
         }
-        Settings.Save();
+        else if (!Settings.TenantDomains.Contains(domain))
+        {
+            Settings.TenantDomains.Add(domain);
+            Settings.Save();
+        }
+        ApplyTenantDomains();
         RunChecks();
         RefreshList(e.Uuid);
     }

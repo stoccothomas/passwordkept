@@ -134,8 +134,8 @@ Shot("3-sicurezza");
     var netflixNow = main.Database.Entries().Where(e => e.UserName == "casa@example.com" && e.Url.Contains("netflix")).ToList();
     Check(netflixNow.Count == 1 && netflixNow[0].Notes.Contains("Profilo bambini.") && !main.HasDuplicates, $"merged: {netflixNow.Count} left, notes '{netflixNow.FirstOrDefault()?.Notes}'");
     Check(main.Database.Entries(includeRecycleBin: true).Any(e => e.IsInRecycleBin && e.Uuid == copy.Uuid), "the copy went to the recycle bin");
-    // The same site under another name of it (us04web.zoom.us and zoom.us) is a duplicate; two customers of one
-    // service can be said different, and then the password counts as used twice.
+    // The same site under another name of it (us04web.zoom.us and zoom.us) is a duplicate; a domain where each
+    // address is a site of its own is kept apart from the duplicate card, and then the password counts as used twice.
     var reusedBefore = main.ReusedCount;
     var portalA = main.Database.Root.AddEntry("Portale clienti", "anna", "Portale-2026!", "https://uno.portale.example/login");
     var portalB = main.Database.Root.AddEntry("Portale clienti 2", "anna", "Portale-2026!", "https://due.portale.example");
@@ -143,11 +143,12 @@ Shot("3-sicurezza");
     main.SetFilterCommand.Execute(SecurityFilter.Duplicates); Pump();
     Check(main.DuplicatesCount == 2, $"two names of one site are duplicates: {main.DuplicatesCount}");
     main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Portale clienti")); Pump();
-    Check(main.Detail?.IsDuplicate == true, "duplicate card on the subdomain");
+    Check(main.Detail?.IsDuplicate == true && main.Detail.SeparateText == "Tieni separati i siti di portale.example", $"duplicate card on the subdomain: {main.Detail?.SeparateText}");
     Shot("3d2-doppione-sottodominio");
-    main.Detail!.KeepApartCommand.Execute(null); Pump();
+    RunTask(() => main.Detail!.SeparateCommand.ExecuteAsync(null)); Pump();
     Check(!main.HasDuplicates && main.ReusedCount == reusedBefore + 2, $"kept apart: duplicates {main.DuplicatesCount}, reused {main.ReusedCount}/{reusedBefore}");
-    Check(main.Settings.DistinctAccounts.Contains(Vault.Core.Model.Duplicates.PairKey(portalA, portalB)), "remembered");
+    Check(main.Settings.TenantDomains.SequenceEqual(["portale.example"]), "the domain is in the list of this computer");
+    main.Settings.TenantDomains.Clear(); main.TenantDomainsChanged();
     portalA.Delete(); portalB.Delete();
     RunTask(() => main.CommitAsync(null));
     main.SetFilterCommand.Execute(SecurityFilter.All); Pump();

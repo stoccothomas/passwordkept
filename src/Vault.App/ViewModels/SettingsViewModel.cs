@@ -29,6 +29,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         RefreshLinks();
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code == shell.Settings.Language) ?? Languages[0];
         DisplayName = main.Server?.Account.Name ?? "";
+        TenantDomainsText = string.Join("\n", shell.Settings.TenantDomains);
         _recoveryLoading = true;
         RecoveryEnrolled = RecoveryOrg?.RecoveryEnrolled ?? false;
         _recoveryLoading = false;
@@ -219,6 +220,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     // The name colleagues see next to the e-mail (server accounts only).
     [ObservableProperty] public partial string DisplayName { get; set; } = "";
     [ObservableProperty] public partial string? NameMessage { get; set; }
+
+    // Domains with one address per customer, kept on this computer; those of the company server are shown apart.
+    [ObservableProperty] public partial string TenantDomainsText { get; set; } = "";
+    [ObservableProperty] public partial string? TenantsMessage { get; set; }
+    public string? ServerTenantsText => _main.Server?.Account.TenantDomains is { Count: > 0 } list
+        ? Loc.Instance.Format("Settings_TenantsServer", string.Join(", ", list)) : null;
+
+    [RelayCommand]
+    private void SaveTenantDomains()
+    {
+        var list = TenantDomainsText.Split(['\n', ',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(Vault.Core.Browser.PublicSuffix.Clean).OfType<string>().Distinct().ToList();
+        _shell.Settings.TenantDomains = list;
+        _shell.Settings.Save();
+        TenantDomainsText = string.Join("\n", list);
+        _main.TenantDomainsChanged();
+        TenantsMessage = Loc.Instance["Settings_TenantsSaved"];
+    }
     public int MaxNameLength => Vault.Core.Server.ServerAccount.MaxNameLength;
 
     [RelayCommand]

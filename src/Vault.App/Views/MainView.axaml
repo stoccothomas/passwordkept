@@ -356,7 +356,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
                   <Button Theme="{StaticResource SecondaryButton}" Height="36" Padding="14,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="{l:T Dup_Merge}" Command="{Binding MergeCommand}"/>
-                  <Button Theme="{StaticResource LinkButton}" HorizontalAlignment="Center" Content="{l:T Dup_Apart}" Command="{Binding KeepApartCommand}"/>
+                  <Button Theme="{StaticResource LinkButton}" HorizontalAlignment="Center" Content="{Binding SeparateText}" Command="{Binding SeparateCommand}" IsVisible="{Binding CanSeparate}"/>
                 </StackPanel>
               </Grid>
             </DockPanel>
@@ -1296,6 +1296,16 @@
                     <TextBlock Text="{l:T Settings_LockOnMinimize}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     <ToggleSwitch Grid.Column="1" IsChecked="{Binding LockOnMinimize}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Settings_LockOnMinimize}"/>
                   </Grid>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Padding="20">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Settings_Tenants}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Settings_TenantsHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <TextBox Classes="edit" Text="{Binding TenantDomainsText}" AcceptsReturn="True" MinHeight="70" PlaceholderText="{l:T Settings_TenantsPlaceholder}" AutomationProperties.Name="{l:T Settings_Tenants}"/>
+                  <TextBlock Text="{Binding ServerTenantsText}" IsVisible="{Binding ServerTenantsText, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding TenantsMessage}" IsVisible="{Binding TenantsMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}"/>
+                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding SaveTenantDomainsCommand}" Content="{l:T Common_Save}" HorizontalAlignment="Left"/>
                 </StackPanel>
               </Border>
               <Border Classes="card" Padding="20" IsVisible="{Binding IsFile}">

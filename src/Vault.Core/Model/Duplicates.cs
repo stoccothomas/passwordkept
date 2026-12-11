@@ -25,12 +25,8 @@ public static class Duplicates
         return site + "\n" + e.UserName.Trim().ToLowerInvariant() + "\n" + e.Password;
     }
 
-    /// <summary>
-    /// The groups of duplicates, outside the recycle bin; in each group the account kept comes first.
-    /// <paramref name="apart"/>: two accounts the user said are different (two customers of the same service),
-    /// never put in the same group.
-    /// </summary>
-    public static List<List<VaultEntry>> Find(IEnumerable<VaultEntry> entries, Func<VaultEntry, VaultEntry, bool>? apart = null) =>
+    /// <summary>The groups of duplicates, outside the recycle bin; in each group the account kept comes first.</summary>
+    public static List<List<VaultEntry>> Find(IEnumerable<VaultEntry> entries) =>
         entries.Where(e => !e.IsInRecycleBin)
             .Select((e, i) => (Entry: e, Key: Key(e), Index: i))
             .Where(x => x.Key is not null)
@@ -40,27 +36,8 @@ public static class Duplicates
             .Where(g => g.Select(x => x.Entry.Passkey?.CredentialId).OfType<string>().Distinct(StringComparer.Ordinal).Count() <= 1)
             // Same creation second (an import): the one that comes first in the archive, every time.
             .Select(g => g.OrderBy(x => x.Entry.Created).ThenBy(x => x.Index).Select(x => x.Entry).ToList())
-            .SelectMany(g => apart is null ? [g] : Split(g, apart))
-            .Where(g => g.Count > 1)
             .OrderBy(g => g[0].Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
-
-    /// <summary>A group divided so that no two accounts said to be different end up together; the order stays.</summary>
-    private static IEnumerable<List<VaultEntry>> Split(List<VaultEntry> group, Func<VaultEntry, VaultEntry, bool> apart)
-    {
-        var parts = new List<List<VaultEntry>>();
-        foreach (var e in group)
-        {
-            var part = parts.FirstOrDefault(p => !p.Any(o => apart(o, e)));
-            if (part is null) parts.Add([e]);
-            else part.Add(e);
-        }
-        return parts;
-    }
-
-    /// <summary>The key that remembers two accounts are different, the same whichever comes first.</summary>
-    public static string PairKey(VaultEntry a, VaultEntry b) =>
-        string.CompareOrdinal(a.Uuid, b.Uuid) < 0 ? a.Uuid + "|" + b.Uuid : b.Uuid + "|" + a.Uuid;
 
     /// <summary>Merges a group (as <see cref="Find"/> gives it) into its first account and returns it.</summary>
     public static VaultEntry Merge(IReadOnlyList<VaultEntry> group)

@@ -136,6 +136,7 @@ public sealed partial class EntryDetailViewModel : ObservableObject
         }
         if (entry.Expires && entry.ExpiryTime < DateTime.UtcNow) Warning ??= loc["Issue_Expired"];
         Duplicate = entry.IsInRecycleBin ? null : main.DuplicateText(entry);
+        SeparateText = Duplicate is not null && main.SeparableDomain(entry) is { } domain ? loc.Format("Dup_Separate", domain) : null;
         History = entry.History.Reverse().Select(h => new HistoryRow(
             h.Modified.ToLocalTime().ToString("g", loc.Culture), h.UserName, h.Password,
             new AsyncRelayCommand(async () => { Entry.Restore(h); await _main.CommitAsync(Entry); }))).ToList();
@@ -261,7 +262,10 @@ public sealed partial class EntryDetailViewModel : ObservableObject
     public string? Duplicate { get; }
     public bool IsDuplicate => Duplicate is not null;
     [RelayCommand] private Task MergeAsync() => _main.MergeDuplicatesOfAsync(Entry);
-    [RelayCommand] private void KeepApart() => _main.KeepApart(Entry);
+    /// <summary>"Tieni separati i siti di azienda.it", or null when it does not apply.</summary>
+    public string? SeparateText { get; }
+    public bool CanSeparate => SeparateText is not null;
+    [RelayCommand] private Task SeparateAsync() => _main.SeparateDomainAsync(Entry);
 
     [RelayCommand]
     private async Task ToggleFavoriteAsync()

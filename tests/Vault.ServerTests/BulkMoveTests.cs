@@ -48,6 +48,24 @@ public sealed class BulkMoveTests : IDisposable
         return (owner, org, await Account("marco@esempio.it", register: false));
     }
 
+    [Fact]
+    public async Task Only_an_administrator_adds_a_domain_with_separate_addresses_and_everybody_reads_it()
+    {
+        var (owner, _, marco) = await Company();
+        await marco.ReadSettingsAsync();
+        Assert.False(marco.CanAddTenantDomains);
+        await Assert.ThrowsAsync<ServerRefusedException>(() => marco.AddTenantDomainAsync("portale.example"));
+        await owner.ReadSettingsAsync();
+        Assert.True(owner.CanAddTenantDomains);
+        await owner.AddTenantDomainAsync("https://uno.portale.example/login");
+        Assert.Equal(["uno.portale.example"], owner.TenantDomains);
+        await owner.AddTenantDomainAsync("gestionale.example");
+        await owner.AddTenantDomainAsync("gestionale.example");
+        await marco.ReadSettingsAsync();
+        Assert.Equal(["uno.portale.example", "gestionale.example"], marco.TenantDomains);
+        Assert.True(_server.Db(db => db.Events.Any(e => e.Detail == "domini con più clienti: aggiunto gestionale.example")));
+    }
+
     private static VaultGroup Group(ServerVault v, string name) => v.Database.Groups().Single(g => g.Name == name);
 
     [Fact]

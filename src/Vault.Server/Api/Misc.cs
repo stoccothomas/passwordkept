@@ -67,8 +67,27 @@ public static class Misc
                 leakDatabaseDate = leaks.DataDate,
                 // Domains where each customer has a name of their own: two accounts there are two sites.
                 tenantDomains = await ServerOptions.GetTenantDomainsAsync(db),
+                // Owners and administrators may add one from the client ("Tieni separati i siti di ...").
+                canAddTenantDomains = await CanAddTenantDomainsAsync(db, _),
                 @object = "pkSettings",
             }, Json.Options))).RequireAuthorization();
+
+        // Passwordkept: an owner or administrator adds a domain with one address per customer, from a duplicate in the client.
+        app.MapPost("/api/pk/tenant-domains", async (HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async c =>
+        {
+            if (!await CanAddTenantDomainsAsync(db, c)) return Results.Forbid();
+            var body = await System.Text.Json.JsonSerializer.DeserializeAsync<System.Text.Json.Nodes.JsonObject>(ctx.Request.Body);
+            if (Vault.Core.Browser.PublicSuffix.Clean(body?["domain"]?.ToString()) is not { } domain) return Results.BadRequest();
+            var list = await ServerOptions.GetTenantDomainsAsync(db);
+            if (!list.Contains(domain) && list.Count < 200)
+            {
+                list.Add(domain);
+                await ServerOptions.SetTextAsync(db, ServerOptions.TenantDomains, string.Join('\n', list));
+                Audit.Log(db, EventTypes.ServerSettingChanged, c, detail: "domini con più clienti: aggiunto " + domain);
+                await db.SaveChangesAsync();
+            }
+            return Results.Json(new { tenantDomains = list, @object = "pkTenantDomains" }, Json.Options);
+        })).RequireAuthorization();
 
         // Passwordkept: ranges of the leaked-password database. Only the first 5 hex characters of a hash arrive
         // (k-anonymity, as with Have I Been Pwned); the answer is every fingerprint of the range, Rice-coded.
@@ -133,4 +152,9 @@ public static class Misc
     private static IResult LeaksNotReady(string state) => state == "off"
         ? Results.Json(new { message = "This server keeps no leaked-password database.", error = "leak_database_off" }, Json.Options, statusCode: 404)
         : Results.Json(new { message = "The leaked-password database of this server is still being prepared.", error = "leak_database_building" }, Json.Options, statusCode: 503);
+
+    /// <summary>Owners and administrators of the organization may add domains with one address per customer.</summary>
+    private static Task<bool> CanAddTenantDomainsAsync(VaultDb db, Caller c) =>
+        db.OrgUsers.AnyAsync(o => o.UserId == c.User.Id && o.Status == OrgUserStatus.Confirmed
+                                  && (o.Type == OrgUserType.Owner || o.Type == OrgUserType.Admin));
 }

@@ -112,8 +112,20 @@ public sealed class ServerAccount : IDisposable
             LeakDatabaseDate = DateTime.TryParse(settings?["leakDatabaseDate"]?.ToString(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : null;
             TenantDomains = settings?["tenantDomains"] is System.Text.Json.Nodes.JsonArray a
                 ? a.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() : [];
+            CanAddTenantDomains = (bool?)settings?["canAddTenantDomains"] ?? false;
         }
-        catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; TenantDomains = []; }
+        catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; TenantDomains = []; CanAddTenantDomains = false; }
+    }
+
+    /// <summary>This user is owner or administrator: may add a domain to <see cref="TenantDomains"/> for everybody.</summary>
+    public bool CanAddTenantDomains { get; private set; }
+
+    /// <summary>Adds a domain with one address per customer for the whole company; the list as the server keeps it.</summary>
+    public async Task AddTenantDomainAsync(string domain)
+    {
+        var answer = await Api.PostAsync("api/pk/tenant-domains", new { domain });
+        if (answer?["tenantDomains"] is System.Text.Json.Nodes.JsonArray a)
+            TenantDomains = a.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList();
     }
 
     /// <summary>Domains where each customer has a name of their own ("gestionale.example"), added in the console: see <see cref="Browser.PublicSuffix"/>.</summary>

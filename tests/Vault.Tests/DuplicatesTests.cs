@@ -124,23 +124,6 @@ public class DuplicatesTests
         finally { Vault.Core.Browser.PublicSuffix.ExtraTenants = []; }
     }
 
-    [Fact]
-    public void Accounts_said_to_be_different_are_not_grouped()
-    {
-        var db = NewDb();
-        var a = db.Root.AddEntry("A", "anna", "Segreta-1", "https://uno.example.com");
-        var b = db.Root.AddEntry("B", "anna", "Segreta-1", "https://due.example.com");
-        var c = db.Root.AddEntry("C", "anna", "Segreta-1", "https://example.com");
-        Assert.Equal(3, Assert.Single(Duplicates.Find(db.Entries())).Count);
-        var apart = new HashSet<string> { Duplicates.PairKey(b, a) };
-        var g = Assert.Single(Duplicates.Find(db.Entries(), (x, y) => apart.Contains(Duplicates.PairKey(x, y))));
-        Assert.Equal(2, g.Count);
-        Assert.Contains(g, e => e.Uuid == c.Uuid);
-        apart.Add(Duplicates.PairKey(a, c));
-        apart.Add(Duplicates.PairKey(c, b));
-        Assert.Empty(Duplicates.Find(db.Entries(), (x, y) => apart.Contains(Duplicates.PairKey(x, y))));
-    }
-
     private static int CountOf(string text, string part) => (text.Length - text.Replace(part, "").Length) / part.Length;
 
     private sealed class UuidComparer : IEqualityComparer<VaultEntry>
