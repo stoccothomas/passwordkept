@@ -286,6 +286,7 @@ env_set PK_PUBLIC_URL "$URL"
 env_set PK_HTTPS_PORT "$PORT"
 env_set PK_BITWARDEN_APPS "$BW_APPS"
 env_keep PK_UPDATE_CHECK true
+env_keep PK_LOG_REQUESTS false
 env_keep PK_TRUSTED_PROXIES ""
 if [ -n "$MIGRATE" ]; then
   env_set PK_ADMIN_TOKEN "$MIG_TOKEN"

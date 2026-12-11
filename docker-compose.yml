@@ -18,6 +18,7 @@ services:
       PK_BITWARDEN_APPS: ${PK_BITWARDEN_APPS:-true}
       # false: the console no longer looks on GitHub for a newer server (closed networks).
       PK_UPDATE_CHECK: ${PK_UPDATE_CHECK:-true}
+      PK_LOG_REQUESTS: ${PK_LOG_REQUESTS:-false}
       # Addresses or networks of the reverse proxies whose X-Forwarded-* headers are believed; empty: none.
       PK_TRUSTED_PROXIES: ${PK_TRUSTED_PROXIES:-}
       PK_DATABASE: postgres

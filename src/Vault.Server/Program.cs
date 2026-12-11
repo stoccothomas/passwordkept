@@ -81,6 +81,26 @@ app.Use(async (ctx, next) =>
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+// PK_LOG_REQUESTS=true: one line per request (method, path, answer, time, app), to see what an app asks when it
+// misbehaves. No query string, no body, no header but the app name: nothing secret ends up in the log.
+if (string.Equals(Environment.GetEnvironmentVariable("PK_LOG_REQUESTS"), "true", StringComparison.OrdinalIgnoreCase))
+{
+    var requestLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Vault.Server.Requests");
+    app.Use(async (ctx, next) =>
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try { await next(); }
+        finally
+        {
+            var agent = ctx.Request.Headers.UserAgent.ToString();
+            var client = ctx.Request.Headers["Bitwarden-Client-Name"].ToString();
+            var version = ctx.Request.Headers["Bitwarden-Client-Version"].ToString();
+            var who = client.Length > 0 ? $"{client} {version}" : agent.Length > 60 ? agent[..60] : agent;
+            requestLog.LogInformation("{Method} {Path} -> {Status} ({Ms} ms) [{Client}]", ctx.Request.Method, ctx.Request.Path.Value,
+                ctx.Response.StatusCode, watch.ElapsedMilliseconds, who);
+        }
+    });
+}
 
 using (var scope = app.Services.CreateScope())
 {

@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
 #
 # pk-server: manages a Passwordkept Server installed by install.sh.
-#   status | logs [service] | start | stop | restart | update [version] [--no-backup] | backup | restore <folder> [--yes]
+#   status | logs [service] | last [n] | debug on|off | start | stop | restart | update [version] [--no-backup] | backup | restore <folder> [--yes]
 #   renew [--force] | token | uninstall [--purge] [--yes]
 set -euo pipefail
 
@@ -125,6 +125,23 @@ cmd_status() {
   say "Ultima copia: ${last:-nessuna}" "Last backup: ${last:-none}"
 }
 
+# compose.yml and this helper, from the same version as the server: new options reach the installation with the
+# update. Checked before replacing; if they cannot be downloaded the ones in place stay.
+refresh_files() {
+  local ref src tmp; ref=$(env_get PK_VERSION)
+  case "$ref" in ""|latest) ref=main ;; v*) ;; *) ref="v$ref" ;; esac
+  src="${PK_SOURCE:-https://raw.githubusercontent.com/stoccothomas/passwordkept/$ref/packaging/server}"
+  tmp=$(mktemp -d)
+  if curl -fsSL "$src/compose.yml" -o "$tmp/compose.yml" && curl -fsSL "$src/pk-server" -o "$tmp/pk-server" \
+     && bash -n "$tmp/pk-server" && docker compose --project-directory "$PK_DIR" -f "$tmp/compose.yml" --env-file "$PK_DIR/.env" config -q 2>/dev/null; then
+    install -m 644 "$tmp/compose.yml" "$PK_DIR/compose.yml"
+    install -m 755 "$tmp/pk-server" /usr/local/sbin/pk-server
+  else
+    say "Non riesco a scaricare compose.yml e pk-server nuovi: tengo quelli di prima." "Cannot download the new compose.yml and pk-server: keeping the current ones."
+  fi
+  rm -rf "$tmp"
+}
+
 cmd_update() {
   local version="" backup=1 a
   for a in "$@"; do
@@ -144,6 +161,7 @@ cmd_update() {
     fi
   fi
   [ -n "$version" ] && env_set PK_VERSION "$version"
+  refresh_files
   say "Scarico $(image)..." "Downloading $(image)..."
   if ! dc pull server; then
     docker image inspect "$(image)" >/dev/null 2>&1 || die "non riesco a scaricare $(image)." "cannot download $(image)."
@@ -215,7 +233,16 @@ set -- "${ARGS[@]+"${ARGS[@]}"}"
 
 case "${1:-status}" in
   status) cmd_status ;;
-  logs) dc logs -f --tail 200 "${2:-server}" ;;
+  logs) if [ -t 1 ]; then dc logs -f --tail 200 "${2:-server}"; else dc logs --tail 200 "${2:-server}"; fi ;;
+  last) dc logs --no-log-prefix --tail "${2:-60}" server ;;
+  debug)
+    case "${2:-}" in
+      on) env_set PK_LOG_REQUESTS true; dc up -d server; wait_healthy
+          say "Registro delle richieste acceso: pk-server last 80 mostra le ultime. Spegnilo con: pk-server debug off" \
+              "Request log on: pk-server last 80 shows the latest. Turn it off with: pk-server debug off" ;;
+      off) env_set PK_LOG_REQUESTS false; dc up -d server; wait_healthy; say "Registro delle richieste spento." "Request log off." ;;
+      *) die "uso: pk-server debug on|off" "usage: pk-server debug on|off" ;;
+    esac ;;
   start) dc up -d; wait_healthy ;;
   stop) dc stop ;;
   restart) dc restart server; wait_healthy ;;
