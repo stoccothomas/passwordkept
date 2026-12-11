@@ -113,6 +113,7 @@
   "Unlock_FileMissing": "The file is no longer there.",
   "Folder_New": "New folder",
   "Folder_Rename": "Rename",
+  "Folder_People": "People and permissions",
   "Folder_Delete": "Delete",
   "Detail_History": "Previous versions ({0})",
   "Row_CopyUserName": "Copy user name",

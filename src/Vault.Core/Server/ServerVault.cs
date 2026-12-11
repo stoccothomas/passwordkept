@@ -1159,6 +1159,14 @@ public sealed class ServerVault : IVaultStore
     /// <summary>Whether a group is a reserved collection (only in Passwordkept).</summary>
     public bool IsReservedGroup(VaultGroup g) => _groups.TryGetValue(g.Uuid, out var gi) && gi.Reserved;
 
+    /// <summary>
+    /// The collection a group stands for, when this user may change who is in it (it manages it, or administers the organization).
+    /// Null for folders, organizations and the virtual parents of nested collection names.
+    /// </summary>
+    public (Guid Org, Guid Collection)? ManagedCollectionOf(VaultGroup g) =>
+        _groups.TryGetValue(g.Uuid, out var gi) && gi is { Kind: GroupKind.Collection, Virtual: false } && (gi.Manage || IsAdminOf(gi.OrgId))
+            ? (gi.OrgId, gi.Id) : null;
+
     /// <summary>Whether a group is the group of an organization itself.</summary>
     public bool IsOrganizationGroup(VaultGroup g) => _groups.TryGetValue(g.Uuid, out var gi) && gi.Kind == GroupKind.Org;
 

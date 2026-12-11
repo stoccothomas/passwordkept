@@ -722,6 +722,20 @@ else
         Shot("21-azienda");
         co.CloseCommand.Execute(null);
         Check(sm.Nav.Any(n => n.Label == "TECH.TEAM") && sm.Nav.Any(n => n.Label == "Banche"), "organization and collections in the sidebar");
+        // Right-click on a collection in the sidebar: its people and permissions, open on the company page.
+        Check(sm.Nav.First(n => n.Label == "Banche").HasPeople && !sm.Nav.First(n => n.Label == "TECH.TEAM").HasPeople,
+            "right-click offers the people on collections, not on the organization");
+        sm.OpenCollectionPeopleCommand.Execute(sm.Nav.First(n => n.Label == "Banche"));
+        WaitFor(() => sm.CompanyPanel?.Collections.FirstOrDefault(c => c.Name == "Banche") is { Expanded: true, People.Count: > 0 }, 5000);
+        Check(sm.CompanyPanel?.Collections.Where(c => c.Expanded).Select(c => c.Name).SequenceEqual(["Banche"]) == true
+              && sm.CompanyPanel.Collections.First(c => c.Name == "Banche").People.Count > 0,
+            "the company page opens with the people of Banche: " + string.Join(",", sm.CompanyPanel?.Collections.Where(c => c.Expanded).Select(c => c.Name) ?? []));
+        Shot("29b-permessi-dal-tasto-destro");
+        sm.OpenCollectionPeopleCommand.Execute(sm.Nav.First(n => n.Label == "Clienti"));
+        Pump();
+        Check(sm.CompanyPanel?.Collections.Where(c => c.Expanded).Select(c => c.Name).SequenceEqual(["Clienti"]) == true,
+            "with the page open, another collection switches to its people");
+        sm.CompanyPanel!.CloseCommand.Execute(null);
 
         // Accounts in the collections, saved to the server.
         var bancheNav = sm.Nav.First(n => n.Label == "Banche");

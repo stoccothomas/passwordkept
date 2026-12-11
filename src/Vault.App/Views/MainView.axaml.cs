@@ -39,6 +39,22 @@ public partial class MainView : UserControl
             };
     }
 
+    /// <summary>A collection asked from the right-click in the sidebar: the company page scrolls to its row.</summary>
+    private void OnCollectionRowContext(object? sender, EventArgs e)
+    {
+        if (sender is not Control box || box.DataContext is not CollectionRow row) return;
+        void Show() => Avalonia.Threading.Dispatcher.UIThread.Post(() => box.BringIntoView(), Avalonia.Threading.DispatcherPriority.Background);
+        if (row.Focused > 0) Show();
+        row.PropertyChanged += (_, a) =>
+        {
+            if (box.DataContext != row) return;
+            if (a.PropertyName == nameof(CollectionRow.Focused)) Show();
+            // The people arrive a moment later and make the row taller: shown whole once they are in.
+            if (a.PropertyName == nameof(CollectionRow.Expanded) && row.Expanded && row.Focused > 0) Show();
+        };
+        row.People.CollectionChanged += (_, _) => { if (box.DataContext == row && row.Focused > 0 && row.Expanded) Show(); };
+    }
+
     private void OnKey(object? sender, KeyEventArgs e)
     {
         // A row chosen with the keyboard (Enter, Space): Ctrl/Cmd adds it to the others, Shift takes the range.

@@ -113,6 +113,7 @@
   "Unlock_FileMissing": "Il file non c'è più.",
   "Folder_New": "Nuova cartella",
   "Folder_Rename": "Rinomina",
+  "Folder_People": "Chi la vede e permessi",
   "Folder_Delete": "Elimina",
   "Detail_History": "Versioni precedenti ({0})",
   "Row_CopyUserName": "Copia nome utente",

@@ -87,6 +87,8 @@
                       <MenuItem Header="{l:T Folder_New}" Command="{Binding Owner.NewSubfolderCommand}" CommandParameter="{Binding}"/>
                       <MenuItem Header="{l:T Folder_Rename}" Command="{Binding Owner.RenameFolderCommand}" CommandParameter="{Binding}" IsVisible="{Binding IsGroup}"/>
                       <MenuItem Header="{l:T Folder_Delete}" Command="{Binding Owner.DeleteFolderCommand}" CommandParameter="{Binding}" IsVisible="{Binding IsGroup}"/>
+                      <Separator IsVisible="{Binding HasPeople}"/>
+                      <MenuItem Header="{l:T Folder_People}" Command="{Binding Owner.OpenCollectionPeopleCommand}" CommandParameter="{Binding}" IsVisible="{Binding HasPeople}"/>
                     </ContextMenu>
                   </Button.ContextMenu>
                   <Border Classes="nav" Classes.selected="{Binding Selected}" Padding="10,7">
@@ -1038,7 +1040,7 @@
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:CollectionRow">
-                      <StackPanel Spacing="6">
+                      <StackPanel Spacing="6" DataContextChanged="OnCollectionRowContext">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
                           <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                           <!-- The kind, as a small tag: lock and "Riservata", or folder and "Normale" -->

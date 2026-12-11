@@ -21,6 +21,9 @@ public sealed partial class NavItem(NavKind kind, string label, Geometry icon, V
 {
     public MainViewModel? Owner { get; init; }
     public bool IsGroup => Kind == NavKind.Group;
+    /// <summary>A company collection whose people this user can change: right-click offers to open them.</summary>
+    public Guid? CollectionId { get; init; }
+    public bool HasPeople => CollectionId is not null;
     public NavKind Kind { get; } = kind;
     public string Label { get; } = label;
     public Geometry Icon { get; } = icon;
@@ -265,7 +268,7 @@ public sealed partial class MainViewModel : ViewModelBase
             {
                 // On a server: the organization, and its reserved collections (only in Passwordkept, post-quantum).
                 var icon = Server is { } sv && sv.IsOrganizationGroup(g) ? Icons.Server : Server?.IsReservedGroup(g) == true ? Icons.Lock : Icons.Folder;
-                Nav.Add(new NavItem(NavKind.Group, g.Name, icon, g, depth) { Owner = this });
+                Nav.Add(new NavItem(NavKind.Group, g.Name, icon, g, depth) { Owner = this, CollectionId = Server?.ManagedCollectionOf(g)?.Collection });
                 AddGroups(g, depth + 1);
             }
         }
@@ -1218,6 +1221,17 @@ public sealed partial class MainViewModel : ViewModelBase
             return;
         }
         CompanyPanel = new CompanyViewModel(this, s);
+    }
+
+    /// <summary>Right-click on a collection: the company page, with the people of that collection open and in view.</summary>
+    [RelayCommand]
+    private void OpenCollectionPeople(NavItem? item)
+    {
+        if (Server is not { } s || item?.CollectionId is not { } id) return;
+        SettingsPanel = null;
+        _parkedCompany = null;
+        if (CompanyPanel is { } open) open.FocusCollection(id);
+        else CompanyPanel = new CompanyViewModel(this, s, id);
     }
 
     /// <summary>The company page set aside while an item of an exit list is changed: "Azienda" brings it back.</summary>

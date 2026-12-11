@@ -157,6 +157,8 @@ public sealed partial class CollectionRow : ObservableObject
     /// <summary>Normal to reserved or back: asked first, saying what changes.</summary>
     [RelayCommand] private Task ChangeTypeAsync() => _owner.SetReservedAsync(this, !Reserved);
     [ObservableProperty] public partial bool Expanded { get; set; }
+    /// <summary>Raised each time the row is asked from the sidebar: the page scrolls to it.</summary>
+    [ObservableProperty] public partial int Focused { get; set; }
     public ObservableCollection<PersonPick> People { get; } = [];
 
     [RelayCommand]
@@ -198,9 +200,10 @@ public sealed partial class CompanyViewModel : ObservableObject
     private readonly ServerVault _server;
     private readonly ServerAdmin _admin;
 
-    public CompanyViewModel(MainViewModel main, ServerVault server)
+    public CompanyViewModel(MainViewModel main, ServerVault server, Guid? focusCollection = null)
     {
         Main = main;
+        _focus = focusCollection;
         _server = server;
         _admin = new ServerAdmin(server.Account);
         _ = OpenAsync();
@@ -362,6 +365,19 @@ public sealed partial class CompanyViewModel : ObservableObject
         NewOrgName.Trim().Length > 0 || FirstCollection.Trim().Length > 0 || InviteEmails.Trim().Length > 0 || NewCollectionName.Trim().Length > 0
         || Members.Any(m => m.HasUnsavedInput);
     public ObservableCollection<CollectionRow> Collections { get; } = [];
+
+    private Guid? _focus;
+
+    /// <summary>Opened from the right-click on a collection: its people open, the row brought into view (the others closed).</summary>
+    internal void FocusCollection(Guid id)
+    {
+        _focus = id;
+        if (Collections.FirstOrDefault(r => r.Collection.Id == id) is not { } row) return; // not loaded yet: done after loading
+        _focus = null;
+        foreach (var r in Collections) if (r != row) r.Expanded = false;
+        if (!row.Expanded && row.CanManage) row.ToggleExpandedCommand.Execute(null);
+        row.Focused++;
+    }
     public ObservableCollection<CollectionPick> InvitePicks { get; } = [];
 
     [ObservableProperty] public partial string? Message { get; private set; }
@@ -387,6 +403,7 @@ public sealed partial class CompanyViewModel : ObservableObject
             var cols = await _admin.CollectionsAsync(Org!);
             Collections.Clear();
             foreach (var c in cols) Collections.Add(new CollectionRow(this, c));
+            if (_focus is { } wanted) FocusCollection(wanted);
             if (IsAdmin)
             {
                 // Members confirmed before they had a post-quantum key get it now.
