@@ -45,6 +45,7 @@ public static class InviteCodes
         invitation.CreationDate = DateTime.UtcNow;
         invitation.ExpirationDate = DateTime.UtcNow.AddDays(14);
         invitation.CodeHash = Hash(code);
+        invitation.FailedCodes = 0;
         return code;
     }
 

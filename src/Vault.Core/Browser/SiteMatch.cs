@@ -43,8 +43,12 @@ public static class SiteMatch
         return page.Host.EndsWith("." + entry.Host, StringComparison.Ordinal);
     }
 
+    /// <summary>Names used inside home and office networks, never on the internet (or, ".box", only by home routers in practice).</summary>
+    private static readonly string[] LocalEndings = [".local", ".lan", ".home", ".home.arpa", ".internal", ".intranet", ".localdomain", ".corp", ".fritz.box", ".box"];
+
     private static bool IsLocal(string host) =>
-        !host.Contains('.') || host == "localhost" || host.EndsWith(".local", StringComparison.Ordinal)
+        !host.Contains('.') || host == "localhost" || host == "fritz.box"
+        || LocalEndings.Any(e => host.EndsWith(e, StringComparison.Ordinal))
         || System.Net.IPAddress.TryParse(host.Trim('[', ']'), out _);
 
     private static bool OnlyExact(string host) =>

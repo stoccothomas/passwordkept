@@ -647,7 +647,7 @@ public sealed class ServerVault : IVaultStore
         {
             await Task.Delay(TimeSpan.FromSeconds(3));
             await _gate.WaitAsync();
-            try { Interlocked.Exchange(ref _copyLater, 0); if (!Account.IsOffline) KeepOfflineCopy(); }
+            try { Interlocked.Exchange(ref _copyLater, 0); if (!Account.IsOffline && !Account.Disposed) KeepOfflineCopy(); }
             finally { _gate.Release(); }
         });
     }
@@ -661,6 +661,9 @@ public sealed class ServerVault : IVaultStore
         // Only for whoever the administrator allows; a copy left from before is deleted. Changes not on the server yet
         // are kept in any case until they are sent: without permission such a copy only waits for the server
         // (UnlockViewModel does not let anyone work on it).
+        if (Account.Disposed) return;
+        // The permission not read yet (the server did not answer): the copy is left as it is.
+        if (!Account.OfflineKnown && !OfflinePending) return;
         if (!Account.OfflineAllowed && !OfflinePending) { write(null); return; }
         try { write(OfflineCopy()); }
         catch (Exception e) when (e is CryptographicException or JsonException or InvalidOperationException) { }

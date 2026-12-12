@@ -105,10 +105,14 @@ public static class Organizations
                 // owner still to come only to an owner, or an administrator could take that place.
                 // An invitation made by someone else (the console, another administrator) keeps its code: whoever invites
                 // again does not get a code that would let them sign up in that person's place.
-                var pending = user is null ? await db.Invitations.FirstOrDefaultAsync(i => i.Email == email) : null;
-                if (user is null && (pending is null || pending.InvitedBy == c.User.Email || m.Type == OrgUserType.Owner)
+                // An expired or code-less invitation counts as none.
+                var pending = user is null ? await db.Invitations.FirstOrDefaultAsync(i => i.Email == email && i.ExpirationDate > DateTime.UtcNow && i.CodeHash != null) : null;
+                // An invitation made in the console stays the console's: no code for it from here, owners included.
+                if (user is null && (pending is null || pending.InvitedBy == c.User.Email)
                     && (existing is null || existing.Type != OrgUserType.Owner || m.Type == OrgUserType.Owner))
                     codes.Add(new { email, code = await InviteCodes.InviteAsync(db, email, c.User.Email) });
+                // No new code: told, so the administrator knows the code is with whoever invited first.
+                else if (user is null) codes.Add(new { email, code = (string?)null });
                 // An owner inviting as owner someone still pending as a member: the place becomes an owner's (with the new
                 // code above, which only this owner has).
                 if (existing is { Status: OrgUserStatus.Invited } && type == OrgUserType.Owner && m.Type == OrgUserType.Owner) existing.Type = OrgUserType.Owner;

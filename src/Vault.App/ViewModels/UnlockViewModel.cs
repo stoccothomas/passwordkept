@@ -158,7 +158,12 @@ public sealed partial class UnlockViewModel : ViewModelBase
             // never overwritten, and said.
             if (offlineText is not null && Vault.Core.Server.ServerVault.ReadOfflineHeader(offlineText) is { Pending: true })
             {
-                try { File.Move(offlineFile, offlineFile + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: false); }
+                try
+                {
+                    var aside = offlineFile + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                    File.Move(offlineFile, aside, overwrite: false);
+                    File.SetLastWriteTimeUtc(aside, DateTime.UtcNow); // the 30 days count from today, not from its last change
+                }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 _keptAside = true;
             }
@@ -175,7 +180,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         catch (HttpRequestException e) { Error = Loc.Instance.Format("Server_Unreachable", e.Message); }
         catch (TaskCanceledException) { Error = Loc.Instance.Format("Server_Unreachable", "timeout"); }
         catch (System.Security.Cryptography.CryptographicException) { Error = Loc.Instance["Server_KeysDamaged"]; }
-        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; }
+        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; KeysRefused = true; }
     }
 
     private bool _keptAside;
@@ -184,11 +189,42 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// The keys of each organization, remembered on this computer the first time they are seen: a server that hands out
     /// keys of its own afterwards (to read what is written next) is refused with a message.
     /// </summary>
+    /// <summary>The address as the program uses it: written another way it is still the same server, never a fresh start.</summary>
+    private static string PinPrefix(string url, string email) =>
+        $"{Vault.Core.Server.ServerApi.Normalize(url).ToString().TrimEnd('/').ToLowerInvariant()}|{email.Trim().ToLowerInvariant()}|";
+
+    /// <summary>The keys of the server were refused: the person may accept the new ones after checking with the administrator.</summary>
+    [ObservableProperty] public partial bool KeysRefused { get; private set; }
+
+    /// <summary>
+    /// "Ho verificato con chi amministra": the keys remembered for this server and account are forgotten (an organization
+    /// made again, for one) and the sign-in is tried again; the new keys are remembered from now on.
+    /// </summary>
+    [RelayCommand]
+    private async Task AcceptNewKeysAsync()
+    {
+        var prefix = PinPrefix(ServerUrl, ServerEmail);
+        foreach (var k in _shell.Settings.OrgKeyPins.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList()) _shell.Settings.OrgKeyPins.Remove(k);
+        _shell.Settings.Save();
+        KeysRefused = false;
+        Error = null;
+        if (UnlockCommand.CanExecute(null)) await UnlockCommand.ExecuteAsync(null);
+    }
+
     internal static Func<Vault.Core.Server.ServerAccount, string?> KeyPins(AppSettings settings, string url) => account =>
     {
         var changed = false;
-        // The address as the program uses it: written another way it is still the same server, never a fresh start.
-        var prefix = $"{Vault.Core.Server.ServerApi.Normalize(url).ToString().TrimEnd('/').ToLowerInvariant()}|{account.Email}|";
+        var prefix = PinPrefix(url, account.Email);
+        // Pins of earlier versions, kept under the address as typed: moved under the address as the program uses it,
+        // so that they are not lost (and the first use does not start again).
+        var typed = $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{account.Email}|";
+        if (typed != prefix)
+            foreach (var old in settings.OrgKeyPins.Keys.Where(k => k.StartsWith(typed, StringComparison.Ordinal)).ToList())
+            {
+                settings.OrgKeyPins.TryAdd(prefix + old[typed.Length..], settings.OrgKeyPins[old]);
+                settings.OrgKeyPins.Remove(old);
+                changed = true;
+            }
         var fingerprints = account.OrgKeyFingerprints();
         // A Passwordkept server has one organization: once one is pinned for this account, another one appearing (with
         // keys of the server's own, in place of the pinned one or next to it) is refused like changed keys.
@@ -247,7 +283,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
             Error = Loc.Instance["Server_WrongPassword"];
             return true;
         }
-        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; return true; }
+        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; KeysRefused = true; return true; }
         catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or FormatException)
         {
             if (quietWrongPassword) return false;

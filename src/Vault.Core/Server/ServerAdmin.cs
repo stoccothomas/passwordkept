@@ -160,7 +160,7 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         });
         return (r?["invitations"] as System.Text.Json.Nodes.JsonArray ?? [])
             .Select(i => new InviteCode(i?["email"]?.ToString() ?? "", i?["code"]?.ToString() ?? ""))
-            .Where(i => i.Email.Length > 0 && i.Code.Length > 0).ToList();
+            .Where(i => i.Email.Length > 0).ToList(); // an empty code: invited already by someone else, who has the code
     }
 
     /// <summary>

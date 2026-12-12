@@ -174,7 +174,7 @@ public sealed class SecurityTests : IDisposable
         // The administrator cannot get a new code for that place; the owner can.
         var again = await (await admin.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "x@esempio.it" }, type = 2 }))
             .Content.ReadFromJsonAsync<JsonObject>();
-        Assert.Empty(again!["invitations"]!.AsArray());
+        Assert.All(again!["invitations"]!.AsArray(), i => Assert.Null(i!["code"]?.GetValue<string?>())); // told, without a code
         var byOwner = (await (await co.Owner.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "x@esempio.it" }, type = 0 }))
             .Content.ReadFromJsonAsync<JsonObject>())!["invitations"]!.AsArray().Single()!["code"]!.ToString();
         var x = New("x@esempio.it");
@@ -191,7 +191,7 @@ public sealed class SecurityTests : IDisposable
         var consoleCode = _server.Invite("ceo@esempio.it");
         var answer = await (await admin.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "ceo@esempio.it" }, type = 2 }))
             .Content.ReadFromJsonAsync<JsonObject>();
-        Assert.Empty(answer!["invitations"]!.AsArray());
+        Assert.All(answer!["invitations"]!.AsArray(), i => Assert.Null(i!["code"]?.GetValue<string?>())); // told, without a code
         Assert.True((await New("ceo@esempio.it").Register(consoleCode)).IsSuccessStatusCode);
     }
 
@@ -290,7 +290,7 @@ public sealed class SecurityTests : IDisposable
         var code = byOwner!["invitations"]![0]!["code"]!.ToString();
         var byAdmin = await (await admin.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "socio@esempio.it" }, type = 2 }))
             .Content.ReadFromJsonAsync<JsonObject>();
-        Assert.Empty(byAdmin!["invitations"]!.AsArray());
+        Assert.All(byAdmin!["invitations"]!.AsArray(), i => Assert.Null(i!["code"]?.GetValue<string?>())); // told, without a code
         Assert.True((await New("socio@esempio.it").Register(code)).IsSuccessStatusCode);   // the owner's code still works
     }
 

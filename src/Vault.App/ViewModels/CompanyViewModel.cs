@@ -69,7 +69,13 @@ public sealed partial class MemberRow : ObservableObject
     public bool CanExitList => Member.Status == 2 && Member.UserId != _owner.MyUserId;
     public string ExitListName => Loc.Instance.Format("Exit_OpenFor", Title);
     [RelayCommand] private Task ExitListAsync() => _owner.OpenExitListAsync(Member.Id, Title);
-    [RelayCommand] private Task<bool> ConfirmAsync() => _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member), "Company_Confirmed");
+    /// <summary>Confirming hands over the keys of the company: only after the fingerprint was read together with the person.</summary>
+    [RelayCommand]
+    private async Task<bool> ConfirmAsync()
+    {
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmAsk", Title, Member.Fingerprint ?? ""), Loc.Instance["Company_Confirm"])) return false;
+        return await _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member), "Company_Confirmed");
+    }
 
     /// <summary>Confirmed, has keys to receive, but their keys were never checked with this administrator (or changed since).</summary>
     public bool AwaitsCheck => _owner.Org is { } org && _owner.Admin.AwaitsCheck(org, Member);
@@ -502,7 +508,7 @@ public sealed partial class CompanyViewModel : ObservableObject
         {
             InviteEmails = "";
             // Shown only now: the server keeps no copy it could show again.
-            InviteCodes = string.Join(Environment.NewLine, codes.Select(c => $"{c.Email}   {c.Code}"));
+            InviteCodes = string.Join(Environment.NewLine, codes.Select(c => $"{c.Email}   {(c.Code.Length > 0 ? c.Code : Loc.Instance["Company_InviteCodeElsewhere"])}"));
         }
     }
 

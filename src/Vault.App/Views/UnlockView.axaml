@@ -48,6 +48,8 @@
           <Button Theme="{StaticResource PrimaryButton}" Command="{Binding UnlockCommand}" Content="{l:T Recovery_SaveNew}" HorizontalAlignment="Left"/>
         </StackPanel>
         <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
+        <TextBlock Text="{l:T Server_KeysAcceptAsk}" IsVisible="{Binding KeysRefused}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding AcceptNewKeysCommand}" IsVisible="{Binding KeysRefused}" Content="{l:T Server_KeysAccept}" FontSize="13" HorizontalAlignment="Left"/>
         <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleCreateAccountCommand}" IsVisible="{Binding NotChoosingNewPassword}" FontSize="13" HorizontalAlignment="Left" Foreground="{StaticResource Muted2}">
           <Panel>
             <TextBlock Text="{l:T Server_CreateAccount}" IsVisible="{Binding !CreatingAccount}"/>

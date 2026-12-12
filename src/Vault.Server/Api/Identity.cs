@@ -76,16 +76,22 @@ public static class Identity
         return new System.Net.IPAddress(b) + "/64";
     }
 
-    private static bool OverAddressLimit(string ip, ServerSettings settings) =>
-        PerAddress.TryGetValue(ip, out var u) && DateTime.UtcNow - u.Since <= TimeSpan.FromMinutes(1) && u.Count >= settings.MaxLoginsPerMinutePerAddress;
-
-    private static void CountFailure(string ip)
+    /// <summary>
+    /// Takes one place among the attempts of this address in the current minute, before the slow check: many attempts
+    /// at the same time cannot all slip through. False when the address has used them up.
+    /// </summary>
+    private static bool TakeAttempt(string ip, ServerSettings settings)
     {
         var now = DateTime.UtcNow;
         if (PerAddress.Count > 10_000)
             foreach (var old in PerAddress.Where(p => now - p.Value.Since > TimeSpan.FromMinutes(1)).Select(p => p.Key).ToList()) PerAddress.TryRemove(old, out _);
-        PerAddress.AddOrUpdate(ip, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(1) ? (1, now) : (u.Count + 1, u.Since));
+        var use = PerAddress.AddOrUpdate(ip, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(1) ? (1, now) : (u.Count + 1, u.Since));
+        return use.Count <= settings.MaxLoginsPerMinutePerAddress;
     }
+
+    /// <summary>A right password gives its place back: only failures use up the attempts of an address.</summary>
+    private static void GiveBack(string ip) =>
+        PerAddress.AddOrUpdate(ip, _ => (0, DateTime.UtcNow), (_, u) => (Math.Max(0, u.Count - 1), u.Since));
 
     private static async Task<IResult> Token(HttpRequest req, VaultDb db, Tokens tokens, ServerSettings settings)
     {
@@ -107,7 +113,7 @@ public static class Identity
             return await Issue(db, tokens, owner, device, settings);
         }
         if (F("grant_type") != "password") return InvalidGrant();
-        if (OverAddressLimit(ip ?? "", settings))
+        if (!TakeAttempt(ip ?? "", settings))
             return Results.Json(new
             {
                 error = "invalid_grant",
@@ -127,7 +133,6 @@ public static class Identity
             if (user is null)
             {
                 Secrets.VerifyLogin(F("password"), Dummy.Value);
-                CountFailure(ip ?? "");
                 return InvalidGrant();
             }
             // A locked account says so only to who knows its password: to anybody else it answers as an unknown address,
@@ -135,12 +140,10 @@ public static class Identity
             if (user.LockedUntil > DateTime.UtcNow)
             {
                 var right = Secrets.VerifyLogin(F("password"), user.MasterPasswordHash);
-                if (!right) CountFailure(ip ?? "");
                 return right ? InvalidGrant("Too many failed attempts: try again later.") : InvalidGrant();
             }
             if (!Secrets.VerifyLogin(F("password"), user.MasterPasswordHash))
             {
-                CountFailure(ip ?? "");
                 user.FailedLogins++;
                 Audit.Log(db, EventTypes.UserFailedLogIn, null, userId: user.Id, detail: ip);
                 if (user.FailedLogins >= settings.MaxFailedLogins)
@@ -154,6 +157,7 @@ public static class Identity
             }
             // Said only to who knows the password: the answer does not tell others that the account exists.
             if (user.Disabled) return InvalidGrant("This account is disabled.");
+            GiveBack(ip ?? "");
             user.FailedLogins = 0;
             if (F("deviceIdentifier").Length > 256 || F("deviceName").Length > 256) return InvalidGrant();
             var identifier = F("deviceIdentifier").Length > 0 ? F("deviceIdentifier") : Guid.NewGuid().ToString();

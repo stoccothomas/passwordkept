@@ -124,11 +124,16 @@ public sealed class ServerAccount : IDisposable
                 ? a.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() : [];
             CanAddTenantDomains = (bool?)settings?["canAddTenantDomains"] ?? false;
             OfflineAllowed = (bool?)settings?["offlineAllowed"] ?? false;
+            OfflineKnown = true;
         }
-        // A server in trouble (5xx, too many requests) says nothing new: what was read before stays. Only a server that
-        // does not have these settings at all (an older version) leaves the defaults.
-        catch (ServerRefusedException e) when ((int)e.Status >= 500 || e.Status == System.Net.HttpStatusCode.TooManyRequests) { throw new HttpRequestException(e.Message, e); }
-        catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; TenantDomains = []; CanAddTenantDomains = false; OfflineAllowed = false; }
+        // Only a server that does not have these settings at all (an older version) leaves the defaults. Any other refusal
+        // (in trouble, too many requests, a session to renew) says nothing new: what was read before stays.
+        catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.NotFound)
+        {
+            ClientUpdateNotices = true; LeakDatabase = "off"; TenantDomains = []; CanAddTenantDomains = false; OfflineAllowed = false;
+            OfflineKnown = true;
+        }
+        catch (ServerRefusedException) { }
     }
 
     /// <summary>This user is owner or administrator: may add a domain to <see cref="TenantDomains"/> for everybody.</summary>
@@ -223,6 +228,12 @@ public sealed class ServerAccount : IDisposable
 
     /// <summary>Opened from the copy on the computer, the server not reachable: <see cref="ReconnectAsync"/> signs in when it is back.</summary>
     public bool IsOffline { get; private set; }
+    /// <summary>
+    /// Whether <see cref="OfflineAllowed"/> was read from the server (or from a copy made with it). Until then the copy on
+    /// the computer is neither written nor deleted.
+    /// </summary>
+    public bool OfflineKnown { get; private set; }
+
     /// <summary>The administrator lets this user keep the archive on the computer (from the server settings).</summary>
     public bool OfflineAllowed { get; private set; }
     private string? _offlineHash;
@@ -248,7 +259,7 @@ public sealed class ServerAccount : IDisposable
         var acc = new ServerAccount(new ServerApi(url, handler), email, userKey)
         {
             _kdf = kdf, _deviceId = deviceId, _deviceName = deviceName, _offlineHash = hash,
-            IsOffline = true, OfflineAllowed = true,
+            IsOffline = true, OfflineAllowed = true, OfflineKnown = true,
             EncryptedUserKey = encryptedUserKey, EncryptedPrivateKey = encryptedPrivateKey,
         };
         if (encryptedPrivateKey is not null) acc.RsaPrivateKey = BwCrypto.Decrypt(encryptedPrivateKey, userKey);
@@ -262,7 +273,7 @@ public sealed class ServerAccount : IDisposable
     internal void Reconnected() => _offlineHash = null;
 
     /// <summary>Whether the copy on the computer was made with the administrator's permission (an older copy: yes).</summary>
-    internal void UseOfflinePermission(bool allowed) => OfflineAllowed = allowed;
+    internal void UseOfflinePermission(bool allowed) { OfflineAllowed = allowed; OfflineKnown = true; }
 
     /// <summary>The settings read at the last synchronization, kept with the copy on the computer.</summary>
     internal void UseOfflineSettings(IReadOnlyList<string> tenants) => TenantDomains = tenants;
@@ -501,5 +512,12 @@ public sealed class ServerAccount : IDisposable
     internal SymmetricKey OfflineKey() =>
         new(HKDF.DeriveKey(HashAlgorithmName.SHA256, UserKey.Bytes, 64, info: "passwordkept offline copy v2"u8.ToArray()));
 
-    public void Dispose() => Api.Dispose();
+    /// <summary>Locked or signed out: nothing more is written for this account (a copy scheduled a moment before, for one).</summary>
+    public bool Disposed { get; private set; }
+
+    public void Dispose()
+    {
+        Disposed = true;
+        Api.Dispose();
+    }
 }

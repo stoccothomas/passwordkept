@@ -861,7 +861,11 @@ else
         Check(marcoRow.Title == "Marco Rossi" && marcoRow.HasName, "the colleague's name next to his e-mail: " + marcoRow.Title);
         Check(co.Members.First(m => m.IsOwner).Title == "Anna Verdi Bianchi", "the owner's new name in the members");
         Check(marcoRow.CanConfirm, "colleague waits for confirmation: " + marcoRow.StatusText);
-        RunTask(() => marcoRow.ConfirmCommand.ExecuteAsync(null));
+        var confirming = marcoRow.ConfirmCommand.ExecuteAsync(null);
+        WaitFor(() => sm.ConfirmDialogOpen, 500);
+        Check(sm.ConfirmText.Contains(marcoRow.Member.Fingerprint ?? "?"), "confirming asks to read the fingerprint together: " + sm.ConfirmText);
+        sm.ConfirmYesCommand.Execute(null);
+        WaitFor(() => confirming.IsCompleted, 3000);
         WaitFor(() => !co.Busy);
         Check(co.Members.First(m => m.Email == "marco@esempio.it").StatusText == Loc.Instance["Company_StatusConfirmedPq"], "colleague confirmed with the post-quantum keys");
         // Rules off: the colleague makes his own collections; the owner sees them only when added.
