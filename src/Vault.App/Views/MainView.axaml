@@ -1043,7 +1043,7 @@
                   <StackPanel Spacing="6" IsVisible="{Binding HasInviteCodes}">
                     <TextBlock Text="{l:T Company_InviteCodesHelp}" FontSize="13" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
                     <TextBox Classes="edit" Text="{Binding InviteCodes, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                             FontFamily="Menlo,Consolas,monospace" AutomationProperties.Name="{l:T Company_InviteCodes}"/>
+                             FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="{l:T Company_InviteCodes}"/>
                   </StackPanel>
                 </StackPanel>
               </Border>

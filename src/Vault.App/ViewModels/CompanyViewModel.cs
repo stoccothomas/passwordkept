@@ -504,12 +504,11 @@ public sealed partial class CompanyViewModel : ObservableObject
         if (emails.Count == 0) return;
         IReadOnlyList<InviteCode> codes = [];
         InviteCodes = "";
-        if (await RunAsync(async a => codes = await a.InviteAsync(Org!, emails, InviteAdmin ? 1 : 2, Access(InvitePicks)), "Company_Invited"))
-        {
-            InviteEmails = "";
-            // Shown only now: the server keeps no copy it could show again.
+        var ok = await RunAsync(async a => codes = await a.InviteAsync(Org!, emails, InviteAdmin ? 1 : 2, Access(InvitePicks)), "Company_Invited");
+        if (ok) InviteEmails = "";
+        // Shown only now, also when what came after the invitation failed: the server keeps no copy it could show again.
+        if (codes.Count > 0)
             InviteCodes = string.Join(Environment.NewLine, codes.Select(c => $"{c.Email}   {(c.Code.Length > 0 ? c.Code : Loc.Instance["Company_InviteCodeElsewhere"])}"));
-        }
     }
 
     /// <summary>The invitation codes of the last invitation, one line per address: to be copied and handed over.</summary>

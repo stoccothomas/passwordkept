@@ -301,14 +301,14 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         session.Associated = true;
     }
 
-    /// <summary>
-    /// The "keys" the extension sends with a request: there must be some, and one of them must be the link this
-    /// session proved, still saved in the archive open now.
-    /// </summary>
     /// <summary>After an await: the archive is still open, the same one, and the link still in it.</summary>
     private bool StillBound(Session session, string hash) =>
         session.Associated && vault.IsUnlocked && DatabaseHash() == hash && session.LinkId is { } id && vault.LinkKey(id) == session.LinkKey;
 
+    /// <summary>
+    /// The "keys" the extension sends with a request: there must be some, and one of them must be the link this
+    /// session proved, still saved in the archive open now.
+    /// </summary>
     private bool KeysMatch(JsonObject message, Session session)
     {
         if (message["keys"] is not JsonArray { Count: > 0 } keys || session.LinkId is not { } id) return false;

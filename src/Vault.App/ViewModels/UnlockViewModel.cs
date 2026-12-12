@@ -151,11 +151,12 @@ public sealed partial class UnlockViewModel : ViewModelBase
             {
                 LocalBlob = File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null,
                 LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob),
-                OfflineCopyChanged = text => AppSettings.WriteLocal(offlineFile, text),
+                OfflineCopyChanged = text => AppSettings.WriteLocalOrThrow(offlineFile, text),
                 KeyCheck = KeyPins(_shell.Settings, url),
             };
             // A copy with changes that this password cannot open any more (changed on another computer): kept aside,
             // never overwritten, and said.
+            var keptAside = false;
             if (offlineText is not null && Vault.Core.Server.ServerVault.ReadOfflineHeader(offlineText) is { Pending: true })
             {
                 try
@@ -165,10 +166,13 @@ public sealed partial class UnlockViewModel : ViewModelBase
                     File.SetLastWriteTimeUtc(aside, DateTime.UtcNow); // the 30 days count from today, not from its last change
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                _keptAside = true;
+                keptAside = true;
             }
             try { await vault.LoadAsync(); }
             catch { account.Dispose(); throw; }
+            // Said only once the account opened, and with its reason.
+            _keptAside = keptAside ? (_quietDamaged ? "Offline_KeptAsideDamaged" : "Offline_KeptAside") : null;
+            _quietDamaged = false;
             Opened(vault, url, email);
         }
         catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; }
@@ -181,9 +185,19 @@ public sealed partial class UnlockViewModel : ViewModelBase
         catch (TaskCanceledException) { Error = Loc.Instance.Format("Server_Unreachable", "timeout"); }
         catch (System.Security.Cryptography.CryptographicException) { Error = Loc.Instance["Server_KeysDamaged"]; }
         catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; KeysRefused = true; }
+        // Anything else (a page that is not the server's answer, a copy on the computer that cannot be read): said, and
+        // written in the error log, never a button that silently does nothing.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException
+                                  or InvalidOperationException or NullReferenceException or System.Xml.XmlException)
+        {
+            Services.ErrorLog.Write(e);
+            Error = Loc.Instance.Format("Server_Unexpected", e.Message);
+        }
     }
 
-    private bool _keptAside;
+    /// <summary>The message about a copy put aside, to be shown once the account is open; null when none was.</summary>
+    private string? _keptAside;
+    private bool _quietDamaged;
 
     /// <summary>
     /// The keys of each organization, remembered on this computer the first time they are seen: a server that hands out
@@ -250,7 +264,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
     private void Opened(Vault.Core.Server.ServerVault vault, string url, string email)
     {
         var keptAside = _keptAside;
-        _keptAside = false;
+        _keptAside = null;
         Password = "";
         _shell.Settings.UseServer = true;
         _shell.Settings.ServerUrl = url;
@@ -259,7 +273,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         _shell.ShowMain(vault.Database);
         if (_shell.CurrentPage is not MainViewModel main) return;
         // Changes made without the server that this password could not open: the file is kept aside, the person told.
-        if (keptAside) _ = main.AskAsync(Loc.Instance["Offline_KeptAside"], Loc.Instance["Recovery_Understood"]);
+        if (keptAside is not null) _ = main.AskAsync(Loc.Instance[keptAside], Loc.Instance["Recovery_Understood"]);
         _ = main.AfterServerSignInAsync();
     }
 
@@ -284,14 +298,15 @@ public sealed partial class UnlockViewModel : ViewModelBase
             return true;
         }
         catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; KeysRefused = true; return true; }
-        catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or FormatException)
+        catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or FormatException
+                                  or System.Xml.XmlException or InvalidOperationException or NullReferenceException or KeyNotFoundException)
         {
-            if (quietWrongPassword) return false;
+            if (quietWrongPassword) { _quietDamaged = true; return false; }
             Error = Loc.Instance["Offline_Damaged"];
             return true;
         }
         vault.LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob);
-        vault.OfflineCopyChanged = t => AppSettings.WriteLocal(offlineFile, t);
+        vault.OfflineCopyChanged = t => AppSettings.WriteLocalOrThrow(offlineFile, t);
         if (tryServer)
         {
             try { await vault.SyncAfterOfflineAsync(); }
@@ -299,6 +314,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
             catch (Vault.Core.Server.ServerSaveException) { } // what could not be sent stays in the copy, tried again later
             // A server in trouble (5xx, too many requests) is like no server: the work goes on with the copy.
             catch (Vault.Core.Server.ServerRefusedException r) when ((int)r.Status >= 500 || r.Status == System.Net.HttpStatusCode.TooManyRequests) { }
+            // Any other refusal (a proxy or firewall answering 403 or 404) is like no server too.
+            catch (Vault.Core.Server.ServerRefusedException r) when (!IsAuthRefusal(r)) { }
             catch (Exception e) when (e is Vault.Core.Server.ServerRefusedException or Vault.Core.Server.ServerVault.KeysChangedException)
             {
                 // The server does not accept this password any more (changed elsewhere, account disabled): nothing stays open.
@@ -324,6 +341,15 @@ public sealed partial class UnlockViewModel : ViewModelBase
         Opened(vault, url, email);
         return true;
     }
+
+    /// <summary>
+    /// The server refuses the sign-in itself (password changed elsewhere, account disabled or locked, session ended),
+    /// not just an answer of a proxy in between.
+    /// </summary>
+    internal static bool IsAuthRefusal(Vault.Core.Server.ServerRefusedException e) =>
+        e.Status == System.Net.HttpStatusCode.Unauthorized
+        || e.Status == System.Net.HttpStatusCode.BadRequest && (e.Message.StartsWith("Username or password is incorrect", StringComparison.Ordinal)
+            || e.Message.StartsWith("This account is disabled", StringComparison.Ordinal) || e.Message.StartsWith("Too many failed attempts", StringComparison.Ordinal));
 
     /// <summary>The server's messages are in English: the known ones in the user's language.</summary>
     internal static string ServerErrorText(string message) => message switch

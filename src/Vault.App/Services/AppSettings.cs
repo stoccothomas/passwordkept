@@ -91,13 +91,16 @@ public sealed class AppSettings
     /// <summary>Writes a file of this folder whole or not at all (another file first, then renamed), readable by the user only; null deletes it.</summary>
     public static void WriteLocal(string path, string? text)
     {
-        try
-        {
-            if (text is null) { if (File.Exists(path)) File.Delete(path); return; }
-            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            Vault.Core.IO.PrivateFile.WriteAllText(path, text);
-        }
+        try { WriteLocalOrThrow(path, text); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>The same, telling when it fails (a full disk, a file held by another program): for what must not be lost.</summary>
+    public static void WriteLocalOrThrow(string path, string? text)
+    {
+        if (text is null) { if (File.Exists(path)) File.Delete(path); return; }
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Vault.Core.IO.PrivateFile.WriteAllText(path, text);
     }
 
     /// <summary>

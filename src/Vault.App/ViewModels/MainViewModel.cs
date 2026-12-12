@@ -284,7 +284,8 @@ public sealed partial class MainViewModel : ViewModelBase
                     return;
                 }
                 catch (ServerSaveException e) { ShowRefused(e); }
-                catch (ServerRefusedException r) when ((int)r.Status >= 500 || r.Status == System.Net.HttpStatusCode.TooManyRequests) { return; } // in trouble: as without network
+                // In trouble, or a proxy in between answering: as without network. Only a refusal of the sign-in locks.
+                catch (ServerRefusedException r) when (!UnlockViewModel.IsAuthRefusal(r)) { return; }
                 catch (Exception e) when (e is ServerRefusedException or ServerVault.KeysChangedException)
                 {
                     // The server refuses the password kept for this (changed elsewhere, account disabled) or hands out other

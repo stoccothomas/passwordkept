@@ -667,6 +667,12 @@ public sealed class ServerVault : IVaultStore
         if (!Account.OfflineAllowed && !OfflinePending) { write(null); return; }
         try { write(OfflineCopy()); }
         catch (Exception e) when (e is CryptographicException or JsonException or InvalidOperationException) { }
+        // The copy cannot be written (a full disk, a file held by another program). When it holds the only copy of
+        // changes (working without the server, or changes waiting) the save is not a success: said, never silent.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (Account.IsOffline || OfflinePending) throw new ServerSaveException("The copy on this computer cannot be written: " + e.Message, refused: false);
+        }
     }
 
     /// <summary>

@@ -49,7 +49,19 @@ public static class SiteMatch
     private static bool IsLocal(string host) =>
         !host.Contains('.') || host == "localhost" || host == "fritz.box"
         || LocalEndings.Any(e => host.EndsWith(e, StringComparison.Ordinal))
-        || System.Net.IPAddress.TryParse(host.Trim('[', ']'), out _);
+        || System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var ip) && IsPrivate(ip);
+
+    /// <summary>Addresses of a home or office network (loopback, 10/8, 172.16/12, 192.168/16, link-local, 100.64/10, fc00::/7): a public IP is not.</summary>
+    private static bool IsPrivate(System.Net.IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (System.Net.IPAddress.IsLoopback(ip)) return true;
+        var b = ip.GetAddressBytes();
+        if (b.Length == 4)
+            return b[0] == 10 || b[0] == 172 && (b[1] & 0xF0) == 16 || b[0] == 192 && b[1] == 168
+                || b[0] == 169 && b[1] == 254 || b[0] == 100 && (b[1] & 0xC0) == 64;
+        return ip.IsIPv6LinkLocal || (b[0] & 0xFE) == 0xFC;
+    }
 
     private static bool OnlyExact(string host) =>
         PublicSuffix.IsPublicSuffix(host) || PublicSuffix.BuiltInTenants.Contains(host) || PublicSuffix.ExtraTenants.Contains(host);
