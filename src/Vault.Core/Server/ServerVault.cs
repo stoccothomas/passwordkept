@@ -172,11 +172,13 @@ public sealed class ServerVault : IVaultStore
     /// <summary>An organization made before Passwordkept had post-quantum keys: its owner creates the reserved key.</summary>
     private async Task BootstrapReservedKeyAsync(JsonObject sync)
     {
-        // Something reserved already exists: a reserved key exists too, and the server is hiding it. A new one would
-        // leave those items unreadable and could be the start of a key the server sets up.
-        var reservedOrgs = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>().Where(c => (bool?)c["reserved"] == true)
-            .Concat((sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>().Where(c => (bool?)c["reserved"] == true))
-            .Select(c => c["organizationId"]?.ToString() is { } o && Guid.TryParse(o, out var g) ? g : Guid.Empty).ToHashSet();
+        // A reserved item that the organization key does not open was sealed with a reserved key: one exists, and the
+        // server is hiding it. A new one would leave those items unreadable and could be a key the server sets up.
+        // Reserved collections or items made before any reserved key (sealed with the organization key) are no sign.
+        var reservedOrgs = (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>().Where(c => (bool?)c["reserved"] == true)
+            .Select(c => (Item: c, Org: c["organizationId"]?.ToString() is { } o && Guid.TryParse(o, out var g) ? g : Guid.Empty))
+            .Where(x => !Account.Orgs.TryGetValue(x.Org, out var org) || org.Key is null || !OpensWith(x.Item, org.Key))
+            .Select(x => x.Org).ToHashSet();
         // Only when nobody in the organization has one yet: a second key would split the reserved collections.
         foreach (var org in Account.Orgs.Values.Where(o => o.IsConfirmed && o.Key is not null && o.ReservedKey is null && !o.ReservedKeyExists
                                                            && o.Type == 0 && Account.PqPublicKey is not null && !reservedOrgs.Contains(o.Id)))
@@ -186,6 +188,17 @@ public sealed class ServerVault : IVaultStore
                 new { pqKey = ServerAccount.SealOrgKeys(org, Account.PqPublicKey!) });
             org.HasPqKeys = true;
         }
+    }
+
+    /// <summary>Whether an item of the server opens with <paramref name="key"/> (directly, or through its own item key).</summary>
+    private static bool OpensWith(JsonObject c, SymmetricKey key)
+    {
+        try
+        {
+            var k = c["key"]?.ToString() is { Length: > 0 } itemKey ? new SymmetricKey(BwCrypto.Decrypt(itemKey, key)) : key;
+            return c["name"]?.ToString() is not { Length: > 0 } name || TryOpen(name, k) is not null;
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { return false; }
     }
 
     private void Build(JsonObject sync)
