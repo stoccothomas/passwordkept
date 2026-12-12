@@ -24,7 +24,7 @@ namespace Vault.ServerTests;
 
 #if !BWCOMPAT
 /// <summary>A server in memory, with its own temporary data folder.</summary>
-public sealed class ServerFixture(bool bitwardenApps = true, string? trustedProxies = null, string? publicUrl = null) : WebApplicationFactory<Program>
+public sealed class ServerFixture(bool bitwardenApps = true, string? trustedProxies = null, string? publicUrl = null, int? loginsPerMinute = null) : WebApplicationFactory<Program>
 {
     public string Data { get; } = Directory.CreateTempSubdirectory("pk-server-").FullName;
 
@@ -35,6 +35,7 @@ public sealed class ServerFixture(bool bitwardenApps = true, string? trustedProx
         builder.UseSetting("PK_BITWARDEN_APPS", bitwardenApps ? "true" : "false");
         if (trustedProxies is not null) builder.UseSetting("PK_TRUSTED_PROXIES", trustedProxies);
         if (publicUrl is not null) builder.UseSetting("PK_PUBLIC_URL", publicUrl);
+        if (loginsPerMinute is not null) builder.UseSetting("PK_MAX_LOGINS_PER_MINUTE", loginsPerMinute.ToString());
         // The test server has no network: the address of the caller comes from X-Test-Peer (203.0.113.9 if absent).
         builder.ConfigureServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, PeerAddress>());
     }
@@ -59,7 +60,13 @@ public sealed class ServerFixture(bool bitwardenApps = true, string? trustedProx
         return f(scope.ServiceProvider.GetRequiredService<VaultDb>());
     }
 
-    public void Invite(string email) => Db(db => { db.Invitations.Add(new Invitation { Email = email }); return db.SaveChanges(); });
+    /// <summary>Invites the address (again: a new code) as the console does; returns the invitation code.</summary>
+    public string Invite(string email) => Db(db =>
+    {
+        var code = Vault.Server.Services.InviteCodes.InviteAsync(db, email, "test").GetAwaiter().GetResult();
+        db.SaveChanges();
+        return code;
+    });
 
     protected override void Dispose(bool disposing)
     {
@@ -84,14 +91,14 @@ public sealed class Client(HttpClient http, string email, string password, strin
     public string? RefreshToken { get; private set; }
     public Dictionary<Guid, SymmetricKey> OrgKeys { get; } = [];
 
-    public async Task<HttpResponseMessage> Register()
+    public async Task<HttpResponseMessage> Register(string? inviteCode)
     {
         var mk = BwCrypto.MasterKey(password, Email, Kdf);
         var userKey = SymmetricKey.New();
         var (pub, priv) = BwCrypto.NewKeyPair();
         return await Http.PostAsJsonAsync("/identity/accounts/register", new
         {
-            email = Email, name = Email.Split('@')[0], masterPasswordHash = BwCrypto.MasterPasswordHash(mk, password),
+            email = Email, name = Email.Split('@')[0], pkInviteCode = inviteCode, masterPasswordHash = BwCrypto.MasterPasswordHash(mk, password),
             key = BwCrypto.Encrypt(userKey.Bytes, BwCrypto.StretchMasterKey(mk)), kdf = 0, kdfIterations = Kdf.Iterations,
             keys = new { publicKey = Convert.ToBase64String(pub), encryptedPrivateKey = BwCrypto.Encrypt(priv, userKey) },
         });

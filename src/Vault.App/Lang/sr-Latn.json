@@ -485,5 +485,11 @@
   "Ssh_ReplaceConfirm": "Već postoji privatni ključ. Novi ključ ga zamenjuje u ovoj stavci.",
   "Ssh_Replace": "Napravi novi",
   "Kind_Filter": "Prikaži samo jednu vrstu",
-  "Field_ItemName": "NAZIV STAVKE"
+  "Field_ItemName": "NAZIV STAVKE",
+  "Server_InviteCode": "Kod pozivnice",
+  "Server_WrongInviteCode": "Kod pozivnice nije tačan. Proverite ga ili zamolite administratora da vas ponovo pozove.",
+  "Server_OldInvitation": "Ovu pozivnicu je napravila starija verzija servera i nema kod. Zamolite administratora da vas ponovo pozove.",
+  "Server_TooManyFromAddress": "Previše prijava sa ove adrese za kratko vreme: pokušajte ponovo za minut.",
+  "Company_InviteCodes": "Kodovi pozivnica",
+  "Company_InviteCodesHelp": "Dajte svakoj osobi njen kod pozivnice: potreban joj je da napravi nalog. Važi 14 dana i prikazuje se samo sada, pa ga kopirajte pre nego što napustite stranicu."
 }

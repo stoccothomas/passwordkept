@@ -33,6 +33,7 @@
         </Grid>
         <StackPanel Spacing="8" IsVisible="{Binding CreatingAccount}">
           <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}" AutomationProperties.Name="{l:T Create_Repeat}"/>
+          <TextBox Classes="edit" Text="{Binding InviteCode}" MaxLength="20" PlaceholderText="{l:T Server_InviteCode}" AutomationProperties.Name="{l:T Server_InviteCode}"/>
           <TextBox Classes="edit" Text="{Binding ServerName}" MaxLength="50" PlaceholderText="{l:T Server_NameOptional}" AutomationProperties.Name="{l:T Server_NameOptional}"/>
           <TextBlock Text="{Binding Feedback}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
         </StackPanel>

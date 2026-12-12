@@ -501,5 +501,11 @@
   "Ssh_ReplaceConfirm": "There is a private key already. A new one replaces it in this item.",
   "Ssh_Replace": "Generate a new one",
   "Kind_Filter": "Show one kind only",
-  "Field_ItemName": "ITEM NAME"
+  "Field_ItemName": "ITEM NAME",
+  "Server_InviteCode": "Invitation code",
+  "Server_WrongInviteCode": "The invitation code is not right. Check it, or ask the administrator to invite you again.",
+  "Server_OldInvitation": "This invitation was made by an older version of the server and has no code. Ask the administrator to invite you again.",
+  "Server_TooManyFromAddress": "Too many sign-ins from this address in a short time: try again in a minute.",
+  "Company_InviteCodes": "Invitation codes",
+  "Company_InviteCodesHelp": "Give each person their invitation code: they need it to create the account. It is valid for 14 days and shown only now, so copy it before leaving the page."
 }

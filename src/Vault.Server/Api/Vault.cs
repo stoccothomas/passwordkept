@@ -74,23 +74,21 @@ public static class VaultApi
         api.MapGet("/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db, Audit audit) => await With(ctx, db, async c =>
         {
             var a = await Access.One(db, c, id);
-            if (a is null) return Results.NotFound();
-            if (a.Cipher.OrganizationId is not null && !audit.AllowView(db, c, a.Cipher.OrganizationId)) { await db.SaveChangesAsync(); return Json.Error("Too many items opened: wait a minute.", 429); }
-            return Results.Json(CipherJson(a, db, c, full: true), Json.Options);
+            return a is null ? Results.NotFound() : await OpenOneAsync(db, audit, c, a, logEveryItem: false);
         }));
         api.MapPost("/ciphers", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => CreateCipher(ctx, db, c, null)));
         api.MapPost("/ciphers/create", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             var cipher = body.Get("cipher") as JsonObject ?? [];
-            var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.Parse(n!.ToString())).ToList() ?? [];
+            if (Ids(body) is not { } cols) return Json.Error("Invalid collection id.");
             return await CreateCipher(ctx, db, c, (cipher, cols));
         }));
         api.MapPost("/ciphers/admin", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             var cipher = body.Get("cipher") as JsonObject ?? [];
-            var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.Parse(n!.ToString())).ToList() ?? [];
+            if (Ids(body) is not { } cols) return Json.Error("Invalid collection id.");
             return await CreateCipher(ctx, db, c, (cipher, cols));
         }));
         api.MapPut("/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => UpdateCipher(id, ctx, db, c)));
@@ -133,6 +131,7 @@ public static class VaultApi
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             if (Json.FirstClearText(body.Get("name")) is not null) return Json.Error("The folder name must be encrypted.");
+            if (body.Str("name") is { Length: > Organizations.MaxNameLength }) return Json.Error("The folder name is too long.");
             var f = new Folder { UserId = c.User.Id, Name = body.Str("name") ?? "" };
             db.Folders.Add(f);
             c.User.AccountRevisionDate = DateTime.UtcNow;
@@ -145,6 +144,7 @@ public static class VaultApi
             if (f is null) return Results.NotFound();
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             if (Json.FirstClearText(body.Get("name")) is not null) return Json.Error("The folder name must be encrypted.");
+            if (body.Str("name") is { Length: > Organizations.MaxNameLength }) return Json.Error("The folder name is too long.");
             f.Name = body.Str("name") ?? f.Name;
             f.RevisionDate = c.User.AccountRevisionDate = DateTime.UtcNow;
             await db.SaveChangesAsync();
@@ -167,6 +167,37 @@ public static class VaultApi
     {
         var caller = await Caller.FromAsync(ctx, db);
         return caller is null ? Results.Unauthorized() : await run(caller);
+    }
+
+    /// <summary>
+    /// One item opened alone, through the Bitwarden path or Passwordkept's: an item of the organization counts against
+    /// the limit of items opened in little time, and a reserved one (any, with <paramref name="logEveryItem"/>) is logged.
+    /// </summary>
+    internal static async Task<IResult> OpenOneAsync(VaultDb db, Audit audit, Caller c, CipherAccess a, bool logEveryItem)
+    {
+        if (a.Cipher.OrganizationId is { } org)
+        {
+            if (!audit.AllowView(db, c, org))
+            {
+                await db.SaveChangesAsync();
+                return Json.Error("Too many items opened in little time: wait a minute. The administrator has been told.", 429);
+            }
+            if (a.Reserved || logEveryItem) Audit.Log(db, EventTypes.ItemFetched, c, org, a.Cipher.Id);
+            await db.SaveChangesAsync();
+        }
+        return Results.Json(CipherJson(a, db, c, full: true), Json.Options);
+    }
+
+    /// <summary>The "collectionIds" of a request, each once; null when one is not an id.</summary>
+    internal static List<Guid>? Ids(JsonObject body, string name = "collectionIds")
+    {
+        var list = new List<Guid>();
+        foreach (var n in body.Get(name) as JsonArray ?? [])
+        {
+            if (!Guid.TryParse(n?.ToString(), out var id)) return null;
+            if (!list.Contains(id)) list.Add(id);
+        }
+        return list;
     }
 
     // ------------------------------------------------------------ JSON shapes
@@ -318,16 +349,25 @@ public static class VaultApi
     private static readonly string[] ServerParts = ["id", "organizationId", "folderId", "favorite", "lastKnownRevisionDate", "collectionIds",
         "attachments", "attachments2", "edit", "viewPassword", "permissions", "revisionDate", "creationDate", "deletedDate", "object", "reserved", "organizationUseTotp"];
 
-    /// <summary>Keeps the sealed parts of an item; refuses one with a secret in clear.</summary>
+    /// <summary>The longest sealed value of an item: a note of tens of thousands of characters, sealed, fits.</summary>
+    public const int MaxSealedValueLength = 100_000;
+    /// <summary>The largest item, as stored.</summary>
+    public const int MaxItemLength = 1_000_000;
+
+    /// <summary>Keeps the sealed parts of an item; refuses one with a secret in clear, or too large.</summary>
     private static (string? Data, string? Error) SealedData(JsonObject body)
     {
         var data = new JsonObject();
         foreach (var (k, v) in body)
-            if (!ServerParts.Contains(k, StringComparer.OrdinalIgnoreCase)) data[char.ToLowerInvariant(k[0]) + k[1..]] = v?.DeepClone();
+            if (k.Length > 0 && !ServerParts.Contains(k, StringComparer.OrdinalIgnoreCase)) data[char.ToLowerInvariant(k[0]) + k[1..]] = v?.DeepClone();
         if (!Vault.Core.Bitwarden.BwCrypto.IsEncString(data["name"]?.ToString())) return (null, "The item name must be encrypted.");
         var clear = Json.FirstClearText(data);
-        if (clear is not null && Environment.GetEnvironmentVariable("PK_LOG_UNKNOWN") == "1") Console.WriteLine("REFUSED ITEM " + data.ToJsonString());
-        return clear is null ? (data.ToJsonString(), null) : (null, $"A value is not encrypted: {clear}");
+        // Only where the clear value is, never the value: the log must not keep what the server refused to keep.
+        if (clear is not null && Environment.GetEnvironmentVariable("PK_LOG_UNKNOWN") == "1") Console.WriteLine("REFUSED ITEM field " + clear);
+        if (clear is not null) return (null, $"A value is not encrypted: {clear}");
+        if (Json.FirstLongerThan(data, MaxSealedValueLength) is { } longPath) return (null, $"A value is too long: {longPath}");
+        var text = data.ToJsonString();
+        return text.Length > MaxItemLength ? (null, "The item is too large.") : (text, null);
     }
 
     private static async Task SetUserData(VaultDb db, Caller c, Guid cipherId, JsonObject body)
@@ -409,7 +449,7 @@ public static class VaultApi
     {
         var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
         var list = (body.Get("ciphers") as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
-        var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.TryParse(n?.ToString(), out var g) ? g : Guid.Empty).ToList() ?? [];
+        if (Ids(body) is not { } cols) return Json.Error("Invalid collection id.");
         if (list.Count == 0) return Json.Error("No items given.");
         if (list.Count > MaxBulkShare) return Json.Error($"At most {MaxBulkShare} items at a time.");
         var orgs = list.Select(x => x.Str("organizationId")).Distinct().ToList();
@@ -455,7 +495,7 @@ public static class VaultApi
         if (cipher is null) return Results.NotFound();
         var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
         var inner = body.Get("cipher") as JsonObject ?? [];
-        var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.Parse(n!.ToString())).ToList() ?? [];
+        if (Ids(body) is not { } cols) return Json.Error("Invalid collection id.");
         if (!Guid.TryParse(inner.Str("organizationId"), out var org)) return Json.Error("No organization given.");
         var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == org);
         if (m is null) return Json.Error("You are not a member of this organization.", 403);
@@ -484,12 +524,21 @@ public static class VaultApi
         var m = (await Access.ConfirmedMemberships(db, c.User.Id)).First(x => x.OrganizationId == org);
         if (!await Access.SeesAll(db, m) && !a.Manage) return Json.Error("You cannot move this item.", 403);
         var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-        var cols = (body.Get("collectionIds") as JsonArray)?.Select(n => Guid.Parse(n!.ToString())).ToList() ?? [];
+        if (Ids(body) is not { } cols) return Json.Error("Invalid collection id.");
         var reach = await Access.Collections(db, m);
         var all = await Access.SeesAll(db, m);
         // Into a collection the caller can write to; the collections the caller does not reach stay as they are.
         if (cols.Count == 0 || cols.Any(x => !reach.TryGetValue(x, out var p) || (p.ReadOnly && !all))) return Json.Error("You cannot use this collection.", 403);
         var links = await db.CollectionCiphers.Where(cc => cc.CipherId == id).ToListAsync();
+        // An item is reserved while all its collections are. Linked also to an ordinary collection it would reach the
+        // Bitwarden apps and every sync whole: only owners and administrators take an item out of the reserved ones.
+        if (!Access.IsAdmin(m))
+        {
+            var reserved = await db.Collections.Where(x => x.OrganizationId == org && x.Reserved).Select(x => x.Id).ToListAsync();
+            var kept = links.Where(l => !reach.ContainsKey(l.CollectionId)).Select(l => l.CollectionId);
+            if (links.Count > 0 && links.All(l => reserved.Contains(l.CollectionId)) && !cols.Concat(kept).All(reserved.Contains))
+                return Json.Error("Only owners and administrators can take an item out of the reserved collections.", 403);
+        }
         db.CollectionCiphers.RemoveRange(links.Where(l => reach.ContainsKey(l.CollectionId)));
         foreach (var x in cols) db.CollectionCiphers.Add(new CollectionCipher { CollectionId = x, CipherId = id });
         a.Cipher.RevisionDate = DateTime.UtcNow;

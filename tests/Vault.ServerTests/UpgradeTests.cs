@@ -26,22 +26,26 @@ public sealed class UpgradeTests
         return v;
     }
 
-    private static async Task Invite(string email)
+    /// <summary>Invites from the console; the code shown there once (none from versions before the codes).</summary>
+    private static async Task<string?> Invite(string email)
     {
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(Url!) };
         var login = await http.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = Admin }));
         http.DefaultRequestHeaders.Add("Cookie", login.Headers.GetValues("Set-Cookie").First().Split(';')[0]);
         var req = new HttpRequestMessage(HttpMethod.Post, "/admin/invite") { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = email }) };
         req.Headers.Add("Origin", Url!.TrimEnd('/'));
-        Assert.Equal(HttpStatusCode.Redirect, (await http.SendAsync(req)).StatusCode);
+        var answer = await http.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Redirect, answer.StatusCode);
+        var page = await http.GetStringAsync(answer.Headers.Location);
+        var code = System.Text.RegularExpressions.Regex.Match(page, "[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}");
+        return code.Success ? code.Value : null;
     }
 
     [Fact]
     public async Task Upgrade_seed_with_the_previous_version()
     {
         if (Url is null || Environment.GetEnvironmentVariable("PK_UPGRADE_PHASE") != "seed") return;
-        await Invite("titolare@esempio.it");
-        await ServerAccount.RegisterAsync(Url, "titolare@esempio.it", Pw, "Titolare");
+        await ServerAccount.RegisterAsync(Url, "titolare@esempio.it", Pw, "Titolare", await Invite("titolare@esempio.it"));
         var owner = await SignIn("titolare@esempio.it");
         var admin = new ServerAdmin(owner);
         await admin.CreateOrganizationAsync("Azienda", "Condivise");
@@ -49,8 +53,8 @@ public sealed class UpgradeTests
         var org = owner.Orgs.Values.Single();
         await admin.CreateCollectionAsync(org, "Banche", reserved: true);
         var cols = await admin.CollectionsAsync(org);
-        await admin.InviteAsync(org, ["marco@esempio.it"], 2, cols.Select(c => new CollectionAccess(c.Id, false, false)));
-        await ServerAccount.RegisterAsync(Url, "marco@esempio.it", Pw, "Marco");
+        var codes = await admin.InviteAsync(org, ["marco@esempio.it"], 2, cols.Select(c => new CollectionAccess(c.Id, false, false)));
+        await ServerAccount.RegisterAsync(Url, "marco@esempio.it", Pw, "Marco", codes.FirstOrDefault()?.Code);
         await admin.ConfirmAsync(org, (await admin.MembersAsync(org)).Single(m => m.Email == "marco@esempio.it"));
         ov = await Open(owner);
         ov.Database.Groups().Single(g => g.Name == "Condivise").AddEntry("Wiki", "team", "pw-wiki", "https://wiki.example.com", "");

@@ -27,6 +27,8 @@ public sealed class ServerSettings
     public int MaxItemViewsPerMinute { get; init; } = 30;
     public int MaxItemViewsPerHour { get; init; } = 200;
     public int MaxFailedLogins { get; init; } = 10;
+    /// <summary>Sign-ins with a password from one address in a minute, whatever the account: against guessing on many accounts.</summary>
+    public int MaxLoginsPerMinutePerAddress { get; init; } = 30;
     public int EventRetentionDays { get; init; } = 365;
     /// <summary>
     /// Whether the Bitwarden apps may sign in. Off, only Passwordkept does: then no key is ever handed over
@@ -70,6 +72,7 @@ public sealed class ServerSettings
             MaxItemViewsPerMinute = I("PK_MAX_VIEWS_PER_MINUTE", 30),
             MaxItemViewsPerHour = I("PK_MAX_VIEWS_PER_HOUR", 200),
             MaxFailedLogins = I("PK_MAX_FAILED_LOGINS", 10),
+            MaxLoginsPerMinutePerAddress = I("PK_MAX_LOGINS_PER_MINUTE", 30),
             EventRetentionDays = I("PK_EVENT_RETENTION_DAYS", 365),
             BitwardenApps = !string.Equals(E("PK_BITWARDEN_APPS"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_BITWARDEN_APPS") != "0",
             UpdateCheck = !string.Equals(E("PK_UPDATE_CHECK"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_UPDATE_CHECK") != "0",
@@ -83,11 +86,12 @@ public sealed class ServerSettings
     }
 
     /// <summary>For the tests: a temporary folder, small limits, an admin token.</summary>
-    public static ServerSettings ForTests(string dataDirectory, bool bitwardenApps = true, string? trustedProxies = null, string? publicUrl = null)
+    public static ServerSettings ForTests(string dataDirectory, bool bitwardenApps = true, string? trustedProxies = null, string? publicUrl = null, int? loginsPerMinute = null)
     {
+        // The tests sign in many times from one address: the limit per address only where a test sets it.
         var s = new ServerSettings { DataDirectory = dataDirectory, AdminToken = "test-admin-token", PublicUrl = Origin(publicUrl ?? "http://localhost"),
             MaxItemViewsPerMinute = 5, MaxItemViewsPerHour = 50, BitwardenApps = bitwardenApps, UpdateCheck = false, LeakStartDelaySeconds = 0, LeakUpdateDays = 0,
-            TrustedProxies = List(trustedProxies) };
+            TrustedProxies = List(trustedProxies), MaxLoginsPerMinutePerAddress = loginsPerMinute ?? 100_000 };
         s.LoadSigningKey();
         return s;
     }

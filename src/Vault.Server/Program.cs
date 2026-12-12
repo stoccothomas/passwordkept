@@ -29,8 +29,11 @@ if (args.Contains("--health"))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+// No "Server: Kestrel" in the answers: nothing tells a scanner what runs here.
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 var settings = builder.Configuration.GetValue<bool>("PK_TEST")
-    ? ServerSettings.ForTests(builder.Configuration["PK_DATA"]!, builder.Configuration["PK_BITWARDEN_APPS"] != "false", builder.Configuration["PK_TRUSTED_PROXIES"], builder.Configuration["PK_PUBLIC_URL"])
+    ? ServerSettings.ForTests(builder.Configuration["PK_DATA"]!, builder.Configuration["PK_BITWARDEN_APPS"] != "false", builder.Configuration["PK_TRUSTED_PROXIES"], builder.Configuration["PK_PUBLIC_URL"],
+        int.TryParse(builder.Configuration["PK_MAX_LOGINS_PER_MINUTE"], out var perMinute) ? perMinute : null)
     : ServerSettings.FromEnvironment();
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton<Tokens>();
@@ -78,7 +81,20 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["X-Frame-Options"] = "DENY";
     // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on the console's own forms.
     ctx.Response.Headers["Referrer-Policy"] = "same-origin";
+    // The console: no script, no frame, nothing from elsewhere; its forms only to itself.
+    if (ctx.Request.Path.StartsWithSegments("/admin"))
+        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'";
     await next();
+});
+app.Use(async (ctx, next) =>
+{
+    // A request that cannot be read (broken JSON, a value of the wrong kind) is the caller's mistake: 400, not 500.
+    try { await next(); }
+    catch (Exception e) when (e is System.Text.Json.JsonException or BadHttpRequestException or FormatException && !ctx.Response.HasStarted)
+    {
+        ctx.Response.Clear();
+        await Json.Error("The request is not valid.").ExecuteAsync(ctx);
+    }
 });
 app.UseCors();
 app.UseAuthentication();

@@ -21,8 +21,9 @@ public static class Json
         @object = "error",
     }, Options, statusCode: status);
 
+    /// <summary>A value as text; null when missing, or when it is an object or a list.</summary>
     public static string? Str(this JsonObject o, string name) =>
-        o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value?.GetValue<object>()?.ToString();
+        o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value is JsonValue v ? v.GetValue<object>()?.ToString() : null;
 
     public static JsonNode? Get(this JsonObject o, string name) =>
         o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
@@ -34,6 +35,57 @@ public static class Json
         "autofillOnPageLoad", "reprompt", "discoverable", "id", "size", "sizeName", "url",
         "encryptedFor", "encryptedByKeyId", "archivedDate",
     };
+
+    /// <summary>Where the first text longer than <paramref name="max"/> is, or null.</summary>
+    public static string? FirstLongerThan(JsonNode? node, int max, string path = "")
+    {
+        switch (node)
+        {
+            case JsonObject o:
+                foreach (var (k, v) in o)
+                    if (FirstLongerThan(v, max, path + "." + k) is { } bad) return bad;
+                return null;
+            case JsonArray a:
+                for (var i = 0; i < a.Count; i++)
+                    if (FirstLongerThan(a[i], max, $"{path}[{i}]") is { } bad) return bad;
+                return null;
+            case JsonValue v when v.TryGetValue<string>(out var s):
+                return s.Length > max ? path : null;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// A request body as it may go in the log: the values of properties named like a secret (hash, key, password,
+    /// token) replaced. What is not JSON is not written at all, only its size.
+    /// </summary>
+    public static string Redact(string body)
+    {
+        JsonNode? node;
+        try { node = JsonNode.Parse(body); }
+        catch (JsonException) { return $"({body.Length} characters, not JSON)"; }
+        Hide(node);
+        return node?.ToJsonString() ?? "";
+
+        static void Hide(JsonNode? n)
+        {
+            switch (n)
+            {
+                case JsonObject o:
+                    foreach (var k in o.Select(p => p.Key).ToList())
+                        if (SecretName(k)) o[k] = "[hidden]";
+                        else Hide(o[k]);
+                    break;
+                case JsonArray a:
+                    foreach (var x in a) Hide(x);
+                    break;
+            }
+        }
+    }
+
+    private static bool SecretName(string name) =>
+        new[] { "hash", "key", "password", "token" }.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The first text value of an item that is not sealed, or null when all are. The server refuses an

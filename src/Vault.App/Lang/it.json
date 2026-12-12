@@ -501,5 +501,11 @@
   "Ssh_ReplaceConfirm": "C'è già una chiave privata. Se ne generi una nuova, quella di prima sparisce da questo elemento.",
   "Ssh_Replace": "Genera una nuova",
   "Kind_Filter": "Mostra solo un tipo",
-  "Field_ItemName": "NOME DELL'ELEMENTO"
+  "Field_ItemName": "NOME DELL'ELEMENTO",
+  "Server_InviteCode": "Codice di invito",
+  "Server_WrongInviteCode": "Il codice di invito non è giusto. Controllalo, oppure chiedi all'amministratore di invitarti di nuovo.",
+  "Server_OldInvitation": "Questo invito è stato fatto con una versione precedente del server e non ha un codice. Chiedi all'amministratore di invitarti di nuovo.",
+  "Server_TooManyFromAddress": "Troppi accessi da questo indirizzo in poco tempo: riprova fra un minuto.",
+  "Company_InviteCodes": "Codici di invito",
+  "Company_InviteCodesHelp": "Dai a ogni persona il suo codice di invito: le serve per creare l'account. Vale 14 giorni e si vede solo adesso, quindi copialo prima di lasciare la pagina."
 }

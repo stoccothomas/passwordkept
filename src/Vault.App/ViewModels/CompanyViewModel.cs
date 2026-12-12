@@ -471,9 +471,21 @@ public sealed partial class CompanyViewModel : ObservableObject
     {
         var emails = InviteEmails.Split([',', ';', ' ', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries).Where(e => e.Contains('@')).ToList();
         if (emails.Count == 0) return;
-        if (await RunAsync(a => a.InviteAsync(Org!, emails, InviteAdmin ? 1 : 2, Access(InvitePicks)), "Company_Invited"))
+        IReadOnlyList<InviteCode> codes = [];
+        InviteCodes = "";
+        if (await RunAsync(async a => codes = await a.InviteAsync(Org!, emails, InviteAdmin ? 1 : 2, Access(InvitePicks)), "Company_Invited"))
+        {
             InviteEmails = "";
+            // Shown only now: the server keeps no copy it could show again.
+            InviteCodes = string.Join(Environment.NewLine, codes.Select(c => $"{c.Email}   {c.Code}"));
+        }
     }
+
+    /// <summary>The invitation codes of the last invitation, one line per address: to be copied and handed over.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInviteCodes))]
+    public partial string InviteCodes { get; private set; } = "";
+    public bool HasInviteCodes => InviteCodes.Length > 0;
 
     [RelayCommand]
     private async Task CreateCollectionAsync()

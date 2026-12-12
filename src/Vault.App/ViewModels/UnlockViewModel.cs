@@ -56,6 +56,11 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// <summary>The name colleagues see next to the e-mail, asked when the account is created (optional).</summary>
     [ObservableProperty] public partial string ServerName { get; set; } = "";
 
+    /// <summary>The code the administrator gave with the invitation, asked when the account is created.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
+    public partial string InviteCode { get; set; } = "";
+
     /// <summary>What the check button does, for screen readers: sign in, or create the account.</summary>
     public string SignInLabel => Loc.Instance[ChoosingNewPassword ? "Recovery_SaveNew" : CreatingAccount ? "Server_CreateButton" : "Server_SignIn"];
 
@@ -102,9 +107,10 @@ public sealed partial class UnlockViewModel : ViewModelBase
             Vault.Core.Server.ServerApi.Normalize(url);
             if (CreatingAccount)
             {
-                await Vault.Core.Server.ServerAccount.RegisterAsync(url, email, Password, ServerName);
+                await Vault.Core.Server.ServerAccount.RegisterAsync(url, email, Password, ServerName, InviteCode);
                 CreatingAccount = false;
                 RepeatPassword = "";
+                InviteCode = "";
             }
             var offlineFile = AppSettings.ServerOfflineFile(url, email);
             var offlineText = File.Exists(offlineFile) ? await File.ReadAllTextAsync(offlineFile) : null;
@@ -208,6 +214,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
     {
         _ when message.StartsWith("Username or password is incorrect", StringComparison.Ordinal) => Loc.Instance["Server_WrongPassword"],
         _ when message.StartsWith("Sign-up is by invitation only", StringComparison.Ordinal) => Loc.Instance["Server_NotInvited"],
+        _ when message.StartsWith("The invitation code is wrong", StringComparison.Ordinal) => Loc.Instance["Server_WrongInviteCode"],
+        _ when message.StartsWith("This invitation was made by an older version", StringComparison.Ordinal) => Loc.Instance["Server_OldInvitation"],
+        _ when message.StartsWith("Too many sign-in attempts from this address", StringComparison.Ordinal) => Loc.Instance["Server_TooManyFromAddress"],
         _ when message.StartsWith("An account with this address exists", StringComparison.Ordinal) => Loc.Instance["Server_AccountExists"],
         _ when message.StartsWith("Too many failed attempts", StringComparison.Ordinal) => Loc.Instance["Server_TooManyAttempts"],
         _ when message.StartsWith("This account is disabled", StringComparison.Ordinal) => Loc.Instance["Server_Disabled"],
@@ -253,7 +262,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
     private bool CanUnlock() => !IsBusy && (ChoosingNewPassword
         ? NewPassword.Length > 0 && NewPassword == RepeatNewPassword && NewFeedback.Length == 0
         : ServerMode
-        ? ServerUrl.Trim().Length > 0 && ServerEmail.Contains('@') && Password.Length > 0 && (!CreatingAccount || (RepeatPassword == Password && Feedback.Length == 0))
+        ? ServerUrl.Trim().Length > 0 && ServerEmail.Contains('@') && Password.Length > 0 && (!CreatingAccount || (RepeatPassword == Password && Feedback.Length == 0 && InviteCode.Trim().Length > 0))
         : FilePath is not null && (Password.Length > 0 || KeyFilePath is not null));
 
     [RelayCommand(CanExecute = nameof(CanUnlock))]

@@ -1035,6 +1035,12 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                   <Button Theme="{StaticResource SecondaryButton}" Command="{Binding InviteCommand}" Content="{l:T Company_InviteButton}" HorizontalAlignment="Left"/>
+                  <!-- The codes of the people just invited: shown once, to be copied and handed over -->
+                  <StackPanel Spacing="6" IsVisible="{Binding HasInviteCodes}">
+                    <TextBlock Text="{l:T Company_InviteCodesHelp}" FontSize="13" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                    <TextBox Classes="edit" Text="{Binding InviteCodes, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                             FontFamily="Menlo,Consolas,monospace" AutomationProperties.Name="{l:T Company_InviteCodes}"/>
+                  </StackPanel>
                 </StackPanel>
               </Border>
             </StackPanel>
