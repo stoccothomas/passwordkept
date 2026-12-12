@@ -178,6 +178,13 @@ public sealed partial class MainViewModel : ViewModelBase
             if (await AskAsync(Loc.Instance["Update_NoWrite"], Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
             return;
         }
+        catch (SelfUpdate.UnsignedException)
+        {
+            // Not signed with the maintainer's key: never installed by itself.
+            UpdateStatus = null;
+            if (await AskAsync(Loc.Instance["Update_Unsigned"], Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
+            return;
+        }
         catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException)
         {
             UpdateStatus = null;

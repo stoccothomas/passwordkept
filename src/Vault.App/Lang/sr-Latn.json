@@ -359,6 +359,7 @@
   "Bulk_ConfirmDelete": "Premestiti stavke ({0}) u korpu?",
   "Bulk_Deleted": "U korpi: {0}.",
   "Bulk_DeletedSome": "U korpi: {0}. Ostalo {1}: samo za čitanje za vas.",
+  "Update_Unsigned": "Ova verzija nema potpis autora Passwordkept-a, pa se ne instalira sama. Možeš je preuzeti sa sajta ako znaš da je prava.",
   "Update_Button": "Ažuriraj",
   "Update_Available": "Dostupan je Passwordkept {0}",
   "Update_Confirm": "Dostupan je Passwordkept {0} (sada imate {1}). Otvoriti pregledač da ga preuzmete? Instalirate ga sami: vaše lozinke ostaju gde jesu.",

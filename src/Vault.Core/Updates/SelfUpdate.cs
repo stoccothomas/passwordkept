@@ -11,11 +11,35 @@ namespace Vault.Core.Updates;
 /// The Windows program updates itself where it is, also in a shared folder used by several computers.
 /// A running .exe cannot be overwritten or deleted, but it can be renamed: the new file is downloaded next to it,
 /// checked against SHA256SUMS.txt of the same release, the running one is renamed aside and the new one takes its name.
+/// SHA256SUMS.txt must carry the Ed25519 signature of the maintainer (SHA256SUMS.txt.sig, made by
+/// packaging/sign-release.cs with a key kept outside the repository): a release put on GitHub by anyone else is refused.
 /// Whoever is still using the old one (another computer, the browser's helper) goes on with it until they reopen;
 /// the old files are deleted at a later start, when nobody uses them any more.
 /// </summary>
 public static class SelfUpdate
 {
+    /// <summary>The public key that signs the releases (Ed25519, base64). Its private half never enters the repository.</summary>
+    public const string ReleaseKey = "rOJGoykrvQHoOu8xkzXPWqCjjEGzt4qfvguiwrWpxSM=";
+
+    /// <summary>Only the files of this project's releases are downloaded.</summary>
+    public const string DownloadPrefix = "https://github.com/stoccothomas/passwordkept/releases/download/";
+
+    /// <summary>True when <paramref name="signature"/> (base64) is the Ed25519 signature of <paramref name="data"/> by <paramref name="publicKey"/>.</summary>
+    public static bool SignatureValid(byte[] data, string signature, string publicKey = ReleaseKey)
+    {
+        try
+        {
+            var verifier = new Org.BouncyCastle.Crypto.Signers.Ed25519Signer();
+            verifier.Init(false, new Org.BouncyCastle.Crypto.Parameters.Ed25519PublicKeyParameters(Convert.FromBase64String(publicKey)));
+            verifier.BlockUpdate(data, 0, data.Length);
+            return verifier.VerifySignature(Convert.FromBase64String(signature.Trim()));
+        }
+        catch (Exception e) when (e is FormatException or ArgumentException) { return false; }
+    }
+
+    /// <summary>The hash each downloaded file had when checked: compared again just before it takes the program's place.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Checked = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>"Passwordkept.old-1a2b3c4d.exe": the file set aside, hidden.</summary>
     public const string OldMark = ".old-";
 
@@ -39,18 +63,24 @@ public static class SelfUpdate
     /// Returns the path of the checked file, for <see cref="Swap"/>. Throws with a reason; nothing is left behind then.
     /// </summary>
     public static async Task<string> DownloadAsync(AppRelease release, string exe, string currentVersion, IProgress<double>? progress = null,
-        CancellationToken ct = default, HttpMessageHandler? handler = null)
+        CancellationToken ct = default, HttpMessageHandler? handler = null, string publicKey = ReleaseKey)
     {
         var package = ReleaseCheck.PackageFor(System.Runtime.InteropServices.OSPlatform.Windows, System.Runtime.InteropServices.Architecture.X64);
         if (!release.DownloadUrl.EndsWith("/" + package, StringComparison.Ordinal)
-            || !release.DownloadUrl.StartsWith("https://github.com/", StringComparison.Ordinal))
+            || !release.DownloadUrl.StartsWith(DownloadPrefix, StringComparison.Ordinal)
+            || release.DownloadUrl.Contains("..", StringComparison.Ordinal))
             throw new IOException("the release has no file for Windows");
         var sumsUrl = release.DownloadUrl[..(release.DownloadUrl.LastIndexOf('/') + 1)] + "SHA256SUMS.txt";
 
         using var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
         http.Timeout = TimeSpan.FromMinutes(10);
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Passwordkept", currentVersion));
-        var expected = ExpectedHash(await http.GetStringAsync(sumsUrl, ct), package)
+        var sums = await http.GetByteArrayAsync(sumsUrl, ct);
+        string signature;
+        try { signature = await http.GetStringAsync(sumsUrl + ".sig", ct); }
+        catch (HttpRequestException) { throw new UnsignedException(); }
+        if (!SignatureValid(sums, signature, publicKey)) throw new UnsignedException();
+        var expected = ExpectedHash(System.Text.Encoding.UTF8.GetString(sums), package)
             ?? throw new IOException("SHA256SUMS.txt does not list " + package);
 
         // Next to the program: the same disk, so the names can be swapped; it also tells whether this folder can be written.
@@ -75,6 +105,7 @@ public static class SelfUpdate
             }
             if (Convert.ToHexStringLower(sha.GetHashAndReset()) != expected)
                 throw new IOException("the downloaded file does not match SHA256SUMS.txt");
+            Checked[fresh] = expected;
             return fresh;
         }
         catch
@@ -90,6 +121,9 @@ public static class SelfUpdate
     /// </summary>
     public static void Swap(string fresh, string exe)
     {
+        // Checked again now: in a shared folder someone could have replaced the file while the question was open.
+        if (!Checked.TryGetValue(fresh, out var expected) || Hash(fresh) != expected)
+            throw new IOException("the downloaded file changed after it was checked");
         var dir = Path.GetDirectoryName(exe)!;
         var old = Path.Combine(dir, Path.GetFileNameWithoutExtension(exe) + OldMark + Guid.NewGuid().ToString("N")[..8] + ".exe");
         try { File.Move(exe, old); }
@@ -103,9 +137,19 @@ public static class SelfUpdate
         try { File.SetAttributes(old, File.GetAttributes(old) | FileAttributes.Hidden); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
+    private static string Hash(string path)
+    {
+        using var f = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(f));
+    }
+
+    /// <summary>The release is not signed with the maintainer's key: it is not installed (it can still be downloaded by hand).</summary>
+    public sealed class UnsignedException() : IOException("the release is not signed by the maintainer of Passwordkept");
+
     /// <summary>A downloaded file not used (update given up).</summary>
     public static void Discard(string fresh)
     {
+        Checked.TryRemove(fresh, out _);
         try { if (File.Exists(fresh)) File.Delete(fresh); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 

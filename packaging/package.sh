@@ -82,4 +82,12 @@ cp LICENSE LICENSE-ADDITIONAL-TERMS.md "$WORK/server-win/"
 
 rm -rf "$WORK"
 (cd "$DIST" && shasum -a 256 * > SHA256SUMS.txt)
+# The signature the program checks before updating itself (src/Vault.Core/Updates/SelfUpdate.cs). The key stays outside
+# the repository; without it the packages are made anyway, but Aggiorna refuses them (they can be downloaded by hand).
+SIGNING_KEY="${PK_SIGNING_KEY:-$HOME/.config/passwordkept-firma/release.key}"
+if [ -f "$SIGNING_KEY" ]; then
+  dotnet run packaging/sign-release.cs -- sign "$SIGNING_KEY" "$DIST/SHA256SUMS.txt"
+else
+  echo "WARNING: no signing key ($SIGNING_KEY): SHA256SUMS.txt not signed, Aggiorna will refuse this release" >&2
+fi
 ls -lh "$DIST"
