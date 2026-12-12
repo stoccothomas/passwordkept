@@ -47,6 +47,11 @@ public static class SelfUpdate
     public static bool Supported => OperatingSystem.IsWindows() && Environment.ProcessPath is { } p
         && p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The version a signed SHA256SUMS.txt is for ("# Passwordkept 0.3.35" line), or null.</summary>
+    public static string? SignedVersion(string sums) =>
+        sums.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("# Passwordkept ", StringComparison.Ordinal))
+            .Select(l => l["# Passwordkept ".Length..].Trim()).FirstOrDefault();
+
     /// <summary>The hash of <paramref name="package"/> in a SHA256SUMS.txt ("hash  name" lines), or null.</summary>
     public static string? ExpectedHash(string sums, string package) =>
         sums.Split('\n')
@@ -80,7 +85,10 @@ public static class SelfUpdate
         try { signature = await http.GetStringAsync(sumsUrl + ".sig", ct); }
         catch (HttpRequestException) { throw new UnsignedException(); }
         if (!SignatureValid(sums, signature, publicKey)) throw new UnsignedException();
-        var expected = ExpectedHash(System.Text.Encoding.UTF8.GetString(sums), package)
+        var sumsText = System.Text.Encoding.UTF8.GetString(sums);
+        // The signed list names its version: the files of an older release, signed then, are not taken for a newer one.
+        if (SignedVersion(sumsText) != release.Version.ToString(3)) throw new UnsignedException();
+        var expected = ExpectedHash(sumsText, package)
             ?? throw new IOException("SHA256SUMS.txt does not list " + package);
 
         // Next to the program: the same disk, so the names can be swapped; it also tells whether this folder can be written.

@@ -158,7 +158,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
             // never overwritten, and said.
             if (offlineText is not null && Vault.Core.Server.ServerVault.ReadOfflineHeader(offlineText) is { Pending: true })
             {
-                try { File.Move(offlineFile, offlineFile + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: false); } catch (IOException) { }
+                try { File.Move(offlineFile, offlineFile + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: false); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 _keptAside = true;
             }
             try { await vault.LoadAsync(); }
@@ -188,7 +189,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
         var changed = false;
         foreach (var (org, (key, reserved)) in account.OrgKeyFingerprints())
         {
-            var id = $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{account.Email}|{org}";
+            // The address as the program uses it: written another way it is still the same server, never a fresh start.
+            var id = $"{Vault.Core.Server.ServerApi.Normalize(url).ToString().TrimEnd('/').ToLowerInvariant()}|{account.Email}|{org}";
             if (settings.OrgKeyPins.TryGetValue(id, out var pin))
             {
                 var parts = pin.Split('|');
@@ -252,6 +254,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
             try { await vault.SyncAfterOfflineAsync(); }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
             catch (Vault.Core.Server.ServerSaveException) { } // what could not be sent stays in the copy, tried again later
+            // A server in trouble (5xx, too many requests) is like no server: the work goes on with the copy.
+            catch (Vault.Core.Server.ServerRefusedException r) when ((int)r.Status >= 500 || r.Status == System.Net.HttpStatusCode.TooManyRequests) { }
             catch (Exception e) when (e is Vault.Core.Server.ServerRefusedException or Vault.Core.Server.ServerVault.KeysChangedException)
             {
                 // The server does not accept this password any more (changed elsewhere, account disabled): nothing stays open.
@@ -266,6 +270,14 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 return true;
             }
         }
+        // A copy kept only because changes were waiting, without the administrator's permission to work offline:
+        // it waits for the server, nobody works on it.
+        if (vault.Account.IsOffline && !vault.Account.OfflineAllowed)
+        {
+            vault.Account.Dispose();
+            Error = Loc.Instance["Offline_WaitsForServer"];
+            return true;
+        }
         Opened(vault, url, email);
         return true;
     }
@@ -275,6 +287,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
     {
         _ when message.StartsWith("Username or password is incorrect", StringComparison.Ordinal) => Loc.Instance["Server_WrongPassword"],
         _ when message.StartsWith("The server asks for key settings", StringComparison.Ordinal) => Loc.Instance["Server_KeyWeak"],
+        _ when message.StartsWith("Sign-up needs an invitation and its code", StringComparison.Ordinal) => Loc.Instance["Server_InvitationRefused"],
         _ when message.StartsWith("Sign-up is by invitation only", StringComparison.Ordinal) => Loc.Instance["Server_NotInvited"],
         _ when message.StartsWith("The invitation code is wrong", StringComparison.Ordinal) => Loc.Instance["Server_WrongInviteCode"],
         _ when message.StartsWith("This invitation was made by an older version", StringComparison.Ordinal) => Loc.Instance["Server_OldInvitation"],

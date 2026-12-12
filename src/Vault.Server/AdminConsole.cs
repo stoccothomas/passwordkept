@@ -75,7 +75,7 @@ public static class AdminConsole
             Audit.Log(db, EventTypes.ServerSettingChanged, null, detail: "domini con più clienti: " + (clean.Count == 0 ? "nessuno" : string.Join(", ", clean)));
             await db.SaveChangesAsync();
             return Flash("/admin", wrong.Count == 0, wrong.Count > 0
-                ? "Salvato, tranne questi che non sono domini di un servizio: " + H(string.Join(", ", wrong))
+                ? "Salvato, tranne questi, che non sono domini validi o sono suffissi pubblici: " + H(string.Join(", ", wrong))
                 : "Salvato: i Passwordkept collegati lo usano entro pochi minuti.");
         }).DisableAntiforgery();
         app.MapPost("/admin/leak-database/check", (HttpContext ctx, LeakStore leaks) =>
@@ -131,7 +131,7 @@ public static class AdminConsole
             await db.SaveChangesAsync();
             return Flash("/admin/users", true, (again ? $"Nuovo invito per {H(email)}: il codice di prima non vale più." : $"Invito registrato per {H(email)}.") +
                 $"<p>Codice di invito: <b class='mono code'>{H(code)}</b></p>" +
-                "<p>Dallo alla persona invitata: le serve per creare l'account da Passwordkept. Vale 14 giorni e si vede solo adesso.</p>");
+                "<p>Dallo alla persona invitata: le serve per creare l'account da Passwordkept. Vale 14 giorni e viene mostrato solo ora.</p>");
         }).DisableAntiforgery();
         // Who may use Passwordkept without the server: a copy of the archive on the computer (reserved collections excluded).
         app.MapPost("/admin/users/{id:guid}/offline", async (Guid id, HttpContext ctx, VaultDb db) =>

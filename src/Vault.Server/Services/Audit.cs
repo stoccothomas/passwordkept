@@ -12,6 +12,7 @@ public sealed class Audit(ServerSettings settings)
 {
     private readonly ConcurrentDictionary<Guid, Queue<DateTime>> _views = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _alerted = new();
+    private readonly ConcurrentDictionary<Guid, DateTime> _limitedLogged = new();
 
     public static void Log(VaultDb db, int type, Caller? caller, Guid? orgId = null, Guid? cipherId = null, Guid? collectionId = null, Guid? userId = null, string? detail = null, string? ip = null) =>
         db.Events.Add(new Event
@@ -42,7 +43,12 @@ public sealed class Audit(ServerSettings settings)
             var lastMinute = q.Count(t => now - t < TimeSpan.FromMinutes(1));
             if (lastMinute >= settings.MaxItemViewsPerMinute || q.Count >= settings.MaxItemViewsPerHour)
             {
-                Log(db, EventTypes.RateLimited, caller, orgId);
+                // Written once a minute per user: refused requests must not push the real events out of view.
+                if (!_limitedLogged.TryGetValue(caller.User.Id, out var logged) || now - logged > TimeSpan.FromMinutes(1))
+                {
+                    _limitedLogged[caller.User.Id] = now;
+                    Log(db, EventTypes.RateLimited, caller, orgId);
+                }
                 if (!_alerted.TryGetValue(caller.User.Id, out var last) || now - last > TimeSpan.FromHours(1))
                 {
                     _alerted[caller.User.Id] = now;

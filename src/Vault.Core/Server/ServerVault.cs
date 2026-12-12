@@ -631,8 +631,26 @@ public sealed class ServerVault : IVaultStore
     /// <summary>What can be read of a copy on the computer without the password (checked again inside, once opened).</summary>
     public sealed record OfflineHeader(string Url, string Email, KdfSettings Kdf, string Key, string? PrivateKey, DateTime Saved, bool Pending);
 
-    private sealed record OfflineBody(string Url, string Email, string Key, string Sync, string Xml, List<string> Binaries, List<bool> Protected,
-        DateTime SyncedAt, bool Pending, List<string> Tenants);
+    private sealed record OfflineBody(string? Url, string? Email, string? Key, string Sync, string Xml, List<string> Binaries, List<bool> Protected,
+        DateTime SyncedAt, bool Pending, List<string> Tenants, bool Allowed = true);
+
+    private int _copyLater;
+
+    /// <summary>
+    /// After a save sent to the server the copy on the computer is written again a few seconds later, once for a
+    /// series of saves: it never shows a password changed or an item deleted since, and saving stays quick.
+    /// </summary>
+    private void ScheduleOfflineCopy()
+    {
+        if (OfflineCopyChanged is null || Interlocked.Exchange(ref _copyLater, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            await _gate.WaitAsync();
+            try { Interlocked.Exchange(ref _copyLater, 0); if (!Account.IsOffline) KeepOfflineCopy(); }
+            finally { _gate.Release(); }
+        });
+    }
 
     /// <summary>The copy on the computer written again now (after the master password changed, for one).</summary>
     public void RefreshOfflineCopy() => KeepOfflineCopy();
@@ -640,8 +658,10 @@ public sealed class ServerVault : IVaultStore
     private void KeepOfflineCopy()
     {
         if (OfflineCopyChanged is not { } write) return;
-        // Only for whoever the administrator allows; a copy left from before is deleted.
-        if (!Account.OfflineAllowed) { write(null); return; }
+        // Only for whoever the administrator allows; a copy left from before is deleted. Changes not on the server yet
+        // are kept in any case until they are sent: without permission such a copy only waits for the server
+        // (UnlockViewModel does not let anyone work on it).
+        if (!Account.OfflineAllowed && !OfflinePending) { write(null); return; }
         try { write(OfflineCopy()); }
         catch (Exception e) when (e is CryptographicException or JsonException or InvalidOperationException) { }
     }
@@ -675,7 +695,7 @@ public sealed class ServerVault : IVaultStore
         var url = Account.Api.BaseAddress.ToString();
         var body = new OfflineBody(url, Account.Email, Account.EncryptedUserKey, sync.ToJsonString(), xml.ToString(SaveOptions.DisableFormatting),
             used.Select(b => Convert.ToBase64String(b.Data)).ToList(), used.Select(b => b.Protected).ToList(),
-            _syncedAt, OfflinePending, Account.TenantDomains.ToList());
+            _syncedAt, OfflinePending, Account.TenantDomains.ToList(), Account.OfflineAllowed);
         var kdf = Account.Kdf;
         return new JsonObject
         {
@@ -696,7 +716,8 @@ public sealed class ServerVault : IVaultStore
     {
         try
         {
-            if (JsonNode.Parse(text) is not JsonObject o || (int?)o["passwordkeptOffline"] != 2) return null;
+            // Version 1 (0.3.32 and 0.3.33) is still read, so that changes waiting in it are not lost.
+            if (JsonNode.Parse(text) is not JsonObject o || (int?)o["passwordkeptOffline"] is not (1 or 2)) return null;
             var kdf = new KdfSettings((KdfType)((int?)o["kdf"] ?? 0), (int?)o["kdfIterations"] ?? 600_000, (int?)o["kdfMemory"], (int?)o["kdfParallelism"]);
             return new OfflineHeader(o["url"]!.ToString(), o["email"]!.ToString(), kdf, o["key"]!.ToString(), o["privateKey"]?.ToString(),
                 DateTime.TryParse(o["saved"]?.ToString(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : DateTime.MinValue,
@@ -725,11 +746,16 @@ public sealed class ServerVault : IVaultStore
         var account = await ServerAccount.OpenOfflineAsync(url, email, h.Kdf, h.Key, h.PrivateKey, password, deviceId, deviceName, handler);
         try
         {
-            var sealedBody = JsonNode.Parse(text)!["body"]!.ToString();
-            var body = JsonSerializer.Deserialize<OfflineBody>(BwCrypto.DecryptString(sealedBody, account.OfflineKey()))
+            var root = JsonNode.Parse(text)!;
+            var version = (int?)root["passwordkeptOffline"] ?? 2;
+            var sealedBody = root["body"]!.ToString();
+            var body = JsonSerializer.Deserialize<OfflineBody>(BwCrypto.DecryptString(sealedBody, version == 1 ? account.LocalKey() : account.OfflineKey()))
                        ?? throw new InvalidDataException("Empty copy");
             // What the header says is checked against the sealed part: nobody can point the copy at another server.
-            if (!SameServer(body.Url, url) || body.Email != email || body.Key != h.Key) throw new InvalidDataException("The copy was altered");
+            // A copy of version 1 has no such part: it is opened with the address typed, never with the one in the file.
+            if (version >= 2 && (body.Url is null || !SameServer(body.Url, url) || body.Email != email || body.Key != h.Key))
+                throw new InvalidDataException("The copy was altered");
+            account.UseOfflinePermission(body.Allowed);
             account.UseOfflineSettings(body.Tenants);
             var vault = new ServerVault(account) { LocalBlob = localBlob, KeyCheck = keyCheck };
             var sync = JsonNode.Parse(body.Sync)!.AsObject();
@@ -985,6 +1011,7 @@ public sealed class ServerVault : IVaultStore
         if (problems.Network) OfflinePending = true;
         else { OfflinePending = false; _syncedAt = DateTime.UtcNow; }
         if (OfflinePending || wasPending) KeepOfflineCopy();
+        else ScheduleOfflineCopy();
         if (problems.Messages.Count > 0)
             throw new ServerSaveException(string.Join("\n", problems.Messages.Distinct()), problems.Refused && !problems.Network, problems.Conflicts);
     }

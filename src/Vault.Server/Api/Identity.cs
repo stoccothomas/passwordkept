@@ -59,16 +59,32 @@ public static class Identity
     /// <summary>Checked for unknown addresses, so that they cost the same time as known ones.</summary>
     private static readonly Lazy<string> Dummy = new(() => Secrets.HashLogin(Secrets.NewToken()));
 
-    /// <summary>Password sign-ins per address of the caller, in the current minute.</summary>
+    /// <summary>
+    /// Failed password sign-ins per address of the caller, in the current minute. Only failures count: a whole office
+    /// behind one address signs in at nine without being stopped, a guesser is.
+    /// </summary>
     private static readonly ConcurrentDictionary<string, (int Count, DateTime Since)> PerAddress = new();
 
-    private static bool OverAddressLimit(string ip, ServerSettings settings)
+    /// <summary>The address counted for the limits: an IPv6 address by its /64 network (one connection has billions of them).</summary>
+    internal static string? AddressGroup(System.Net.IPAddress? a)
+    {
+        if (a is null) return null;
+        if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+        if (a.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6) return a.ToString();
+        var b = a.GetAddressBytes();
+        Array.Clear(b, 8, 8);
+        return new System.Net.IPAddress(b) + "/64";
+    }
+
+    private static bool OverAddressLimit(string ip, ServerSettings settings) =>
+        PerAddress.TryGetValue(ip, out var u) && DateTime.UtcNow - u.Since <= TimeSpan.FromMinutes(1) && u.Count >= settings.MaxLoginsPerMinutePerAddress;
+
+    private static void CountFailure(string ip)
     {
         var now = DateTime.UtcNow;
         if (PerAddress.Count > 10_000)
             foreach (var old in PerAddress.Where(p => now - p.Value.Since > TimeSpan.FromMinutes(1)).Select(p => p.Key).ToList()) PerAddress.TryRemove(old, out _);
-        var use = PerAddress.AddOrUpdate(ip, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(1) ? (1, now) : (u.Count + 1, u.Since));
-        return use.Count > settings.MaxLoginsPerMinutePerAddress;
+        PerAddress.AddOrUpdate(ip, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(1) ? (1, now) : (u.Count + 1, u.Since));
     }
 
     private static async Task<IResult> Token(HttpRequest req, VaultDb db, Tokens tokens, ServerSettings settings)
@@ -76,7 +92,7 @@ public static class Identity
         if (!req.HasFormContentType) return InvalidGrant();
         var form = await req.ReadFormAsync();
         string F(string n) => form[n].ToString();
-        var ip = req.HttpContext.Connection.RemoteIpAddress?.ToString();
+        var ip = AddressGroup(req.HttpContext.Connection.RemoteIpAddress);
 
         if (F("grant_type") == "refresh_token")
         {
@@ -111,11 +127,20 @@ public static class Identity
             if (user is null)
             {
                 Secrets.VerifyLogin(F("password"), Dummy.Value);
+                CountFailure(ip ?? "");
                 return InvalidGrant();
             }
-            if (user.LockedUntil > DateTime.UtcNow) return InvalidGrant("Too many failed attempts: try again later.");
+            // A locked account says so only to who knows its password: to anybody else it answers as an unknown address,
+            // after the same work, so the lock tells nothing about which addresses exist.
+            if (user.LockedUntil > DateTime.UtcNow)
+            {
+                var right = Secrets.VerifyLogin(F("password"), user.MasterPasswordHash);
+                if (!right) CountFailure(ip ?? "");
+                return right ? InvalidGrant("Too many failed attempts: try again later.") : InvalidGrant();
+            }
             if (!Secrets.VerifyLogin(F("password"), user.MasterPasswordHash))
             {
+                CountFailure(ip ?? "");
                 user.FailedLogins++;
                 Audit.Log(db, EventTypes.UserFailedLogIn, null, userId: user.Id, detail: ip);
                 if (user.FailedLogins >= settings.MaxFailedLogins)
@@ -130,6 +155,7 @@ public static class Identity
             // Said only to who knows the password: the answer does not tell others that the account exists.
             if (user.Disabled) return InvalidGrant("This account is disabled.");
             user.FailedLogins = 0;
+            if (F("deviceIdentifier").Length > 256 || F("deviceName").Length > 256) return InvalidGrant();
             var identifier = F("deviceIdentifier").Length > 0 ? F("deviceIdentifier") : Guid.NewGuid().ToString();
             var dev = await db.Devices.FirstOrDefaultAsync(d => d.UserId == user.Id && d.Identifier == identifier);
             if (dev is null)
@@ -198,6 +224,9 @@ public static class Identity
         return Results.Json(Secrets.Sha256("verify|" + email));
     }
 
+    /// <summary>Wrong invitation codes tried before the invitation is cancelled.</summary>
+    public const int MaxWrongInviteCodes = 10;
+
     /// <summary>The weakest Argon2id memory accepted, in MiB (as the Bitwarden apps).</summary>
     public const int MinArgon2MemoryMiB = 16;
 
@@ -206,11 +235,14 @@ public static class Identity
         var body = await req.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
         var email = (body.Str("email") ?? "").Trim().ToLowerInvariant();
         var invitation = await db.Invitations.FirstOrDefaultAsync(i => i.Email == email && i.ExpirationDate > DateTime.UtcNow);
-        if (invitation is null) return Json.Error("Sign-up is by invitation only. Ask your administrator.");
-        if (invitation.CodeHash is null)
-            return Json.Error("This invitation was made by an older version of the server and has no code: ask your administrator to invite you again.");
-        if (!InviteCodes.Matches(body.Str("pkInviteCode"), invitation.CodeHash))
-            return Json.Error("The invitation code is wrong. Check it, or ask your administrator for a new invitation.");
+        // One answer whether the address is invited or not, the code wrong or missing: nobody learns who is about to join.
+        const string refused = "Sign-up needs an invitation and its code: check the code, or ask your administrator for a new invitation.";
+        if (invitation?.CodeHash is null || !InviteCodes.Matches(body.Str("pkInviteCode"), invitation.CodeHash))
+        {
+            if (invitation?.CodeHash is not null && ++invitation.FailedCodes >= MaxWrongInviteCodes) db.Invitations.Remove(invitation);
+            await db.SaveChangesAsync();
+            return Json.Error(refused);
+        }
         if (await db.Users.AnyAsync(u => u.Email == email)) return Json.Error("An account with this address exists already.");
 
         var hash = body.Str("masterPasswordHash");

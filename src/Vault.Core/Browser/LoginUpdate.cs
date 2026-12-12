@@ -8,10 +8,6 @@ namespace Vault.Core.Browser;
 public enum LoginUpdateRefusal
 {
     None,
-    /// <summary>The item id is not 32 hex digits.</summary>
-    BadId,
-    /// <summary>No item with that id in the archive.</summary>
-    NotFound,
     /// <summary>The page is not one of the item's sites: a page may change only its own accounts.</summary>
     OtherSite,
     /// <summary>The item is in a collection of the company: changed in Passwordkept, never silently from a page.</summary>

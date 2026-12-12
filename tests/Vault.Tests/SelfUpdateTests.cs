@@ -51,8 +51,8 @@ public class SelfUpdateTests
         return dir;
     }
 
-    private static string Sums(byte[] exe) =>
-        $"{Convert.ToHexStringLower(SHA256.HashData(exe))}  Passwordkept-Windows.exe\naaaa  Passwordkept-Linux.tar.gz\n";
+    private static string Sums(byte[] exe, string version = "9.9.9") =>
+        $"{Convert.ToHexStringLower(SHA256.HashData(exe))}  Passwordkept-Windows.exe\naaaa  Passwordkept-Linux.tar.gz\n# Passwordkept {version}\n";
 
     [Fact]
     public void ExpectedHash_FindsTheLineOfThePackage()
@@ -153,5 +153,16 @@ public class SelfUpdateTests
         File.WriteAllText(path, "something else");
         Assert.Throws<IOException>(() => SelfUpdate.Swap(path, exe));
         Assert.Equal("old program", File.ReadAllText(exe));
+    }
+
+    [Fact]
+    public async Task An_older_signed_release_is_not_taken_for_a_newer_one()
+    {
+        var dir = Folder();
+        var fresh = Encoding.UTF8.GetBytes("old but signed program");
+        // The files of release 0.3.20, signed then, put under a tag that says 9.9.9.
+        await Assert.ThrowsAsync<SelfUpdate.UnsignedException>(() => SelfUpdate.DownloadAsync(Release, Path.Combine(dir, "Passwordkept.exe"), "0.3.26",
+            handler: new FakeGitHub(fresh, Sums(fresh, "0.3.20")), publicKey: TestPublic));
+        Assert.Equal("0.3.20", SelfUpdate.SignedVersion(Sums(fresh, "0.3.20")));
     }
 }

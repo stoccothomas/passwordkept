@@ -191,6 +191,8 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 var url = Str(message, "url");
                 if (url.Length == 0) return Error(action, NoUrl);
                 var logins = await vault.LoginsAsync(url, Str(message, "submitUrl"));
+                // Locked or another archive opened while the items were read from the server: nothing is sent.
+                if (!StillBound(session, hash)) return Error(action, AssociationFailed);
                 if (logins.Count == 0) return Error(action, NoLogins);
                 var entries = new JsonArray();
                 foreach (var l in logins)
@@ -218,6 +220,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 // An item is named by 32 hex digits; anything else is an error, never a new account made instead.
                 if (uuid.Length > 0 && !IsUuid(uuid)) return Error(action, IncorrectAction);
                 var ok = await vault.SaveLoginAsync(url, Str(message, "login"), Str(message, "password"), uuid.Length > 0 ? uuid : null);
+                if (!StillBound(session, hash)) return Error(action, AssociationFailed);
                 return Encrypt(action, reply, session, new JsonObject
                 {
                     ["count"] = null, ["entries"] = null, ["error"] = ok ? "" : "error", ["hash"] = hash, ["success"] = ok ? "true" : "false",
@@ -233,6 +236,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 var answer = message["publicKey"] is JsonObject pk && pk.Count > 0
                     ? await PasskeyAsync(action, pk, Str(message, "origin"))
                     : PasskeyError(WebAuthn.EmptyPublicKey);
+                if (!StillBound(session, hash)) return Error(action, AssociationFailed);
                 return Encrypt(action, reply, session, new JsonObject { ["response"] = answer });
             }
 
@@ -301,6 +305,10 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
     /// The "keys" the extension sends with a request: there must be some, and one of them must be the link this
     /// session proved, still saved in the archive open now.
     /// </summary>
+    /// <summary>After an await: the archive is still open, the same one, and the link still in it.</summary>
+    private bool StillBound(Session session, string hash) =>
+        session.Associated && vault.IsUnlocked && DatabaseHash() == hash && session.LinkId is { } id && vault.LinkKey(id) == session.LinkKey;
+
     private bool KeysMatch(JsonObject message, Session session)
     {
         if (message["keys"] is not JsonArray { Count: > 0 } keys || session.LinkId is not { } id) return false;
@@ -333,7 +341,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         session.ClientPublicKey = clientKey;
         session.PublicKey = pub;
         session.SecretKey = sec;
-        session.Associated = false;
+        session.Forget();
         return new JsonObject
         {
             ["action"] = action, ["version"] = ProtocolVersion, ["publicKey"] = Convert.ToBase64String(pub),

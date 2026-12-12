@@ -284,7 +284,8 @@ public sealed partial class MainViewModel : ViewModelBase
                     return;
                 }
                 catch (ServerSaveException e) { ShowRefused(e); }
-                catch (Exception e) when (e is ServerRefusedException { Status: not System.Net.HttpStatusCode.TooManyRequests } or ServerVault.KeysChangedException)
+                catch (ServerRefusedException r) when ((int)r.Status >= 500 || r.Status == System.Net.HttpStatusCode.TooManyRequests) { return; } // in trouble: as without network
+                catch (Exception e) when (e is ServerRefusedException or ServerVault.KeysChangedException)
                 {
                     // The server refuses the password kept for this (changed elsewhere, account disabled) or hands out other
                     // keys: never tried again with it (a lockout), the archive is locked; the changes stay in the copy.
@@ -788,6 +789,9 @@ public sealed partial class MainViewModel : ViewModelBase
     }
 
     [ObservableProperty] public partial string? FetchError { get; private set; }
+
+    /// <summary>A short notice at the bottom of the window (the same place as a server that could not be read).</summary>
+    public void ShowNotice(string text) => FetchError = text;
 
     // ------------------------------------------------------------ detail and editing
 

@@ -28,7 +28,8 @@ public sealed class ServerSettings
     public int MaxItemViewsPerHour { get; init; } = 200;
     public int MaxFailedLogins { get; init; } = 10;
     /// <summary>Sign-ins with a password from one address in a minute, whatever the account: against guessing on many accounts.</summary>
-    public int MaxLoginsPerMinutePerAddress { get; init; } = 30;
+    /// <summary>Failed password sign-ins accepted per minute from one address (PK_MAX_LOGINS_PER_MINUTE); then 429 for the rest of the minute.</summary>
+    public int MaxLoginsPerMinutePerAddress { get; init; } = 60;
     public int EventRetentionDays { get; init; } = 365;
     /// <summary>
     /// Whether the Bitwarden apps may sign in. Off, only Passwordkept does: then no key is ever handed over
@@ -72,7 +73,7 @@ public sealed class ServerSettings
             MaxItemViewsPerMinute = I("PK_MAX_VIEWS_PER_MINUTE", 30),
             MaxItemViewsPerHour = I("PK_MAX_VIEWS_PER_HOUR", 200),
             MaxFailedLogins = I("PK_MAX_FAILED_LOGINS", 10),
-            MaxLoginsPerMinutePerAddress = I("PK_MAX_LOGINS_PER_MINUTE", 30),
+            MaxLoginsPerMinutePerAddress = I("PK_MAX_LOGINS_PER_MINUTE", 60),
             EventRetentionDays = I("PK_EVENT_RETENTION_DAYS", 365),
             BitwardenApps = !string.Equals(E("PK_BITWARDEN_APPS"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_BITWARDEN_APPS") != "0",
             UpdateCheck = !string.Equals(E("PK_UPDATE_CHECK"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_UPDATE_CHECK") != "0",

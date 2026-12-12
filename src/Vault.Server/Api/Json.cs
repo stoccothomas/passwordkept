@@ -85,7 +85,7 @@ public static class Json
     }
 
     private static bool SecretName(string name) =>
-        new[] { "hash", "key", "password", "token" }.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+        new[] { "hash", "key", "password", "token", "code", "secret", "otp", "totp", "pin", "seed" }.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The first text value of an item that is not sealed, or null when all are. The server refuses an

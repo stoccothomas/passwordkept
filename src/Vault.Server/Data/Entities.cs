@@ -54,6 +54,8 @@ public sealed class Invitation
     public string InvitedBy { get; set; } = "";
     /// <summary>SHA-256 of the invitation code (<see cref="Services.InviteCodes"/>). Empty for invitations of older versions: they must be made again.</summary>
     public string? CodeHash { get; set; }
+    /// <summary>Wrong codes given for this invitation: at the tenth it is cancelled (a new invitation is needed).</summary>
+    public int FailedCodes { get; set; }
 }
 
 public sealed class Device

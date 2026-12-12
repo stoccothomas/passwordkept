@@ -62,6 +62,7 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
     public async Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl)
     {
         if (Main is not { } main) return [];
+        var page = main;
         var found = main.Database.Entries()
             .Where(e => !e.IsNote && (e.UserName.Length > 0 || e.Password.Length > 0 || main.Server?.Rights(e) is { NeedsFetch: true }))
             .Where(e => Sites(e).Any(site => SiteMatch.Matches(site, url)))
@@ -73,6 +74,8 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
                 try { await server.EnsureFullAsync(e); }
                 catch (Exception ex) when (ex is Vault.Core.Server.ServerRefusedException or HttpRequestException or TaskCanceledException) { found.Remove(e); }
             }
+        // Locked or another archive opened meanwhile: nothing of the old one is handed out.
+        if (Main != page) return [];
         return found
             .OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)
             .Select(e => new BrowserLogin(
@@ -99,10 +102,14 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
         {
             // An item the page names: it must exist, be of that page's site, and not be in a collection of the company
             // (a shared password is changed in Passwordkept, where the person sees which one it is).
-            if (LoginUpdate.ArchiveId(uuid) is not { } id || main.Database.FindEntry(id) is not { } found) return false;
+            // Never one in the recycle bin: the page could not have been offered it.
+            if (LoginUpdate.ArchiveId(uuid) is not { } id || main.Database.FindEntry(id) is not { IsInRecycleBin: false } found) return false;
             var rights = main.Server?.Rights(found);
             var mayEdit = rights is not ({ CanEdit: false } or { CanViewPassword: false } or { NeedsFetch: true });
-            if (LoginUpdate.Check(Sites(found), url, rights is { IsShared: true }, mayEdit) != LoginUpdateRefusal.None) return false;
+            var refusal = LoginUpdate.Check(Sites(found), url, rights is { IsShared: true }, mayEdit);
+            // A company password is changed in Passwordkept: said there, since the browser only shows a generic error.
+            if (refusal == LoginUpdateRefusal.Company) main.ShowNotice(Loc.Instance.Format("Browser_CompanyItem", found.Title));
+            if (refusal != LoginUpdateRefusal.None) return false;
             entry = found;
             entry.Edit(e => { e.UserName = userName; e.Password = password; });
         }

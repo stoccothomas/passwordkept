@@ -246,6 +246,9 @@ public sealed class ServerAccount : IDisposable
     /// <summary>Everything after the sign-in went through: the master password hash is not kept any more.</summary>
     internal void Reconnected() => _offlineHash = null;
 
+    /// <summary>Whether the copy on the computer was made with the administrator's permission (an older copy: yes).</summary>
+    internal void UseOfflinePermission(bool allowed) => OfflineAllowed = allowed;
+
     /// <summary>The settings read at the last synchronization, kept with the copy on the computer.</summary>
     internal void UseOfflineSettings(IReadOnlyList<string> tenants) => TenantDomains = tenants;
 
@@ -264,14 +267,14 @@ public sealed class ServerAccount : IDisposable
             EncryptedPrivateKey = pk;
             RsaPrivateKey = BwCrypto.Decrypt(pk, UserKey);
         }
-        IsOffline = false;
         BitwardenApps = (bool?)(await Api.ConfigAsync())["passwordkept"]?["bitwardenApps"] ?? true;
         await ReadSettingsAsync();
+        // Online only when everything above went through: otherwise the next try signs in again.
+        IsOffline = false;
     }
 
-    /// <summary>Creates the account of an invited address: keys made here (RSA for the Bitwarden apps, ML-KEM for Passwordkept).</summary>
     /// <summary>
-    /// Creates the account of an invited address. <paramref name="inviteCode"/> is the code the administrator gave
+    /// Creates the account of an invited address, with keys made here (RSA for the Bitwarden apps, ML-KEM for Passwordkept). <paramref name="inviteCode"/> is the code the administrator gave
     /// with the invitation (XXXX-XXXX-XXXX): without it the server refuses, so knowing the address is not enough.
     /// </summary>
     public static async Task RegisterAsync(string url, string email, string password, string? name, string? inviteCode, HttpMessageHandler? handler = null)

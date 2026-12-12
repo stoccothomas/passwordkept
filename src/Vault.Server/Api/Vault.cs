@@ -42,6 +42,8 @@ public static class VaultApi
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             if (c.User.PublicKey is not null) return Json.Error("The keys are set already.");
+            if (body.Str("publicKey") is not { Length: > 0 and <= 4096 } || body.Str("encryptedPrivateKey") is not { Length: > 0 and <= 16384 })
+                return Json.Error("Invalid keys.");
             c.User.PublicKey = body.Str("publicKey");
             c.User.PrivateKey = body.Str("encryptedPrivateKey");
             await db.SaveChangesAsync();
@@ -384,7 +386,12 @@ public static class VaultApi
         var body = shared?.Cipher ?? await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
         var (data, error) = SealedData(body);
         if (data is null) return Json.Error(error!);
-        var orgId = Guid.TryParse(body.Str("organizationId"), out var o) ? o : (Guid?)null;
+        Guid? orgId = null;
+        if (body.Str("organizationId") is { Length: > 0 } orgText)
+        {
+            if (!Guid.TryParse(orgText, out var o)) return Json.Error("Invalid organization.");
+            orgId = o;
+        }
         var cipher = new Cipher { Type = int.TryParse(body.Str("type"), out var t) ? t : 1, Data = data, Key = body.Str("key"), Reprompt = int.TryParse(body.Str("reprompt"), out var r) ? r : 0 };
         var cols = shared?.Collections ?? [];
         if (orgId is { } org)
@@ -420,6 +427,9 @@ public static class VaultApi
             var (data, error) = SealedData(body);
             if (data is null) return Json.Error(error!);
             // A stale copy must not overwrite a newer one silently.
+            if (body.Str("lastKnownRevisionDate") is { Length: > 0 } knownText
+                && !DateTime.TryParse(knownText, null, System.Globalization.DateTimeStyles.AdjustToUniversal, out _))
+                return Json.Error("Invalid revision date.");
             if (DateTime.TryParse(body.Str("lastKnownRevisionDate"), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var known)
                 // Passwordkept keeps the date exactly: precise to the millisecond, since two clients that come back online
                 // together save within the same second. The Bitwarden apps round it: one second, as their own server does.

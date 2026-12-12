@@ -7,9 +7,12 @@ namespace Vault.Core.Browser;
 /// <summary>
 /// Which accounts belong to the page open in the browser. A password is offered only to its own site
 /// or a subdomain of it: the account for "banca.it" fills "www.banca.it" and "login.banca.it", never
-/// "banca.it.example.com" or "finta-banca.it". An account saved for an https address is not offered to
-/// a plain http page, an account with a port of its own only to that port, and an account saved for a
-/// name anyone can register under ("github.io", "sharepoint.com") only to that very name.
+/// "banca.it.example.com" or "finta-banca.it". An account saved for an https address, or for a public name
+/// typed without a scheme ("banca.it"), is not offered to a plain http page; an account with a port of its own
+/// only to that port, one without only to the usual port; an account saved for a name anyone can register under
+/// ("github.io", "sharepoint.com") only to that very name. Devices of the local network (an IP address, a name
+/// without dots, "localhost", ".local") are often reached over http or another port: for them a scheme or a port
+/// not written is not a limit.
 /// </summary>
 public static class SiteMatch
 {
@@ -26,15 +29,23 @@ public static class SiteMatch
     public static bool Matches(string entryUrl, string pageUrl)
     {
         if (Parse(entryUrl) is not { } entry || Parse(pageUrl) is not { } page) return false;
-        // A password kept for https is never sent to a page anyone on the network can change.
-        if (entry.Scheme == "https" && page.Scheme != "https") return false;
-        // An account with a port of its own is a service of its own; 443 and 80 are the same as none.
+        var local = IsLocal(entry.Host);
+        // A password kept for https (or for a public name typed without a scheme) is never sent to a page anyone on
+        // the network can change.
+        if ((entry.Scheme ?? (local ? null : "https")) == "https" && page.Scheme != "https") return false;
+        // An account with a port of its own is a service of its own; the scheme's usual port is the same as none.
         if (entry.ExplicitPort is { } port && port != page.Port) return false;
+        // Without a port, a public site only on its usual port: another port of the same name is another service.
+        if (entry.ExplicitPort is null && page.ExplicitPort is not null && !local) return false;
         if (page.Host == entry.Host) return true;
         // A name anyone can register under: "mario.github.io" is not the account of "github.io".
         if (OnlyExact(entry.Host)) return false;
         return page.Host.EndsWith("." + entry.Host, StringComparison.Ordinal);
     }
+
+    private static bool IsLocal(string host) =>
+        !host.Contains('.') || host == "localhost" || host.EndsWith(".local", StringComparison.Ordinal)
+        || System.Net.IPAddress.TryParse(host.Trim('[', ']'), out _);
 
     private static bool OnlyExact(string host) =>
         PublicSuffix.IsPublicSuffix(host) || PublicSuffix.BuiltInTenants.Contains(host) || PublicSuffix.ExtraTenants.Contains(host);

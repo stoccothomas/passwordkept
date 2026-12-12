@@ -128,7 +128,10 @@ public sealed class SecurityTests : IDisposable
         var thief = New("anna@esempio.it");
         var none = await thief.Register(null);
         Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
-        Assert.Contains("The invitation code is wrong", await none.Content.ReadAsStringAsync());
+        var refusal = await none.Content.ReadAsStringAsync();
+        Assert.Contains("Sign-up needs an invitation and its code", refusal);
+        // The same answer for an address nobody invited: who is about to join is not told.
+        Assert.Equal(refusal, await (await New("nessuno@esempio.it").Register("AAAA-BBBB-CCCC")).Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.BadRequest, (await thief.Register("AAAA-BBBB-CCCC")).StatusCode);
         Assert.False(_server.Db(db => db.Users.Any()));
 
@@ -143,8 +146,90 @@ public sealed class SecurityTests : IDisposable
         _server.Db(db => { db.Invitations.Add(new Invitation { Email = "vecchio@esempio.it" }); return db.SaveChanges(); });
         var r = await New("vecchio@esempio.it").Register("AAAA-BBBB-CCCC");
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-        Assert.Contains("older version of the server", await r.Content.ReadAsStringAsync());
+        Assert.Contains("Sign-up needs an invitation and its code", await r.Content.ReadAsStringAsync());
         Assert.Contains("invitalo di nuovo", await (await SignedConsole()).GetStringAsync("/admin/users"));
+    }
+
+    [Fact]
+    public async Task Ten_wrong_codes_cancel_the_invitation()
+    {
+        var code = _server.Invite("anna@esempio.it");
+        for (var i = 0; i < Identity.MaxWrongInviteCodes; i++) await New("anna@esempio.it").Register("AAAA-BBBB-CCCC");
+        Assert.False(_server.Db(db => db.Invitations.Any(x => x.Email == "anna@esempio.it")));
+        Assert.Equal(HttpStatusCode.BadRequest, (await New("anna@esempio.it").Register(code)).StatusCode); // even the right one now
+    }
+
+    [Fact]
+    public async Task A_pending_member_made_owner_needs_a_code_from_an_owner_and_only_an_owner_confirms_an_owner()
+    {
+        var co = await NewCompany();
+        var (admin, _) = await Join(co, "admin@esempio.it", 1, []);
+        // The administrator invites X as a member and gets the code.
+        var codeByAdmin = (await (await admin.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "x@esempio.it" }, type = 2 }))
+            .Content.ReadFromJsonAsync<JsonObject>())!["invitations"]!.AsArray().Single()!["code"]!.ToString();
+        var xId = _server.Db(db => db.OrgUsers.Single(o => o.Email == "x@esempio.it").Id);
+        // The owner makes X an owner: the administrator's code stops working.
+        Assert.True((await co.Owner.Http.PutAsJsonAsync($"/api/organizations/{co.OrgId}/users/{xId}", new { type = 0 })).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await New("x@esempio.it").Register(codeByAdmin)).StatusCode);
+        // The administrator cannot get a new code for that place; the owner can.
+        var again = await (await admin.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "x@esempio.it" }, type = 2 }))
+            .Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Empty(again!["invitations"]!.AsArray());
+        var byOwner = (await (await co.Owner.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "x@esempio.it" }, type = 0 }))
+            .Content.ReadFromJsonAsync<JsonObject>())!["invitations"]!.AsArray().Single()!["code"]!.ToString();
+        var x = New("x@esempio.it");
+        Assert.True((await x.Register(byOwner)).IsSuccessStatusCode);
+        // Accepted: only an owner may confirm an owner's place.
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/{xId}/confirm", new { key = (string?)null })).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_invitation_made_in_the_console_keeps_its_code_when_an_administrator_invites_the_same_address()
+    {
+        var co = await NewCompany();
+        var (admin, _) = await Join(co, "admin@esempio.it", 1, []);
+        var consoleCode = _server.Invite("ceo@esempio.it");
+        var answer = await (await admin.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "ceo@esempio.it" }, type = 2 }))
+            .Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Empty(answer!["invitations"]!.AsArray());
+        Assert.True((await New("ceo@esempio.it").Register(consoleCode)).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Requests_of_the_wrong_kind_are_refused_without_a_500_and_keep_the_security_headers()
+    {
+        var http = _server.CreateClient();
+        var text = await http.PostAsync("/identity/accounts/prelogin", new StringContent("{}", System.Text.Encoding.UTF8, "text/plain"));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, text.StatusCode);
+        var twice = await http.PostAsync("/identity/accounts/prelogin", new StringContent("{\"email\":\"a\",\"EMAIL\":\"b\"}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, twice.StatusCode);
+        Assert.True(twice.Headers.Contains("X-Frame-Options"));
+        var admin = await http.PostAsync("/admin/login", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, admin.StatusCode);
+    }
+
+    [Fact]
+    public async Task Device_names_and_odd_values_are_checked()
+    {
+        await Member("anna@esempio.it");
+        var http = _server.CreateClient();
+        var pre = await (await http.PostAsJsonAsync("/identity/accounts/prelogin", new { email = "anna@esempio.it" })).Content.ReadFromJsonAsync<JsonObject>();
+        var mk = BwCrypto.MasterKey(Pw, "anna@esempio.it", new KdfSettings((KdfType)(int)pre!["kdf"]!, (int)pre["kdfIterations"]!));
+        var token = await http.PostAsync("/identity/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "password", ["username"] = "anna@esempio.it", ["password"] = BwCrypto.MasterPasswordHash(mk, Pw), ["scope"] = "api offline_access",
+            ["client_id"] = "browser", ["deviceType"] = "9", ["deviceIdentifier"] = new string('x', 300), ["deviceName"] = "n",
+        }));
+        Assert.Equal(HttpStatusCode.BadRequest, token.StatusCode);
+        var co = await NewCompany();
+        var col = await Collection(co, "Condivise", false);
+        Assert.Equal(HttpStatusCode.BadRequest, (await co.Owner.Http.PutAsJsonAsync($"/api/organizations/{co.OrgId}/collections/{col}",
+            new { name = BwCrypto.Encrypt("Condivise", co.Key), users = "x" })).StatusCode);
+        var item = System.Text.Json.JsonSerializer.SerializeToNode(Client.LoginItem(co.Key, "x", "u", "p"))!.AsObject();
+        item["organizationId"] = "zz";
+        Assert.Equal(HttpStatusCode.BadRequest, (await co.Owner.Http.PostAsJsonAsync("/api/ciphers", item)).StatusCode);
+        Assert.Equal("2001:db8:1:2::/64", Identity.AddressGroup(System.Net.IPAddress.Parse("2001:db8:1:2:aaaa:bbbb:cccc:dddd")));
+        Assert.Equal("203.0.113.9", Identity.AddressGroup(System.Net.IPAddress.Parse("203.0.113.9")));
     }
 
     [Fact]
@@ -165,7 +250,7 @@ public sealed class SecurityTests : IDisposable
         var http = await SignedConsole();
         var page = await PostForm(http, "/admin/invite", new() { ["email"] = "nuovo@esempio.it" });
         var first = CodeIn(page);
-        Assert.Contains("Vale 14 giorni e si vede solo adesso", page);
+        Assert.Contains("Vale 14 giorni e viene mostrato solo ora", page);
         Assert.NotEmpty(first);
         Assert.DoesNotContain(first, await http.GetStringAsync("/admin/users"));
         var again = await PostForm(http, "/admin/invite", new() { ["email"] = "nuovo@esempio.it" });

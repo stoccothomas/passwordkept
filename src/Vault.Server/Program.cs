@@ -73,6 +73,20 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.SetIsOriginAllowed(origi
 
 var app = builder.Build();
 if (settings.TrustedProxies.Count > 0) app.UseForwardedHeaders();
+else
+{
+    // Behind a reverse proxy not declared, every client has the proxy's address: the limits per address would then hold
+    // for everybody together. Said once in the log, with the variable to set.
+    var proxyWarned = 0;
+    var proxyLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Vault.Server.Proxy");
+    app.Use(async (ctx, next) =>
+    {
+        if (ctx.Request.Headers.ContainsKey("X-Forwarded-For") && Interlocked.Exchange(ref proxyWarned, 1) == 0)
+            proxyLog.LogWarning("Requests come through a reverse proxy ({Proxy}) but PK_TRUSTED_PROXIES is not set: the limits per address apply to all clients together. Set PK_TRUSTED_PROXIES to the proxy's address or network.",
+                ctx.Connection.RemoteIpAddress);
+        await next();
+    });
+}
 app.Use(async (ctx, next) =>
 {
     // Nothing of this server is meant to be cached or framed.
@@ -88,12 +102,27 @@ app.Use(async (ctx, next) =>
 });
 app.Use(async (ctx, next) =>
 {
-    // A request that cannot be read (broken JSON, a value of the wrong kind) is the caller's mistake: 400, not 500.
-    try { await next(); }
-    catch (Exception e) when (e is System.Text.Json.JsonException or BadHttpRequestException or FormatException && !ctx.Response.HasStarted)
+    // A body of the wrong kind (text where JSON or a form is expected): 415 before anything reads it.
+    var hasBody = (ctx.Request.ContentLength ?? 0) > 0 || ctx.Request.Headers.TransferEncoding.Count > 0;
+    if (hasBody && HttpMethods.IsPost(ctx.Request.Method) || hasBody && HttpMethods.IsPut(ctx.Request.Method))
     {
-        ctx.Response.Clear();
-        await Json.Error("The request is not valid.").ExecuteAsync(ctx);
+        var form = ctx.Request.HasFormContentType;
+        var json = ctx.Request.HasJsonContentType();
+        if (ctx.Request.Path.StartsWithSegments("/admin") ? !form : !form && !json)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+            return;
+        }
+    }
+    // A request that cannot be read (broken JSON, a value of the wrong kind, the same key twice) is the caller's
+    // mistake: 400, not 500.
+    try { await next(); }
+    catch (Exception e) when ((e is System.Text.Json.JsonException or BadHttpRequestException or FormatException
+                               || e is ArgumentException && e.StackTrace?.Contains("System.Text.Json", StringComparison.Ordinal) == true)
+                              && !ctx.Response.HasStarted)
+    {
+        // The headers set above (security, CORS) stay: only the answer changes. A body too large keeps its 413.
+        await Json.Error("The request is not valid.", e is BadHttpRequestException b ? b.StatusCode : 400).ExecuteAsync(ctx);
     }
 });
 app.UseCors();

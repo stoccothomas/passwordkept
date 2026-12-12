@@ -32,6 +32,7 @@ public static class Organizations
             if (!settings.BitwardenApps) key = null;
             if (key is null ? pqKey is null : !BwCrypto.IsEncString(key)) return Json.Error("The organization key must be sealed for its owner.");
             var keys = body.Get("keys") as JsonObject;
+            if (body.Str("name") is { Length: > 200 } || body.Str("billingEmail") is { Length: > 256 }) return Json.Error("The name is too long.");
             var org = new Organization { Name = body.Str("name") ?? "Organization", BillingEmail = body.Str("billingEmail") ?? c.User.Email,
                 PublicKey = keys?.Str("publicKey"), PrivateKey = keys?.Str("encryptedPrivateKey") };
             db.Organizations.Add(org);
@@ -88,7 +89,8 @@ public static class Organizations
         api.MapPost("/{orgId:guid}/users/invite", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-            var emails = (body.Get("emails") as JsonArray)?.Select(e => e!.ToString().Trim().ToLowerInvariant()).Where(e => e.Contains('@')).ToList() ?? [];
+            var emails = (body.Get("emails") as JsonArray)?.Select(e => e?.ToString().Trim().ToLowerInvariant() ?? "")
+                .Where(e => e.Contains('@') && e.Length <= 256).ToList() ?? [];
             if (!ReadType(body, OrgUserType.User, out var type)) return Json.Error("Unknown member type.");
             if (type == OrgUserType.Owner && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can invite an owner.", 403);
             var manageable = await Access.Manageable(db, m);
@@ -101,8 +103,15 @@ public static class Organizations
                 var existing = await db.OrgUsers.FirstOrDefaultAsync(o => o.OrganizationId == orgId && o.Email == email);
                 // Invited again before the account was made: a new code, the old one no longer works. The code of an
                 // owner still to come only to an owner, or an administrator could take that place.
-                if (user is null && (existing is null || existing.Type != OrgUserType.Owner || m.Type == OrgUserType.Owner))
+                // An invitation made by someone else (the console, another administrator) keeps its code: whoever invites
+                // again does not get a code that would let them sign up in that person's place.
+                var pending = user is null ? await db.Invitations.FirstOrDefaultAsync(i => i.Email == email) : null;
+                if (user is null && (pending is null || pending.InvitedBy == c.User.Email || m.Type == OrgUserType.Owner)
+                    && (existing is null || existing.Type != OrgUserType.Owner || m.Type == OrgUserType.Owner))
                     codes.Add(new { email, code = await InviteCodes.InviteAsync(db, email, c.User.Email) });
+                // An owner inviting as owner someone still pending as a member: the place becomes an owner's (with the new
+                // code above, which only this owner has).
+                if (existing is { Status: OrgUserStatus.Invited } && type == OrgUserType.Owner && m.Type == OrgUserType.Owner) existing.Type = OrgUserType.Owner;
                 if (existing is not null) continue;
                 // "Access to every collection" only from an owner: an administrator could otherwise get round the rules.
                 var ou = new OrgUser { OrganizationId = orgId, Email = email, Type = type,
@@ -130,6 +139,7 @@ public static class Organizations
         {
             var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
             if (ou is null || ou.Status != OrgUserStatus.Accepted) return Json.Error("Only a member who accepted can be confirmed.");
+            if (ou.Type == OrgUserType.Owner && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can confirm an owner.", 403);
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             var key = settings.BitwardenApps ? body.Str("key") : null;
             var pqKey = body.Str("pqKey");
@@ -158,6 +168,10 @@ public static class Organizations
             if (ou.Type == OrgUserType.Owner && type != OrgUserType.Owner && ou.Status == OrgUserStatus.Confirmed
                 && await db.OrgUsers.CountAsync(o => o.OrganizationId == orgId && o.Type == OrgUserType.Owner && o.Status == OrgUserStatus.Confirmed) <= 1)
                 return Json.Error("The last owner cannot stop being an owner: make someone else owner first.");
+            // A member still to sign up who becomes an owner: the code given so far (maybe by an administrator) stops
+            // working, so that only an owner, inviting again, hands over the code of an owner's place.
+            if (type == OrgUserType.Owner && ou.Type != OrgUserType.Owner && ou.Status == OrgUserStatus.Invited)
+                foreach (var inv in await db.Invitations.Where(i => i.Email == ou.Email).ToListAsync()) inv.CodeHash = null;
             ou.Type = type;
             // Who is no longer an owner or administrator loses the private key of account recovery.
             if (!Access.IsAdmin(ou)) ou.RecoveryKey = null;
@@ -278,6 +292,7 @@ public static class Organizations
             if (body.Str("name")!.Length > MaxNameLength) return Json.Error("The collection name is too long.");
             var reserved = bool.TryParse(body.Str("reserved"), out var r) && r;
             if (reserved && !Access.IsAdmin(m)) return Json.Error("Only owners and administrators make reserved collections.", 403);
+            if (body.Str("externalId") is { Length: > 300 }) return Json.Error("The external id is too long.");
             var col = new Collection { OrganizationId = orgId, Name = body.Str("name")!, ExternalId = body.Str("externalId"), Reserved = reserved };
             db.Collections.Add(col);
             await SetCollectionUsers(db, col.Id, body);
@@ -310,7 +325,9 @@ public static class Organizations
                 col.Reserved = r;
                 detail = r ? "resa riservata" : "non più riservata";
             }
-            if (body.Get("users") is not null) await SetCollectionUsers(db, id, body);
+            // Only a list replaces the people of the collection: anything else (a mistake) would empty it.
+            if (body.Get("users") is { } users && users is not JsonArray) return Json.Error("users must be a list.");
+            if (body.Get("users") is JsonArray) await SetCollectionUsers(db, id, body);
             col.RevisionDate = DateTime.UtcNow;
             Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: id, detail: detail);
             await TouchOrg(db, orgId);
