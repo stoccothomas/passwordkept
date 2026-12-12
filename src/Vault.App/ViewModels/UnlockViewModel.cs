@@ -234,17 +234,37 @@ public sealed partial class UnlockViewModel : ViewModelBase
         foreach (var (org, (key, reserved)) in fingerprints)
         {
             var id = prefix + org;
+            var info = account.Orgs[org];
+            // "organization key|reserved key|reserved collections": the reserved collections seen so far stay pinned
+            // (only with the reserved key: a member without it never sees their items).
+            var reservedNow = reserved is null ? [] : info.CollectionsReserved.Where(c => c.Value).Select(c => c.Key);
             if (settings.OrgKeyPins.TryGetValue(id, out var pin))
             {
                 var parts = pin.Split('|');
-                if (parts[0] != key || (parts.Length > 1 && parts[1].Length > 0 && reserved is not null && parts[1] != reserved))
-                    return Loc.Instance.Format("Server_KeysChanged", account.Orgs.TryGetValue(org, out var o) ? o.Name : org.ToString());
-                if ((parts.Length < 2 || parts[1].Length == 0) && reserved is not null) { settings.OrgKeyPins[id] = key + "|" + reserved; changed = true; }
+                var pinnedReserved = parts.Length > 1 ? parts[1] : "";
+                var pinnedCollections = (parts.Length > 2 ? parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries) : [])
+                    .Select(c => Guid.TryParse(c, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
+                // A reserved key seen before and missing now is a change too: the server hides it (to fall back on the
+                // key the Bitwarden apps get, or to have a new reserved key made).
+                if (parts[0] != key || (pinnedReserved.Length > 0 && pinnedReserved != reserved) || (reserved is null && pinnedCollections.Count > 0))
+                    return Loc.Instance.Format("Server_KeysChanged", info.Name);
+                // A reserved collection seen before and ordinary now, not changed from this computer: its items would go
+                // to the organization key, the one the Bitwarden apps get.
+                if (pinnedCollections.Any(c => info.CollectionsReserved.TryGetValue(c, out var r) && !r && !info.UnreservedHere.Contains(c)))
+                    return Loc.Instance.Format("Server_ReservedChanged", info.Name);
+                var value = OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Where(c => !info.UnreservedHere.Contains(c)).Concat(reservedNow));
+                if (value != pin) { settings.OrgKeyPins[id] = value; changed = true; }
             }
-            else { settings.OrgKeyPins[id] = key + "|" + (reserved ?? ""); changed = true; }
+            else { settings.OrgKeyPins[id] = OrgPin(key, reserved ?? "", reservedNow); changed = true; }
         }
         if (changed) settings.Save();
         return null;
+
+        static string OrgPin(string key, string reserved, IEnumerable<Guid> collections)
+        {
+            var list = string.Join(",", collections.Distinct().Select(c => c.ToString()).Order(StringComparer.Ordinal));
+            return list.Length == 0 ? key + "|" + reserved : key + "|" + reserved + "|" + list;
+        }
     };
 
     private void Opened(Vault.Core.Server.ServerVault vault, string url, string email)

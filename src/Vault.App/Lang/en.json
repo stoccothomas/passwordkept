@@ -531,5 +531,10 @@
   "Company_HandedOver": "Keys handed over.",
   "Company_MemberKeysChanged": "The keys of this member changed after the fingerprint was shown: nothing was handed over. Check the fingerprint with the person again.",
   "Recovery_AdminFingerprint": "Fingerprint of the recovery key: {0}. Colleagues check it with you before enrolling.",
-  "Recovery_CheckFingerprint": "Before enrolling, check with your administrator that the fingerprint of the recovery key is this one:\n{0}"
+  "Recovery_CheckFingerprint": "Before enrolling, check with your administrator that the fingerprint of the recovery key is this one:\n{0}",
+  "Server_ReservedChanged": "A reserved collection of {0} now shows as ordinary, but nobody changed it from this computer. Passwordkept does not open the archive: the server may be fake or tampered with. Tell your administrator now.",
+  "Server_NewKeysMade": "Passwordkept made new keys for this account. If you already used this account with Passwordkept, tell your administrator: the server did not give the earlier keys, and the fingerprint must be checked with you again.",
+  "Company_RecoveryKeyNote": "The account recovery key goes too: it opens the accounts of the people enrolled in recovery. The server gives {0} the role {1}: go on only if that is right.",
+  "Recovery_NeverChecked": "The fingerprint of this person was never checked on this computer, so Passwordkept cannot verify that the key to recover is theirs. The recovery must be done from the computer where this person was confirmed.",
+  "Recovery_KeysDiffer": "The key the server gives for this person does not open the keys checked with the fingerprint: nothing was recovered. The server may be fake or tampered with. Tell whoever runs the server now."
 }

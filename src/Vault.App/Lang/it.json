@@ -531,5 +531,10 @@
   "Company_HandedOver": "Chiavi consegnate.",
   "Company_MemberKeysChanged": "Le chiavi di questo membro sono cambiate dopo che l'impronta è stata mostrata: non è stato consegnato niente. Controlla di nuovo l'impronta con la persona.",
   "Recovery_AdminFingerprint": "Impronta della chiave di recupero: {0}. I colleghi la controllano con te prima di iscriversi.",
-  "Recovery_CheckFingerprint": "Prima di iscriverti, controlla con chi amministra che l'impronta della chiave di recupero sia questa:\n{0}"
+  "Recovery_CheckFingerprint": "Prima di iscriverti, controlla con chi amministra che l'impronta della chiave di recupero sia questa:\n{0}",
+  "Server_ReservedChanged": "Una raccolta riservata di {0} ora risulta ordinaria, ma da questo computer nessuno l'ha cambiata. Passwordkept non apre l'archivio: potrebbe essere un server falso o manomesso. Avvisa subito chi amministra.",
+  "Server_NewKeysMade": "Passwordkept ha creato nuove chiavi per questo account. Se usavi già questo account con Passwordkept, avvisa chi amministra: il server non ha dato le chiavi di prima, e chi amministra dovrà controllare di nuovo l'impronta con te.",
+  "Company_RecoveryKeyNote": "Con le chiavi va anche la chiave di recupero degli account, che apre gli account delle persone iscritte al recupero. Il server indica per {0} il ruolo {1}: continua solo se è giusto.",
+  "Recovery_NeverChecked": "Su questo computer l'impronta di questa persona non è mai stata controllata, quindi Passwordkept non può verificare che la chiave da recuperare sia la sua. Il recupero va fatto dal computer da cui questa persona è stata confermata.",
+  "Recovery_KeysDiffer": "La chiave che il server dà per questa persona non apre le chiavi controllate con l'impronta: il recupero non è stato fatto. Potrebbe essere un server falso o manomesso. Avvisa subito chi gestisce il server."
 }
