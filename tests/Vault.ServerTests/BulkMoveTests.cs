@@ -64,6 +64,11 @@ public sealed class BulkMoveTests : IDisposable
         await marco.ReadSettingsAsync();
         Assert.Equal(["uno.portale.example", "gestionale.example"], marco.TenantDomains);
         Assert.True(_server.Db(db => db.Events.Any(e => e.Detail == "domini con più clienti: aggiunto gestionale.example")));
+        await Assert.ThrowsAsync<ServerRefusedException>(() => marco.RemoveTenantDomainAsync("gestionale.example"));
+        await owner.RemoveTenantDomainAsync("gestionale.example");
+        Assert.Equal(["uno.portale.example"], owner.TenantDomains);
+        await marco.ReadSettingsAsync();
+        Assert.Equal(["uno.portale.example"], marco.TenantDomains);
     }
 
     private static VaultGroup Group(ServerVault v, string name) => v.Database.Groups().Single(g => g.Name == name);

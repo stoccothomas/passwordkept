@@ -120,6 +120,14 @@ public sealed class ServerAccount : IDisposable
     /// <summary>This user is owner or administrator: may add a domain to <see cref="TenantDomains"/> for everybody.</summary>
     public bool CanAddTenantDomains { get; private set; }
 
+    /// <summary>Takes a domain off the company list again.</summary>
+    public async Task RemoveTenantDomainAsync(string domain)
+    {
+        var answer = await Api.DeleteAsync("api/pk/tenant-domains/" + Uri.EscapeDataString(domain));
+        if (answer?["tenantDomains"] is System.Text.Json.Nodes.JsonArray a)
+            TenantDomains = a.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList();
+    }
+
     /// <summary>Adds a domain with one address per customer for the whole company; the list as the server keeps it.</summary>
     public async Task AddTenantDomainAsync(string domain)
     {

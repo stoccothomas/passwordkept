@@ -1037,11 +1037,11 @@ public sealed partial class MainViewModel : ViewModelBase
         PublicSuffix.ExtraTenants = Settings.TenantDomains.Concat(Server?.Account.TenantDomains ?? []).ToList();
 
     /// <summary>The list of this computer changed in Settings: the checks again.</summary>
-    public void TenantDomainsChanged()
+    public void TenantDomainsChanged(string? select = null)
     {
         ApplyTenantDomains();
         RunChecks();
-        RefreshList(SelectedRow?.Entry.Uuid);
+        RefreshList(select ?? SelectedRow?.Entry.Uuid);
     }
 
     /// <summary>
@@ -1075,9 +1075,45 @@ public sealed partial class MainViewModel : ViewModelBase
             Settings.TenantDomains.Add(domain);
             Settings.Save();
         }
-        ApplyTenantDomains();
-        RunChecks();
-        RefreshList(e.Uuid);
+        TenantDomainsChanged(e.Uuid);
+        // A wrong click is undone here, without looking for the list.
+        _undoDomain = domain;
+        UndoText = Loc.Instance.Format("Dup_Separated", domain);
+        var shown = UndoText;
+        _ = Task.Delay(TimeSpan.FromSeconds(12)).ContinueWith(_ => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (UndoText == shown) { UndoText = null; _undoDomain = null; }
+        }));
+    }
+
+    private string? _undoDomain;
+    /// <summary>"azienda.it tenuto separato" with Annulla, for a few seconds after the button.</summary>
+    [ObservableProperty] public partial string? UndoText { get; private set; }
+
+    [RelayCommand]
+    private async Task UndoSeparateAsync()
+    {
+        if (_undoDomain is not { } domain) return;
+        UndoText = null;
+        _undoDomain = null;
+        await RemoveTenantDomainAsync(domain);
+    }
+
+    /// <summary>A domain off the list: the server's (owners and administrators) or this computer's.</summary>
+    public async Task<bool> RemoveTenantDomainAsync(string domain)
+    {
+        if (Server is { } server && server.Account.TenantDomains.Contains(domain))
+        {
+            try { await server.Account.RemoveTenantDomainAsync(domain); }
+            catch (Exception x) when (x is ServerRefusedException or HttpRequestException or TaskCanceledException)
+            {
+                FetchError = Loc.Instance.Format("Dup_SeparateFailed", x.Message);
+                return false;
+            }
+        }
+        if (Settings.TenantDomains.Remove(domain)) Settings.Save();
+        TenantDomainsChanged(SelectedRow?.Entry.Uuid);
+        return true;
     }
 
     [RelayCommand]

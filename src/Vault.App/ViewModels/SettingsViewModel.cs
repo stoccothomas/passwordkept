@@ -224,8 +224,22 @@ public sealed partial class SettingsViewModel : ObservableObject
     // Domains with one address per customer, kept on this computer; those of the company server are shown apart.
     [ObservableProperty] public partial string TenantDomainsText { get; set; } = "";
     [ObservableProperty] public partial string? TenantsMessage { get; set; }
-    public string? ServerTenantsText => _main.Server?.Account.TenantDomains is { Count: > 0 } list
+    public string? ServerTenantsText => _main.Server?.Account.TenantDomains is { Count: > 0 } list && !CanEditServerTenants
         ? Loc.Instance.Format("Settings_TenantsServer", string.Join(", ", list)) : null;
+
+    /// <summary>Owners and administrators: the domains of the server one per row, each with "Togli".</summary>
+    public bool CanEditServerTenants => _main.Server?.Account.CanAddTenantDomains == true;
+    public IReadOnlyList<ServerTenantRow> ServerTenants => CanEditServerTenants
+        ? _main.Server!.Account.TenantDomains.Select(d => new ServerTenantRow(d, new AsyncRelayCommand(() => RemoveServerTenantAsync(d)))).ToList() : [];
+    public bool HasServerTenants => ServerTenants.Count > 0;
+
+    private async Task RemoveServerTenantAsync(string domain)
+    {
+        if (!await _main.RemoveTenantDomainAsync(domain)) return;
+        OnPropertyChanged(nameof(ServerTenants));
+        OnPropertyChanged(nameof(HasServerTenants));
+        TenantsMessage = Loc.Instance.Format("Settings_TenantRemoved", domain);
+    }
 
     [RelayCommand]
     private void SaveTenantDomains()
@@ -437,3 +451,6 @@ public sealed record ImportTarget(string Name, VaultGroup? Group)
 public sealed record BrowserLinkRow(string Name, string? Created, IAsyncRelayCommand Unlink);
 
 public enum SettingsSection { General, Security, Account, Import, Browser }
+
+/// <summary>A domain of the company server in Settings, with the button that takes it off.</summary>
+public sealed record ServerTenantRow(string Domain, IAsyncRelayCommand Remove);

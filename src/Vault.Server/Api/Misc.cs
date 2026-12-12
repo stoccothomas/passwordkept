@@ -89,6 +89,20 @@ public static class Misc
             return Results.Json(new { tenantDomains = list, @object = "pkTenantDomains" }, Json.Options);
         })).RequireAuthorization();
 
+        // Passwordkept: an owner or administrator takes a domain off the list again (a mistake, or "Annulla").
+        app.MapDelete("/api/pk/tenant-domains/{domain}", async (string domain, HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async c =>
+        {
+            if (!await CanAddTenantDomainsAsync(db, c)) return Results.Forbid();
+            var list = await ServerOptions.GetTenantDomainsAsync(db);
+            if (Vault.Core.Browser.PublicSuffix.Clean(domain) is { } d && list.Remove(d))
+            {
+                await ServerOptions.SetTextAsync(db, ServerOptions.TenantDomains, string.Join('\n', list));
+                Audit.Log(db, EventTypes.ServerSettingChanged, c, detail: "domini con più clienti: tolto " + d);
+                await db.SaveChangesAsync();
+            }
+            return Results.Json(new { tenantDomains = list, @object = "pkTenantDomains" }, Json.Options);
+        })).RequireAuthorization();
+
         // Passwordkept: ranges of the leaked-password database. Only the first 5 hex characters of a hash arrive
         // (k-anonymity, as with Have I Been Pwned); the answer is every fingerprint of the range, Rice-coded.
         app.MapGet("/api/pk/leaks/range/{prefix}", async (string prefix, HttpContext ctx, VaultDb db, LeakStore leaks) => await VaultApi.With(ctx, db, async c =>
