@@ -20,23 +20,54 @@ public sealed class MemberKeysChangedException(string message) : InvalidOperatio
 
 /// <summary>
 /// The member keys an administrator checked with the person (the fingerprint read to each other), kept on this computer
-/// ("server|administrator e-mail|organization|member user" → fingerprint). Keys are handed over by themselves only to
-/// member keys pinned here: a key the server lists and nobody checked never gets anything.
+/// ("server|administrator e-mail|organization|member user" → "fingerprint|role"). Keys are handed over by themselves only to
+/// member keys pinned here: a key the server lists and nobody checked never gets anything. The role is the one this
+/// administrator confirmed or set: the recovery key goes by itself only to members pinned as owner or administrator.
 /// </summary>
 public sealed class MemberKeyPins(IDictionary<string, string> store, Action? changed = null)
 {
     private static string? Id(ServerAccount admin, OrgInfo org, OrgMember m) => m.UserId is { } user
         ? $"{admin.Api.BaseAddress.ToString().TrimEnd('/').ToLowerInvariant()}|{admin.Email}|{org.Id}|{user}" : null;
 
-    public bool Trusts(ServerAccount admin, OrgInfo org, OrgMember m) =>
-        m.Fingerprint is { } f && Id(admin, org, m) is { } id && store.TryGetValue(id, out var pin) && pin == f;
-
-    public void Pin(ServerAccount admin, OrgInfo org, OrgMember m)
+    // Earlier versions kept the fingerprint alone: no role then.
+    private (string Fingerprint, int? Role)? Read(ServerAccount admin, OrgInfo org, OrgMember m)
     {
-        if (m.Fingerprint is not { } f || Id(admin, org, m) is not { } id || (store.TryGetValue(id, out var pin) && pin == f)) return;
-        store[id] = f;
+        if (Id(admin, org, m) is not { } id || !store.TryGetValue(id, out var pin)) return null;
+        var parts = pin.Split('|');
+        return (parts[0], parts.Length > 1 && int.TryParse(parts[1], out var role) ? role : null);
+    }
+
+    public bool Trusts(ServerAccount admin, OrgInfo org, OrgMember m) =>
+        m.Fingerprint is { } f && Read(admin, org, m) is { } pin && pin.Fingerprint == f;
+
+    /// <summary>The keys are the checked ones and this administrator confirmed the member as owner or administrator.</summary>
+    public bool TrustsAsAdmin(ServerAccount admin, OrgInfo org, OrgMember m) =>
+        Trusts(admin, org, m) && Read(admin, org, m)?.Role is 0 or 1;
+
+    /// <summary>Pins the keys of the member, checked with the person, with the role this administrator confirmed.</summary>
+    public void Pin(ServerAccount admin, OrgInfo org, OrgMember m, int role)
+    {
+        if (m.Fingerprint is not { } f || Id(admin, org, m) is not { } id) return;
+        var value = $"{f}|{role}";
+        if (store.TryGetValue(id, out var pin) && pin == value) return;
+        store[id] = value;
         changed?.Invoke();
     }
+
+    /// <summary>The role changed by this administrator: kept with keys already pinned, nothing pinned otherwise.</summary>
+    public void PinRole(ServerAccount admin, OrgInfo org, OrgMember m, int role)
+    {
+        if (Trusts(admin, org, m)) Pin(admin, org, m, role);
+    }
+}
+
+/// <summary>
+/// A recovery not done: the member's keys were never checked on this computer, or the key the server gives does not open
+/// the keys that were checked (it could be a key of the server's own, or another member's).
+/// </summary>
+public sealed class RecoveryCheckException(string message, bool neverChecked) : InvalidOperationException(message)
+{
+    public bool NeverChecked { get; } = neverChecked;
 }
 
 /// <summary>What a member may do in one collection.</summary>
@@ -117,14 +148,26 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
 
     // Keys this member still has to receive from this administrator: the post-quantum organization keys, the recovery key.
     private bool LacksPqKeys(OrgInfo org, OrgMember m) => org.ReservedKey is not null && m.Status == 2 && !m.HasPqKey && m.PqPublicKey is not null;
-    private bool LacksRecoveryKey(OrgInfo org, OrgMember m) =>
-        org.RecoverySeed is not null && org.IsAdmin && m.Status == 2 && m.Type is 0 or 1 && !m.HasRecoveryKey && m.PqPublicKey is not null;
+    private bool LacksRecoveryKey(OrgInfo org, OrgMember m) => GetsRecoveryKey(org, m) && m.Status == 2 && m.PqPublicKey is not null;
 
     /// <summary>
-    /// The member has keys to receive, but their keys were never checked with this administrator (or changed since):
-    /// nothing is handed over until the fingerprint is checked with the person and <see cref="HandOverKeysAsync"/> is called.
+    /// The member would receive the recovery key from this administrator: the server tells they are an owner or an
+    /// administrator. The question before the confirmation or the hand-over names it.
     /// </summary>
-    public bool AwaitsCheck(OrgInfo org, OrgMember m) => (LacksPqKeys(org, m) || LacksRecoveryKey(org, m)) && !Trusts(org, m);
+    public bool GetsRecoveryKey(OrgInfo org, OrgMember m) =>
+        org.RecoverySeed is not null && org.IsAdmin && m.Type is 0 or 1 && !m.HasRecoveryKey;
+
+    // The role the server tells is not enough for the recovery key: the role must be the one this administrator confirmed.
+    private bool TrustsAsAdmin(OrgInfo org, OrgMember m) =>
+        Trusts(org, m) && (m.UserId == account.UserId || pins?.TrustsAsAdmin(account, org, m) == true);
+
+    /// <summary>
+    /// The member has keys to receive, but their keys were never checked with this administrator (or changed since), or the
+    /// recovery key is due to a role this administrator never confirmed: nothing is handed over until the fingerprint is
+    /// checked with the person and <see cref="HandOverKeysAsync"/> is called.
+    /// </summary>
+    public bool AwaitsCheck(OrgInfo org, OrgMember m) =>
+        (LacksPqKeys(org, m) && !Trusts(org, m)) || (LacksRecoveryKey(org, m) && !TrustsAsAdmin(org, m));
 
     /// <summary>The keys the server gives now for a member must be the ones whose fingerprint was shown.</summary>
     private async Task CheckStillTheSameAsync(OrgInfo org, OrgMember member)
@@ -178,7 +221,7 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         if (member.PqPublicKey is { } pqPub && org.ReservedKey is not null)
             pq = ServerAccount.SealOrgKeys(org, Convert.FromBase64String(pqPub));
         await Api.PostAsync($"api/organizations/{org.Id}/users/{member.Id}/confirm", new { key = rsa, pqKey = pq });
-        pins?.Pin(account, org, member);
+        pins?.Pin(account, org, member, member.Type);
     }
 
     /// <summary>
@@ -194,7 +237,8 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             await Api.PutAsync($"api/pk/organizations/{org.Id}/users/{member.Id}/pq-key", new { pqKey = ServerAccount.SealOrgKeys(org, pub) });
         if (LacksRecoveryKey(org, member))
             await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/keys", new { keys = new[] { new { id = member.Id, recoveryKey = PqCrypto.Seal(org.RecoverySeed!, pub) } } });
-        pins?.Pin(account, org, member);
+        // The question before the hand-over named the person and the role: that role is pinned with the keys.
+        pins?.Pin(account, org, member, member.Type);
     }
 
     /// <summary>
@@ -213,12 +257,16 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         return done;
     }
 
-    public Task UpdateMemberAsync(OrgInfo org, OrgMember member, int type, IEnumerable<CollectionAccess> collections) =>
-        Api.PutAsync($"api/organizations/{org.Id}/users/{member.Id}", new
+    /// <summary>Changes role and collections of a member; the role set here is pinned with keys already checked.</summary>
+    public async Task UpdateMemberAsync(OrgInfo org, OrgMember member, int type, IEnumerable<CollectionAccess> collections)
+    {
+        await Api.PutAsync($"api/organizations/{org.Id}/users/{member.Id}", new
         {
             type, accessAll = false,
             collections = collections.Select(c => new { id = c.CollectionId, readOnly = c.ReadOnly, hidePasswords = c.HidePasswords, manage = c.Manage }).ToArray(),
         });
+        pins?.PinRole(account, org, member, type);
+    }
 
     /// <summary>The members of the organization, for adding them to a collection.</summary>
     public async Task<IReadOnlyList<OrgPerson>> PeopleAsync(OrgInfo org)
@@ -285,13 +333,13 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
 
     /// <summary>
     /// Hands the private key of recovery to the confirmed owners and administrators who lack it, only for the keys
-    /// checked with them (pinned): the others wait for <see cref="HandOverKeysAsync"/>.
+    /// checked with them and the role this administrator confirmed (pinned): the others wait for <see cref="HandOverKeysAsync"/>.
     /// </summary>
     public async Task<int> CompleteRecoveryKeysAsync(OrgInfo org)
     {
         if (org.RecoverySeed is null || !org.IsAdmin) return 0;
         var keys = (await MembersAsync(org))
-            .Where(m => LacksRecoveryKey(org, m) && Trusts(org, m))
+            .Where(m => LacksRecoveryKey(org, m) && TrustsAsAdmin(org, m))
             .Select(m => new { id = m.Id, recoveryKey = PqCrypto.Seal(org.RecoverySeed, Convert.FromBase64String(m.PqPublicKey!)) })
             .ToArray();
         if (keys.Length == 0) return 0;
@@ -303,6 +351,11 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
     /// Recovers a member's account: opens their user key with the recovery key, checks it is the real one, and seals it
     /// again under <paramref name="temporaryPassword"/>. The member must choose a new master password at the next sign-in.
     /// </summary>
+    /// <remarks>
+    /// The user key is the member's only if it opens the private keys whose public keys are the ones checked with the
+    /// person (the fingerprint pinned on this computer). Otherwise the server could give a user key of its own, or
+    /// another member's, and get it back sealed under the temporary password: <see cref="RecoveryCheckException"/>.
+    /// </remarks>
     public async Task RecoverAsync(OrgInfo org, OrgMember member, string temporaryPassword)
     {
         if (org.RecoverySeed is null) throw new ServerRefusedException("You do not hold the recovery key.", System.Net.HttpStatusCode.Forbidden);
@@ -314,16 +367,18 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             throw new ServerRefusedException("The server answers for another member.", System.Net.HttpStatusCode.BadRequest);
         var kdf = new KdfSettings((KdfType)((int?)info["kdf"] ?? 0), (int?)info["kdfIterations"] ?? 600_000, (int?)info["kdfMemory"], (int?)info["kdfParallelism"]);
         if (ServerAccount.KdfProblem(kdf) is { } problem) throw new ServerRefusedException(problem, System.Net.HttpStatusCode.BadRequest);
+        if (member.UserId == account.UserId || member.Fingerprint is not { } pinned || pins?.Trusts(account, org, member) != true)
+            throw new RecoveryCheckException("The keys of this member were never checked on this computer: the recovery is not done.", neverChecked: true);
+        // Without the member's private keys nothing is done: they are what proves the user key is the member's.
+        if (info["pqPrivateKey"]?.ToString() is not { Length: > 0 } sealedPq)
+            throw new ServerRefusedException("The server gives no check of the member's key.", System.Net.HttpStatusCode.BadRequest);
         var userKey = PqCrypto.Open(info["resetPasswordKey"]!.ToString(), org.RecoverySeed);
         byte[]? mk = null;
         try
         {
             if (userKey.Length != 64) throw new System.Security.Cryptography.CryptographicException("Not a user key.");
-            // The key the member enrolled must open their own private key: otherwise recovering would lock them out.
-            // Without the check nothing is done: a server could have sealed a key of its own for the recovery key.
-            if (info["keyCheck"]?.ToString() is not { Length: > 0 } check)
-                throw new ServerRefusedException("The server gives no check of the member's key.", System.Net.HttpStatusCode.BadRequest);
-            BwCrypto.Decrypt(check, new SymmetricKey(userKey));
+            if (OpenedFingerprint(userKey, sealedPq, info["privateKey"]?.ToString()) != pinned)
+                throw new RecoveryCheckException("The key the server gives for this member does not open the keys checked with the person: the recovery is not done.", neverChecked: false);
             mk = await Task.Run(() => BwCrypto.MasterKey(temporaryPassword, email, kdf));
             await Api.PostAsync($"api/pk/organizations/{org.Id}/recovery/users/{member.Id}", new
             {
@@ -335,6 +390,28 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(userKey);
             if (mk is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(mk);
+        }
+    }
+
+    /// <summary>
+    /// The fingerprint of the public keys made from the member's private keys, opened with <paramref name="userKey"/>;
+    /// null when they do not open with it.
+    /// </summary>
+    private static string? OpenedFingerprint(byte[] userKey, string sealedPq, string? sealedRsa)
+    {
+        byte[]? seed = null, rsa = null;
+        try
+        {
+            var key = new SymmetricKey(userKey);
+            seed = BwCrypto.Decrypt(sealedPq, key);
+            rsa = sealedRsa is { Length: > 0 } ? BwCrypto.Decrypt(sealedRsa, key) : null;
+            return ServerAccount.MemberFingerprint(PqCrypto.PublicKeyOf(seed), rsa is null ? null : BwCrypto.RsaPublicKey(rsa));
+        }
+        catch (Exception) { return null; } // altered, or not the keys of this user key: refused all the same
+        finally
+        {
+            if (seed is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(seed);
+            if (rsa is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(rsa);
         }
     }
 

@@ -145,6 +145,9 @@ public static class Recovery
                 id = ou!.Id, email = user!.Email, resetPasswordKey = ou.ResetPasswordKey, recoveryKey = m.RecoveryKey,
                 // Sealed with the member's user key: the recovering Passwordkept checks with it that the key it opened is the real one.
                 keyCheck = user.PqPrivateKey ?? user.PrivateKey,
+                // Both private keys, sealed with the member's user key: their public keys must be the ones the administrator
+                // checked with the person, so a user key of anybody else is refused.
+                pqPrivateKey = user.PqPrivateKey, privateKey = user.PrivateKey,
                 kdf = user.Kdf, kdfIterations = user.KdfIterations, kdfMemory = user.KdfMemory, kdfParallelism = user.KdfParallelism,
             }, Json.Options);
         }));

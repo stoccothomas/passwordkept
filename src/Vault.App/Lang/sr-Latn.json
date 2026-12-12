@@ -531,5 +531,10 @@
   "Update_Retry": "Pokušaj ponovo",
   "Update_NoWrite": "U fasciklu programa ne može da se piše, pa se ovde ne može ažurirati.\n\nOtvoriti stranicu da se preuzme ručno?",
   "Update_DownloadFailed": "Nova verzija nije mogla da se preuzme ({0}).\n\nOtvoriti stranicu da se preuzme ručno?",
-  "Update_Manual": "Preuzmi sa sajta"
+  "Update_Manual": "Preuzmi sa sajta",
+  "Server_ReservedChanged": "Rezervisana kolekcija za {0} sada se prikazuje kao obična, a sa ovog računara niko je nije promenio. Passwordkept ne otvara arhivu: server je možda lažan ili izmenjen. Odmah javi administratoru.",
+  "Server_NewKeysMade": "Passwordkept je napravio nove ključeve za ovaj nalog. Ako ste ovaj nalog već koristili sa Passwordkept, javite administratoru: server nije dao ranije ključeve i otisak treba ponovo proveriti sa vama.",
+  "Company_RecoveryKeyNote": "Sa ključevima ide i ključ za oporavak naloga, koji otvara naloge osoba upisanih u oporavak. Server za {0} navodi ulogu {1}: nastavite samo ako je to tačno.",
+  "Recovery_NeverChecked": "Otisak ove osobe nikada nije proveren na ovom računaru, pa Passwordkept ne može da potvrdi da je ključ za oporavak njen. Oporavak treba uraditi sa računara na kom je ova osoba potvrđena.",
+  "Recovery_KeysDiffer": "Ključ koji server daje za ovu osobu ne otvara ključeve proverene otiskom: oporavak nije urađen. Server je možda lažan ili izmenjen. Odmah javite onome ko vodi server."
 }

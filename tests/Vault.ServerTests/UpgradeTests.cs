@@ -89,8 +89,11 @@ public sealed class UpgradeTests
         await marcoAgain.SetRecoveryAsync(Assert.Single(marcoAgain.RecoveryRequired), true);
         owner = await SignIn("titolare@esempio.it");
         org = owner.Orgs.Values.Single();
-        var target = (await new ServerAdmin(owner).MembersAsync(org)).Single(m => m.Email == "marco@esempio.it");
-        await new ServerAdmin(owner).RecoverAsync(org, target, Temp);
+        // Confirmed by the previous version: the fingerprint is checked with Marco here (pinned by the hand-over) before recovering.
+        var admin = new ServerAdmin(owner, new MemberKeyPins(new Dictionary<string, string>()));
+        var target = (await admin.MembersAsync(org)).Single(m => m.Email == "marco@esempio.it");
+        await admin.HandOverKeysAsync(org, target);
+        await admin.RecoverAsync(org, target, Temp);
         var back = await SignIn("marco@esempio.it", Temp);
         Assert.True(back.MustChangePassword);
         await back.ChangePasswordAsync(Temp, Fresh);

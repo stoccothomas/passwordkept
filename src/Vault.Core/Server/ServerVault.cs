@@ -125,8 +125,10 @@ public sealed class ServerVault : IVaultStore
     {
         var sync = await Account.Api.GetAsync("api/sync") ?? throw new ServerSaveException("Empty answer", false);
         await Account.ReadProfileAsync(sync["profile"]!.AsObject());
+        NoteCollections(sync);
         if (KeyCheck?.Invoke(Account) is { } problem) throw new KeysChangedException(problem);
-        await BootstrapReservedKeyAsync();
+        _unreservedHere.Clear();
+        await BootstrapReservedKeyAsync(sync);
         _revision = await RevisionAsync();
         _lastSync = sync.ToJsonString();
         Build(sync);
@@ -145,12 +147,39 @@ public sealed class ServerVault : IVaultStore
         return long.TryParse(text, out var v) ? v : 0;
     }
 
-    /// <summary>An organization made before Passwordkept had post-quantum keys: its owner creates the reserved key.</summary>
-    private async Task BootstrapReservedKeyAsync()
+    /// <summary>
+    /// Collections made ordinary from this computer (<see cref="SetCollectionReservedAsync"/>) since the keys were last
+    /// checked: told to <see cref="KeyCheck"/> through <see cref="OrgInfo.UnreservedHere"/>.
+    /// </summary>
+    private readonly HashSet<Guid> _unreservedHere = [];
+
+    /// <summary>What the synchronization says of the collections, for <see cref="KeyCheck"/>: which are reserved.</summary>
+    private void NoteCollections(JsonObject sync)
     {
+        var collections = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>()
+            .Select(c => (Org: Guid.TryParse(c["organizationId"]?.ToString(), out var o) ? o : Guid.Empty,
+                Id: Guid.TryParse(c["id"]?.ToString(), out var i) ? i : Guid.Empty, Reserved: (bool?)c["reserved"] ?? false))
+            .Where(c => c.Id != Guid.Empty).ToList();
+        foreach (var org in Account.Orgs.Values)
+        {
+            var mine = new Dictionary<Guid, bool>();
+            foreach (var c in collections.Where(c => c.Org == org.Id)) mine[c.Id] = c.Reserved;
+            org.CollectionsReserved = mine;
+            org.UnreservedHere = _unreservedHere.ToHashSet();
+        }
+    }
+
+    /// <summary>An organization made before Passwordkept had post-quantum keys: its owner creates the reserved key.</summary>
+    private async Task BootstrapReservedKeyAsync(JsonObject sync)
+    {
+        // Something reserved already exists: a reserved key exists too, and the server is hiding it. A new one would
+        // leave those items unreadable and could be the start of a key the server sets up.
+        var reservedOrgs = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>().Where(c => (bool?)c["reserved"] == true)
+            .Concat((sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>().Where(c => (bool?)c["reserved"] == true))
+            .Select(c => c["organizationId"]?.ToString() is { } o && Guid.TryParse(o, out var g) ? g : Guid.Empty).ToHashSet();
         // Only when nobody in the organization has one yet: a second key would split the reserved collections.
         foreach (var org in Account.Orgs.Values.Where(o => o.IsConfirmed && o.Key is not null && o.ReservedKey is null && !o.ReservedKeyExists
-                                                           && o.Type == 0 && Account.PqPublicKey is not null))
+                                                           && o.Type == 0 && Account.PqPublicKey is not null && !reservedOrgs.Contains(o.Id)))
         {
             org.ReservedKey = SymmetricKey.New();
             await Account.Api.PutAsync($"api/pk/organizations/{org.Id}/users/{org.MemberId}/pq-key",
@@ -621,7 +650,9 @@ public sealed class ServerVault : IVaultStore
 
     /// <summary>
     /// Checks the keys of the organizations after each reading (see <see cref="ServerAccount.OrgKeyFingerprints"/>):
-    /// a message when they are not the ones seen before, and then nothing is built from that reading.
+    /// a message when they are not the ones seen before, and then nothing is built from that reading. The reserved
+    /// collections are in <see cref="OrgInfo.CollectionsReserved"/>: one seen reserved before and ordinary now, without
+    /// being in <see cref="OrgInfo.UnreservedHere"/>, is a change made by the server.
     /// </summary>
     public Func<ServerAccount, string?>? KeyCheck { get; set; }
 
@@ -769,6 +800,7 @@ public sealed class ServerVault : IVaultStore
             var vault = new ServerVault(account) { LocalBlob = localBlob, KeyCheck = keyCheck };
             var sync = JsonNode.Parse(body.Sync)!.AsObject();
             await account.ReadProfileAsync(sync["profile"]!.AsObject());
+            vault.NoteCollections(sync);
             if (keyCheck?.Invoke(account) is { } problem) throw new KeysChangedException(problem);
             vault._lastSync = body.Sync;
             vault.Build(sync);
@@ -1066,7 +1098,18 @@ public sealed class ServerVault : IVaultStore
     }
 
     private bool ReservedAll(List<Guid> cols) =>
-        cols.Count > 0 && cols.All(c => _groups.Values.Any(g => g.Kind == GroupKind.Collection && g.Id == c && g.Reserved));
+        cols.Count > 0 && cols.All(IsReservedCollection);
+
+    private bool IsReservedCollection(Guid c) => _groups.Values.Any(g => g.Kind == GroupKind.Collection && g.Id == c && g.Reserved);
+
+    /// <summary>
+    /// The key an item of the organization keeps when sealed again. An item sealed with the reserved key never moves to the
+    /// organization key because of what the server says (a collection told ordinary, the item added to an ordinary one):
+    /// only when this user took it out of a reserved collection (<paramref name="leftReserved"/>) or made its collection
+    /// ordinary (<see cref="SetCollectionReservedAsync"/>).
+    /// </summary>
+    private SymmetricKey KeepReserved(Guid org, ItemInfo info, SymmetricKey want, bool leftReserved) =>
+        Account.Orgs[org].ReservedKey is { } rk && ReferenceEquals(info.OwnerKey, rk) && !ReferenceEquals(want, rk) && !leftReserved ? rk : want;
 
     /// <summary>Old passwords kept on the server for each item, as the Bitwarden apps do.</summary>
     private const int MaxOldPasswords = 5;
@@ -1148,8 +1191,9 @@ public sealed class ServerVault : IVaultStore
         if (org is { } orgId)
         {
             var reserved = ReservedAll(cols);
-            var wantKey = KeyFor(orgId, reserved);
             var moved = !cols.ToHashSet().SetEquals(old.Collections);
+            var wantKey = KeepReserved(orgId, old, KeyFor(orgId, reserved), old.Collections.Any(c => !cols.Contains(c) && IsReservedCollection(c)));
+            reserved = ReferenceEquals(wantKey, Account.Orgs[orgId].ReservedKey);
             // Sealed with the wrong key for where it goes (in or out of a reserved collection, or put there by a Bitwarden app).
             var rekey = !ReferenceEquals(old.OwnerKey, wantKey) && old.Edit && Known(old.Type);
             if (rekey && old.Partial)
@@ -1379,8 +1423,10 @@ public sealed class ServerVault : IVaultStore
         else
         {
             await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = false });
+            // Made ordinary here: the next check of the keys does not take it for a change made by the server.
+            _unreservedHere.Add(collectionId);
             await LoadCoreAsync();
-            await RekeyCoreAsync();
+            await RekeyCoreAsync(collectionId);
             await LoadCoreAsync();
         }
     }
@@ -1389,11 +1435,12 @@ public sealed class ServerVault : IVaultStore
     public async Task<int> RekeyAsync()
     {
         await _gate.WaitAsync();
-        try { return await RekeyCoreAsync(); }
+        try { return await RekeyCoreAsync(null); }
         finally { _gate.Release(); }
     }
 
-    private async Task<int> RekeyCoreAsync()
+    /// <summary>Items leave the reserved key only when in <paramref name="unreserved"/>, the collection made ordinary here.</summary>
+    private async Task<int> RekeyCoreAsync(Guid? unreserved)
     {
         var n = 0;
         foreach (var (uuid, info) in _items.ToList())
@@ -1401,7 +1448,7 @@ public sealed class ServerVault : IVaultStore
             if (info.OrgId is not { } org || !info.Edit || info.Deleted || !Known(info.Type)) continue;
             var reserved = ReservedAll(info.Collections);
             if (reserved && Account.Orgs[org].ReservedKey is null) continue;
-            var want = KeyFor(org, reserved);
+            var want = KeepReserved(org, info, KeyFor(org, reserved), unreserved is { } u && info.Collections.Contains(u));
             if (ReferenceEquals(info.OwnerKey, want) || Database.FindEntry(uuid) is not { } e) continue;
             await EnsureFullCoreAsync(e);
             var full = _items[uuid];

@@ -73,9 +73,16 @@ public sealed partial class MemberRow : ObservableObject
     [RelayCommand]
     private async Task<bool> ConfirmAsync()
     {
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmAsk", Title, Member.Fingerprint ?? ""), Loc.Instance["Company_Confirm"])) return false;
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmAsk", Title, Member.Fingerprint ?? "") + RecoveryKeyNote, Loc.Instance["Company_Confirm"])) return false;
         return await _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member), "Company_Confirmed");
     }
+
+    /// <summary>
+    /// The recovery key goes to owners and administrators by itself only after a confirmation or hand-over that names the
+    /// role: the role the server tells is said in the question.
+    /// </summary>
+    private string RecoveryKeyNote => _owner.Org is { } org && _owner.Admin.GetsRecoveryKey(org, Member)
+        ? "\n\n" + Loc.Instance.Format("Company_RecoveryKeyNote", Title, RoleText) : "";
 
     /// <summary>Confirmed, has keys to receive, but their keys were never checked with this administrator (or changed since).</summary>
     public bool AwaitsCheck => _owner.Org is { } org && _owner.Admin.AwaitsCheck(org, Member);
@@ -84,7 +91,7 @@ public sealed partial class MemberRow : ObservableObject
     [RelayCommand]
     private async Task HandOverAsync()
     {
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_HandOverAsk", Title, Member.Fingerprint ?? ""), Loc.Instance["Company_HandOver"])) return;
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_HandOverAsk", Title, Member.Fingerprint ?? "") + RecoveryKeyNote, Loc.Instance["Company_HandOver"])) return;
         await _owner.RunAsync(a => a.HandOverKeysAsync(_owner.Org!, Member), "Company_HandedOver");
     }
     // The role is changed only between user and administrator: an owner or a manager (set by a Bitwarden app) keeps theirs.
@@ -477,6 +484,7 @@ public sealed partial class CompanyViewModel : ObservableObject
             ok = true;
         }
         catch (MemberKeysChangedException) { Message = Loc.Instance["Company_MemberKeysChanged"]; }
+        catch (RecoveryCheckException e) { Message = Loc.Instance[e.NeverChecked ? "Recovery_NeverChecked" : "Recovery_KeysDiffer"]; }
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException or InvalidOperationException or ServerSaveException)
         {
             Message = Loc.Instance.Format("Company_Failed", e.Message);

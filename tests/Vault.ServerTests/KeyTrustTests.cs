@@ -254,9 +254,9 @@ public sealed class KeyTrustTests : IDisposable
             var liar = await Account("titolare@esempio.it", register: false, lie: lie);
             var o = await Reload(liar);
             var target = (await new ServerAdmin(liar).MembersAsync(o)).Single(x => x.Email == "marco@esempio.it");
-            await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(liar).RecoverAsync(o, target, Temp));
+            await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(liar, pins).RecoverAsync(o, target, Temp));
         }
-        await Refused((path, json) => path.Contains("/recovery/users/", StringComparison.Ordinal) && json.Remove("keyCheck"));
+        await Refused((path, json) => path.Contains("/recovery/users/", StringComparison.Ordinal) && json.Remove("keyCheck") | json.Remove("pqPrivateKey"));
         await Refused((path, json) =>
         {
             if (!path.Contains("/recovery/users/", StringComparison.Ordinal)) return false;

@@ -45,6 +45,13 @@ public sealed class OrgInfo
     public bool RecoveryEnrolled { get; set; }
     /// <summary>Owners and administrators who hold it: the private key of recovery, opened here.</summary>
     public byte[]? RecoverySeed { get; set; }
+    /// <summary>The collections of the last synchronization, and whether the server marks each one reserved.</summary>
+    public IReadOnlyDictionary<Guid, bool> CollectionsReserved { get; set; } = new Dictionary<Guid, bool>();
+    /// <summary>
+    /// Collections this user made ordinary from this computer since the keys were last checked: not a change made by the
+    /// server (see ServerVault.KeyCheck).
+    /// </summary>
+    public IReadOnlySet<Guid> UnreservedHere { get; set; } = new HashSet<Guid>();
 }
 
 /// <summary>
@@ -346,10 +353,13 @@ public sealed class ServerAccount : IDisposable
         }
         else if (PqSeed is null && !IsOffline)
         {
+            // An account made by a Bitwarden app has none yet. A server could also drop the key pair to have a new one
+            // made: the person is told (MadeNewKeys), and the administrators see a new fingerprint to check.
             var (pub, seed) = PqCrypto.NewKeyPair();
             await Api.PostAsync("api/pk/keys", new { publicKey = Convert.ToBase64String(pub), encryptedPrivateKey = BwCrypto.Encrypt(seed, UserKey) });
             PqSeed = seed;
             PqPublicKey = pub;
+            MadeNewKeys = true;
         }
 
         OrganizationExists = (bool?)profile["pkOrganizationExists"] ?? false;
@@ -384,12 +394,39 @@ public sealed class ServerAccount : IDisposable
             if (o["pkRecoveryPublicKey"]?.ToString() is { Length: > 0 } recPub && org.Key is not null
                 && o["pkRecoveryPublicKeyCheck"]?.ToString() is { Length: > 0 } check && RecoveryKeyChecks(recPub, check, org.Key))
                 org.RecoveryPublicKey = Convert.FromBase64String(recPub);
-            if (o["pkRecoveryKey"]?.ToString() is { Length: > 0 } recSeed && PqSeed is not null) org.RecoverySeed = TryOpenPq(recSeed);
+            // The private key of recovery only when it makes the checked public key: a seed of the server's own would have
+            // this administrator recover members with a key pair the server knows.
+            if (o["pkRecoveryKey"]?.ToString() is { Length: > 0 } recSeed && PqSeed is not null && org.RecoveryPublicKey is not null
+                && TryOpenPq(recSeed) is { } openedSeed)
+            {
+                if (MakesPublicKey(openedSeed, org.RecoveryPublicKey)) org.RecoverySeed = openedSeed;
+                else CryptographicOperations.ZeroMemory(openedSeed);
+            }
             Orgs[org.Id] = org;
         }
         // An organization whose rule enrolls everybody is NOT joined here: the user key would go to whoever holds the
         // recovery key, and a server could make up such an organization. The program asks (RecoveryRequired), showing
         // the fingerprint of the recovery key to check with the administrator.
+    }
+
+    private static bool MakesPublicKey(byte[] seed, byte[] publicKey)
+    {
+        try { return CryptographicOperations.FixedTimeEquals(PqCrypto.PublicKeyOf(seed), publicKey); }
+        catch (Exception) { return false; } // a seed of the wrong size, for one: not the key
+    }
+
+    /// <summary>
+    /// Passwordkept made a new post-quantum key pair for this account at the sign-in (the server had none): shown once to
+    /// the person, see <see cref="TakeNewKeysNotice"/>.
+    /// </summary>
+    public bool MadeNewKeys { get; private set; }
+
+    /// <summary>Whether to tell the person about <see cref="MadeNewKeys"/>: true once, then false.</summary>
+    public bool TakeNewKeysNotice()
+    {
+        var made = MadeNewKeys;
+        MadeNewKeys = false;
+        return made;
     }
 
     private static bool SameKey(string base64, byte[] key)

@@ -1357,6 +1357,8 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (Server is not { } server || server.Account.IsOffline) return;
         var account = server.Account;
+        // A new key pair made at this sign-in (the server had none for the account): said once.
+        if (account.TakeNewKeysNotice()) await AskAsync(Loc.Instance["Server_NewKeysMade"], Loc.Instance["Recovery_Understood"]);
         // An organization asks everybody to join account recovery: asked here, with the fingerprint of the recovery key to
         // check with the administrator (never joined without asking: the user key goes to whoever holds that key).
         foreach (var org in account.RecoveryRequired)
