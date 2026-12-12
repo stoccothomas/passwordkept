@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Vault.Core.IO;
 
 namespace Vault.Core.Kdbx;
 
@@ -31,6 +32,14 @@ public sealed class KdbxFile
     private const uint Signature1 = 0x9AA2D903, Signature2 = 0xB54BFB67;
     private const int BlockSize = 1 << 20;
 
+    /// <summary>
+    /// The most an archive may hold once decrypted and uncompressed: far beyond any real one, and still bearable
+    /// in memory. Counted on the bytes really read, so a small file made to grow without end stops here.
+    /// </summary>
+    public const long MaxContentBytes = 1L << 30;
+    private const string What = "The archive";
+    private long _max = MaxContentBytes;
+
     public ushort MajorVersion { get; set; } = 4;
     public ushort MinorVersion { get; set; }
     public byte[] Cipher { get; set; } = Ciphers.Aes256;
@@ -47,7 +56,7 @@ public sealed class KdbxFile
 
     // ================================================================ reading
 
-    public static KdbxFile Read(Stream input, CompositeKey key)
+    public static KdbxFile Read(Stream input, CompositeKey key, long maxContentBytes = MaxContentBytes)
     {
         var reader = new BinaryReader(input);
         uint s1 = reader.ReadUInt32(), s2 = reader.ReadUInt32();
@@ -55,7 +64,7 @@ public sealed class KdbxFile
             throw new InvalidDataException(s1 == Signature1 && s2 == 0xB54BFB65 ? "KeePass 1 files (.kdb) are not supported: open it in KeePass 2 and save it as .kdbx" : "This is not a KeePass file");
         var minor = reader.ReadUInt16();
         var major = reader.ReadUInt16();
-        var file = new KdbxFile { MajorVersion = major, MinorVersion = minor };
+        var file = new KdbxFile { MajorVersion = major, MinorVersion = minor, _max = maxContentBytes };
         try
         {
             return major switch
@@ -130,6 +139,7 @@ public sealed class KdbxFile
             var mac = ReadExactly(reader, 32);
             var size = reader.ReadInt32();
             if (size < 0) throw new InvalidDataException("Negative block size");
+            if (payload.Length + size > _max) throw LimitedReadStream.TooLarge(What, _max);
             var data = ReadExactly(reader, size);
             if (!CryptographicOperations.FixedTimeEquals(mac, BlockMac(index, hmacKey, data)))
                 throw new InvalidDataException("The file is damaged or was altered");
@@ -206,7 +216,7 @@ public sealed class KdbxFile
         KdfParameters = kdf;
         var transformed = Kdf.Transform(kdf, key.Raw());
 
-        var encrypted = ReadToEnd(reader.BaseStream);
+        var encrypted = ReadToEnd(reader.BaseStream, _max);
         var plain = Ciphers.Decrypt(Cipher, SHA256.HashData([.. masterSeed, .. transformed]), iv, encrypted);
         if (plain.Length < 32 || !CryptographicOperations.FixedTimeEquals(plain.AsSpan(0, 32), startBytes))
             throw new InvalidKeyException();
@@ -221,6 +231,7 @@ public sealed class KdbxFile
             var size = br.ReadInt32();
             if (index != expected || size < 0) throw new InvalidDataException("The file is damaged");
             if (size == 0) break;
+            if (payload.Length + size > _max) throw LimitedReadStream.TooLarge(What, _max);
             var data = ReadExactly(br, size);
             if (!CryptographicOperations.FixedTimeEquals(hash, SHA256.HashData(data))) throw new InvalidDataException("The file is damaged or was altered");
             payload.Write(data);
@@ -246,7 +257,12 @@ public sealed class KdbxFile
     private byte[] Decompress(byte[] data)
     {
         if (!Compressed) return data;
-        using var gz = new GZipStream(new MemoryStream(data), CompressionMode.Decompress);
+        return Gunzip(data, _max);
+    }
+
+    private static byte[] Gunzip(byte[] data, long max)
+    {
+        using var gz = new LimitedReadStream(new GZipStream(new MemoryStream(data), CompressionMode.Decompress), max, What);
         using var o = new MemoryStream();
         gz.CopyTo(o);
         return o.ToArray();
@@ -291,16 +307,18 @@ public sealed class KdbxFile
         var pool = meta?.Element("Binaries");
         if (pool is null) return;
         var map = new Dictionary<string, int>();
+        // The attachments together, once uncompressed, within the same limit as the archive.
+        var left = _max;
         foreach (var b in pool.Elements("Binary"))
         {
             var data = b.Value.Length == 0 ? [] : Convert.FromBase64String(b.Value);
             if (string.Equals((string?)b.Attribute("Compressed"), "True", StringComparison.OrdinalIgnoreCase))
             {
-                using var gz = new GZipStream(new MemoryStream(data), CompressionMode.Decompress);
-                using var o = new MemoryStream();
-                gz.CopyTo(o);
-                data = o.ToArray();
+                try { data = Gunzip(data, left); }
+                catch (InvalidDataException e) when (LimitedReadStream.IsTooLarge(e)) { throw LimitedReadStream.TooLarge(What, _max); }
             }
+            left -= data.Length;
+            if (left < 0) throw LimitedReadStream.TooLarge(What, _max);
             map[(string?)b.Attribute("ID") ?? ""] = Binaries.Count;
             Binaries.Add(new KdbxBinary(data, Protected: false));
         }
@@ -497,14 +515,31 @@ public sealed class KdbxFile
 
     private static byte[] ReadExactly(BinaryReader r, int count)
     {
-        var b = r.ReadBytes(count);
-        return b.Length == count ? b : throw new InvalidDataException("The file is truncated");
+        // A size the file does not have is refused before anything is set aside for it.
+        var s = r.BaseStream;
+        if (s.CanSeek && count > s.Length - s.Position) throw new InvalidDataException("The file is truncated");
+        if (s.CanSeek || count <= BlockSize)
+        {
+            var b = r.ReadBytes(count);
+            return b.Length == count ? b : throw new InvalidDataException("The file is truncated");
+        }
+        // A stream of unknown length: read in steps, so memory grows only with what really arrives.
+        using var m = new MemoryStream();
+        var step = new byte[BlockSize];
+        while (m.Length < count)
+        {
+            var n = r.Read(step, 0, (int)Math.Min(step.Length, count - m.Length));
+            if (n == 0) throw new InvalidDataException("The file is truncated");
+            m.Write(step, 0, n);
+        }
+        return m.ToArray();
     }
 
-    private static byte[] ReadToEnd(Stream s)
+    private static byte[] ReadToEnd(Stream s, long max)
     {
+        using var limited = new LimitedReadStream(s, max, What, leaveOpen: true);
         using var m = new MemoryStream();
-        s.CopyTo(m);
+        limited.CopyTo(m);
         return m.ToArray();
     }
 }

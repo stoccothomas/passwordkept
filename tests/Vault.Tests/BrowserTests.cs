@@ -67,7 +67,7 @@ public sealed class BrowserTests
     private sealed class FakeVault : IBrowserVault
     {
         public bool IsUnlocked { get; set; } = true;
-        public string RootUuidHex => "0123456789abcdef0123456789abcdef";
+        public string RootUuidHex { get; set; } = "0123456789abcdef0123456789abcdef";
         public Dictionary<string, string> Links { get; } = [];
         public bool Approve { get; set; } = true;
         public List<(string Url, string User, string Password, string? Uuid)> Saved { get; } = [];
@@ -102,12 +102,13 @@ public sealed class BrowserTests
         }
     }
 
-    private sealed class Extension(KeePassXcProtocol host)
+    private sealed class Extension(KeePassXcProtocol host, string clientId = "Y2xpZW50aWQtMTIzNDU2Nzg5MDEy")
     {
         public readonly (byte[] Pub, byte[] Sec) Keys = NaclBox.NewKeyPair();
         public readonly (byte[] Pub, byte[] Sec) IdKeys = NaclBox.NewKeyPair();
         private byte[]? _hostKey;
-        public const string ClientId = "Y2xpZW50aWQtMTIzNDU2Nzg5MDEy";
+        private string ClientId => clientId;
+        public KeePassXcProtocol Host => host;
 
         public async Task<JsonObject> ChangeKeysAsync()
         {
@@ -233,13 +234,182 @@ public sealed class BrowserTests
     [Fact]
     public async Task Saving_generating_and_locking_from_the_browser()
     {
-        var (vault, ext, _) = await LinkedAsync();
-        var saved = await ext.SendAsync(new JsonObject { ["action"] = "set-login", ["url"] = "https://nuovo.it/", ["login"] = "io", ["password"] = "pw" });
+        var (vault, ext, id) = await LinkedAsync();
+        var saved = await ext.SendAsync(new JsonObject { ["action"] = "set-login", ["id"] = id, ["url"] = "https://nuovo.it/", ["login"] = "io", ["password"] = "pw" });
         Assert.Equal("true", (string?)saved["success"]);
         Assert.Equal(("https://nuovo.it/", "io", "pw", (string?)null), vault.Saved.Single());
         Assert.Equal("generata", (string?)(await ext.SendAsync(new JsonObject { ["action"] = "generate-password" }))["password"]);
         await ext.SendAsync(new JsonObject { ["action"] = "lock-database" });
         Assert.True(vault.LockedByBrowser);
+    }
+
+    // ------------------------------------------------------------ the link belongs to one archive
+
+    private static JsonArray KeysOf(Extension ext, string id) => new(new JsonObject { ["id"] = id, ["key"] = Convert.ToBase64String(ext.IdKeys.Pub) });
+
+    private static async Task<string?> LoginsErrorAsync(Extension ext, JsonArray? keys)
+    {
+        var m = new JsonObject { ["action"] = "get-logins", ["url"] = "https://banca.it/" };
+        if (keys is not null) m["keys"] = keys;
+        return (string?)(await ext.SendAsync(m))["errorCode"];
+    }
+
+    private static Task<JsonObject> TestAssociateAsync(Extension ext, string id) =>
+        ext.SendAsync(new JsonObject { ["action"] = "test-associate", ["id"] = id, ["key"] = Convert.ToBase64String(ext.IdKeys.Pub) });
+
+    [Fact]
+    public async Task A_lock_or_another_archive_ends_the_link_until_it_is_proved_again()
+    {
+        var (vault, ext, id) = await LinkedAsync();
+        Assert.Null(await LoginsErrorAsync(ext, KeysOf(ext, id)));
+
+        ext.Host.ArchiveChanged(); // locked, or another archive opened
+        Assert.Equal("8", await LoginsErrorAsync(ext, KeysOf(ext, id)));
+        Assert.Equal("true", (string?)(await TestAssociateAsync(ext, id))["success"]);
+        Assert.Null(await LoginsErrorAsync(ext, KeysOf(ext, id)));
+
+        // Another archive open, even with the same link saved in it: proved again first.
+        vault.RootUuidHex = "fedcba9876543210fedcba9876543210";
+        Assert.Equal("8", await LoginsErrorAsync(ext, KeysOf(ext, id)));
+        await TestAssociateAsync(ext, id);
+        Assert.Null(await LoginsErrorAsync(ext, KeysOf(ext, id)));
+
+        // The link removed from the archive (settings): nothing more, also without a lock.
+        var saved = vault.Links[id];
+        vault.Links.Clear();
+        Assert.Equal("8", await LoginsErrorAsync(ext, KeysOf(ext, id)));
+        vault.Links[id] = saved;
+        Assert.Equal("8", await LoginsErrorAsync(ext, KeysOf(ext, id)));
+
+        // A message while locked: the session forgets the link.
+        await TestAssociateAsync(ext, id);
+        vault.IsUnlocked = false;
+        await ext.SendAsync(new JsonObject { ["action"] = "get-databasehash" });
+        vault.IsUnlocked = true;
+        Assert.Equal("8", await LoginsErrorAsync(ext, KeysOf(ext, id)));
+    }
+
+    [Fact]
+    public async Task A_failed_test_ends_the_link_and_the_keys_must_be_the_links()
+    {
+        var (vault, ext, id) = await LinkedAsync();
+        Assert.Equal("8", await LoginsErrorAsync(ext, null));
+        Assert.Equal("8", await LoginsErrorAsync(ext, new JsonArray()));
+        vault.Links["Altro"] = "chiave-altra";
+        Assert.Equal("8", await LoginsErrorAsync(ext, new JsonArray(new JsonObject { ["id"] = "Altro", ["key"] = "chiave-altra" })));
+        Assert.Null(await LoginsErrorAsync(ext, KeysOf(ext, id)));
+
+        var bad = await ext.SendAsync(new JsonObject { ["action"] = "test-associate", ["id"] = id, ["key"] = "chiave-falsa" });
+        Assert.Equal("8", (string?)bad["errorCode"]);
+        Assert.Equal("8", await LoginsErrorAsync(ext, KeysOf(ext, id)));
+    }
+
+    [Fact]
+    public async Task Saving_and_locking_need_the_link()
+    {
+        var vault = new FakeVault();
+        var ext = new Extension(new KeePassXcProtocol(vault));
+        await ext.ChangeKeysAsync();
+        Assert.Equal("8", (string?)(await ext.SendAsync(new JsonObject { ["action"] = "lock-database" }))["errorCode"]);
+        Assert.False(vault.LockedByBrowser);
+
+        var (vault2, ext2, id) = await LinkedAsync();
+        var noId = await ext2.SendAsync(new JsonObject { ["action"] = "set-login", ["url"] = "https://banca.it/", ["login"] = "io", ["password"] = "pw" });
+        Assert.Equal("8", (string?)noId["errorCode"]);
+        var otherId = await ext2.SendAsync(new JsonObject { ["action"] = "set-login", ["id"] = "Altro", ["url"] = "https://banca.it/", ["login"] = "io", ["password"] = "pw" });
+        Assert.Equal("8", (string?)otherId["errorCode"]);
+        var emptyKeys = await ext2.SendAsync(new JsonObject { ["action"] = "set-login", ["id"] = id, ["keys"] = new JsonArray(), ["url"] = "https://banca.it/", ["login"] = "io", ["password"] = "pw" });
+        Assert.Equal("8", (string?)emptyKeys["errorCode"]);
+        var badUuid = await ext2.SendAsync(new JsonObject { ["action"] = "set-login", ["id"] = id, ["url"] = "https://banca.it/", ["login"] = "io", ["password"] = "pw", ["uuid"] = "zz" + new string('0', 30) });
+        Assert.Equal("12", (string?)badUuid["errorCode"]);
+        Assert.Empty(vault2.Saved);
+        Assert.Equal("8", (string?)(await ext2.SendAsync(new JsonObject { ["action"] = "get-database-groups", ["keys"] = new JsonArray() }))["errorCode"]);
+    }
+
+    [Fact]
+    public async Task Sessions_are_capped_and_the_oldest_is_dropped()
+    {
+        var protocol = new KeePassXcProtocol(new FakeVault());
+        var first = new Extension(protocol, "primo");
+        await first.ChangeKeysAsync();
+        for (var i = 0; i < KeePassXcProtocol.MaxSessions + 10; i++)
+            await new Extension(protocol, "client-" + i).ChangeKeysAsync();
+        Assert.Equal(KeePassXcProtocol.MaxSessions, protocol.SessionCount);
+        // The first browser has to exchange its keys again.
+        Assert.Equal("3", (string?)(await first.SendAsync(new JsonObject { ["action"] = "get-databasehash" }))["errorCode"]);
+    }
+
+    [Fact]
+    public void A_page_changes_only_its_own_items_and_never_the_companys()
+    {
+        Assert.Equal(LoginUpdateRefusal.None, LoginUpdate.Check(["https://banca.it"], "https://www.banca.it/login", false, true));
+        Assert.Equal(LoginUpdateRefusal.OtherSite, LoginUpdate.Check(["https://banca.it"], "https://finta-banca.it/", false, true));
+        Assert.Equal(LoginUpdateRefusal.OtherSite, LoginUpdate.Check([""], "https://banca.it/", false, true));
+        Assert.Equal(LoginUpdateRefusal.Company, LoginUpdate.Check(["https://banca.it"], "https://banca.it/", true, true));
+        Assert.Equal(LoginUpdateRefusal.NoRights, LoginUpdate.Check(["https://banca.it"], "https://banca.it/", false, false));
+        Assert.Null(LoginUpdate.ArchiveId("zz" + new string('0', 30)));
+        Assert.Null(LoginUpdate.ArchiveId("abc"));
+        Assert.Equal(Convert.ToBase64String(new byte[16]), LoginUpdate.ArchiveId(new string('0', 32)));
+    }
+
+    [Theory]
+    [InlineData("https://banca.it", "http://banca.it/", false)]
+    [InlineData("http://banca.it", "https://banca.it/", true)]
+    [InlineData("http://banca.it", "http://banca.it/", true)]
+    [InlineData("banca.it", "http://banca.it/", true)]
+    [InlineData("https://nas.example.com:5001", "https://nas.example.com:5001/", true)]
+    [InlineData("https://nas.example.com:5001", "https://nas.example.com/", false)]
+    [InlineData("https://nas.example.com:5001", "https://nas.example.com:8443/", false)]
+    [InlineData("https://banca.it:443", "https://banca.it/", true)]
+    [InlineData("https://banca.it", "https://banca.it:8443/", true)]
+    [InlineData("https://github.io", "https://mario.github.io/", false)]
+    [InlineData("https://github.io", "https://github.io/", true)]
+    [InlineData("https://sharepoint.com", "https://azienda.sharepoint.com/", false)]
+    [InlineData("https://azienda.sharepoint.com", "https://azienda.sharepoint.com/sites/x", true)]
+    [InlineData("https://co.uk", "https://bbc.co.uk/", false)]
+    [InlineData("https://gestionale.esempio.it", "https://cliente.gestionale.esempio.it/", true)]
+    public void Scheme_port_and_shared_names_are_respected(string entry, string page, bool expected) =>
+        Assert.Equal(expected, SiteMatch.Matches(entry, page));
+
+    [Fact]
+    public void The_pipe_is_private_to_the_user_and_the_session()
+    {
+        var win1 = Bridge.PipeNameFor("Thomas", 1, windows: true, linux: false, null, @"C:\Users\thomas");
+        var win2 = Bridge.PipeNameFor("thomas", 2, windows: true, linux: false, null, @"C:\Users\thomas");
+        Assert.NotEqual(win1, win2);
+        Assert.EndsWith("-1", win1);
+        var plain = win1[..^2];
+        Assert.Equal(plain, win2[..^2]);
+        Assert.Equal("/run/user/1000/" + plain, Bridge.PipeNameFor("thomas", 0, false, true, "/run/user/1000", "/home/thomas"));
+        Assert.Equal("/home/thomas/.passwordkept/" + plain, Bridge.PipeNameFor("thomas", 0, false, true, null, "/home/thomas"));
+        Assert.Equal("/home/thomas/.passwordkept/" + plain, Bridge.PipeNameFor("thomas", 0, false, true, "", "/home/thomas"));
+        Assert.Equal(plain, Bridge.PipeNameFor("thomas", 0, false, false, null, "/Users/thomas"));
+    }
+
+    [Fact]
+    public async Task A_socket_given_as_a_path_gets_a_folder_only_the_user_opens()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        // Short: a socket path has room for about 100 characters.
+        var folder = Path.Combine("/tmp", "pk" + Guid.NewGuid().ToString("N")[..8], "run");
+        var pipeName = Path.Combine(folder, "s");
+        try
+        {
+            using var server = new BridgeServer(line => Task.FromResult<string?>("{\"echo\":" + line + "}"), pipeName);
+            server.Start();
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
+            await Task.Delay(300);
+            var toHost = new MemoryStream();
+            NativeMessaging.Write(toHost, Encoding.UTF8.GetBytes("{\"action\":\"uno\"}"));
+            toHost.Position = 0;
+            var fromHost = new MemoryStream();
+            await Task.Run(() => NativeHost.Run(new SlowStream(toHost, holdOpenMs: 800), fromHost, pipeName));
+            fromHost.Position = 0;
+            var answer = NativeMessaging.Read(fromHost);
+            Assert.NotNull(answer);
+            Assert.Equal("{\"echo\":{\"action\":\"uno\"}}", Encoding.UTF8.GetString(answer));
+        }
+        finally { try { Directory.Delete(Path.GetDirectoryName(folder)!, true); } catch (IOException) { } }
     }
 
     [Fact]

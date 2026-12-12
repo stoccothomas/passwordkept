@@ -4,6 +4,7 @@
 
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -26,12 +27,22 @@ public static class Ui
     }
     private static CancellationTokenSource? _clipboardTimer;
     private static string? _copied;
+    private static Task? _clearing;
+
+    private static readonly IReadOnlyList<(DataFormat<byte[]> Format, byte[] Data)> SecretMarks =
+        Vault.Core.Security.ClipboardPrivacy.Marks(Vault.Core.Security.ClipboardPrivacy.Current)
+            .Select(m => (DataFormat.CreateBytesPlatformFormat(m.Format), m.Data)).ToList();
 
     /// <summary>Copies a value. A secret is removed from the clipboard after the seconds set, if it is still there.</summary>
     public static async Task CopyAsync(string text, bool secret, int clearAfterSeconds)
     {
         if (TopLevel?.Clipboard is not { } clipboard) return;
-        try { await clipboard.SetTextAsync(text); } catch (Exception) { return; }
+        try
+        {
+            if (secret) await clipboard.SetDataAsync(SecretData(text));
+            else await clipboard.SetTextAsync(text);
+        }
+        catch (Exception) { return; }
         _clipboardTimer?.Cancel();
         if (!secret || clearAfterSeconds <= 0) return;
         _copied = text;
@@ -42,8 +53,31 @@ public static class Ui
         }, TaskScheduler.Default);
     }
 
+    /// <summary>
+    /// The text with the marks that keep it out of the clipboard history and off other devices
+    /// (Windows, macOS clipboard managers, KDE): see <see cref="Vault.Core.Security.ClipboardPrivacy"/>.
+    /// </summary>
+    private static DataTransfer SecretData(string text)
+    {
+        var item = new DataTransferItem();
+        item.SetText(text);
+        foreach (var (format, data) in SecretMarks) item.Set(format, data);
+        var transfer = new DataTransfer();
+        transfer.Add(item);
+        return transfer;
+    }
+
+    /// <summary>True while a copied secret may still be on the clipboard.</summary>
+    public static bool HoldsSecret => _copied is not null || _clearing is { IsCompleted: false };
+
     /// <summary>Clears the clipboard only if it still holds what we put there: never what the user copied since.</summary>
-    public static async Task ClearIfOursAsync()
+    public static Task ClearIfOursAsync()
+    {
+        if (_clearing is { IsCompleted: false } running) return running;
+        return _clearing = ClearNowAsync();
+    }
+
+    private static async Task ClearNowAsync()
     {
         if (TopLevel?.Clipboard is not { } clipboard || _copied is null) return;
         try
@@ -54,6 +88,10 @@ public static class Ui
         catch (Exception) { }
         _copied = null;
     }
+
+    /// <summary>At the program's end: the secret taken off the clipboard, waiting one second at most.</summary>
+    public static Task<bool> ClearBeforeExitAsync() =>
+        Vault.Core.Security.ClipboardPrivacy.WaitAtMostAsync(ClearIfOursAsync(), TimeSpan.FromSeconds(1));
 
     public static void OpenUrl(string url)
     {

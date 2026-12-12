@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Vault.Core.IO;
 using Vault.Core.Model;
 
 namespace Vault.Core.Import;
@@ -46,9 +47,12 @@ public static class OnePasswordOpVault
         }
     }
 
-    public static List<ImportedItem> Read(string path, string password, string generatedFolderName)
+    /// <summary>The most the files of a vault may give together once uncompressed.</summary>
+    public const long MaxBytes = 256L * 1024 * 1024;
+
+    public static List<ImportedItem> Read(string path, string password, string generatedFolderName, long maxBytes = MaxBytes)
     {
-        var files = LoadFiles(path);
+        var files = LoadFiles(path, maxBytes);
         var profile = Object(files.Profile);
         var salt = Bytes(profile, "salt");
         var iterations = profile["iterations"]?.GetValue<int>() ?? 0;
@@ -167,15 +171,26 @@ public static class OnePasswordOpVault
 
     private sealed record VaultFiles(string Profile, string? Folders, List<string> Bands);
 
-    private static VaultFiles LoadFiles(string path)
+    private static VaultFiles LoadFiles(string path, long maxBytes)
     {
+        // One allowance for all the files together, counted on the bytes really read.
+        var left = maxBytes;
+        string ReadText(Stream s)
+        {
+            using var limited = new LimitedReadStream(s, left, "The 1Password vault");
+            using var reader = new StreamReader(limited, Encoding.UTF8);
+            try { return reader.ReadToEnd(); }
+            catch (InvalidDataException e) when (LimitedReadStream.IsTooLarge(e)) { throw LimitedReadStream.TooLarge("The 1Password vault", maxBytes); }
+            finally { left -= limited.BytesRead; }
+        }
+
         if (Directory.Exists(path))
         {
             var profile = FindProfileInFolder(path) ?? throw new InvalidDataException("Not a 1Password vault (profile.js)");
-            return FromFolder(Path.GetDirectoryName(profile)!);
+            return FromFolder(Path.GetDirectoryName(profile)!, ReadText);
         }
         if (Path.GetFileName(path).Equals("profile.js", StringComparison.OrdinalIgnoreCase))
-            return FromFolder(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            return FromFolder(Path.GetDirectoryName(Path.GetFullPath(path))!, ReadText);
 
         ZipArchive zip;
         try { zip = ZipFile.OpenRead(path); }
@@ -184,11 +199,7 @@ public static class OnePasswordOpVault
         {
             var profile = FindProfileInZip(zip) ?? throw new InvalidDataException("Not a 1Password vault (profile.js)");
             var prefix = profile.FullName[..^"profile.js".Length];
-            string ReadEntry(ZipArchiveEntry e)
-            {
-                using var reader = new StreamReader(e.Open(), Encoding.UTF8);
-                return reader.ReadToEnd();
-            }
+            string ReadEntry(ZipArchiveEntry e) => ReadText(e.Open());
             var inFolder = zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal)
                                                   && !e.FullName[prefix.Length..].Contains('/')).ToList();
             var folders = inFolder.FirstOrDefault(e => e.Name.Equals("folders.js", StringComparison.OrdinalIgnoreCase));
@@ -197,13 +208,13 @@ public static class OnePasswordOpVault
         }
     }
 
-    private static VaultFiles FromFolder(string folder)
+    private static VaultFiles FromFolder(string folder, Func<Stream, string> read)
     {
         var folders = Path.Combine(folder, "folders.js");
-        return new VaultFiles(File.ReadAllText(Path.Combine(folder, "profile.js")),
-            File.Exists(folders) ? File.ReadAllText(folders) : null,
+        return new VaultFiles(read(File.OpenRead(Path.Combine(folder, "profile.js"))),
+            File.Exists(folders) ? read(File.OpenRead(folders)) : null,
             Directory.EnumerateFiles(folder).Where(f => IsBand(Path.GetFileName(f))).Order(StringComparer.Ordinal)
-                .Select(File.ReadAllText).ToList());
+                .Select(f => read(File.OpenRead(f))).ToList());
     }
 
     private static bool IsBand(string name) =>

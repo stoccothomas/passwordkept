@@ -23,6 +23,8 @@ public partial class App : Application
             e.Handled = true;
         };
         TaskScheduler.UnobservedTaskException += (_, e) => { Services.ErrorLog.Write(e.Exception); e.SetObserved(); };
+        // The list of where sites end, as downloaded last time: the copy inside the program may be months older.
+        Vault.Core.Browser.PublicSuffix.LoadSaved(Services.AppSettings.Directory);
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             desktop.MainWindow = new MainWindow { DataContext = new ShellViewModel() };
         base.OnFrameworkInitializationCompleted();

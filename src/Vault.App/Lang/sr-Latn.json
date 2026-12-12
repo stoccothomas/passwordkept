@@ -485,5 +485,10 @@
   "Ssh_ReplaceConfirm": "Već postoji privatni ključ. Novi ključ ga zamenjuje u ovoj stavci.",
   "Ssh_Replace": "Napravi novi",
   "Kind_Filter": "Prikaži samo jednu vrstu",
-  "Field_ItemName": "NAZIV STAVKE"
+  "Field_ItemName": "NAZIV STAVKE",
+  "Import_TooLarge": "Kada se raspakuje, fajl je prevelik za uvoz. Proveri da li si izabrao pravi fajl.",
+  "Unlock_TooLarge": "Kada se raspakuje, arhiva je veća od 1 GB: Passwordkept je ne otvara. Možda je oštećena ili namerno napravljena.",
+  "Link_NameTaken": "Već postoji pregledač povezan pod ovim imenom. Izaberi drugo.",
+  "Link_Replaced": "Drugi pregledač je zatražio povezivanje i njegov zahtev je zamenio prethodni. Ako to nisi ti tražio, odbij.",
+  "Browser_CompanyItem": "Pregledač je hteo da promeni lozinku stavke firme. Radi bezbednosti nije promenjena: ako treba, promeni je ovde u Passwordkept-u."
 }

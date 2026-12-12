@@ -17,9 +17,44 @@ namespace Vault.Core.Browser;
 /// </summary>
 public static class Bridge
 {
-    /// <summary>One pipe per user of the computer.</summary>
-    public static string PipeName { get; } =
-        "passwordkept-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName.ToLowerInvariant())))[..16].ToLowerInvariant();
+    /// <summary>
+    /// One pipe per user of the computer, and on Windows per session: two people signed in at once on the same
+    /// machine (or the same person twice, through Remote Desktop) each reach their own Passwordkept.
+    /// On Linux the socket is in the user's own runtime folder rather than in the shared /tmp.
+    /// </summary>
+    public static string PipeName { get; } = PipeNameFor(
+        Environment.UserName, System.Diagnostics.Process.GetCurrentProcess().SessionId,
+        OperatingSystem.IsWindows(), OperatingSystem.IsLinux(),
+        Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    /// <summary>
+    /// The pipe's name as both ends compute it. On Windows a plain name with the session in it; on Linux a full
+    /// path in <paramref name="runtimeDir"/>, or without one in a folder of the home only the user can open;
+    /// on macOS a plain name: .NET puts it in the user's own temporary folder.
+    /// </summary>
+    public static string PipeNameFor(string user, int sessionId, bool windows, bool linux, string? runtimeDir, string home)
+    {
+        var name = "passwordkept-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(user.ToLowerInvariant())))[..16].ToLowerInvariant();
+        if (windows) return name + "-" + sessionId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!linux) return name;
+        if (runtimeDir is { Length: > 0 } && Path.IsPathRooted(runtimeDir)) return Path.Combine(runtimeDir, name);
+        return Path.Combine(home, ".passwordkept", name);
+    }
+
+    /// <summary>
+    /// The folder of a socket given as a full path: made if missing, and readable by the user only, also when
+    /// someone made it before with wider rights.
+    /// </summary>
+    internal static void PrepareFolder(string pipeName)
+    {
+        if (OperatingSystem.IsWindows() || !Path.IsPathRooted(pipeName)) return;
+        var folder = Path.GetDirectoryName(pipeName)!;
+        const UnixFileMode Private = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        // The runtime folder already belongs to the user alone (the system makes it so): left as it is.
+        if (Directory.Exists(folder) && folder == Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR")) return;
+        Directory.CreateDirectory(folder, Private);
+        File.SetUnixFileMode(folder, Private);
+    }
 
     internal const int MaxLine = 1024 * 1024;
 
@@ -53,7 +88,12 @@ public sealed class BridgeServer : IDisposable
         _pipeName = pipeName ?? Bridge.PipeName;
     }
 
-    public void Start() => _ = Task.Run(() => AcceptAsync(_stop.Token));
+    public void Start()
+    {
+        try { Bridge.PrepareFolder(_pipeName); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        _ = Task.Run(() => AcceptAsync(_stop.Token));
+    }
 
     private async Task AcceptAsync(CancellationToken ct)
     {

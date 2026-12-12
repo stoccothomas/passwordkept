@@ -415,6 +415,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             catch (Vault.Core.Kdbx.InvalidKeyException) { ImportMessage = Loc.Instance["Unlock_WrongKey"]; return false; }
             catch (NotSupportedException e) { ImportMessage = UnlockViewModel.OpenErrorText(e); return false; }
             catch (System.Security.Cryptography.CryptographicException) { ImportMessage = Loc.Instance["Import_Damaged"]; return false; }
+            catch (InvalidDataException e) when (Vault.Core.IO.LimitedReadStream.IsTooLarge(e)) { ImportMessage = Loc.Instance["Import_TooLarge"]; return false; }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Not a file of that program, damaged, a key file that is not one: never a message left running.

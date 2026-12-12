@@ -501,5 +501,10 @@
   "Ssh_ReplaceConfirm": "There is a private key already. A new one replaces it in this item.",
   "Ssh_Replace": "Generate a new one",
   "Kind_Filter": "Show one kind only",
-  "Field_ItemName": "ITEM NAME"
+  "Field_ItemName": "ITEM NAME",
+  "Import_TooLarge": "Once uncompressed, the file is too large to import. Check that you chose the right file.",
+  "Unlock_TooLarge": "Once uncompressed, the archive is larger than 1 GB: Passwordkept does not open it. It may be damaged or made on purpose.",
+  "Link_NameTaken": "A browser is already linked with this name. Choose another one.",
+  "Link_Replaced": "Another browser asked to link and its request replaced the earlier one. If you did not ask for it, refuse.",
+  "Browser_CompanyItem": "The browser wanted to change the password of a company item. To be safe it was not changed: if needed, change it here in Passwordkept."
 }
