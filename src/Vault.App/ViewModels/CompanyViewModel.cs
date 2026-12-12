@@ -70,6 +70,17 @@ public sealed partial class MemberRow : ObservableObject
     public string ExitListName => Loc.Instance.Format("Exit_OpenFor", Title);
     [RelayCommand] private Task ExitListAsync() => _owner.OpenExitListAsync(Member.Id, Title);
     [RelayCommand] private Task<bool> ConfirmAsync() => _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member), "Company_Confirmed");
+
+    /// <summary>Confirmed, has keys to receive, but their keys were never checked with this administrator (or changed since).</summary>
+    public bool AwaitsCheck => _owner.Org is { } org && _owner.Admin.AwaitsCheck(org, Member);
+
+    /// <summary>The keys handed over only after the fingerprint was checked with the person, asked once more here.</summary>
+    [RelayCommand]
+    private async Task HandOverAsync()
+    {
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_HandOverAsk", Title, Member.Fingerprint ?? ""), Loc.Instance["Company_HandOver"])) return;
+        await _owner.RunAsync(a => a.HandOverKeysAsync(_owner.Org!, Member), "Company_HandedOver");
+    }
     // The role is changed only between user and administrator: an owner or a manager (set by a Bitwarden app) keeps theirs.
     private int Role => IsAdmin ? (Member.Type is 0 or 1 ? Member.Type : 1) : (Member.Type == 3 ? 3 : 2);
     [RelayCommand] private Task<bool> SaveAsync() => _owner.RunAsync(a => a.UpdateMemberAsync(_owner.Org!, Member, Role, CompanyViewModel.Access(Picks)), "Company_Saved");
@@ -205,7 +216,8 @@ public sealed partial class CompanyViewModel : ObservableObject
         Main = main;
         _focus = focusCollection;
         _server = server;
-        _admin = new ServerAdmin(server.Account);
+        // The member keys checked with the person are remembered on this computer: only those get keys by themselves.
+        _admin = new ServerAdmin(server.Account, new MemberKeyPins(main.Shell.Settings.MemberKeyPins, main.Shell.Settings.Save));
         _ = OpenAsync();
     }
 
@@ -219,6 +231,13 @@ public sealed partial class CompanyViewModel : ObservableObject
             $"{o.Id}:{o.Status}:{o.Type}:{o.Key is not null}:{o.LimitCollectionCreation}:{o.AdminSeesAll}:{o.RecoveryPolicy}:{o.RecoverySeed is not null}")));
 
     internal Guid MyUserId => _server.Account.UserId;
+    internal ServerAdmin Admin => _admin;
+
+    /// <summary>The fingerprint of the organization's recovery key: members check it with an administrator before joining.</summary>
+    public string? RecoveryFingerprintText => Org is { IsAdmin: true, RecoveryPolicy: 1 or 2, RecoveryPublicKey: { } k }
+        ? Loc.Instance.Format("Recovery_AdminFingerprint", ServerAccount.Fingerprint(k)) : null;
+    /// <summary>Members whose keys wait to be checked: said above the list.</summary>
+    public bool HasAwaitingCheck => Members.Any(m => m.AwaitsCheck);
 
     // Account recovery (owners and administrators): off, each member chooses, everybody.
     public IReadOnlyList<string> RecoveryChoices { get; } =
@@ -334,9 +353,13 @@ public sealed partial class CompanyViewModel : ObservableObject
     public string OrgName => Org?.Name ?? "";
     public string KeysText => Loc.Instance[_server.Account.BitwardenApps ? "Company_KeysMixed" : "Company_KeysPq"];
     public string MemberText => Loc.Instance.Format(CanCreateCollection ? "Company_MemberTextCreate" : "Company_MemberText", OrgName);
-    /// <summary>This user's fingerprint: read to the administrator who confirms.</summary>
-    /// <summary>Only for who waits to be confirmed: the administrator reads it before confirming.</summary>
-    public string? MyFingerprint => _server.Account.PqPublicKey is { } k && !IsOwner && Org is null ? Loc.Instance.Format("Company_YourFingerprint", ServerAccount.Fingerprint(k)) : null;
+    /// <summary>
+    /// This user's fingerprint, read to the administrator who confirms, and again before keys given later. It comes from
+    /// the keys derived on this computer, never the ones the server tells: both sides show the same only when the server
+    /// swapped nothing.
+    /// </summary>
+    public string? MyFingerprint => _server.Account.MyFingerprint is not { } f ? null
+        : Org is null ? Loc.Instance.Format("Company_YourFingerprint", f) : Loc.Instance.Format("Company_YourFingerprintLater", f);
 
     public ObservableCollection<MemberRow> Members { get; } = [];
     public ObservableCollection<FormerRow> FormerMembers { get; } = [];
@@ -406,9 +429,10 @@ public sealed partial class CompanyViewModel : ObservableObject
             if (_focus is { } wanted) FocusCollection(wanted);
             if (IsAdmin)
             {
-                // Members confirmed before they had a post-quantum key get it now.
+                // Members confirmed before they had a post-quantum key get it now, when that key was checked with them;
+                // the others are shown with their fingerprint, waiting for the check.
                 if (await _admin.CompletePqKeysAsync(Org!) > 0) Message = Loc.Instance["Company_PqCompleted"];
-                // Owners and administrators without the key of account recovery get it from this one.
+                // Owners and administrators without the key of account recovery get it from this one (checked keys only).
                 await _admin.CompleteRecoveryKeysAsync(Org!);
                 // Rights are given only on the collections this administrator manages; the others stay as they are.
                 var manageable = cols.Where(c => c.Manage).ToList();
@@ -446,6 +470,7 @@ public sealed partial class CompanyViewModel : ObservableObject
             Message = Loc.Instance[doneText];
             ok = true;
         }
+        catch (MemberKeysChangedException) { Message = Loc.Instance["Company_MemberKeysChanged"]; }
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException or InvalidOperationException or ServerSaveException)
         {
             Message = Loc.Instance.Format("Company_Failed", e.Message);

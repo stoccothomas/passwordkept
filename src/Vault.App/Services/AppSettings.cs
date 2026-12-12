@@ -44,6 +44,11 @@ public sealed class AppSettings
     public List<string> TenantDomains { get; set; } = [];
     /// <summary>The keys of each organization seen on this computer ("server|e-mail|organization" → fingerprints): see UnlockViewModel.KeyPins.</summary>
     public Dictionary<string, string> OrgKeyPins { get; set; } = [];
+    /// <summary>
+    /// The member keys an administrator checked with the person ("server|administrator e-mail|organization|member user" →
+    /// fingerprint): keys are handed over by themselves only to these, see Vault.Core.Server.MemberKeyPins.
+    /// </summary>
+    public Dictionary<string, string> MemberKeyPins { get; set; } = [];
 
     public string EnsureDeviceId()
     {

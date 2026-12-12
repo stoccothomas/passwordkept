@@ -1371,7 +1371,9 @@ public sealed partial class MainViewModel : ViewModelBase
             if (settings.RecoveryAsked.Contains(key)) continue;
             settings.RecoveryAsked.Add(key);
             settings.Save();
-            if (!await AskAsync(Loc.Instance.Format("Recovery_Offer", org.Name), Loc.Instance["Recovery_Join"])) continue;
+            // The fingerprint of the recovery key here too: the user key goes to whoever holds that key.
+            if (!await AskAsync(Loc.Instance.Format("Recovery_Offer", org.Name) + "\n\n" + Loc.Instance.Format("Recovery_CheckFingerprint", ServerAccount.Fingerprint(org.RecoveryPublicKey!)),
+                    Loc.Instance["Recovery_Join"])) continue;
             try { await account.SetRecoveryAsync(org, true); }
             catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException) { }
         }

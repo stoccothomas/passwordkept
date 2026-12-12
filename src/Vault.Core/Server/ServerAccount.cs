@@ -58,7 +58,19 @@ public sealed class ServerAccount : IDisposable
     public SymmetricKey UserKey { get; }
     internal byte[]? RsaPrivateKey { get; private set; }
     internal byte[]? PqSeed { get; private set; }
+    /// <summary>Our own post-quantum public key, derived here from the private seed: never the one the server tells.</summary>
     public byte[]? PqPublicKey { get; private set; }
+    /// <summary>Our own RSA public key (SPKI), derived here from the private key: never the one the server tells.</summary>
+    public byte[]? RsaPublicKey => RsaPrivateKey is { } k ? BwCrypto.RsaPublicKey(k) : null;
+    /// <summary>The fingerprint of this account's keys (<see cref="MemberFingerprint"/>), from the keys derived here.</summary>
+    public string? MyFingerprint => MemberFingerprint(PqPublicKey, RsaPublicKey);
+
+    /// <summary>
+    /// The text of the refusal when the server tells a public key of this account other than the one its private key
+    /// makes: the program sets it in the person's language.
+    /// </summary>
+    public static Func<string> OwnKeysChangedText { get; set; } = () =>
+        "The server gives this account a public key that is not its own. Passwordkept does not go on: it could be a fake or tampered server.";
     /// <summary>Whether the server lets the Bitwarden apps in (then RSA copies of the organization key exist).</summary>
     public bool BitwardenApps { get; private set; }
     /// <summary>Whether the client may say a newer version is out; off when the administrator updates the clients.</summary>
@@ -308,10 +320,19 @@ public sealed class ServerAccount : IDisposable
     {
         UserId = Guid.Parse(profile["id"]!.ToString());
         Name = profile["name"]?.ToString() is { Length: > 0 } name ? name : null;
-        if (profile["pqPrivateKey"]?.ToString() is { Length: > 0 } pq && profile["pqPublicKey"]?.ToString() is { Length: > 0 } pqPub)
+        if (profile["pqPrivateKey"]?.ToString() is { Length: > 0 } pq)
         {
-            PqSeed = BwCrypto.Decrypt(pq, UserKey);
-            PqPublicKey = Convert.FromBase64String(pqPub);
+            // The public key is derived from our own seed: a server telling another one (its own, to read what the
+            // others seal for us, or what we seal for ourselves) is caught here and nothing goes on.
+            var seed = BwCrypto.Decrypt(pq, UserKey);
+            var pub = PqCrypto.PublicKeyOf(seed);
+            if (profile["pqPublicKey"]?.ToString() is { Length: > 0 } told && !SameKey(told, pub))
+            {
+                CryptographicOperations.ZeroMemory(seed);
+                throw new ServerVault.KeysChangedException(OwnKeysChangedText());
+            }
+            PqSeed = seed;
+            PqPublicKey = pub;
         }
         else if (PqSeed is null && !IsOffline)
         {
@@ -359,6 +380,12 @@ public sealed class ServerAccount : IDisposable
         // An organization whose rule enrolls everybody is NOT joined here: the user key would go to whoever holds the
         // recovery key, and a server could make up such an organization. The program asks (RecoveryRequired), showing
         // the fingerprint of the recovery key to check with the administrator.
+    }
+
+    private static bool SameKey(string base64, byte[] key)
+    {
+        try { return CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(base64), key); }
+        catch (FormatException) { return false; }
     }
 
     /// <summary>
@@ -437,13 +464,30 @@ public sealed class ServerAccount : IDisposable
     }
 
     /// <summary>
-    /// A short fingerprint of a post-quantum public key ("4F2A-9C1B-…"): the administrator and the member read it to
-    /// each other before a confirmation, so that a server that swapped the key is found out.
+    /// A short fingerprint of a post-quantum public key ("4F2A-9C1B-…", five groups): the recovery key of an organization,
+    /// read to each other by the member and the administrator before joining, so that a server that swapped it is found out.
     /// </summary>
     public static string Fingerprint(byte[] pqPublicKey)
     {
         var h = Convert.ToHexString(SHA256.HashData(pqPublicKey))[..20];
         return string.Join("-", Enumerable.Range(0, 5).Select(i => h.Substring(i * 4, 4)));
+    }
+
+    /// <summary>
+    /// The fingerprint of a member's keys, the post-quantum one and the RSA one together ("4F2A-9C1B-…", six groups):
+    /// the administrator and the member read it to each other before a confirmation. Both keys are in it, so a server
+    /// that swaps either one is found out; null when there is no key at all.
+    /// </summary>
+    public static string? MemberFingerprint(byte[]? pqPublicKey, byte[]? rsaPublicKey)
+    {
+        if (pqPublicKey is null && rsaPublicKey is null) return null;
+        pqPublicKey ??= [];
+        rsaPublicKey ??= [];
+        var len = new byte[8];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(len, pqPublicKey.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(len.AsSpan(4), rsaPublicKey.Length);
+        var h = Convert.ToHexString(SHA256.HashData([.. "passwordkept member keys v2"u8, .. len, .. pqPublicKey, .. rsaPublicKey]))[..24];
+        return string.Join("-", Enumerable.Range(0, 6).Select(i => h.Substring(i * 4, 4)));
     }
 
     /// <summary>The organization keys of <paramref name="org"/> sealed with ML-KEM for the owner of <paramref name="pqPublicKey"/>.</summary>

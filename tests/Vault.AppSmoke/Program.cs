@@ -700,7 +700,7 @@ else
         su.InviteCode = "AAAA-BBBB-CCCC";
         su.UnlockCommand.Execute(null);
         WaitFor(() => !su.IsBusy && su.Error is not null, 3000);
-        Check(su.Error == Loc.Instance["Server_WrongInviteCode"] && shell.CurrentPage == su, "a wrong invitation code is told in plain words: " + su.Error);
+        Check(su.Error == Loc.Instance["Server_InvitationRefused"] && shell.CurrentPage == su, "a wrong invitation code gets the one answer of every refused sign-up: " + su.Error);
         su.InviteCode = annaCode.ToLowerInvariant();
         Shot("20-server-nuovo-account");
         su.UnlockCommand.Execute(null);

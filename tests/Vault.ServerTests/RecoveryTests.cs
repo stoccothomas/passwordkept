@@ -17,6 +17,9 @@ public sealed class RecoveryTests : IDisposable
     private const string Temp = "Temporanea scelta dal titolare 2026!";
     private const string Fresh = "La mia nuova password principale 2026!";
     public void Dispose() => _server.Dispose();
+    // The member keys checked at the confirmations, as the program keeps them on the computer.
+    private readonly MemberKeyPins _pins = new(new Dictionary<string, string>());
+    private ServerAdmin Admin(ServerAccount a) => new(a, _pins);
 
     private async Task<ServerAccount> Account(string email, bool register = true, string password = Pw)
     {
@@ -38,7 +41,7 @@ public sealed class RecoveryTests : IDisposable
     private async Task<(ServerAccount Owner, OrgInfo Org, Dictionary<string, ServerAccount> Members)> Company(params (string Email, int Type)[] members)
     {
         var owner = await Account("titolare@esempio.it");
-        var admin = new ServerAdmin(owner);
+        var admin = Admin(owner);
         await admin.CreateOrganizationAsync("Azienda", "Condivise");
         await Open(owner);
         var org = owner.Orgs.Values.Single();
@@ -63,7 +66,7 @@ public sealed class RecoveryTests : IDisposable
     public async Task Optional_recovery_member_enrolls_admin_recovers_member_chooses_a_new_password()
     {
         var (owner, org, members) = await Company(("marco@esempio.it", 2));
-        await new ServerAdmin(owner).SetRecoveryPolicyAsync(org, 1);
+        await Admin(owner).SetRecoveryPolicyAsync(org, 1);
 
         var marco = await Account("marco@esempio.it", register: false);
         var marcoOrg = marco.Orgs.Values.Single();
@@ -77,9 +80,9 @@ public sealed class RecoveryTests : IDisposable
         vault.Database.Save();
 
         var orgNow = await Reload(owner);
-        var target = (await new ServerAdmin(owner).MembersAsync(orgNow)).Single(m => m.Email == "marco@esempio.it");
+        var target = (await Admin(owner).MembersAsync(orgNow)).Single(m => m.Email == "marco@esempio.it");
         Assert.True(target.RecoveryEnrolled);
-        await new ServerAdmin(owner).RecoverAsync(orgNow, target, Temp);
+        await Admin(owner).RecoverAsync(orgNow, target, Temp);
 
         // His open sessions end; the old password no longer works.
         await Assert.ThrowsAsync<ServerRefusedException>(() => marco.Api.GetAsync("api/accounts/profile"));
@@ -104,7 +107,7 @@ public sealed class RecoveryTests : IDisposable
     public async Task Required_recovery_is_asked_never_joined_silently_and_cannot_be_left()
     {
         var (owner, org, _) = await Company(("anna@esempio.it", 2));
-        await new ServerAdmin(owner).SetRecoveryPolicyAsync(org, 2);
+        await Admin(owner).SetRecoveryPolicyAsync(org, 2);
         var anna = await Account("anna@esempio.it", register: false);
         // Not joined by itself (a server could make up the rule): the program asks, with the key's fingerprint.
         Assert.False(anna.Orgs.Values.Single().RecoveryEnrolled);
@@ -115,7 +118,7 @@ public sealed class RecoveryTests : IDisposable
         await Assert.ThrowsAsync<ServerRefusedException>(() => anna.SetRecoveryAsync(annaOrg, false));
         Assert.Empty((await Account("anna@esempio.it", register: false)).RecoveryRequired);   // asked until joined
         // With the rule back to "each chooses", leaving is allowed.
-        await new ServerAdmin(owner).SetRecoveryPolicyAsync(await Reload(owner), 1);
+        await Admin(owner).SetRecoveryPolicyAsync(await Reload(owner), 1);
         var later = await Account("anna@esempio.it", register: false);
         await later.SetRecoveryAsync(later.Orgs.Values.Single(), false);
         Assert.False((await Account("anna@esempio.it", register: false)).Orgs.Values.Single().RecoveryEnrolled);
@@ -125,7 +128,7 @@ public sealed class RecoveryTests : IDisposable
     public async Task Owners_are_recovered_only_by_owners_nobody_recovers_themselves_and_who_is_not_enrolled_is_refused()
     {
         var (owner, org, members) = await Company(("admin@esempio.it", 1), ("luca@esempio.it", 2));
-        await new ServerAdmin(owner).SetRecoveryPolicyAsync(org, 2);
+        await Admin(owner).SetRecoveryPolicyAsync(org, 2);
         // The other administrator received the recovery key when the owner turned the rule on.
         var adminAcc = await Join(await Account("admin@esempio.it", register: false));
         var adminOrg = adminAcc.Orgs.Values.Single();
@@ -133,28 +136,28 @@ public sealed class RecoveryTests : IDisposable
         Assert.Null(_server.Db(db => db.OrgUsers.Single(o => o.Email == "luca@esempio.it").RecoveryKey));   // never to plain members
 
         await Join(await Account("titolare@esempio.it", register: false));   // the owner joins too (required, asked)
-        var list = await new ServerAdmin(adminAcc).MembersAsync(adminOrg);
+        var list = await Admin(adminAcc).MembersAsync(adminOrg);
         var ownerMember = list.Single(m => m.Email == "titolare@esempio.it");
         var self = list.Single(m => m.Email == "admin@esempio.it");
         Assert.True(ownerMember.RecoveryEnrolled);
-        await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(adminAcc).RecoverAsync(adminOrg, ownerMember, Temp));
-        await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(adminAcc).RecoverAsync(adminOrg, self, Temp));
+        await Assert.ThrowsAsync<ServerRefusedException>(() => Admin(adminAcc).RecoverAsync(adminOrg, ownerMember, Temp));
+        await Assert.ThrowsAsync<ServerRefusedException>(() => Admin(adminAcc).RecoverAsync(adminOrg, self, Temp));
 
         // Luca has not signed in since the rule: not enrolled yet.
         var luca = list.Single(m => m.Email == "luca@esempio.it");
         Assert.False(luca.RecoveryEnrolled);
-        await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(adminAcc).RecoverAsync(adminOrg, luca, Temp));
+        await Assert.ThrowsAsync<ServerRefusedException>(() => Admin(adminAcc).RecoverAsync(adminOrg, luca, Temp));
 
         // An administrator who becomes a plain member loses the recovery key.
         var ownerOrg = await Reload(owner);
-        var adminMember = (await new ServerAdmin(owner).MembersAsync(ownerOrg)).Single(m => m.Email == "admin@esempio.it");
-        await new ServerAdmin(owner).UpdateMemberAsync(ownerOrg, adminMember, 2, []);
+        var adminMember = (await Admin(owner).MembersAsync(ownerOrg)).Single(m => m.Email == "admin@esempio.it");
+        await Admin(owner).UpdateMemberAsync(ownerOrg, adminMember, 2, []);
         Assert.Null(_server.Db(db => db.OrgUsers.Single(o => o.Email == "admin@esempio.it").RecoveryKey));
         Assert.Null((await Account("admin@esempio.it", register: false)).Orgs.Values.Single().RecoverySeed);
         // Made an administrator again: the owner's Passwordkept hands the key over once more.
-        await new ServerAdmin(owner).UpdateMemberAsync(ownerOrg, adminMember, 1, []);
-        Assert.Equal(1, await new ServerAdmin(owner).CompleteRecoveryKeysAsync(ownerOrg));
-        Assert.Equal(0, await new ServerAdmin(owner).CompleteRecoveryKeysAsync(ownerOrg));
+        await Admin(owner).UpdateMemberAsync(ownerOrg, adminMember, 1, []);
+        Assert.Equal(1, await Admin(owner).CompleteRecoveryKeysAsync(ownerOrg));
+        Assert.Equal(0, await Admin(owner).CompleteRecoveryKeysAsync(ownerOrg));
         Assert.NotNull((await Account("admin@esempio.it", register: false)).Orgs.Values.Single().RecoverySeed);
     }
 
@@ -162,7 +165,7 @@ public sealed class RecoveryTests : IDisposable
     public async Task A_recovery_key_swapped_by_the_server_is_not_used()
     {
         var (owner, org, _) = await Company(("anna@esempio.it", 2));
-        await new ServerAdmin(owner).SetRecoveryPolicyAsync(org, 2);
+        await Admin(owner).SetRecoveryPolicyAsync(org, 2);
         // The server puts a key of its own in place of the organization's: the check sealed with the organization key fails.
         var (pub, _) = PqCrypto.NewKeyPair();
         _server.Db(db => { db.Organizations.Single().RecoveryPublicKey = Convert.ToBase64String(pub); return db.SaveChanges(); });
@@ -176,10 +179,10 @@ public sealed class RecoveryTests : IDisposable
     public async Task Recovery_is_done_only_from_Passwordkept_and_the_Bitwarden_apps_replace_the_temporary_password()
     {
         var (owner, org, _) = await Company(("bw@esempio.it", 2));
-        await new ServerAdmin(owner).SetRecoveryPolicyAsync(org, 2);
+        await Admin(owner).SetRecoveryPolicyAsync(org, 2);
         await Join(await Account("bw@esempio.it", register: false));
-        var target = (await new ServerAdmin(owner).MembersAsync(await Reload(owner))).Single(m => m.Email == "bw@esempio.it");
-        await new ServerAdmin(owner).RecoverAsync(await Reload(owner), target, Temp);
+        var target = (await Admin(owner).MembersAsync(await Reload(owner))).Single(m => m.Email == "bw@esempio.it");
+        await Admin(owner).RecoverAsync(await Reload(owner), target, Temp);
 
         // A Bitwarden app signs in with the temporary password, is told to change it, and does.
         var app = new Client(_server.CreateClient(), "bw@esempio.it", Temp);
@@ -218,7 +221,7 @@ public sealed class RecoveryTests : IDisposable
         vault.Database.Root.AddEntry("Solo mio", "ex", "personale", "https://esempio.it", "");
         vault.Database.Save();
         var shared = await Open(owner);
-        var colId = (await new ServerAdmin(owner).CollectionsAsync(org)).Single().Id;
+        var colId = (await Admin(owner).CollectionsAsync(org)).Single().Id;
         Assert.True(_server.Db(db => db.Ciphers.Any(c => c.UserId != null)));
 
         var http = _server.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -251,7 +254,7 @@ public sealed class RecoveryTests : IDisposable
         await Assert.ThrowsAsync<ServerRefusedException>(() => ex.Api.GetAsync("api/accounts/profile"));
 
         // The address can be invited again and make a new account.
-        await new ServerAdmin(owner).InviteAsync(await Reload(owner), ["ex@esempio.it"], 2, []);
+        await Admin(owner).InviteAsync(await Reload(owner), ["ex@esempio.it"], 2, []);
         var back = await Account("ex@esempio.it");
         Assert.Empty((await Open(back)).Database.Entries());
 
@@ -288,7 +291,7 @@ public sealed class RecoveryTests : IDisposable
         Assert.False(_server.Db(db => db.Users.Single(u => u.Email == "marco@esempio.it").ForcePasswordReset));
         var again = await Account("marco@esempio.it", register: false);
         Assert.Contains((await Open(again)).Database.Entries(), e => e is { Title: "Di prima", Password: "dati-di-prima" });
-        await new ServerAdmin(owner).SetRecoveryPolicyAsync(await Reload(owner), 1);
+        await Admin(owner).SetRecoveryPolicyAsync(await Reload(owner), 1);
         Assert.Equal(1, _server.Db(db => db.Organizations.Single().RecoveryPolicy));
     }
 

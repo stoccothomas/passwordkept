@@ -69,7 +69,7 @@ public static class Organizations
                 list.Add(new { id = ou.Id, userId = ou.UserId, email = ou.Email, name = u?.Name, status = (int)ou.Status, type = (int)ou.Type,
                     accessAll = ou.AccessAll, collections = cols, twoFactorEnabled = false, hasPqKey = ou.PqKey is not null,
                     resetPasswordEnrolled = ou.ResetPasswordKey is not null, hasRecoveryKey = ou.RecoveryKey is not null,
-                    pqPublicKey = u?.PqPublicKey, @object = "organizationUserUserDetails" });
+                    publicKey = u?.PublicKey, pqPublicKey = u?.PqPublicKey, @object = "organizationUserUserDetails" });
             }
             return Results.Json(new { data = list, @object = "list" }, Json.Options);
         }));

@@ -33,4 +33,32 @@ public class PqCryptoTests
         Assert.False(PqCrypto.IsSealed("pq1.AAAA~2.a|b|c"));
         Assert.False(PqCrypto.IsPublicKey(new byte[100]));
     }
+
+    [Fact]
+    public void Our_own_public_keys_are_derived_from_the_private_ones()
+    {
+        var (pub, seed) = PqCrypto.NewKeyPair();
+        Assert.Equal(pub, PqCrypto.PublicKeyOf(seed));
+        var (rsaPub, rsaPriv) = BwCrypto.NewKeyPair();
+        Assert.Equal(rsaPub, BwCrypto.RsaPublicKey(rsaPriv));
+    }
+
+    [Fact]
+    public void The_member_fingerprint_changes_with_either_key()
+    {
+        var (pq, _) = PqCrypto.NewKeyPair();
+        var (pq2, _) = PqCrypto.NewKeyPair();
+        var (rsa, _) = BwCrypto.NewKeyPair();
+        var (rsa2, _) = BwCrypto.NewKeyPair();
+        var f = Vault.Core.Server.ServerAccount.MemberFingerprint(pq, rsa)!;
+        Assert.Matches("^([0-9A-F]{4}-){5}[0-9A-F]{4}$", f);
+        Assert.Equal(f, Vault.Core.Server.ServerAccount.MemberFingerprint(pq, rsa));
+        Assert.NotEqual(f, Vault.Core.Server.ServerAccount.MemberFingerprint(pq2, rsa));
+        Assert.NotEqual(f, Vault.Core.Server.ServerAccount.MemberFingerprint(pq, rsa2));
+        Assert.NotEqual(f, Vault.Core.Server.ServerAccount.MemberFingerprint(pq, null));
+        Assert.NotEqual(Vault.Core.Server.ServerAccount.MemberFingerprint(pq, null), Vault.Core.Server.ServerAccount.MemberFingerprint(null, pq));
+        Assert.Null(Vault.Core.Server.ServerAccount.MemberFingerprint(null, null));
+        // Not the fingerprint of the recovery key: the two cannot be taken for each other.
+        Assert.NotEqual(Vault.Core.Server.ServerAccount.Fingerprint(pq), Vault.Core.Server.ServerAccount.MemberFingerprint(pq, null));
+    }
 }
