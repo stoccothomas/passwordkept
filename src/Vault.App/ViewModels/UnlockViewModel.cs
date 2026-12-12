@@ -378,6 +378,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         InvalidDataException d when d.Message.StartsWith("KeePass 1", StringComparison.Ordinal) => Loc.Instance["Unlock_Kdb1"],
         InvalidDataException { Message: "The file is truncated" } => Loc.Instance["Unlock_Truncated"],
         InvalidDataException d when d.Message.StartsWith("The key file", StringComparison.Ordinal) => Loc.Instance["Unlock_KeyFileDamaged"],
+        InvalidDataException d when Vault.Core.IO.LimitedReadStream.IsTooLarge(d) => Loc.Instance["Unlock_TooLarge"],
         InvalidDataException or System.Xml.XmlException => Loc.Instance["Unlock_Damaged"],
         _ => Loc.Instance.Format("Unlock_CannotRead", e.Message), // the system's own message, already in its language
     };

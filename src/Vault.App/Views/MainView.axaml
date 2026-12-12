@@ -1438,6 +1438,7 @@
         <StackPanel Spacing="14">
           <TextBlock Text="{l:T Link_Title}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
           <TextBlock Text="{l:T Link_Text}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding LinkNotice}" IsVisible="{Binding LinkNotice, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
           <StackPanel Spacing="6">
             <TextBlock Text="{l:T Link_Name}" Classes="flabel"/>
             <TextBox Classes="edit" Text="{Binding LinkName}" AutomationProperties.Name="{l:T Link_Name}">

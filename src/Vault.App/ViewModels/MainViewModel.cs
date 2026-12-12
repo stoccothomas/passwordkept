@@ -1258,8 +1258,11 @@ public sealed partial class MainViewModel : ViewModelBase
     /// <summary>Asks whether to link the browser; the name of the link, or null.</summary>
     public Task<string?> AskBrowserLinkAsync()
     {
+        // A second request while the first is still waiting: said in the dialog, so nobody approves the wrong one.
+        LinkNotice = _linkAnswer is { Task.IsCompleted: false } ? Loc.Instance["Link_Replaced"] : null;
         _linkAnswer?.TrySetResult(null);
         _linkAnswer = new TaskCompletionSource<string?>();
+        Ui.BringToFront();
         var taken = Database.CustomData.Keys.Where(k => k.StartsWith(Vault.Core.Browser.KeePassXcProtocol.LinkPrefix, StringComparison.Ordinal)).ToHashSet();
         var name = "Browser";
         for (var i = 2; taken.Contains(Vault.Core.Browser.KeePassXcProtocol.LinkPrefix + name); i++) name = $"Browser {i}";
@@ -1273,13 +1276,20 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         var name = LinkName.Trim();
         if (name.Length == 0) return;
+        // An existing name would replace that browser's key, and that browser would lose its link.
+        if (Vault.App.Services.BrowserLink.IsLinkNameTaken(Database, name)) { LinkNotice = Loc.Instance["Link_NameTaken"]; return; }
+        LinkNotice = null;
         LinkDialogOpen = false;
         _linkAnswer?.TrySetResult(name);
     }
 
+    /// <summary>Under the text of the link dialog: a request replaced by a newer one, or a name already used.</summary>
+    [ObservableProperty] public partial string? LinkNotice { get; private set; }
+
     [RelayCommand]
     private void RefuseLink()
     {
+        LinkNotice = null;
         LinkDialogOpen = false;
         _linkAnswer?.TrySetResult(null);
     }
