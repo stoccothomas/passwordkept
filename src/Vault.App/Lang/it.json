@@ -517,5 +517,15 @@
   "Server_InviteCode": "Codice di invito",
   "Server_TooManyFromAddress": "Troppi accessi da questa rete in poco tempo: riprova fra un minuto.",
   "Company_InviteCodes": "Codici di invito",
-  "Company_InviteCodesHelp": "Dai a ogni persona il suo codice di invito: le serve per creare l'account. Vale 14 giorni e viene mostrato solo ora, quindi copialo prima di lasciare la pagina."
+  "Company_InviteCodesHelp": "Dai a ogni persona il suo codice di invito: le serve per creare l'account. Vale 14 giorni e viene mostrato solo ora, quindi copialo prima di lasciare la pagina.",
+  "Server_OwnKeysChanged": "Il server indica per questo account una chiave pubblica che non corrisponde alla sua. Passwordkept non prosegue: potrebbe essere un server falso o manomesso. Avvisa subito chi amministra.",
+  "Company_YourFingerprintLater": "La tua impronta: {0}. Se chi amministra deve consegnarti altre chiavi, prima te la legge: deve essere uguale.",
+  "Company_AwaitsCheck": "Deve ricevere delle chiavi, ma questa impronta non è ancora stata controllata da te con la persona.",
+  "Company_AwaitingCheckHelp": "Alcuni membri aspettano delle chiavi. Passwordkept le consegna solo dopo che hai letto l'impronta insieme alla persona, di persona o al telefono.",
+  "Company_HandOver": "Consegna le chiavi",
+  "Company_HandOverAsk": "Prima di consegnare le chiavi a {0}, leggete insieme l'impronta. Quella che vede nella sua pagina Azienda deve essere uguale a questa:\n{1}\n\nSe è diversa non continuare e avvisa chi gestisce il server.",
+  "Company_HandedOver": "Chiavi consegnate.",
+  "Company_MemberKeysChanged": "Le chiavi di questo membro sono cambiate dopo che l'impronta è stata mostrata: non è stato consegnato niente. Controlla di nuovo l'impronta con la persona.",
+  "Recovery_AdminFingerprint": "Impronta della chiave di recupero: {0}. I colleghi la controllano con te prima di iscriversi.",
+  "Recovery_CheckFingerprint": "Prima di iscriverti, controlla con chi amministra che l'impronta della chiave di recupero sia questa:\n{0}"
 }

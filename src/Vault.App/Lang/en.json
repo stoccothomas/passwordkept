@@ -517,5 +517,15 @@
   "Server_InviteCode": "Invitation code",
   "Server_TooManyFromAddress": "Too many sign-ins from this network in a short time: try again in a minute.",
   "Company_InviteCodes": "Invitation codes",
-  "Company_InviteCodesHelp": "Give each person their invitation code: they need it to create the account. It is valid for 14 days and shown only now, so copy it before leaving the page."
+  "Company_InviteCodesHelp": "Give each person their invitation code: they need it to create the account. It is valid for 14 days and shown only now, so copy it before leaving the page.",
+  "Server_OwnKeysChanged": "The server gives this account a public key that does not match its own. Passwordkept does not go on: the server may be fake or tampered with. Tell your administrator now.",
+  "Company_YourFingerprintLater": "Your fingerprint: {0}. If an administrator has more keys to give you, they read it to you first: it must be the same.",
+  "Company_AwaitsCheck": "Has keys to receive, but you have not checked this fingerprint with the person yet.",
+  "Company_AwaitingCheckHelp": "Some members are waiting for keys. Passwordkept hands them over only after you read the fingerprint together with the person, face to face or on the phone.",
+  "Company_HandOver": "Hand over the keys",
+  "Company_HandOverAsk": "Before handing the keys to {0}, read the fingerprint together. The one on their Company page must be the same as this one:\n{1}\n\nIf it is different, stop and tell whoever runs the server.",
+  "Company_HandedOver": "Keys handed over.",
+  "Company_MemberKeysChanged": "The keys of this member changed after the fingerprint was shown: nothing was handed over. Check the fingerprint with the person again.",
+  "Recovery_AdminFingerprint": "Fingerprint of the recovery key: {0}. Colleagues check it with you before enrolling.",
+  "Recovery_CheckFingerprint": "Before enrolling, check with your administrator that the fingerprint of the recovery key is this one:\n{0}"
 }

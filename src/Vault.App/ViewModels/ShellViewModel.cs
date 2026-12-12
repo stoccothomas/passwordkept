@@ -46,6 +46,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     {
         Settings = AppSettings.Load();
         Loc.Instance.SetLanguage(Settings.Language);
+        Vault.Core.Server.ServerAccount.OwnKeysChangedText = () => Loc.Instance["Server_OwnKeysChanged"];
         CurrentPage = new UnlockViewModel(this, Settings.LastFile);
         _lockTimer = new Timer(_ => Dispatcher.UIThread.Post(() => LockIfIdle()), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
         // The program may have moved since the last time: tell the browsers where it is now.

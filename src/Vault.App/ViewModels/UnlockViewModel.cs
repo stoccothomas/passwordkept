@@ -187,10 +187,17 @@ public sealed partial class UnlockViewModel : ViewModelBase
     internal static Func<Vault.Core.Server.ServerAccount, string?> KeyPins(AppSettings settings, string url) => account =>
     {
         var changed = false;
-        foreach (var (org, (key, reserved)) in account.OrgKeyFingerprints())
+        // The address as the program uses it: written another way it is still the same server, never a fresh start.
+        var prefix = $"{Vault.Core.Server.ServerApi.Normalize(url).ToString().TrimEnd('/').ToLowerInvariant()}|{account.Email}|";
+        var fingerprints = account.OrgKeyFingerprints();
+        // A Passwordkept server has one organization: once one is pinned for this account, another one appearing (with
+        // keys of the server's own, in place of the pinned one or next to it) is refused like changed keys.
+        var pinned = settings.OrgKeyPins.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToHashSet();
+        if (pinned.Count > 0 && fingerprints.Keys.FirstOrDefault(o => !pinned.Contains(prefix + o)) is var other && other != Guid.Empty)
+            return Loc.Instance.Format("Server_KeysChanged", account.Orgs.TryGetValue(other, out var oo) ? oo.Name : other.ToString());
+        foreach (var (org, (key, reserved)) in fingerprints)
         {
-            // The address as the program uses it: written another way it is still the same server, never a fresh start.
-            var id = $"{Vault.Core.Server.ServerApi.Normalize(url).ToString().TrimEnd('/').ToLowerInvariant()}|{account.Email}|{org}";
+            var id = prefix + org;
             if (settings.OrgKeyPins.TryGetValue(id, out var pin))
             {
                 var parts = pin.Split('|');

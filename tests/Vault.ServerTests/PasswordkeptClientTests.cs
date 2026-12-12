@@ -286,7 +286,7 @@ public sealed class PasswordkeptClientTests : IDisposable
     public async Task A_member_who_signed_up_with_a_Bitwarden_app_gets_the_post_quantum_keys_later()
     {
         var owner = await Account("titolare@esempio.it");
-        var admin = new ServerAdmin(owner);
+        var admin = new ServerAdmin(owner, new MemberKeyPins(new Dictionary<string, string>()));
         await admin.CreateOrganizationAsync("TECH.TEAM", "Clienti");
         var ov = await Open(owner);
         var org = owner.Orgs.Values.Single();
@@ -306,8 +306,14 @@ public sealed class PasswordkeptClientTests : IDisposable
         Assert.Null(luca.Orgs.Values.Single().ReservedKey);
         Assert.True((await admin.MembersAsync(org)).Single(x => x.Email == "luca@esempio.it").HasPqPublicKey);
 
-        // The administrator's Passwordkept completes the hand-over.
-        Assert.Equal(1, await admin.CompletePqKeysAsync(org));
+        // His keys are not the ones checked at the confirmation any more: nothing goes by itself, the administrator
+        // checks the new fingerprint with him and hands the keys over.
+        Assert.Equal(0, await admin.CompletePqKeysAsync(org));
+        var waiting = (await admin.MembersAsync(org)).Single(x => x.Email == "luca@esempio.it");
+        Assert.True(admin.AwaitsCheck(org, waiting));
+        Assert.Equal(luca.MyFingerprint, waiting.Fingerprint);
+        await admin.HandOverKeysAsync(org, waiting);
+        Assert.False(admin.AwaitsCheck(org, (await admin.MembersAsync(org)).Single(x => x.Email == "luca@esempio.it")));
         await ov.LoadAsync();
         ov.Database.Groups().Single(g => g.Name == "Banche").AddEntry("Banca", "x", "pw-banca");
         ov.Database.Save();
@@ -827,7 +833,7 @@ public sealed class PasswordkeptClientTests : IDisposable
             owner.Api.PutAsync($"api/pk/organizations/{org.Id}/users/{m.Id}/pq-key", new { pqKey = ServerAccount.SealOrgKeys(other, fakePub) }));
         Assert.Contains("already", e.Message);
         Assert.NotNull(m.Fingerprint);
-        Assert.Equal(ServerAccount.Fingerprint(member.PqPublicKey!), m.Fingerprint);
+        Assert.Equal(member.MyFingerprint, m.Fingerprint);
     }
 
     [Fact]

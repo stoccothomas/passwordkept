@@ -501,5 +501,15 @@
   "Server_InviteCode": "Kod pozivnice",
   "Server_TooManyFromAddress": "Previše prijava sa ove adrese za kratko vreme: pokušajte ponovo za minut.",
   "Company_InviteCodes": "Kodovi pozivnica",
-  "Company_InviteCodesHelp": "Dajte svakoj osobi njen kod pozivnice: potreban joj je da napravi nalog. Važi 14 dana i prikazuje se samo sada, pa ga kopirajte pre nego što napustite stranicu."
+  "Company_InviteCodesHelp": "Dajte svakoj osobi njen kod pozivnice: potreban joj je da napravi nalog. Važi 14 dana i prikazuje se samo sada, pa ga kopirajte pre nego što napustite stranicu.",
+  "Server_OwnKeysChanged": "Server za ovaj nalog navodi javni ključ koji ne odgovara njegovom. Passwordkept ne nastavlja: server je možda lažan ili izmenjen. Odmah javite administratoru.",
+  "Company_YourFingerprintLater": "Vaš otisak: {0}. Ako administrator treba da vam preda još ključeva, prvo vam ga čita: mora biti isti.",
+  "Company_AwaitsCheck": "Čeka ključeve, ali ovaj otisak još niste proverili sa osobom.",
+  "Company_AwaitingCheckHelp": "Neki članovi čekaju ključeve. Passwordkept ih predaje tek kada otisak pročitate zajedno sa osobom, uživo ili telefonom.",
+  "Company_HandOver": "Predaj ključeve",
+  "Company_HandOverAsk": "Pre nego što predate ključeve osobi {0}, pročitajte otisak zajedno. Otisak na njenoj stranici Firma mora biti isti kao ovaj:\n{1}\n\nAko je drugačiji, ne nastavljajte i javite onome ko vodi server.",
+  "Company_HandedOver": "Ključevi su predati.",
+  "Company_MemberKeysChanged": "Ključevi ovog člana su se promenili posle prikaza otiska: ništa nije predato. Ponovo proverite otisak sa osobom.",
+  "Recovery_AdminFingerprint": "Otisak ključa za oporavak: {0}. Kolege ga proveravaju sa vama pre upisa.",
+  "Recovery_CheckFingerprint": "Pre upisa proverite sa administratorom da je otisak ključa za oporavak ovaj:\n{0}"
 }

@@ -119,6 +119,14 @@ public static class BwCrypto
         return rsa.Decrypt(Convert.FromBase64String(parts[0]), type == 4 ? RSAEncryptionPadding.OaepSHA1 : RSAEncryptionPadding.OaepSHA256);
     }
 
+    /// <summary>The public key (SPKI) of a private key (PKCS#8): our own, made here, never as the server tells it.</summary>
+    public static byte[] RsaPublicKey(byte[] privateKeyPkcs8)
+    {
+        using var rsa = RSA.Create();
+        rsa.ImportPkcs8PrivateKey(privateKeyPkcs8, out _);
+        return rsa.ExportSubjectPublicKeyInfo();
+    }
+
     /// <summary>A new key pair: the public key (SPKI) in clear, the private key (PKCS#8) to be sealed with the user key.</summary>
     public static (byte[] PublicSpki, byte[] PrivatePkcs8) NewKeyPair()
     {

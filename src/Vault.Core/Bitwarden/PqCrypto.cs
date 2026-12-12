@@ -31,6 +31,10 @@ public static class PqCrypto
         return (((MLKemPublicKeyParameters)pair.Public).GetEncoded(), ((MLKemPrivateKeyParameters)pair.Private).GetSeed());
     }
 
+    /// <summary>The public key of a private seed: our own, made here, never as the server tells it.</summary>
+    public static byte[] PublicKeyOf(byte[] privateSeed) =>
+        MLKemPrivateKeyParameters.FromSeed(Params, privateSeed).GetPublicKey().GetEncoded();
+
     /// <summary>Whether bytes are a valid public key of the right size.</summary>
     public static bool IsPublicKey(byte[] key)
     {

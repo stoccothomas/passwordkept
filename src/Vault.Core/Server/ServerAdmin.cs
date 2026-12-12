@@ -7,10 +7,37 @@ using Vault.Core.Bitwarden;
 
 namespace Vault.Core.Server;
 
-/// <summary>A member of the organization as an administrator sees it.</summary>
+/// <summary>
+/// A member of the organization as an administrator sees it. <see cref="Fingerprint"/> covers exactly
+/// <see cref="PqPublicKey"/> and <see cref="RsaPublicKey"/>: keys are sealed only for those two, never for keys read again.
+/// </summary>
 public sealed record OrgMember(Guid Id, Guid? UserId, string Email, string? Name, int Status, int Type, bool HasPqKey, bool HasPqPublicKey,
     IReadOnlyList<CollectionAccess> Collections, string? Fingerprint = null, bool RecoveryEnrolled = false, bool HasRecoveryKey = false,
-    string? PqPublicKey = null);
+    string? PqPublicKey = null, string? RsaPublicKey = null);
+
+/// <summary>The keys the server gives for a member now are not the ones whose fingerprint was shown: nothing is sealed.</summary>
+public sealed class MemberKeysChangedException(string message) : InvalidOperationException(message);
+
+/// <summary>
+/// The member keys an administrator checked with the person (the fingerprint read to each other), kept on this computer
+/// ("server|administrator e-mail|organization|member user" → fingerprint). Keys are handed over by themselves only to
+/// member keys pinned here: a key the server lists and nobody checked never gets anything.
+/// </summary>
+public sealed class MemberKeyPins(IDictionary<string, string> store, Action? changed = null)
+{
+    private static string? Id(ServerAccount admin, OrgInfo org, OrgMember m) => m.UserId is { } user
+        ? $"{admin.Api.BaseAddress.ToString().TrimEnd('/').ToLowerInvariant()}|{admin.Email}|{org.Id}|{user}" : null;
+
+    public bool Trusts(ServerAccount admin, OrgInfo org, OrgMember m) =>
+        m.Fingerprint is { } f && Id(admin, org, m) is { } id && store.TryGetValue(id, out var pin) && pin == f;
+
+    public void Pin(ServerAccount admin, OrgInfo org, OrgMember m)
+    {
+        if (m.Fingerprint is not { } f || Id(admin, org, m) is not { } id || (store.TryGetValue(id, out var pin) && pin == f)) return;
+        store[id] = f;
+        changed?.Invoke();
+    }
+}
 
 /// <summary>What a member may do in one collection.</summary>
 public sealed record CollectionAccess(Guid CollectionId, bool ReadOnly, bool HidePasswords, bool Manage = false);
@@ -28,7 +55,11 @@ public sealed record InviteCode(string Email, string Code);
 /// What an administrator does from Passwordkept, because it needs the keys the web console never has:
 /// creating the organization, confirming members (handing them the keys), naming collections.
 /// </summary>
-public sealed class ServerAdmin(ServerAccount account)
+/// <remarks>
+/// Keys are sealed only for keys whose fingerprint the administrator saw and checked with the person: at the confirmation,
+/// with <see cref="HandOverKeysAsync"/>, or by themselves for the keys pinned then in <paramref name="pins"/>.
+/// </remarks>
+public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = null)
 {
     private ServerApi Api => account.Api;
 
@@ -37,12 +68,8 @@ public sealed class ServerAdmin(ServerAccount account)
     {
         var org = new OrgInfo { Key = SymmetricKey.New(), ReservedKey = SymmetricKey.New() };
         string? rsa = null;
-        if (account.BitwardenApps)
-        {
-            var me = await Api.GetAsync("api/accounts/profile");
-            if (me?["accountKeys"]?["publicKeyEncryptionKeyPair"]?["publicKey"]?.ToString() is { Length: > 0 } pub)
-                rsa = BwCrypto.EncryptRsa(org.Key.Bytes, Convert.FromBase64String(pub));
-        }
+        // Our own public key, derived from the private one: the server is never asked for it.
+        if (account.BitwardenApps && account.RsaPublicKey is { } pub) rsa = BwCrypto.EncryptRsa(org.Key.Bytes, pub);
         await Api.PostAsync("api/organizations", new
         {
             name = name.Trim(), key = rsa,
@@ -54,17 +81,58 @@ public sealed class ServerAdmin(ServerAccount account)
     public async Task<IReadOnlyList<OrgMember>> MembersAsync(OrgInfo org)
     {
         var r = await Api.GetAsync($"api/organizations/{org.Id}/users");
-        return (r?["data"]?.AsArray() ?? []).OfType<JsonObject>().Select(m => new OrgMember(
-            Guid.Parse(m["id"]!.ToString()),
-            Guid.TryParse(m["userId"]?.ToString(), out var u) ? u : null,
-            m["email"]?.ToString() ?? "", m["name"]?.ToString(), (int?)m["status"] ?? 0, (int?)m["type"] ?? 2,
-            (bool?)m["hasPqKey"] ?? false, m["pqPublicKey"]?.ToString() is { Length: > 0 },
-            (m["collections"]?.AsArray() ?? []).OfType<JsonObject>().Select(c => new CollectionAccess(
-                Guid.Parse(c["id"]!.ToString()), (bool?)c["readOnly"] ?? false, (bool?)c["hidePasswords"] ?? false, (bool?)c["manage"] ?? false)).ToList(),
-            m["pqPublicKey"]?.ToString() is { Length: > 0 } pq ? ServerAccount.Fingerprint(Convert.FromBase64String(pq)) : null,
-            (bool?)m["resetPasswordEnrolled"] ?? false, (bool?)m["hasRecoveryKey"] ?? false,
-            m["pqPublicKey"]?.ToString() is { Length: > 0 } pqk ? pqk : null
-        )).OrderBy(m => m.Email).ToList();
+        var list = new List<OrgMember>();
+        foreach (var m in (r?["data"]?.AsArray() ?? []).OfType<JsonObject>())
+        {
+            var id = Guid.Parse(m["id"]!.ToString());
+            var status = (int?)m["status"] ?? 0;
+            var pq = Key(m["pqPublicKey"]);
+            var rsa = Key(m["publicKey"]);
+            // An older server lists no RSA key: both keys are read where it gives them, for who has keys to receive.
+            if (!m.ContainsKey("publicKey") && status >= 1 && m["userId"] is not null
+                && await Api.GetAsync($"api/organizations/{org.Id}/users/{id}/public-key") is { } keys)
+            {
+                pq = Key(keys["pqPublicKey"]);
+                rsa = Key(keys["publicKey"]);
+            }
+            list.Add(new OrgMember(id,
+                Guid.TryParse(m["userId"]?.ToString(), out var u) ? u : null,
+                m["email"]?.ToString() ?? "", m["name"]?.ToString(), status, (int?)m["type"] ?? 2,
+                (bool?)m["hasPqKey"] ?? false, pq is not null,
+                (m["collections"]?.AsArray() ?? []).OfType<JsonObject>().Select(c => new CollectionAccess(
+                    Guid.Parse(c["id"]!.ToString()), (bool?)c["readOnly"] ?? false, (bool?)c["hidePasswords"] ?? false, (bool?)c["manage"] ?? false)).ToList(),
+                ServerAccount.MemberFingerprint(pq is null ? null : Convert.FromBase64String(pq), rsa is null ? null : Convert.FromBase64String(rsa)),
+                (bool?)m["resetPasswordEnrolled"] ?? false, (bool?)m["hasRecoveryKey"] ?? false, pq, rsa));
+        }
+        return list.OrderBy(m => m.Email).ToList();
+    }
+
+    // A public key as the server gives it: base64, or nothing when it is not.
+    private static string? Key(JsonNode? node) =>
+        node?.ToString() is { Length: > 0 } k && Convert.TryFromBase64String(k, new byte[k.Length], out _) ? k : null;
+
+    /// <summary>This administrator checked the member's keys (pinned at the confirmation), or the member is this user with the keys made here.</summary>
+    public bool Trusts(OrgInfo org, OrgMember m) =>
+        m.Fingerprint is not null && ((m.UserId == account.UserId && m.Fingerprint == account.MyFingerprint) || pins?.Trusts(account, org, m) == true);
+
+    // Keys this member still has to receive from this administrator: the post-quantum organization keys, the recovery key.
+    private bool LacksPqKeys(OrgInfo org, OrgMember m) => org.ReservedKey is not null && m.Status == 2 && !m.HasPqKey && m.PqPublicKey is not null;
+    private bool LacksRecoveryKey(OrgInfo org, OrgMember m) =>
+        org.RecoverySeed is not null && org.IsAdmin && m.Status == 2 && m.Type is 0 or 1 && !m.HasRecoveryKey && m.PqPublicKey is not null;
+
+    /// <summary>
+    /// The member has keys to receive, but their keys were never checked with this administrator (or changed since):
+    /// nothing is handed over until the fingerprint is checked with the person and <see cref="HandOverKeysAsync"/> is called.
+    /// </summary>
+    public bool AwaitsCheck(OrgInfo org, OrgMember m) => (LacksPqKeys(org, m) || LacksRecoveryKey(org, m)) && !Trusts(org, m);
+
+    /// <summary>The keys the server gives now for a member must be the ones whose fingerprint was shown.</summary>
+    private async Task CheckStillTheSameAsync(OrgInfo org, OrgMember member)
+    {
+        var keys = await Api.GetAsync($"api/organizations/{org.Id}/users/{member.Id}/public-key")
+                   ?? throw new ServerRefusedException("The member has no keys yet.", System.Net.HttpStatusCode.NotFound);
+        if (Key(keys["pqPublicKey"]) != member.PqPublicKey || Key(keys["publicKey"]) != member.RsaPublicKey)
+            throw new MemberKeysChangedException("The keys of this member changed after the fingerprint was shown: nothing was handed over. Read the members again and check the fingerprint with the person.");
     }
 
     public async Task<IReadOnlyList<OrgCollection>> CollectionsAsync(OrgInfo org)
@@ -96,31 +164,50 @@ public sealed class ServerAdmin(ServerAccount account)
     }
 
     /// <summary>
-    /// Confirms a member who accepted: the organization keys are sealed for them, with ML-KEM for Passwordkept
-    /// and, when the Bitwarden apps are allowed, with RSA for those apps (only the key they can see).
+    /// Confirms a member who accepted, after the administrator checked <see cref="OrgMember.Fingerprint"/> with them:
+    /// the organization keys are sealed for exactly the keys of that fingerprint, with ML-KEM for Passwordkept and,
+    /// when the Bitwarden apps are allowed, with RSA for those apps (only the key they can see). The keys are pinned.
     /// </summary>
     public async Task ConfirmAsync(OrgInfo org, OrgMember member)
     {
-        var keys = await Api.GetAsync($"api/organizations/{org.Id}/users/{member.Id}/public-key")
-                   ?? throw new ServerRefusedException("The member has no keys yet.", System.Net.HttpStatusCode.NotFound);
+        if (member.Fingerprint is null) throw new ServerRefusedException("The member has no keys yet.", System.Net.HttpStatusCode.NotFound);
+        await CheckStillTheSameAsync(org, member);
         string? rsa = null, pq = null;
-        if (account.BitwardenApps && keys["publicKey"]?.ToString() is { Length: > 0 } pub)
+        if (account.BitwardenApps && member.RsaPublicKey is { } pub)
             rsa = BwCrypto.EncryptRsa(org.Key!.Bytes, Convert.FromBase64String(pub));
-        if (keys["pqPublicKey"]?.ToString() is { Length: > 0 } pqPub && org.ReservedKey is not null)
+        if (member.PqPublicKey is { } pqPub && org.ReservedKey is not null)
             pq = ServerAccount.SealOrgKeys(org, Convert.FromBase64String(pqPub));
         await Api.PostAsync($"api/organizations/{org.Id}/users/{member.Id}/confirm", new { key = rsa, pqKey = pq });
+        pins?.Pin(account, org, member);
     }
 
-    /// <summary>Hands the post-quantum keys to confirmed members who have a key pair now but did not when confirmed.</summary>
+    /// <summary>
+    /// Hands a confirmed member the keys they lack (the post-quantum organization keys, the recovery key for owners and
+    /// administrators) after the administrator checked <see cref="OrgMember.Fingerprint"/> with them; the keys are pinned.
+    /// </summary>
+    public async Task HandOverKeysAsync(OrgInfo org, OrgMember member)
+    {
+        if (member.Fingerprint is null || member.PqPublicKey is null) throw new ServerRefusedException("The member has no keys yet.", System.Net.HttpStatusCode.NotFound);
+        await CheckStillTheSameAsync(org, member);
+        var pub = Convert.FromBase64String(member.PqPublicKey);
+        if (LacksPqKeys(org, member))
+            await Api.PutAsync($"api/pk/organizations/{org.Id}/users/{member.Id}/pq-key", new { pqKey = ServerAccount.SealOrgKeys(org, pub) });
+        if (LacksRecoveryKey(org, member))
+            await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/keys", new { keys = new[] { new { id = member.Id, recoveryKey = PqCrypto.Seal(org.RecoverySeed!, pub) } } });
+        pins?.Pin(account, org, member);
+    }
+
+    /// <summary>
+    /// Hands the post-quantum keys to confirmed members who have a key pair now but did not when confirmed, only when
+    /// that key pair is the one checked with them (pinned): the others wait for <see cref="HandOverKeysAsync"/>.
+    /// </summary>
     public async Task<int> CompletePqKeysAsync(OrgInfo org)
     {
         if (org.ReservedKey is null) return 0;
         var done = 0;
-        foreach (var m in (await MembersAsync(org)).Where(m => m.Status == 2 && !m.HasPqKey && m.HasPqPublicKey))
+        foreach (var m in (await MembersAsync(org)).Where(m => LacksPqKeys(org, m) && Trusts(org, m)))
         {
-            var keys = await Api.GetAsync($"api/organizations/{org.Id}/users/{m.Id}/public-key");
-            if (keys?["pqPublicKey"]?.ToString() is not { Length: > 0 } pqPub) continue;
-            await Api.PutAsync($"api/pk/organizations/{org.Id}/users/{m.Id}/pq-key", new { pqKey = ServerAccount.SealOrgKeys(org, Convert.FromBase64String(pqPub)) });
+            await Api.PutAsync($"api/pk/organizations/{org.Id}/users/{m.Id}/pq-key", new { pqKey = ServerAccount.SealOrgKeys(org, Convert.FromBase64String(m.PqPublicKey!)) });
             done++;
         }
         return done;
@@ -196,12 +283,15 @@ public sealed class ServerAdmin(ServerAccount account)
         await CompleteRecoveryKeysAsync(org);
     }
 
-    /// <summary>Hands the private key of recovery to the confirmed owners and administrators who lack it.</summary>
+    /// <summary>
+    /// Hands the private key of recovery to the confirmed owners and administrators who lack it, only for the keys
+    /// checked with them (pinned): the others wait for <see cref="HandOverKeysAsync"/>.
+    /// </summary>
     public async Task<int> CompleteRecoveryKeysAsync(OrgInfo org)
     {
         if (org.RecoverySeed is null || !org.IsAdmin) return 0;
         var keys = (await MembersAsync(org))
-            .Where(m => m.Status == 2 && m.Type is 0 or 1 && !m.HasRecoveryKey && m.PqPublicKey is not null)
+            .Where(m => LacksRecoveryKey(org, m) && Trusts(org, m))
             .Select(m => new { id = m.Id, recoveryKey = PqCrypto.Seal(org.RecoverySeed, Convert.FromBase64String(m.PqPublicKey!)) })
             .ToArray();
         if (keys.Length == 0) return 0;
@@ -218,7 +308,10 @@ public sealed class ServerAdmin(ServerAccount account)
         if (org.RecoverySeed is null) throw new ServerRefusedException("You do not hold the recovery key.", System.Net.HttpStatusCode.Forbidden);
         var info = await Api.GetAsync($"api/pk/organizations/{org.Id}/recovery/users/{member.Id}")
                    ?? throw new ServerRefusedException("This member cannot be recovered.", System.Net.HttpStatusCode.NotFound);
-        var email = info["email"]!.ToString();
+        // The e-mail is the salt of the new master key: the one of the member chosen here, never what the server answers.
+        var email = member.Email.Trim().ToLowerInvariant();
+        if (info["email"]?.ToString() is { } told && !string.Equals(told.Trim(), email, StringComparison.OrdinalIgnoreCase))
+            throw new ServerRefusedException("The server answers for another member.", System.Net.HttpStatusCode.BadRequest);
         var kdf = new KdfSettings((KdfType)((int?)info["kdf"] ?? 0), (int?)info["kdfIterations"] ?? 600_000, (int?)info["kdfMemory"], (int?)info["kdfParallelism"]);
         if (ServerAccount.KdfProblem(kdf) is { } problem) throw new ServerRefusedException(problem, System.Net.HttpStatusCode.BadRequest);
         var userKey = PqCrypto.Open(info["resetPasswordKey"]!.ToString(), org.RecoverySeed);
@@ -227,7 +320,10 @@ public sealed class ServerAdmin(ServerAccount account)
         {
             if (userKey.Length != 64) throw new System.Security.Cryptography.CryptographicException("Not a user key.");
             // The key the member enrolled must open their own private key: otherwise recovering would lock them out.
-            if (info["keyCheck"]?.ToString() is { Length: > 0 } check) BwCrypto.Decrypt(check, new SymmetricKey(userKey));
+            // Without the check nothing is done: a server could have sealed a key of its own for the recovery key.
+            if (info["keyCheck"]?.ToString() is not { Length: > 0 } check)
+                throw new ServerRefusedException("The server gives no check of the member's key.", System.Net.HttpStatusCode.BadRequest);
+            BwCrypto.Decrypt(check, new SymmetricKey(userKey));
             mk = await Task.Run(() => BwCrypto.MasterKey(temporaryPassword, email, kdf));
             await Api.PostAsync($"api/pk/organizations/{org.Id}/recovery/users/{member.Id}", new
             {

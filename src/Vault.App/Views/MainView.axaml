@@ -930,6 +930,7 @@
                 <TextBlock Text="{l:T Recovery_PolicyHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
                 <ComboBox ItemsSource="{Binding RecoveryChoices}" SelectedIndex="{Binding RecoveryPolicy}" MinWidth="260" AutomationProperties.Name="{l:T Recovery_Title}"/>
                 <TextBlock Text="{l:T Recovery_KeyMissing}" IsVisible="{Binding RecoveryKeyMissing}" FontSize="12.5" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding RecoveryFingerprintText}" IsVisible="{Binding RecoveryFingerprintText, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
               </StackPanel>
             </Border>
             <!-- Administrators -->
@@ -938,6 +939,7 @@
               <Border Classes="card" Padding="20">
                 <StackPanel Spacing="10">
                   <TextBlock Text="{l:T Company_Members}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Company_AwaitingCheckHelp}" IsVisible="{Binding HasAwaitingCheck}" FontSize="12.5" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
                   <ItemsControl ItemsSource="{Binding Members}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -952,9 +954,11 @@
                               </TextBlock>
                               <TextBlock Text="{Binding FingerprintText}" IsVisible="{Binding HasFingerprint}" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource Muted2}"/>
                               <TextBlock Text="{Binding RecoveryText}" IsVisible="{Binding ShowRecovery}" FontSize="12" Foreground="{StaticResource Muted2}"/>
+                              <TextBlock Text="{l:T Company_AwaitsCheck}" IsVisible="{Binding AwaitsCheck}" FontSize="12" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                               <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ConfirmCommand}" IsVisible="{Binding CanConfirm}" Content="{l:T Company_Confirm}"/>
+                              <Button Theme="{StaticResource PrimaryButton}" Command="{Binding HandOverCommand}" IsVisible="{Binding AwaitsCheck}" Content="{l:T Company_HandOver}"/>
                               <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleRecoverCommand}" IsVisible="{Binding CanRecover}" Content="{l:T Recovery_Recover}" FontSize="13"/>
                               <Button Theme="{StaticResource LinkButton}" Command="{Binding ExitListCommand}" IsVisible="{Binding CanExitList}" Content="{l:T Exit_Action}" FontSize="13"
                                       AutomationProperties.Name="{Binding ExitListName}"/>
