@@ -2,6 +2,7 @@
 // Original project by Stocco Thomas, TECH.TEAM Informatica
 // SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
 
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Vault.Core.Bitwarden;
@@ -48,6 +49,28 @@ public static class Identity
         ErrorModel = new { Message = message, Object = "error" },
     }, statusCode: 400);
 
+    /// <summary>
+    /// The password checks of one address run one at a time: parallel wrong attempts are all counted, and none slips
+    /// in after the lock. Striped by the address, so the memory stays bounded whatever addresses are tried.
+    /// </summary>
+    private static readonly SemaphoreSlim[] Gates = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private static SemaphoreSlim Gate(string email) => Gates[(int)((uint)StringComparer.Ordinal.GetHashCode(email) % Gates.Length)];
+
+    /// <summary>Checked for unknown addresses, so that they cost the same time as known ones.</summary>
+    private static readonly Lazy<string> Dummy = new(() => Secrets.HashLogin(Secrets.NewToken()));
+
+    /// <summary>Password sign-ins per address of the caller, in the current minute.</summary>
+    private static readonly ConcurrentDictionary<string, (int Count, DateTime Since)> PerAddress = new();
+
+    private static bool OverAddressLimit(string ip, ServerSettings settings)
+    {
+        var now = DateTime.UtcNow;
+        if (PerAddress.Count > 10_000)
+            foreach (var old in PerAddress.Where(p => now - p.Value.Since > TimeSpan.FromMinutes(1)).Select(p => p.Key).ToList()) PerAddress.TryRemove(old, out _);
+        var use = PerAddress.AddOrUpdate(ip, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(1) ? (1, now) : (u.Count + 1, u.Since));
+        return use.Count > settings.MaxLoginsPerMinutePerAddress;
+    }
+
     private static async Task<IResult> Token(HttpRequest req, VaultDb db, Tokens tokens, ServerSettings settings)
     {
         if (!req.HasFormContentType) return InvalidGrant();
@@ -62,51 +85,73 @@ public static class Identity
             var owner = device is null ? null : await db.Users.FindAsync(device.UserId);
             if (device is null || owner is null || owner.Disabled || device.LastSeen < DateTime.UtcNow.AddDays(-settings.RefreshTokenDays))
                 return InvalidGrant();
+            // Issued before a change of password, a recovery or a disable: no longer valid (devices of older versions have no stamp yet).
+            if (device.SecurityStamp is not null && device.SecurityStamp != owner.SecurityStamp) return InvalidGrant();
             if (!settings.BitwardenApps && device.ClientId != "passwordkept") return InvalidGrant("This server accepts Passwordkept only.");
             return await Issue(db, tokens, owner, device, settings);
         }
         if (F("grant_type") != "password") return InvalidGrant();
+        if (OverAddressLimit(ip ?? "", settings))
+            return Results.Json(new
+            {
+                error = "invalid_grant",
+                error_description = "too_many_requests",
+                ErrorModel = new { Message = "Too many sign-in attempts from this address: try again in a minute.", Object = "error" },
+            }, statusCode: 429);
         if (!settings.BitwardenApps && F("client_id") != "passwordkept")
             return InvalidGrant("This server accepts Passwordkept only.");
 
         var email = F("username").Trim().ToLowerInvariant();
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
-        if (user is null) return InvalidGrant();
-        if (user.Disabled) return InvalidGrant("This account is disabled.");
-        if (user.LockedUntil > DateTime.UtcNow) return InvalidGrant("Too many failed attempts: try again later.");
-        if (!Secrets.VerifyLogin(F("password"), user.MasterPasswordHash))
+        var gate = Gate(email);
+        await gate.WaitAsync();
+        try
         {
-            user.FailedLogins++;
-            Audit.Log(db, EventTypes.UserFailedLogIn, null, userId: user.Id, detail: ip);
-            if (user.FailedLogins >= settings.MaxFailedLogins)
+            // Read inside the gate: the count of failed attempts is the one the previous check saved.
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+            if (user is null)
             {
-                user.LockedUntil = DateTime.UtcNow.AddMinutes(15);
-                user.FailedLogins = 0;
-                Audit.Log(db, EventTypes.AccountLocked, null, userId: user.Id, detail: ip);
+                Secrets.VerifyLogin(F("password"), Dummy.Value);
+                return InvalidGrant();
             }
-            await db.SaveChangesAsync();
-            return InvalidGrant();
+            if (user.LockedUntil > DateTime.UtcNow) return InvalidGrant("Too many failed attempts: try again later.");
+            if (!Secrets.VerifyLogin(F("password"), user.MasterPasswordHash))
+            {
+                user.FailedLogins++;
+                Audit.Log(db, EventTypes.UserFailedLogIn, null, userId: user.Id, detail: ip);
+                if (user.FailedLogins >= settings.MaxFailedLogins)
+                {
+                    user.LockedUntil = DateTime.UtcNow.AddMinutes(15);
+                    user.FailedLogins = 0;
+                    Audit.Log(db, EventTypes.AccountLocked, null, userId: user.Id, detail: ip);
+                }
+                await db.SaveChangesAsync();
+                return InvalidGrant();
+            }
+            // Said only to who knows the password: the answer does not tell others that the account exists.
+            if (user.Disabled) return InvalidGrant("This account is disabled.");
+            user.FailedLogins = 0;
+            var identifier = F("deviceIdentifier").Length > 0 ? F("deviceIdentifier") : Guid.NewGuid().ToString();
+            var dev = await db.Devices.FirstOrDefaultAsync(d => d.UserId == user.Id && d.Identifier == identifier);
+            if (dev is null)
+            {
+                dev = new Device { UserId = user.Id, Identifier = identifier };
+                db.Devices.Add(dev);
+            }
+            dev.Name = F("deviceName");
+            dev.Type = int.TryParse(F("deviceType"), out var t) ? t : 0;
+            dev.ClientId = F("client_id");
+            var caller = new Caller(user, dev.ClientId, dev.Name, ip);
+            Audit.Log(db, EventTypes.UserLoggedIn, caller);
+            return await Issue(db, tokens, user, dev, settings);
         }
-        user.FailedLogins = 0;
-        var identifier = F("deviceIdentifier").Length > 0 ? F("deviceIdentifier") : Guid.NewGuid().ToString();
-        var dev = await db.Devices.FirstOrDefaultAsync(d => d.UserId == user.Id && d.Identifier == identifier);
-        if (dev is null)
-        {
-            dev = new Device { UserId = user.Id, Identifier = identifier };
-            db.Devices.Add(dev);
-        }
-        dev.Name = F("deviceName");
-        dev.Type = int.TryParse(F("deviceType"), out var t) ? t : 0;
-        dev.ClientId = F("client_id");
-        var caller = new Caller(user, dev.ClientId, dev.Name, ip);
-        Audit.Log(db, EventTypes.UserLoggedIn, caller);
-        return await Issue(db, tokens, user, dev, settings);
+        finally { gate.Release(); }
     }
 
     private static async Task<IResult> Issue(VaultDb db, Tokens tokens, User user, Device device, ServerSettings settings)
     {
         var refresh = Secrets.NewToken();
         device.RefreshTokenHash = Secrets.Sha256(refresh);
+        device.SecurityStamp = user.SecurityStamp;
         device.LastSeen = DateTime.UtcNow;
         var memberships = await db.OrgUsers.Where(o => o.UserId == user.Id).ToListAsync();
         await db.SaveChangesAsync();
@@ -142,15 +187,19 @@ public static class Identity
         });
     }
 
-    /// <summary>Only for addresses with an open invitation. With no e-mail server, the verification token is the answer itself.</summary>
-    private static async Task<IResult> SendVerification(HttpRequest req, VaultDb db)
+    /// <summary>
+    /// With no e-mail server, the verification token is the answer itself. The same for every address: whether one
+    /// is invited is not told here; the sign-up itself asks for the invitation code.
+    /// </summary>
+    private static async Task<IResult> SendVerification(HttpRequest req)
     {
         var body = await req.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
         var email = (body.Str("email") ?? "").Trim().ToLowerInvariant();
-        var invited = await db.Invitations.AnyAsync(i => i.Email == email && i.ExpirationDate > DateTime.UtcNow);
-        if (!invited) return Json.Error("Sign-up is by invitation only. Ask your administrator.");
         return Results.Json(Secrets.Sha256("verify|" + email));
     }
+
+    /// <summary>The weakest Argon2id memory accepted, in MiB (as the Bitwarden apps).</summary>
+    public const int MinArgon2MemoryMiB = 16;
 
     private static async Task<IResult> Register(HttpRequest req, VaultDb db)
     {
@@ -158,16 +207,25 @@ public static class Identity
         var email = (body.Str("email") ?? "").Trim().ToLowerInvariant();
         var invitation = await db.Invitations.FirstOrDefaultAsync(i => i.Email == email && i.ExpirationDate > DateTime.UtcNow);
         if (invitation is null) return Json.Error("Sign-up is by invitation only. Ask your administrator.");
+        if (invitation.CodeHash is null)
+            return Json.Error("This invitation was made by an older version of the server and has no code: ask your administrator to invite you again.");
+        if (!InviteCodes.Matches(body.Str("pkInviteCode"), invitation.CodeHash))
+            return Json.Error("The invitation code is wrong. Check it, or ask your administrator for a new invitation.");
         if (await db.Users.AnyAsync(u => u.Email == email)) return Json.Error("An account with this address exists already.");
 
         var hash = body.Str("masterPasswordHash");
         var key = body.Str("key") ?? body.Str("userSymmetricKey");
         var keys = (body.Get("keys") ?? body.Get("userAsymmetricKeys")) as JsonObject;
-        var kdf = int.TryParse(body.Str("kdf"), out var k) ? k : 0;
+        var kdfText = body.Str("kdf");
+        var kdf = 0;
+        if (kdfText is not null && (!int.TryParse(kdfText, out kdf) || kdf is not (0 or 1))) return Json.Error("Unknown key derivation.");
         var iterations = int.TryParse(body.Str("kdfIterations"), out var it) ? it : 600_000;
+        int? memory = int.TryParse(body.Str("kdfMemory"), out var m) ? m : null;
+        int? parallelism = int.TryParse(body.Str("kdfParallelism"), out var p) ? p : null;
         if (string.IsNullOrEmpty(hash) || !BwCrypto.IsEncString(key)) return Json.Error("Incomplete registration.");
         if (kdf == 0 && iterations < 600_000) return Json.Error("The key derivation is too weak: at least 600,000 PBKDF2 iterations.");
-        if (kdf == 1 && iterations < 2) return Json.Error("The key derivation is too weak.");
+        if (kdf == 1 && (iterations < 2 || memory is not >= MinArgon2MemoryMiB || parallelism is not >= 1))
+            return Json.Error($"The key derivation is too weak: Argon2id needs at least 2 iterations, {MinArgon2MemoryMiB} MiB of memory and 1 thread.");
 
         var user = new User
         {
@@ -180,8 +238,8 @@ public static class Identity
             PrivateKey = keys?.Str("encryptedPrivateKey"),
             Kdf = kdf,
             KdfIterations = iterations,
-            KdfMemory = int.TryParse(body.Str("kdfMemory"), out var m) ? m : null,
-            KdfParallelism = int.TryParse(body.Str("kdfParallelism"), out var p) ? p : null,
+            KdfMemory = kdf == 1 ? memory : null,
+            KdfParallelism = kdf == 1 ? parallelism : null,
         };
         // Passwordkept also sends its post-quantum key pair.
         if (body.Get("pqKeys") is JsonObject pq)

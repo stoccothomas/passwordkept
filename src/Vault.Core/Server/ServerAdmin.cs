@@ -21,6 +21,9 @@ public sealed record OrgCollection(Guid Id, string Name, bool Reserved, bool Man
 /// <summary>A member as anyone who manages a collection sees it: no keys, no rights.</summary>
 public sealed record OrgPerson(Guid Id, string Email, int Status, int Type, string? Name = null);
 
+/// <summary>The invitation code of an address without an account, as the server gave it once.</summary>
+public sealed record InviteCode(string Email, string Code);
+
 /// <summary>
 /// What an administrator does from Passwordkept, because it needs the keys the web console never has:
 /// creating the organization, confirming members (handing them the keys), naming collections.
@@ -76,13 +79,21 @@ public sealed class ServerAdmin(ServerAccount account)
         }).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    /// <summary>Invites addresses: they can then create their account on this server, and an administrator confirms them.</summary>
-    public Task InviteAsync(OrgInfo org, IEnumerable<string> emails, int type, IEnumerable<CollectionAccess> collections) =>
-        Api.PostAsync($"api/organizations/{org.Id}/users/invite", new
+    /// <summary>
+    /// Invites addresses: they can then create their account on this server, and an administrator confirms them.
+    /// Returns the invitation codes of the addresses without an account yet: shown once, each to be handed to its person.
+    /// </summary>
+    public async Task<IReadOnlyList<InviteCode>> InviteAsync(OrgInfo org, IEnumerable<string> emails, int type, IEnumerable<CollectionAccess> collections)
+    {
+        var r = await Api.PostAsync($"api/organizations/{org.Id}/users/invite", new
         {
             emails = emails.Select(e => e.Trim().ToLowerInvariant()).Where(e => e.Contains('@')).ToArray(), type,
             collections = collections.Select(c => new { id = c.CollectionId, readOnly = c.ReadOnly, hidePasswords = c.HidePasswords, manage = c.Manage }).ToArray(),
         });
+        return (r?["invitations"] as System.Text.Json.Nodes.JsonArray ?? [])
+            .Select(i => new InviteCode(i?["email"]?.ToString() ?? "", i?["code"]?.ToString() ?? ""))
+            .Where(i => i.Email.Length > 0 && i.Code.Length > 0).ToList();
+    }
 
     /// <summary>
     /// Confirms a member who accepted: the organization keys are sealed for them, with ML-KEM for Passwordkept

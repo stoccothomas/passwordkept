@@ -670,13 +670,18 @@ else
         using var probe = new HttpClient();
         // (no await here: this thread runs the interface and is not pumping while it waits)
         for (var i = 0; i < 100; i++) { try { if (probe.GetAsync(url + "/alive").ConfigureAwait(false).GetAwaiter().GetResult().IsSuccessStatusCode) break; } catch (HttpRequestException) { } Thread.Sleep(100); }
-        async Task Invite(string email)
+        // Invited from the console: the code is on the page it goes back to, shown once.
+        async Task<string> Invite(string email)
         {
             using var admin = new HttpClient(new HttpClientHandler { UseCookies = true, AllowAutoRedirect = false }) { BaseAddress = new Uri(url) };
             await admin.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "smoke-admin" }));
-            await admin.PostAsync("/admin/invite", new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = email }));
+            var invited = await admin.PostAsync("/admin/invite", new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = email }));
+            var page = await admin.GetStringAsync(invited.Headers.Location);
+            return System.Text.RegularExpressions.Regex.Match(page, "[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}").Value;
         }
-        RunTask(() => Invite("anna@esempio.it"));
+        var annaCode = "";
+        RunTask(async () => annaCode = await Invite("anna@esempio.it"));
+        Check(annaCode.Length == 14, "the console shows the invitation code: " + annaCode);
         const string spw = "cavallo-batteria-graffetta-2026";
 
         // The owner creates her account from the unlock screen.
@@ -691,6 +696,12 @@ else
         su.ToggleCreateAccountCommand.Execute(null);
         su.RepeatPassword = spw;
         su.ServerName = "Anna Verdi";
+        Check(!su.UnlockCommand.CanExecute(null), "no account without the invitation code");
+        su.InviteCode = "AAAA-BBBB-CCCC";
+        su.UnlockCommand.Execute(null);
+        WaitFor(() => !su.IsBusy && su.Error is not null, 3000);
+        Check(su.Error == Loc.Instance["Server_WrongInviteCode"] && shell.CurrentPage == su, "a wrong invitation code is told in plain words: " + su.Error);
+        su.InviteCode = annaCode.ToLowerInvariant();
         Shot("20-server-nuovo-account");
         su.UnlockCommand.Execute(null);
         WaitFor(() => shell.CurrentPage is MainViewModel || (!su.IsBusy && su.Error is not null), 3000);
@@ -783,6 +794,8 @@ else
         RunTask(() => co.InviteCommand.ExecuteAsync(null));
         WaitFor(() => !co.Busy);
         Check(co.Members.Any(m => m.Email == "marco@esempio.it"), "colleague invited");
+        var marcoCode = System.Text.RegularExpressions.Regex.Match(co.InviteCodes, "marco@esempio.it +([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})").Groups[1].Value;
+        Check(co.HasInviteCodes && marcoCode.Length == 14, "the invitation code shown on the company page: " + co.InviteCodes);
         Check(co.IsOwner && co.OnlyAdminsCreate && co.AdminsSeeAll, "owner sees the two collection rules, both on");
         Shot("21-azienda");
         co.CloseCommand.Execute(null);
@@ -840,7 +853,7 @@ else
         st.CloseCommand.Execute(null);
 
         // The colleague creates his account (from his Passwordkept, here through the library), the owner confirms him.
-        RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "marco@esempio.it", spw + "-marco", "Marco Rossi"));
+        RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "marco@esempio.it", spw + "-marco", "Marco Rossi", marcoCode));
         sm.OpenCompanyCommand.Execute(null);
         co = sm.CompanyPanel!;
         WaitFor(() => !co.Busy && co.Members.Count > 1);
@@ -977,8 +990,9 @@ else
         shell.Lock();
 
         // Luca, invited only from the console: the organization exists, he is not offered to create another.
-        RunTask(() => Invite("luca@esempio.it"));
-        RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "luca@esempio.it", spw + "-luca", null));
+        var lucaCode = "";
+        RunTask(async () => lucaCode = await Invite("luca@esempio.it"));
+        RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "luca@esempio.it", spw + "-luca", null, lucaCode));
         var su3 = (UnlockViewModel)shell.CurrentPage;
         su3.ServerEmail = "luca@esempio.it"; su3.Password = spw + "-luca";
         su3.UnlockCommand.Execute(null);
@@ -1186,7 +1200,7 @@ else
             await admin.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "smoke-admin" }));
             var page = await admin.GetStringAsync("/admin/users");
             var id = System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(email) + "</div></td>.*?/admin/users/([0-9a-f-]+)/offline").Groups[1].Value;
-            var req = new HttpRequestMessage(HttpMethod.Post, $"/admin/users/{id}/offline") { Content = new FormUrlEncodedContent(new Dictionary<string, string>()) };
+            var req = new HttpRequestMessage(HttpMethod.Post, $"/admin/users/{id}/offline") { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["on"] = "true" }) };
             await admin.SendAsync(req);
             return await admin.GetStringAsync("/admin/users");
         }

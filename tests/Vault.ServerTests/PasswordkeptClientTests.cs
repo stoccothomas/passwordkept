@@ -22,8 +22,7 @@ public sealed class PasswordkeptClientTests : IDisposable
     {
         if (register)
         {
-            if (!_server.Db(db => db.Invitations.Any(i => i.Email == email) || db.OrgUsers.Any(o => o.Email == email))) _server.Invite(email);
-            await ServerAccount.RegisterAsync("http://localhost", email, Pw, null, _server.Server.CreateHandler());
+            await ServerAccount.RegisterAsync("http://localhost", email, Pw, null, _server.Invite(email), _server.Server.CreateHandler());
         }
         return await ServerAccount.SignInAsync("http://localhost", email, Pw, "device-" + email, "Test", _server.Server.CreateHandler());
     }
@@ -190,8 +189,7 @@ public sealed class PasswordkeptClientTests : IDisposable
     [Fact]
     public async Task Display_name_given_at_sign_up_changed_later_and_seen_by_the_administrator()
     {
-        _server.Invite("sara@esempio.it");
-        await ServerAccount.RegisterAsync("http://localhost", "sara@esempio.it", Pw, "  Sara Bianchi  ", _server.Server.CreateHandler());
+        await ServerAccount.RegisterAsync("http://localhost", "sara@esempio.it", Pw, "  Sara Bianchi  ", _server.Invite("sara@esempio.it"), _server.Server.CreateHandler());
         var sara = await Account("sara@esempio.it", register: false);
         Assert.Equal("Sara Bianchi", sara.Name);
 
@@ -294,9 +292,9 @@ public sealed class PasswordkeptClientTests : IDisposable
         var org = owner.Orgs.Values.Single();
         await admin.CreateCollectionAsync(org, "Banche", reserved: true);
         var cols = await admin.CollectionsAsync(org);
-        await admin.InviteAsync(org, ["luca@esempio.it"], 2, cols.Select(c => new CollectionAccess(c.Id, false, false)));
+        var codes = await admin.InviteAsync(org, ["luca@esempio.it"], 2, cols.Select(c => new CollectionAccess(c.Id, false, false)));
         var bw = new Client(_server.CreateClient(), "luca@esempio.it", Pw);
-        Assert.True((await bw.Register()).IsSuccessStatusCode);
+        Assert.True((await bw.Register(codes.Single(x => x.Email == "luca@esempio.it").Code)).IsSuccessStatusCode);
         var m = (await admin.MembersAsync(org)).Single(x => x.Email == "luca@esempio.it");
         Assert.False(m.HasPqPublicKey);
         await admin.ConfirmAsync(org, m);   // RSA only: luca has no post-quantum key yet
@@ -875,10 +873,10 @@ public sealed class PasswordkeptClientTests : IDisposable
         Assert.StartsWith("This address is not a Passwordkept server", e405.Message);
         // Creating the account at a web site: the same message, not the bare status.
         var r405 = await Assert.ThrowsAsync<ServerRefusedException>(() =>
-            ServerAccount.RegisterAsync("https://www.example.com", "anna@esempio.it", Pw, null, new StatusHandler(System.Net.HttpStatusCode.MethodNotAllowed)));
+            ServerAccount.RegisterAsync("https://www.example.com", "anna@esempio.it", Pw, null, "AAAA-BBBB-CCCC", new StatusHandler(System.Net.HttpStatusCode.MethodNotAllowed)));
         Assert.StartsWith("This address is not a Passwordkept server", r405.Message);
         var rHtml = await Assert.ThrowsAsync<ServerRefusedException>(() =>
-            ServerAccount.RegisterAsync("https://sito.esempio.it", "anna@esempio.it", Pw, null, new HtmlHandler()));
+            ServerAccount.RegisterAsync("https://sito.esempio.it", "anna@esempio.it", Pw, null, "AAAA-BBBB-CCCC", new HtmlHandler()));
         Assert.StartsWith("This address is not a Passwordkept server", rHtml.Message);
     }
 
@@ -1175,8 +1173,7 @@ public sealed class PasswordkeptClientTests : IDisposable
         {
             async Task<ServerAccount> Acc(string email)
             {
-                if (!_server.Db(db => db.OrgUsers.Any(o => o.Email == email))) _server.Invite(email);
-                await ServerAccount.RegisterAsync("http://localhost", email, Pw, null, _server.Server.CreateHandler());
+                await ServerAccount.RegisterAsync("http://localhost", email, Pw, null, _server.Invite(email), _server.Server.CreateHandler());
                 return await ServerAccount.SignInAsync("http://localhost", email, Pw, "d-" + email, "Test", _server.Server.CreateHandler());
             }
             var owner = await Acc("titolare@esempio.it");

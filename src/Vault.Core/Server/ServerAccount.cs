@@ -270,7 +270,11 @@ public sealed class ServerAccount : IDisposable
     }
 
     /// <summary>Creates the account of an invited address: keys made here (RSA for the Bitwarden apps, ML-KEM for Passwordkept).</summary>
-    public static async Task RegisterAsync(string url, string email, string password, string? name, HttpMessageHandler? handler = null)
+    /// <summary>
+    /// Creates the account of an invited address. <paramref name="inviteCode"/> is the code the administrator gave
+    /// with the invitation (XXXX-XXXX-XXXX): without it the server refuses, so knowing the address is not enough.
+    /// </summary>
+    public static async Task RegisterAsync(string url, string email, string password, string? name, string? inviteCode, HttpMessageHandler? handler = null)
     {
         email = email.Trim().ToLowerInvariant();
         using var api = new ServerApi(url, handler);
@@ -281,7 +285,7 @@ public sealed class ServerAccount : IDisposable
         var (pqPub, pqSeed) = PqCrypto.NewKeyPair();
         await api.RegisterAsync(new
         {
-            email, name = CleanName(name),
+            email, name = CleanName(name), pkInviteCode = inviteCode?.Trim(),
             masterPasswordHash = BwCrypto.MasterPasswordHash(mk, password),
             key = BwCrypto.Encrypt(userKey.Bytes, BwCrypto.StretchMasterKey(mk)),
             kdf = (int)kdf.Type, kdfIterations = kdf.Iterations, kdfMemory = kdf.MemoryMiB, kdfParallelism = kdf.Parallelism,

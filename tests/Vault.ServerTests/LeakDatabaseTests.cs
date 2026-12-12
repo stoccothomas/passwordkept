@@ -53,8 +53,7 @@ public sealed class LeakDatabaseTests : IDisposable
 
     private async Task<ServerAccount> Account(string email)
     {
-        _server.Invite(email);
-        await ServerAccount.RegisterAsync("http://localhost", email, Pw, null, _server.Server.CreateHandler());
+        await ServerAccount.RegisterAsync("http://localhost", email, Pw, null, _server.Invite(email), _server.Server.CreateHandler());
         return await ServerAccount.SignInAsync("http://localhost", email, Pw, "device-" + email, "Test", _server.Server.CreateHandler());
     }
 

@@ -78,7 +78,10 @@ public static class Organizations
             var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
             if (ou is null) return Results.NotFound();
             var u = ou.UserId is { } uid ? await db.Users.FindAsync(uid) : null;
-            var cols = await db.CollectionUsers.Where(cu => cu.OrgUserId == ou.Id).Select(cu => new { id = cu.CollectionId, readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage }).ToListAsync();
+            // As in the list: rights shown only on the collections the caller manages.
+            var mine = await Access.Manageable(db, m);
+            var cols = (await db.CollectionUsers.Where(cu => cu.OrgUserId == ou.Id).ToListAsync()).Where(cu => mine.Contains(cu.CollectionId))
+                .Select(cu => new { id = cu.CollectionId, readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage }).ToList();
             return Results.Json(new { id = ou.Id, userId = ou.UserId, email = ou.Email, name = u?.Name, status = (int)ou.Status, type = (int)ou.Type,
                 accessAll = ou.AccessAll, collections = cols, groups = Array.Empty<object>(), twoFactorEnabled = false, @object = "organizationUserDetails" }, Json.Options);
         }));
@@ -86,14 +89,21 @@ public static class Organizations
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             var emails = (body.Get("emails") as JsonArray)?.Select(e => e!.ToString().Trim().ToLowerInvariant()).Where(e => e.Contains('@')).ToList() ?? [];
-            var type = int.TryParse(body.Str("type"), out var t) ? (OrgUserType)t : OrgUserType.User;
+            if (!ReadType(body, OrgUserType.User, out var type)) return Json.Error("Unknown member type.");
             if (type == OrgUserType.Owner && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can invite an owner.", 403);
             var manageable = await Access.Manageable(db, m);
             var cols = ReadCollections(body).Where(cu => manageable.Contains(cu.CollectionId)).ToList();
-            foreach (var email in emails)
+            // The codes of who has no account yet: shown once to the administrator, who hands each one over.
+            var codes = new List<object>();
+            foreach (var email in emails.Distinct())
             {
-                if (await db.OrgUsers.AnyAsync(o => o.OrganizationId == orgId && o.Email == email)) continue;
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+                var existing = await db.OrgUsers.FirstOrDefaultAsync(o => o.OrganizationId == orgId && o.Email == email);
+                // Invited again before the account was made: a new code, the old one no longer works. The code of an
+                // owner still to come only to an owner, or an administrator could take that place.
+                if (user is null && (existing is null || existing.Type != OrgUserType.Owner || m.Type == OrgUserType.Owner))
+                    codes.Add(new { email, code = await InviteCodes.InviteAsync(db, email, c.User.Email) });
+                if (existing is not null) continue;
                 // "Access to every collection" only from an owner: an administrator could otherwise get round the rules.
                 var ou = new OrgUser { OrganizationId = orgId, Email = email, Type = type,
                     AccessAll = m.Type == OrgUserType.Owner && bool.TryParse(body.Str("accessAll"), out var aa) && aa,
@@ -102,13 +112,10 @@ public static class Organizations
                 // Their Passwordkept sees the invitation at its next look at the server, without signing in again.
                 if (user is not null) user.AccountRevisionDate = DateTime.UtcNow;
                 foreach (var cu in cols) db.CollectionUsers.Add((cu with { OrgUserId = ou.Id }).ToEntity());
-                // Whoever is invited to the organization may create an account on this server.
-                if (user is null && !await db.Invitations.AnyAsync(i => i.Email == email))
-                    db.Invitations.Add(new Invitation { Email = email, InvitedBy = c.User.Email });
                 Audit.Log(db, EventTypes.OrgUserInvited, c, orgId, detail: email);
             }
             await db.SaveChangesAsync();
-            return Results.Ok();
+            return Results.Json(new { invitations = codes, @object = "invitations" }, Json.Options);
         }));
 
         api.MapGet("/{orgId:guid}/users/{id:guid}/public-key", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
@@ -146,8 +153,11 @@ public static class Organizations
             var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
             if (ou is null) return Results.NotFound();
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-            var type = int.TryParse(body.Str("type"), out var t) ? (OrgUserType)t : ou.Type;
+            if (!ReadType(body, ou.Type, out var type)) return Json.Error("Unknown member type.");
             if ((type == OrgUserType.Owner || ou.Type == OrgUserType.Owner) && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can change an owner.", 403);
+            if (ou.Type == OrgUserType.Owner && type != OrgUserType.Owner && ou.Status == OrgUserStatus.Confirmed
+                && await db.OrgUsers.CountAsync(o => o.OrganizationId == orgId && o.Type == OrgUserType.Owner && o.Status == OrgUserStatus.Confirmed) <= 1)
+                return Json.Error("The last owner cannot stop being an owner: make someone else owner first.");
             ou.Type = type;
             // Who is no longer an owner or administrator loses the private key of account recovery.
             if (!Access.IsAdmin(ou)) ou.RecoveryKey = null;
@@ -167,6 +177,7 @@ public static class Organizations
         {
             var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
             if (ou is null) return Results.NotFound();
+            if (ou.Type == OrgUserType.Owner && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can remove an owner.", 403);
             if (ou.Type == OrgUserType.Owner && await db.OrgUsers.CountAsync(o => o.OrganizationId == orgId && o.Type == OrgUserType.Owner && o.Status == OrgUserStatus.Confirmed) <= 1)
                 return Json.Error("The last owner cannot be removed.");
             await ExitLists.LeaveAsync(db, ou);
@@ -264,14 +275,16 @@ public static class Organizations
             if (org.LimitCollectionCreation && !Access.IsAdmin(m)) return Json.Error("Only administrators make collections here.", 403);
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             if (!BwCrypto.IsEncString(body.Str("name"))) return Json.Error("The collection name must be encrypted.");
-            var col = new Collection { OrganizationId = orgId, Name = body.Str("name")!, ExternalId = body.Str("externalId"),
-                Reserved = bool.TryParse(body.Str("reserved"), out var r) && r };
+            if (body.Str("name")!.Length > MaxNameLength) return Json.Error("The collection name is too long.");
+            var reserved = bool.TryParse(body.Str("reserved"), out var r) && r;
+            if (reserved && !Access.IsAdmin(m)) return Json.Error("Only owners and administrators make reserved collections.", 403);
+            var col = new Collection { OrganizationId = orgId, Name = body.Str("name")!, ExternalId = body.Str("externalId"), Reserved = reserved };
             db.Collections.Add(col);
             await SetCollectionUsers(db, col.Id, body);
             // Whoever makes a collection manages it, administrators too: the access stays if the rules change.
             if (!db.CollectionUsers.Local.Any(cu => cu.CollectionId == col.Id && cu.OrgUserId == m.Id))
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = col.Id, OrgUserId = m.Id, Manage = true });
-            Audit.Log(db, EventTypes.CollectionCreated, c, orgId, collectionId: col.Id);
+            Audit.Log(db, EventTypes.CollectionCreated, c, orgId, collectionId: col.Id, detail: col.Reserved ? "raccolta riservata" : null);
             await TouchOrg(db, orgId);
             await db.SaveChangesAsync();
             return Results.Json(CollectionJson(col, true), Json.Options);
@@ -283,11 +296,23 @@ public static class Organizations
             if (col is null) return Results.NotFound();
             if (!(await Access.Manageable(db, m)).Contains(id)) return Json.Error("Not allowed.", 403);
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-            if (body.Str("name") is { } name) { if (!BwCrypto.IsEncString(name)) return Json.Error("The collection name must be encrypted."); col.Name = name; }
-            if (bool.TryParse(body.Str("reserved"), out var r)) col.Reserved = r;
+            if (body.Str("name") is { } name)
+            {
+                if (!BwCrypto.IsEncString(name)) return Json.Error("The collection name must be encrypted.");
+                if (name.Length > MaxNameLength) return Json.Error("The collection name is too long.");
+                col.Name = name;
+            }
+            string? detail = null;
+            if (bool.TryParse(body.Str("reserved"), out var r) && r != col.Reserved)
+            {
+                // Reserved or not decides who receives the items whole: the rules of the organization, not of one collection.
+                if (!Access.IsAdmin(m)) return Json.Error("Only owners and administrators make a collection reserved or ordinary.", 403);
+                col.Reserved = r;
+                detail = r ? "resa riservata" : "non più riservata";
+            }
             if (body.Get("users") is not null) await SetCollectionUsers(db, id, body);
             col.RevisionDate = DateTime.UtcNow;
-            Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: id);
+            Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: id, detail: detail);
             await TouchOrg(db, orgId);
             await db.SaveChangesAsync();
             return Results.Json(CollectionJson(col, true), Json.Options);
@@ -335,17 +360,33 @@ public static class Organizations
     }
 
     private static List<CollectionGrant> ReadCollections(JsonObject body) =>
-        (body.Get("collections") as JsonArray)?.OfType<JsonObject>().Select(o => new CollectionGrant(
-            Guid.Parse(o.Str("id")!), Guid.Empty,
-            bool.TryParse(o.Str("readOnly"), out var ro) && ro,
-            bool.TryParse(o.Str("hidePasswords"), out var hp) && hp,
-            bool.TryParse(o.Str("manage"), out var mg) && mg)).ToList() ?? [];
+        (body.Get("collections") as JsonArray)?.OfType<JsonObject>()
+            .Select(o => (Ok: Guid.TryParse(o.Str("id"), out var id), Id: id, O: o)).Where(x => x.Ok)
+            .DistinctBy(x => x.Id)
+            .Select(x => new CollectionGrant(x.Id, Guid.Empty,
+                bool.TryParse(x.O.Str("readOnly"), out var ro) && ro,
+                bool.TryParse(x.O.Str("hidePasswords"), out var hp) && hp,
+                bool.TryParse(x.O.Str("manage"), out var mg) && mg)).ToList() ?? [];
+
+    /// <summary>The member type of the request, one of <see cref="OrgUserType"/>; <paramref name="fallback"/> when not sent.</summary>
+    private static bool ReadType(JsonObject body, OrgUserType fallback, out OrgUserType type)
+    {
+        type = fallback;
+        if (body.Str("type") is not { } text) return true;
+        if (!int.TryParse(text, out var t) || !Enum.IsDefined(typeof(OrgUserType), t)) return false;
+        type = (OrgUserType)t;
+        return true;
+    }
+
+    /// <summary>The longest sealed name of a collection or folder: a long name sealed is far shorter than this.</summary>
+    public const int MaxNameLength = 2_000;
 
     private static async Task SetCollectionUsers(VaultDb db, Guid collectionId, JsonObject body)
     {
         db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => cu.CollectionId == collectionId));
+        var seen = new HashSet<Guid>();
         foreach (var o in (body.Get("users") as JsonArray)?.OfType<JsonObject>() ?? [])
-            if (Guid.TryParse(o.Str("id"), out var ouId) && await db.OrgUsers.AnyAsync(x => x.Id == ouId))
+            if (Guid.TryParse(o.Str("id"), out var ouId) && seen.Add(ouId) && await db.OrgUsers.AnyAsync(x => x.Id == ouId))
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = collectionId, OrgUserId = ouId,
                     ReadOnly = bool.TryParse(o.Str("readOnly"), out var ro) && ro,
                     HidePasswords = bool.TryParse(o.Str("hidePasswords"), out var hp) && hp,

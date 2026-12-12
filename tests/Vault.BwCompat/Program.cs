@@ -30,8 +30,12 @@ if (cmd == "register")
 {
     var admin = new HttpClient(Handler(cookies: true)) { BaseAddress = new Uri(url) };
     await admin.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = args[2] }));
-    await admin.PostAsync("/admin/invite", new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = args[3] }));
-    var r = await new Client(H(), args[3], args[4]).Register();
+    // The console shows the invitation code once, on the page it goes back to: the official bw cannot send it, so the
+    // account is made here (with real cryptography, as a Bitwarden app would) and bw only signs in.
+    var invited = await admin.PostAsync("/admin/invite", new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = args[3] }));
+    var page = await admin.GetStringAsync(invited.Headers.Location);
+    var code = System.Text.RegularExpressions.Regex.Match(page, "[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}").Value;
+    var r = await new Client(H(), args[3], args[4]).Register(code);
     Console.WriteLine(r.IsSuccessStatusCode ? "registered" : "register failed: " + await r.Content.ReadAsStringAsync());
     return r.IsSuccessStatusCode ? 0 : 1;
 }

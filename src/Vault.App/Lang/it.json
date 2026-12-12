@@ -511,5 +511,11 @@
   "Unlock_TooLarge": "L'archivio, una volta decompresso, supera 1 GB: Passwordkept non lo apre. Potrebbe essere danneggiato o costruito apposta.",
   "Link_NameTaken": "C'è già un browser collegato con questo nome. Scegline un altro.",
   "Link_Replaced": "Un altro browser ha chiesto di collegarsi e questa richiesta ha preso il posto di quella di prima. Se non l'hai chiesto tu, rifiuta.",
-  "Browser_CompanyItem": "Il browser voleva cambiare la password di un elemento dell'azienda. Per sicurezza non è stata cambiata: se serve, cambiala qui in Passwordkept."
+  "Browser_CompanyItem": "Il browser voleva cambiare la password di un elemento dell'azienda. Per sicurezza non è stata cambiata: se serve, cambiala qui in Passwordkept.",
+  "Server_InviteCode": "Codice di invito",
+  "Server_WrongInviteCode": "Il codice di invito non è giusto. Controllalo, oppure chiedi all'amministratore di invitarti di nuovo.",
+  "Server_OldInvitation": "Questo invito è stato fatto con una versione precedente del server e non ha un codice. Chiedi all'amministratore di invitarti di nuovo.",
+  "Server_TooManyFromAddress": "Troppi accessi da questo indirizzo in poco tempo: riprova fra un minuto.",
+  "Company_InviteCodes": "Codici di invito",
+  "Company_InviteCodesHelp": "Dai a ogni persona il suo codice di invito: le serve per creare l'account. Vale 14 giorni e si vede solo adesso, quindi copialo prima di lasciare la pagina."
 }

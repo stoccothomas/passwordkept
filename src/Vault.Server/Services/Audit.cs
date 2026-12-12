@@ -13,7 +13,7 @@ public sealed class Audit(ServerSettings settings)
     private readonly ConcurrentDictionary<Guid, Queue<DateTime>> _views = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _alerted = new();
 
-    public static void Log(VaultDb db, int type, Caller? caller, Guid? orgId = null, Guid? cipherId = null, Guid? collectionId = null, Guid? userId = null, string? detail = null) =>
+    public static void Log(VaultDb db, int type, Caller? caller, Guid? orgId = null, Guid? cipherId = null, Guid? collectionId = null, Guid? userId = null, string? detail = null, string? ip = null) =>
         db.Events.Add(new Event
         {
             Type = type,
@@ -24,7 +24,7 @@ public sealed class Audit(ServerSettings settings)
             CollectionId = collectionId,
             ClientId = caller?.ClientId,
             DeviceName = caller?.DeviceIdentifier,
-            IpAddress = caller?.Ip,
+            IpAddress = caller?.Ip ?? ip,
             Detail = detail,
         });
 

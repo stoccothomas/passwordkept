@@ -18,10 +18,10 @@ public sealed class ServerTests : IDisposable
     public async Task Sign_up_only_with_an_invitation()
     {
         var eve = New("eve@esempio.it");
-        Assert.Equal(HttpStatusCode.BadRequest, (await eve.Register()).StatusCode);
-        _server.Invite("eve@esempio.it");
-        Assert.True((await eve.Register()).IsSuccessStatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await New("eve@esempio.it").Register()).StatusCode); // once
+        Assert.Equal(HttpStatusCode.BadRequest, (await eve.Register(null)).StatusCode);
+        var code = _server.Invite("eve@esempio.it");
+        Assert.True((await eve.Register(code)).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await New("eve@esempio.it").Register(code)).StatusCode); // once
         await eve.Login();
         // The server holds no key in clear and no client login hash as sent.
         var stored = _server.Db(db => db.Users.Single(u => u.Email == "eve@esempio.it"));
@@ -33,9 +33,9 @@ public sealed class ServerTests : IDisposable
     [Fact]
     public async Task Profile_name_as_the_Bitwarden_apps_change_it()
     {
-        _server.Invite("nome@esempio.it");
+        var code = _server.Invite("nome@esempio.it");
         var c = New("nome@esempio.it");
-        await c.Register();
+        await c.Register(code);
         await c.Login();
         var answer = await c.Http.PutAsJsonAsync("/api/accounts/profile", new { name = " Nome Cognome ", culture = "it-IT", masterPasswordHint = "" });
         Assert.True(answer.IsSuccessStatusCode);
@@ -57,9 +57,9 @@ public sealed class ServerTests : IDisposable
             cmd.CommandText = "CREATE TABLE \"Altro\" (\"Id\" INTEGER PRIMARY KEY, \"Testo\" TEXT); INSERT INTO \"Altro\" VALUES (1, 'resta');";
             cmd.ExecuteNonQuery();
         }
-        server.Invite("primo@esempio.it");
+        var code = server.Invite("primo@esempio.it");
         var c = new Client(server.CreateClient(), "primo@esempio.it", "Una password principale lunga 2026!");
-        Assert.True((await c.Register()).IsSuccessStatusCode);
+        Assert.True((await c.Register(code)).IsSuccessStatusCode);
         await c.Login();
         Assert.True(server.Db(db => Schema.TableExists(db, "Events")));
         // A table of ours lost (a half-made database): made again at the next start, the rest untouched.
@@ -73,9 +73,9 @@ public sealed class ServerTests : IDisposable
     [Fact]
     public async Task Personal_vault_round_trip_with_folders()
     {
-        _server.Invite("mario@esempio.it");
+        var code = _server.Invite("mario@esempio.it");
         var mario = New("mario@esempio.it");
-        await mario.Register();
+        await mario.Register(code);
         await mario.Login();
         var folder = await (await mario.Http.PostAsJsonAsync("/api/folders", new { name = BwCrypto.Encrypt("Banche", mario.UserKey!) })).Content.ReadFromJsonAsync<JsonObject>();
         var item = Client.LoginItem(mario.UserKey!, "Banca Esempio", "TS-1", "Pàss€ ☃");
@@ -104,9 +104,9 @@ public sealed class ServerTests : IDisposable
     [Fact]
     public async Task Clear_text_is_refused()
     {
-        _server.Invite("mario@esempio.it");
+        var code = _server.Invite("mario@esempio.it");
         var mario = New("mario@esempio.it");
-        await mario.Register();
+        await mario.Register(code);
         await mario.Login();
         var leaky = new { type = 1, name = BwCrypto.Encrypt("Sito", mario.UserKey!), login = new { username = BwCrypto.Encrypt("u", mario.UserKey!), password = "password in chiaro" } };
         var res = await mario.Http.PostAsJsonAsync("/api/ciphers", leaky);
@@ -119,9 +119,9 @@ public sealed class ServerTests : IDisposable
     [Fact]
     public async Task Failed_logins_lock_the_account()
     {
-        _server.Invite("mario@esempio.it");
+        var code = _server.Invite("mario@esempio.it");
         var mario = New("mario@esempio.it");
-        await mario.Register();
+        await mario.Register(code);
         for (var i = 0; i < 10; i++) Assert.Equal(HttpStatusCode.BadRequest, (await mario.TryLogin("sbagliata")).StatusCode);
         var locked = await mario.TryLogin();
         Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
@@ -132,9 +132,9 @@ public sealed class ServerTests : IDisposable
     [Fact]
     public async Task Refresh_token_works_and_a_password_change_stops_old_tokens()
     {
-        _server.Invite("mario@esempio.it");
+        var code = _server.Invite("mario@esempio.it");
         var mario = New("mario@esempio.it");
-        await mario.Register();
+        await mario.Register(code);
         await mario.Login();
         var refresh = await mario.Http.PostAsync("/identity/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
             { ["grant_type"] = "refresh_token", ["refresh_token"] = mario.RefreshToken!, ["client_id"] = "browser" }));
@@ -149,9 +149,9 @@ public sealed class ServerTests : IDisposable
     public async Task Sharing_in_the_company()
     {
         // Giulia (owner) creates the organization: its key is made on her device, sealed with her public key.
-        _server.Invite("giulia@esempio.it");
+        var code = _server.Invite("giulia@esempio.it");
         var giulia = New("giulia@esempio.it", "passwordkept");
-        await giulia.Register();
+        await giulia.Register(code);
         await giulia.Login();
         var orgKey = SymmetricKey.New();
         var org = await (await giulia.Http.PostAsJsonAsync("/api/organizations", new
@@ -174,13 +174,17 @@ public sealed class ServerTests : IDisposable
         var intesa = await Item("Banca Esempio", banche);
 
         // Invitation: Luca may now sign up; once he has, he is "accepted" and waits for confirmation.
-        await giulia.Http.PostAsJsonAsync($"/api/organizations/{orgId}/users/invite", new
+        var invited = await (await giulia.Http.PostAsJsonAsync($"/api/organizations/{orgId}/users/invite", new
         {
             emails = new[] { "luca@esempio.it" }, type = 2,
             collections = new object[] { new { id = clienti, readOnly = true, hidePasswords = true }, new { id = banche, readOnly = true, hidePasswords = false } },
-        });
+        })).Content.ReadFromJsonAsync<JsonObject>();
+        // The code goes back to the administrator only, once: the address alone does not open the account.
+        var lucaCode = invited!["invitations"]![0]!["code"]!.ToString();
+        Assert.Equal("luca@esempio.it", invited["invitations"]![0]!["email"]!.ToString());
         var luca = New("luca@esempio.it");
-        Assert.True((await luca.Register()).IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await luca.Register(null)).StatusCode);
+        Assert.True((await luca.Register(lucaCode)).IsSuccessStatusCode);
         await luca.Login();
         Assert.Empty((await luca.Sync())["ciphers"]!.AsArray()); // not confirmed yet: nothing
 
@@ -262,9 +266,9 @@ public sealed class ServerTests : IDisposable
     [Fact]
     public async Task Admin_console_turns_the_client_update_notices_off_and_signed_in_clients_read_it()
     {
-        _server.Invite("avvisi@esempio.it");
+        var code = _server.Invite("avvisi@esempio.it");
         var c = New("avvisi@esempio.it");
-        await c.Register();
+        await c.Register(code);
         Assert.Equal(HttpStatusCode.Unauthorized, (await c.Http.GetAsync("/api/pk/settings")).StatusCode); // only signed in
         await c.Login();
         async Task<bool> Notices() => (bool)(await c.Http.GetFromJsonAsync<JsonObject>("/api/pk/settings"))!["clientUpdateNotices"]!;
@@ -317,7 +321,7 @@ public sealed class ServerTests : IDisposable
         }
 
         Assert.Contains("Invito registrato per primo.avviso@esempio.it.", await Post("/admin/invite", "Primo.Avviso@esempio.it"));
-        Assert.Contains("primo.avviso@esempio.it è già stato invitato.", await Post("/admin/invite", "primo.avviso@esempio.it"));
+        Assert.Contains("Nuovo invito per primo.avviso@esempio.it: il codice di prima non vale più.", await Post("/admin/invite", "primo.avviso@esempio.it"));
         Assert.Contains("Indirizzo non valido.", await Post("/admin/invite", "senza-chiocciola"));
         Assert.Contains("&lt;b&gt;@esempio.it", await Post("/admin/invite", "<b>@esempio.it"));
         Assert.Contains("Richiesta rifiutata", await Post("/admin/invite", "altro@esempio.it", "https://altro.example"));
@@ -331,8 +335,8 @@ public sealed class ServerTests : IDisposable
         Assert.False(_server.Db(db => db.Invitations.Any(i => i.Email == "solo.null@esempio.it" || i.Email == "da.fuori@esempio.it" || i.Email == "mentitore@esempio.it")));
         Assert.Equal("same-origin", (await http.GetAsync("/admin/users")).Headers.GetValues("Referrer-Policy").Single());
 
-        _server.Invite("attivo.avviso@esempio.it");
-        Assert.True((await New("attivo.avviso@esempio.it").Register()).IsSuccessStatusCode);
+        var code = _server.Invite("attivo.avviso@esempio.it");
+        Assert.True((await New("attivo.avviso@esempio.it").Register(code)).IsSuccessStatusCode);
         Assert.Contains("attivo.avviso@esempio.it ha già un account.", await Post("/admin/invite", "attivo.avviso@esempio.it"));
         var id = _server.Db(db => db.Users.Single(u => u.Email == "attivo.avviso@esempio.it").Id);
         Assert.Contains("attivo.avviso@esempio.it è disattivato", await Post($"/admin/users/{id}/disable"));
@@ -412,9 +416,9 @@ public sealed class ServerTests : IDisposable
         Assert.Equal("https://pk.example.com:8443/identity", env["identity"]!.ToString());
         Assert.Equal("https://pk.example.com:8443/api", env["api"]!.ToString());
         // And signing in works: the tokens carry the address with its port and are accepted.
-        server.Invite("porta@esempio.it");
+        var code = server.Invite("porta@esempio.it");
         var c = new Client(server.CreateClient(), "porta@esempio.it", "Una password principale lunga 2026!");
-        Assert.True((await c.Register()).IsSuccessStatusCode);
+        Assert.True((await c.Register(code)).IsSuccessStatusCode);
         await c.Login();
         Assert.NotNull(await c.Sync());
     }

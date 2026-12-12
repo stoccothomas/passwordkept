@@ -52,6 +52,8 @@ public sealed class Invitation
     public DateTime CreationDate { get; set; } = DateTime.UtcNow;
     public DateTime ExpirationDate { get; set; } = DateTime.UtcNow.AddDays(14);
     public string InvitedBy { get; set; } = "";
+    /// <summary>SHA-256 of the invitation code (<see cref="Services.InviteCodes"/>). Empty for invitations of older versions: they must be made again.</summary>
+    public string? CodeHash { get; set; }
 }
 
 public sealed class Device
@@ -65,6 +67,8 @@ public sealed class Device
     public string ClientId { get; set; } = "";
     /// <summary>SHA-256 of the refresh token: the token itself is never stored.</summary>
     public string? RefreshTokenHash { get; set; }
+    /// <summary>The user's security stamp when the refresh token was issued: a renewal after a change of it is refused.</summary>
+    public string? SecurityStamp { get; set; }
     public DateTime CreationDate { get; set; } = DateTime.UtcNow;
     public DateTime LastSeen { get; set; } = DateTime.UtcNow;
 }

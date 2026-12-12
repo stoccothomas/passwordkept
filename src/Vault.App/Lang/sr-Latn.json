@@ -495,5 +495,11 @@
   "Unlock_TooLarge": "Kada se raspakuje, arhiva je veća od 1 GB: Passwordkept je ne otvara. Možda je oštećena ili namerno napravljena.",
   "Link_NameTaken": "Već postoji pregledač povezan pod ovim imenom. Izaberi drugo.",
   "Link_Replaced": "Drugi pregledač je zatražio povezivanje i njegov zahtev je zamenio prethodni. Ako to nisi ti tražio, odbij.",
-  "Browser_CompanyItem": "Pregledač je hteo da promeni lozinku stavke firme. Radi bezbednosti nije promenjena: ako treba, promeni je ovde u Passwordkept-u."
+  "Browser_CompanyItem": "Pregledač je hteo da promeni lozinku stavke firme. Radi bezbednosti nije promenjena: ako treba, promeni je ovde u Passwordkept-u.",
+  "Server_InviteCode": "Kod pozivnice",
+  "Server_WrongInviteCode": "Kod pozivnice nije tačan. Proverite ga ili zamolite administratora da vas ponovo pozove.",
+  "Server_OldInvitation": "Ovu pozivnicu je napravila starija verzija servera i nema kod. Zamolite administratora da vas ponovo pozove.",
+  "Server_TooManyFromAddress": "Previše prijava sa ove adrese za kratko vreme: pokušajte ponovo za minut.",
+  "Company_InviteCodes": "Kodovi pozivnica",
+  "Company_InviteCodesHelp": "Dajte svakoj osobi njen kod pozivnice: potreban joj je da napravi nalog. Važi 14 dana i prikazuje se samo sada, pa ga kopirajte pre nego što napustite stranicu."
 }

@@ -67,13 +67,15 @@ public static class AdminConsole
             if (!SameOrigin(ctx)) return Flash("/admin", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
             var form = await ctx.Request.ReadFormAsync();
             var lines = form["domains"].ToString().Split(['\n', ',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var clean = lines.Select(Vault.Core.Browser.PublicSuffix.Clean).OfType<string>().Distinct().Take(200).ToList();
-            var wrong = lines.Where(l => Vault.Core.Browser.PublicSuffix.Clean(l) is null).ToList();
+            // A public suffix ("co.uk", "github.io") is not the domain of one service: it would split every site under it.
+            static bool Good(string l) => Vault.Core.Browser.PublicSuffix.Clean(l) is { } d && !Vault.Core.Browser.PublicSuffix.IsPublicSuffix(d);
+            var clean = lines.Where(Good).Select(Vault.Core.Browser.PublicSuffix.Clean).OfType<string>().Distinct().Take(200).ToList();
+            var wrong = lines.Where(l => !Good(l)).ToList();
             await ServerOptions.SetTextAsync(db, ServerOptions.TenantDomains, string.Join('\n', clean));
             Audit.Log(db, EventTypes.ServerSettingChanged, null, detail: "domini con più clienti: " + (clean.Count == 0 ? "nessuno" : string.Join(", ", clean)));
             await db.SaveChangesAsync();
             return Flash("/admin", wrong.Count == 0, wrong.Count > 0
-                ? "Salvato, tranne questi che non sono domini: " + H(string.Join(", ", wrong))
+                ? "Salvato, tranne questi che non sono domini di un servizio: " + H(string.Join(", ", wrong))
                 : "Salvato: i Passwordkept collegati lo usano entro pochi minuti.");
         }).DisableAntiforgery();
         app.MapPost("/admin/leak-database/check", (HttpContext ctx, LeakStore leaks) =>
@@ -83,18 +85,25 @@ public static class AdminConsole
             leaks.Wake(checkNow: true);
             return Flash("/admin", true, "Controllo avviato: se le liste sono cambiate, il server prepara il database nuovo e lo sostituisce quando è pronto.");
         }).DisableAntiforgery();
-        app.MapPost("/admin/login", async (HttpContext ctx, ServerSettings s) =>
+        app.MapPost("/admin/login", async (HttpContext ctx, ServerSettings s, VaultDb db) =>
         {
             var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "";
-            var a = Attempts.GetOrAdd(ip, _ => (0, DateTime.UtcNow));
-            if (DateTime.UtcNow - a.Since > TimeSpan.FromMinutes(15)) a = (0, DateTime.UtcNow);
-            if (a.Count >= 5) return Page("Accesso", "<p class='err'>Troppi tentativi: riprova fra 15 minuti.</p>");
+            var now = DateTime.UtcNow;
+            Purge(now);
+            // The try is counted before the token is looked at, in one step: tries sent together cannot all pass as the first.
+            var a = Attempts.AddOrUpdate(ip, _ => (1, now), (_, v) => now - v.Since > AttemptWindow ? (1, now) : (v.Count + 1, v.Since));
+            if (a.Count > MaxAttempts) return Page("Accesso", "<p class='err'>Troppi tentativi: riprova fra 15 minuti.</p>");
             var form = await ctx.Request.ReadFormAsync();
             if (s.AdminToken is null || !Secrets.SameText(form["token"].ToString(), s.AdminToken))
             {
-                Attempts[ip] = (a.Count + 1, a.Since);
+                Audit.Log(db, EventTypes.ConsoleFailedLogIn, null, ip: ip);
+                await db.SaveChangesAsync();
                 return Page("Accesso", "<p class='err'>Token sbagliato.</p>" + LoginForm(false));
             }
+            // The right token does not count as a wrong try.
+            Attempts.AddOrUpdate(ip, _ => (0, now), (_, v) => (Math.Max(0, v.Count - 1), v.Since));
+            Audit.Log(db, EventTypes.ConsoleLoggedIn, null, ip: ip);
+            await db.SaveChangesAsync();
             var id = Secrets.NewToken();
             Sessions[id] = DateTime.UtcNow.AddHours(8);
             ctx.Response.Cookies.Append(Cookie, id, new CookieOptions { HttpOnly = true, Secure = ctx.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/admin" });
@@ -115,11 +124,14 @@ public static class AdminConsole
             var email = form["email"].ToString().Trim().ToLowerInvariant();
             if (!LooksLikeEmail(email)) return Flash("/admin/users", false, "Indirizzo non valido.");
             if (await db.Users.AnyAsync(u => u.Email == email)) return Flash("/admin/users", false, $"{H(email)} ha già un account.");
-            if (await db.Invitations.AnyAsync(i => i.Email == email)) return Flash("/admin/users", false, $"{H(email)} è già stato invitato.");
-            db.Invitations.Add(new Invitation { Email = email, InvitedBy = "admin" });
-            Audit.Log(db, EventTypes.InvitationCreated, null, detail: email);
+            var again = await db.Invitations.AnyAsync(i => i.Email == email);
+            // Invited again: a new code, the one given before stops working.
+            var code = await InviteCodes.InviteAsync(db, email, "admin");
+            Audit.Log(db, EventTypes.InvitationCreated, null, detail: email + (again ? " (nuovo codice)" : ""));
             await db.SaveChangesAsync();
-            return Flash("/admin/users", true, $"Invito registrato per {H(email)}.");
+            return Flash("/admin/users", true, (again ? $"Nuovo invito per {H(email)}: il codice di prima non vale più." : $"Invito registrato per {H(email)}.") +
+                $"<p>Codice di invito: <b class='mono code'>{H(code)}</b></p>" +
+                "<p>Dallo alla persona invitata: le serve per creare l'account da Passwordkept. Vale 14 giorni e si vede solo adesso.</p>");
         }).DisableAntiforgery();
         // Who may use Passwordkept without the server: a copy of the archive on the computer (reserved collections excluded).
         app.MapPost("/admin/users/{id:guid}/offline", async (Guid id, HttpContext ctx, VaultDb db) =>
@@ -127,7 +139,10 @@ public static class AdminConsole
             if (!Signed(ctx)) return Results.Redirect("/admin");
             if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
             if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
-            var on = !(await ServerOptions.GetOfflineUsersAsync(db)).Contains(id);
+            // The state wanted comes with the form: a form sent twice (or from an old page) does not switch it back.
+            var wanted = (await ctx.Request.ReadFormAsync())["on"].ToString();
+            if (wanted is not ("true" or "false")) return Flash("/admin/users", false, "Richiesta incompleta: ricarica la pagina e riprova.");
+            var on = wanted == "true";
             await ServerOptions.SetOfflineUserAsync(db, id, on);
             Audit.Log(db, EventTypes.ServerSettingChanged, null, userId: id, detail: "archivio offline " + (on ? "permesso" : "tolto") + " a " + u.Email);
             await db.SaveChangesAsync();
@@ -142,7 +157,10 @@ public static class AdminConsole
             if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
             u.Disabled = !u.Disabled;
             u.DisabledDate = u.Disabled ? DateTime.UtcNow : null;
-            u.SecurityStamp = Guid.NewGuid().ToString(); // every open session ends
+            // Every open session ends, the renewal tokens of all the devices too.
+            Recovery.EndSessions(db, u);
+            Audit.Log(db, u.Disabled ? EventTypes.UserDisabled : EventTypes.UserEnabled, null, userId: u.Id, detail: u.Email,
+                ip: ctx.Connection.RemoteIpAddress?.ToString());
             await db.SaveChangesAsync();
             return Flash("/admin/users", true, u.Disabled
                 ? $"{H(u.Email)} è disattivato: non può più entrare e le sue sessioni aperte sono chiuse."
@@ -199,6 +217,8 @@ public static class AdminConsole
         db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => ids.Contains(cu.OrgUserId)));
         db.OrgUsers.RemoveRange(memberships);
         db.Invitations.RemoveRange(db.Invitations.Where(i => i.Email == u.Email));
+        // Allowed to work without the server: no longer, also if the address comes back with a new account.
+        await ServerOptions.SetOfflineUserAsync(db, u.Id, false);
         db.Users.Remove(u);
         Audit.Log(db, EventTypes.UserDeleted, null, memberships.FirstOrDefault()?.OrganizationId, detail: u.Email);
         await db.SaveChangesAsync();
@@ -213,6 +233,30 @@ public static class AdminConsole
           $"<form method='post' action='/admin/users/{u.Id}/delete' class='inline'><label>Per confermare scrivi l'indirizzo: " +
           $"<input type='email' name='confirm' required autocomplete='off' placeholder='{H(u.Email)}'></label><button class='danger'>Elimina</button></form>" +
           "<p><a href='/admin/users'>Annulla</a></p>";
+
+    private const int MaxAttempts = 5;
+    private static readonly TimeSpan AttemptWindow = TimeSpan.FromMinutes(15);
+
+    /// <summary>Sessions ended, tries too old to count, messages never read: out of memory.</summary>
+    internal static void Purge(DateTime now)
+    {
+        foreach (var k in Sessions.Where(x => x.Value <= now).Select(x => x.Key).ToList()) Sessions.TryRemove(k, out _);
+        foreach (var k in Attempts.Where(x => now - x.Value.Since > AttemptWindow).Select(x => x.Key).ToList()) Attempts.TryRemove(k, out _);
+        foreach (var k in Flashes.Where(x => x.Value.Until < now).Select(x => x.Key).ToList()) Flashes.TryRemove(k, out _);
+    }
+
+    /// <summary>For the tests: an entry of each kind, already old; their common key.</summary>
+    internal static string AddStale(DateTime now)
+    {
+        var key = "stale-" + Secrets.NewToken();
+        Sessions[key] = now.AddMinutes(-1);
+        Attempts[key] = (1, now - AttemptWindow - TimeSpan.FromMinutes(1));
+        Flashes[key] = ("", now.AddMinutes(-1));
+        return key;
+    }
+
+    /// <summary>For the tests: whether any entry with this key is still kept.</summary>
+    internal static bool Holds(string key) => Sessions.ContainsKey(key) || Attempts.ContainsKey(key) || Flashes.ContainsKey(key);
 
     private static bool Signed(HttpContext ctx) =>
         ctx.Request.Cookies[Cookie] is { } c && Sessions.TryGetValue(c, out var until) && until > DateTime.UtcNow;
@@ -247,7 +291,7 @@ public static class AdminConsole
     private static IResult Flash(string path, bool ok, string html)
     {
         var now = DateTime.UtcNow;
-        foreach (var old in Flashes.Where(f => f.Value.Until < now).Select(f => f.Key).ToList()) Flashes.TryRemove(old, out _);
+        Purge(now);
         var key = Secrets.NewToken();
         Flashes[key] = ($"<div class='{(ok ? "notice" : "alert")}' role='status'>{html}</div>", now.AddMinutes(2));
         return Results.Redirect($"{path}?msg={Uri.EscapeDataString(key)}");
@@ -363,7 +407,7 @@ public static class AdminConsole
             var state = u.Disabled ? "<span class='err'>Disattivato</span>" : u.LockedUntil > DateTime.UtcNow ? "<span class='warn'>Bloccato</span>" : "<span class='ok'>Attivo</span>";
             var off = offline.Contains(u.Id);
             sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td>" +
-                      $"<td><form method='post' action='/admin/users/{u.Id}/offline' class='sw'><button class='switch{(off ? " on" : "")}' role='switch' aria-checked='{(off ? "true" : "false")}' " +
+                      $"<td><form method='post' action='/admin/users/{u.Id}/offline' class='sw'><input type='hidden' name='on' value='{(off ? "false" : "true")}'><button class='switch{(off ? " on" : "")}' role='switch' aria-checked='{(off ? "true" : "false")}' " +
                       $"aria-label='Archivio offline per {H(u.Email)}' title='{(off ? "Clic per togliere il permesso" : "Clic per permettere")}'><span></span></button>" +
                       $"<span class='{(off ? "t1" : "dim")}'>{(off ? "Permesso" : "Non permesso")}</span></form></td>" +
                       $"<td class='mono'>{u.CreationDate.ToLocalTime():dd/MM/yyyy}</td>" +
@@ -371,7 +415,7 @@ public static class AdminConsole
                       $"<a class='link danger' href='/admin/users/{u.Id}/delete'>Elimina</a></td></tr>");
         }
         foreach (var i in await db.Invitations.OrderBy(i => i.Email).ToListAsync())
-            sb.Append($"<tr><td class='t1'>{H(i.Email)}</td><td class='dim'>Invitato</td><td></td><td class='mono'>{i.CreationDate.ToLocalTime():dd/MM/yyyy}</td><td></td></tr>");
+            sb.Append($"<tr><td class='t1'>{H(i.Email)}</td><td class='dim'>{(i.CodeHash is null ? "Invito senza codice: invitalo di nuovo" : i.ExpirationDate < DateTime.UtcNow ? "Invito scaduto" : "Invitato")}</td><td></td><td class='mono'>{i.CreationDate.ToLocalTime():dd/MM/yyyy}</td><td></td></tr>");
         return sb.Append("</table>").ToString();
     }
 
@@ -451,5 +495,6 @@ public static class AdminConsole
         form.inline label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}td form{display:inline}
         nav form{margin-top:18px;padding:0 10px}form.inline,form.login{display:flex;align-items:center}
         code{font-family:Menlo,Consolas,monospace;color:var(--t1)}
+        b.code{font-size:18px;letter-spacing:1px;user-select:all}.notice p{margin:6px 0 0}
         """;
 }

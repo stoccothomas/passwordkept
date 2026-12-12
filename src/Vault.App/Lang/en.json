@@ -511,5 +511,11 @@
   "Unlock_TooLarge": "Once uncompressed, the archive is larger than 1 GB: Passwordkept does not open it. It may be damaged or made on purpose.",
   "Link_NameTaken": "A browser is already linked with this name. Choose another one.",
   "Link_Replaced": "Another browser asked to link and its request replaced the earlier one. If you did not ask for it, refuse.",
-  "Browser_CompanyItem": "The browser wanted to change the password of a company item. To be safe it was not changed: if needed, change it here in Passwordkept."
+  "Browser_CompanyItem": "The browser wanted to change the password of a company item. To be safe it was not changed: if needed, change it here in Passwordkept.",
+  "Server_InviteCode": "Invitation code",
+  "Server_WrongInviteCode": "The invitation code is not right. Check it, or ask the administrator to invite you again.",
+  "Server_OldInvitation": "This invitation was made by an older version of the server and has no code. Ask the administrator to invite you again.",
+  "Server_TooManyFromAddress": "Too many sign-ins from this address in a short time: try again in a minute.",
+  "Company_InviteCodes": "Invitation codes",
+  "Company_InviteCodesHelp": "Give each person their invitation code: they need it to create the account. It is valid for 14 days and shown only now, so copy it before leaving the page."
 }

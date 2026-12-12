@@ -22,8 +22,7 @@ public sealed class RecoveryTests : IDisposable
     {
         if (register)
         {
-            if (!_server.Db(db => db.Invitations.Any(i => i.Email == email) || db.OrgUsers.Any(o => o.Email == email))) _server.Invite(email);
-            await ServerAccount.RegisterAsync("http://localhost", email, password, null, _server.Server.CreateHandler());
+            await ServerAccount.RegisterAsync("http://localhost", email, password, null, _server.Invite(email), _server.Server.CreateHandler());
         }
         return await ServerAccount.SignInAsync("http://localhost", email, password, "device-" + email, "Test", _server.Server.CreateHandler());
     }

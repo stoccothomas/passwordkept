@@ -32,7 +32,9 @@ public static class Misc
             {
                 using var r = new StreamReader(ctx.Request.Body);
                 var body = await r.ReadToEndAsync();
-                log.LogWarning("UNKNOWN {Method} {Path} {Body}", ctx.Request.Method, ctx.Request.Path, body.Length > 2000 ? body[..2000] : body);
+                // Secrets out first: the log is read by people who must not get a login hash or a key from it.
+                var shown = body.Length == 0 ? "" : Json.Redact(body);
+                log.LogWarning("UNKNOWN {Method} {Path} {Body}", ctx.Request.Method, ctx.Request.Path, shown.Length > 2000 ? shown[..2000] : shown);
                 return Results.NotFound();
             });
         app.MapGet("/alive", () => Results.Json(DateTime.UtcNow));
@@ -45,10 +47,12 @@ public static class Misc
             var visible = (await Access.Visible(db, c)).ToDictionary(a => a.Cipher.Id);
             foreach (var e in list.OfType<JsonObject>().Take(200))
             {
-                if (!int.TryParse(e.Str("type"), out var type) || type is < 1100 or > 1199) continue;
+                // Only what a client sees happen (viewed, shown, copied, filled): the rest the server logs by itself.
+                if (!int.TryParse(e.Str("type"), out var type) || type is < EventTypes.CipherClientViewed or > EventTypes.CipherClientAutofilled) continue;
                 Guid? cipherId = Guid.TryParse(e.Str("cipherId"), out var cid) ? cid : null;
                 var org = cipherId is { } x && visible.TryGetValue(x, out var a) ? a.Cipher.OrganizationId : null;
                 if (org is null) continue; // personal items are nobody else's business
+                if (!ClientEvents.Take(c.User.Id, type, cipherId!.Value)) continue;
                 Audit.Log(db, type, c, org, cipherId);
                 if (type is EventTypes.CipherClientViewed or EventTypes.CipherClientCopiedPassword or EventTypes.CipherClientToggledPasswordVisible)
                     audit.AllowView(db, c, org);
@@ -80,6 +84,8 @@ public static class Misc
             if (!await CanAddTenantDomainsAsync(db, c)) return Results.Forbid();
             var body = await System.Text.Json.JsonSerializer.DeserializeAsync<System.Text.Json.Nodes.JsonObject>(ctx.Request.Body);
             if (Vault.Core.Browser.PublicSuffix.Clean(body?["domain"]?.ToString()) is not { } domain) return Results.BadRequest();
+            // "co.uk" or "github.io" would make every site under them a customer of its own.
+            if (Vault.Core.Browser.PublicSuffix.IsPublicSuffix(domain)) return Json.Error("This is a public suffix, not a domain of one service.");
             var list = await ServerOptions.GetTenantDomainsAsync(db);
             if (!list.Contains(domain) && list.Count < 200)
             {
@@ -132,16 +138,38 @@ public static class Misc
         {
             if (!c.IsPasswordkept) return Results.NotFound();
             var a = await Access.One(db, c, id);
-            if (a is null) return Results.NotFound();
-            if (!audit.AllowView(db, c, a.Cipher.OrganizationId))
-            {
-                await db.SaveChangesAsync();
-                return Json.Error("Too many items opened in little time: wait a minute. The administrator has been told.", 429);
-            }
-            Audit.Log(db, EventTypes.ItemFetched, c, a.Cipher.OrganizationId, id);
-            await db.SaveChangesAsync();
-            return Results.Json(VaultApi.CipherJson(a, db, c, full: true), Json.Options);
+            return a is null ? Results.NotFound() : await VaultApi.OpenOneAsync(db, audit, c, a, logEveryItem: true);
         })).RequireAuthorization();
+    }
+
+    /// <summary>
+    /// The events a client reports, kept in bounds: at most <see cref="MaxClientEventsPerMinute"/> a user a minute, and
+    /// the same event on the same item again within ten seconds counted once (the apps repeat them).
+    /// </summary>
+    internal static class ClientEvents
+    {
+        public const int MaxClientEventsPerMinute = 300;
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (int Count, DateTime Since)> PerUser = new();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid User, int Type, Guid Cipher), DateTime> Recent = new();
+
+        public static bool Take(Guid user, int type, Guid cipher)
+        {
+            var now = DateTime.UtcNow;
+            if (Recent.Count > 50_000)
+                foreach (var old in Recent.Where(r => now - r.Value > TimeSpan.FromSeconds(10)).Select(r => r.Key).ToList()) Recent.TryRemove(old, out _);
+            if (PerUser.Count > 10_000)
+                foreach (var old in PerUser.Where(p => now - p.Value.Since > TimeSpan.FromMinutes(1)).Select(p => p.Key).ToList()) PerUser.TryRemove(old, out _);
+            var key = (user, type, cipher);
+            var isNew = false;
+            Recent.AddOrUpdate(key, _ => { isNew = true; return now; }, (_, last) =>
+            {
+                isNew = now - last > TimeSpan.FromSeconds(10);
+                return isNew ? now : last;
+            });
+            if (!isNew) return false;
+            var use = PerUser.AddOrUpdate(user, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(1) ? (1, now) : (u.Count + 1, u.Since));
+            return use.Count <= MaxClientEventsPerMinute;
+        }
     }
 
     /// <summary>Ranges one request may ask; a vault of thousands of passwords needs a few dozen requests.</summary>

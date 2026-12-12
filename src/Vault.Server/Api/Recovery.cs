@@ -185,7 +185,7 @@ public static class Recovery
     }
 
     /// <summary>Every token and every refresh token of the user stop working.</summary>
-    private static void EndSessions(VaultDb db, User user)
+    internal static void EndSessions(VaultDb db, User user)
     {
         user.SecurityStamp = Guid.NewGuid().ToString();
         user.AccountRevisionDate = DateTime.UtcNow;
