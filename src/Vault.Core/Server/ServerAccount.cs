@@ -71,8 +71,6 @@ public sealed class ServerAccount : IDisposable
     public string? Name { get; private set; }
     /// <summary>An administrator recovered this account: a new master password must be chosen before anything else.</summary>
     public bool MustChangePassword { get; private set; }
-    /// <summary>Organizations whose rule enrolled this member in account recovery at this sign-in: to be told.</summary>
-    public List<string> RecoveryEnrolledNow { get; } = [];
     private KdfSettings _kdf = KdfSettings.Default;
     private string _deviceId = "", _deviceName = "";
 
@@ -145,6 +143,20 @@ public sealed class ServerAccount : IDisposable
     /// <summary>The date of the lists in the server's database, when it is ready.</summary>
     public DateTime? LeakDatabaseDate { get; private set; }
 
+    /// <summary>
+    /// Why these key settings are refused, or null: too weak (PBKDF2 under 600,000 iterations, Argon2 under 2 passes,
+    /// 16 MiB or 1 lane) or so heavy that the program would hang.
+    /// </summary>
+    public static string? KdfProblem(KdfSettings k) => k.Type switch
+    {
+        KdfType.Pbkdf2 when k.Iterations < 600_000 => "The server asks for key settings that are too weak.",
+        KdfType.Pbkdf2 when k.Iterations > 20_000_000 => "The server asks for key settings that are too heavy.",
+        KdfType.Argon2id when k.Iterations < 2 || k.MemoryMiB is not >= 16 || k.Parallelism is not >= 1 => "The server asks for key settings that are too weak.",
+        KdfType.Argon2id when k.Iterations > 20 || k.MemoryMiB > 1024 || k.Parallelism > 16 => "The server asks for key settings that are too heavy.",
+        KdfType.Pbkdf2 or KdfType.Argon2id => null,
+        _ => "The server asks for key settings this program does not know.",
+    };
+
     /// <summary>The key derivation of new accounts: Argon2id, 64 MiB, 3 passes, 4 lanes.</summary>
     public static KdfSettings NewAccountKdf => KdfSettings.DefaultArgon2;
 
@@ -159,6 +171,9 @@ public sealed class ServerAccount : IDisposable
             if (pre["kdf"] is null) throw new ServerRefusedException("This address is not a Passwordkept server.", System.Net.HttpStatusCode.NotFound);
             var kdf = new KdfSettings((KdfType)((int?)pre["kdf"] ?? 0), (int?)pre["kdfIterations"] ?? 600_000,
                 (int?)pre["kdfMemory"], (int?)pre["kdfParallelism"]);
+            // The settings come from the server before signing in: a server (or someone posing as it) asking for weak
+            // ones would get a hash of the master password easy to break.
+            if (KdfProblem(kdf) is { } problem) throw new ServerRefusedException(problem, System.Net.HttpStatusCode.BadRequest);
             var mk = await Task.Run(() => BwCrypto.MasterKey(password, email, kdf));
             var token = await api.LoginAsync(email, BwCrypto.MasterPasswordHash(mk, password), deviceId, deviceName);
             SymmetricKey userKey;
@@ -205,6 +220,7 @@ public sealed class ServerAccount : IDisposable
         string password, string deviceId, string deviceName, HttpMessageHandler? handler = null)
     {
         email = email.Trim().ToLowerInvariant();
+        if (KdfProblem(kdf) is { } problem) throw new InvalidDataException(problem);
         var mk = await Task.Run(() => BwCrypto.MasterKey(password, email, kdf));
         SymmetricKey userKey;
         string hash;
@@ -224,6 +240,12 @@ public sealed class ServerAccount : IDisposable
         return acc;
     }
 
+    /// <summary>Signed in again but the reading after it failed: back to working on the copy (signs in again next time).</summary>
+    internal void BackOffline() { if (_offlineHash is not null) IsOffline = true; }
+
+    /// <summary>Everything after the sign-in went through: the master password hash is not kept any more.</summary>
+    internal void Reconnected() => _offlineHash = null;
+
     /// <summary>The settings read at the last synchronization, kept with the copy on the computer.</summary>
     internal void UseOfflineSettings(IReadOnlyList<string> tenants) => TenantDomains = tenants;
 
@@ -237,8 +259,12 @@ public sealed class ServerAccount : IDisposable
         var token = await Api.LoginAsync(Email, _offlineHash, _deviceId, _deviceName);
         MustChangePassword = (bool?)token["ForcePasswordReset"] ?? false;
         EncryptedUserKey = token["Key"]!.ToString();
+        if (token["PrivateKey"]?.ToString() is { Length: > 0 } pk)
+        {
+            EncryptedPrivateKey = pk;
+            RsaPrivateKey = BwCrypto.Decrypt(pk, UserKey);
+        }
         IsOffline = false;
-        _offlineHash = null;
         BitwardenApps = (bool?)(await Api.ConfigAsync())["passwordkept"]?["bitwardenApps"] ?? true;
         await ReadSettingsAsync();
     }
@@ -323,13 +349,29 @@ public sealed class ServerAccount : IDisposable
             if (o["pkRecoveryKey"]?.ToString() is { Length: > 0 } recSeed && PqSeed is not null) org.RecoverySeed = TryOpenPq(recSeed);
             Orgs[org.Id] = org;
         }
-        // The rule of the organization enrolls everybody: done now, and told.
-        foreach (var org in Orgs.Values.Where(o => o.IsConfirmed && o.RecoveryPolicy == 2 && !o.RecoveryEnrolled && o.RecoveryPublicKey is not null))
-        {
-            await SetRecoveryAsync(org, true);
-            RecoveryEnrolledNow.Add(org.Name);
-        }
+        // An organization whose rule enrolls everybody is NOT joined here: the user key would go to whoever holds the
+        // recovery key, and a server could make up such an organization. The program asks (RecoveryRequired), showing
+        // the fingerprint of the recovery key to check with the administrator.
     }
+
+    /// <summary>
+    /// Organizations whose rule asks every member to join account recovery, not joined yet: the program asks the person,
+    /// with the fingerprint of the recovery key (<see cref="Fingerprint"/>), before calling <see cref="SetRecoveryAsync"/>.
+    /// </summary>
+    public IReadOnlyList<OrgInfo> RecoveryRequired =>
+        Orgs.Values.Where(o => o.IsConfirmed && o.RecoveryPolicy == 2 && !o.RecoveryEnrolled && o.RecoveryPublicKey is not null).ToList();
+
+    /// <summary>
+    /// What identifies the keys of each organization on this account: the organization key and the reserved key.
+    /// The program remembers them the first time and refuses an archive whose keys changed (a server handing out keys
+    /// of its own to read what is written next).
+    /// </summary>
+    public IReadOnlyDictionary<Guid, (string Key, string? Reserved)> OrgKeyFingerprints() =>
+        Orgs.Values.Where(o => o.Key is not null).ToDictionary(o => o.Id,
+            o => (KeyFingerprint(o.Key!.Bytes), o.ReservedKey is { } r ? KeyFingerprint(r.Bytes) : null));
+
+    private static string KeyFingerprint(byte[] key) =>
+        Convert.ToHexStringLower(SHA256.HashData([.. "passwordkept org key pin v1"u8, .. key]))[..32];
 
     private static bool RecoveryKeyChecks(string publicKey, string check, SymmetricKey orgKey)
     {
@@ -404,6 +446,10 @@ public sealed class ServerAccount : IDisposable
     /// <summary>A key for data kept on this computer only (the browser links of a server account).</summary>
     internal SymmetricKey LocalKey() =>
         new(HKDF.DeriveKey(HashAlgorithmName.SHA256, UserKey.Bytes, 64, info: "passwordkept local data v1"u8.ToArray()));
+
+    /// <summary>The key of the copy of the archive on the computer: not the one of the browser links.</summary>
+    internal SymmetricKey OfflineKey() =>
+        new(HKDF.DeriveKey(HashAlgorithmName.SHA256, UserKey.Bytes, 64, info: "passwordkept offline copy v2"u8.ToArray()));
 
     public void Dispose() => Api.Dispose();
 }

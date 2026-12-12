@@ -42,6 +42,8 @@ public sealed class AppSettings
     public List<string> RecoveryAsked { get; set; } = [];
     /// <summary>Domains with one address per customer, added on this computer ("azienda.it"): their addresses are separate sites.</summary>
     public List<string> TenantDomains { get; set; } = [];
+    /// <summary>The keys of each organization seen on this computer ("server|e-mail|organization" → fingerprints): see UnlockViewModel.KeyPins.</summary>
+    public Dictionary<string, string> OrgKeyPins { get; set; } = [];
 
     public string EnsureDeviceId()
     {

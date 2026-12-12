@@ -25,10 +25,15 @@ public static class Duplicates
         return site + "\n" + e.UserName.Trim().ToLowerInvariant() + "\n" + e.Password;
     }
 
-    /// <summary>The groups of duplicates, outside the recycle bin; in each group the account kept comes first.</summary>
-    public static List<List<VaultEntry>> Find(IEnumerable<VaultEntry> entries) =>
+    /// <summary>
+    /// The groups of duplicates, outside the recycle bin; in each group the account kept comes first.
+    /// <paramref name="scope"/>: who sees each account (personal, or the collections of the company that hold it); only
+    /// accounts seen by the same people are duplicates, so merging never shows personal notes to colleagues nor throws
+    /// away a copy that others use.
+    /// </summary>
+    public static List<List<VaultEntry>> Find(IEnumerable<VaultEntry> entries, Func<VaultEntry, string>? scope = null) =>
         entries.Where(e => !e.IsInRecycleBin)
-            .Select((e, i) => (Entry: e, Key: Key(e), Index: i))
+            .Select((e, i) => (Entry: e, Key: Key(e) is { } k ? k + "\n" + (scope?.Invoke(e) ?? "") : null, Index: i))
             .Where(x => x.Key is not null)
             .GroupBy(x => x.Key!, StringComparer.Ordinal)
             .Where(g => g.Count() > 1)

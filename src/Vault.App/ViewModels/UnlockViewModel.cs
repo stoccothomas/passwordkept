@@ -110,12 +110,11 @@ public sealed partial class UnlockViewModel : ViewModelBase
             var offlineText = File.Exists(offlineFile) ? await File.ReadAllTextAsync(offlineFile) : null;
             var localFile = AppSettings.ServerLocalFile(url, email);
             // Changes made without the server and not sent yet: opened from the copy first, so they are not lost.
+            // When the copy does not open with this password (changed on another computer), the server is asked as usual.
             if (_recovered is null && !CreatingAccount && offlineText is not null
-                && Vault.Core.Server.ServerVault.ReadOfflineHeader(offlineText) is { Pending: true })
-            {
-                await OpenOfflineAsync(url, email, offlineText, offlineFile, localFile, tryServer: true);
+                && Vault.Core.Server.ServerVault.ReadOfflineHeader(offlineText) is { Pending: true }
+                && await OpenOfflineAsync(url, email, offlineText, offlineFile, localFile, tryServer: true, quietWrongPassword: true))
                 return;
-            }
             Vault.Core.Server.ServerAccount account;
             if (_recovered is null)
             {
@@ -147,7 +146,15 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 LocalBlob = File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null,
                 LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob),
                 OfflineCopyChanged = text => AppSettings.WriteLocal(offlineFile, text),
+                KeyCheck = KeyPins(_shell.Settings, url),
             };
+            // A copy with changes that this password cannot open any more (changed on another computer): kept aside,
+            // never overwritten, and said.
+            if (offlineText is not null && Vault.Core.Server.ServerVault.ReadOfflineHeader(offlineText) is { Pending: true })
+            {
+                try { File.Move(offlineFile, offlineFile + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: false); } catch (IOException) { }
+                _keptAside = true;
+            }
             try { await vault.LoadAsync(); }
             catch { account.Dispose(); throw; }
             Opened(vault, url, email);
@@ -161,36 +168,76 @@ public sealed partial class UnlockViewModel : ViewModelBase
         catch (HttpRequestException e) { Error = Loc.Instance.Format("Server_Unreachable", e.Message); }
         catch (TaskCanceledException) { Error = Loc.Instance.Format("Server_Unreachable", "timeout"); }
         catch (System.Security.Cryptography.CryptographicException) { Error = Loc.Instance["Server_KeysDamaged"]; }
+        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; }
     }
+
+    private bool _keptAside;
+
+    /// <summary>
+    /// The keys of each organization, remembered on this computer the first time they are seen: a server that hands out
+    /// keys of its own afterwards (to read what is written next) is refused with a message.
+    /// </summary>
+    internal static Func<Vault.Core.Server.ServerAccount, string?> KeyPins(AppSettings settings, string url) => account =>
+    {
+        var changed = false;
+        foreach (var (org, (key, reserved)) in account.OrgKeyFingerprints())
+        {
+            var id = $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{account.Email}|{org}";
+            if (settings.OrgKeyPins.TryGetValue(id, out var pin))
+            {
+                var parts = pin.Split('|');
+                if (parts[0] != key || (parts.Length > 1 && parts[1].Length > 0 && reserved is not null && parts[1] != reserved))
+                    return Loc.Instance.Format("Server_KeysChanged", account.Orgs.TryGetValue(org, out var o) ? o.Name : org.ToString());
+                if ((parts.Length < 2 || parts[1].Length == 0) && reserved is not null) { settings.OrgKeyPins[id] = key + "|" + reserved; changed = true; }
+            }
+            else { settings.OrgKeyPins[id] = key + "|" + (reserved ?? ""); changed = true; }
+        }
+        if (changed) settings.Save();
+        return null;
+    };
 
     private void Opened(Vault.Core.Server.ServerVault vault, string url, string email)
     {
+        var keptAside = _keptAside;
+        _keptAside = false;
         Password = "";
         _shell.Settings.UseServer = true;
         _shell.Settings.ServerUrl = url;
         _shell.Settings.ServerEmail = email;
         _shell.Settings.Save();
         _shell.ShowMain(vault.Database);
-        if (_shell.CurrentPage is MainViewModel main) _ = main.AfterServerSignInAsync();
+        if (_shell.CurrentPage is not MainViewModel main) return;
+        // Changes made without the server that this password could not open: the file is kept aside, the person told.
+        if (keptAside) _ = main.AskAsync(Loc.Instance["Offline_KeptAside"], Loc.Instance["Recovery_Understood"]);
+        _ = main.AfterServerSignInAsync();
     }
 
     /// <summary>
     /// The account opened from the copy on this computer. With <paramref name="tryServer"/> the server is tried at once,
     /// to send what was changed without it; when it does not answer the work goes on with the copy.
     /// </summary>
-    private async Task OpenOfflineAsync(string url, string email, string text, string offlineFile, string localFile, bool tryServer)
+    /// <returns>False when the copy did not open with this password and <paramref name="quietWrongPassword"/> lets the caller try the server.</returns>
+    private async Task<bool> OpenOfflineAsync(string url, string email, string text, string offlineFile, string localFile, bool tryServer,
+        bool quietWrongPassword = false)
     {
         Vault.Core.Server.ServerVault vault;
         try
         {
-            vault = await Vault.Core.Server.ServerVault.OpenOfflineAsync(text, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName,
-                File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null);
+            vault = await Vault.Core.Server.ServerVault.OpenOfflineAsync(text, url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName,
+                File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null, keyCheck: KeyPins(_shell.Settings, url));
         }
-        catch (System.Security.Cryptography.CryptographicException) { Error = Loc.Instance["Server_WrongPassword"]; return; }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            if (quietWrongPassword) return false;
+            Error = Loc.Instance["Server_WrongPassword"];
+            return true;
+        }
+        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; return true; }
         catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or FormatException)
         {
+            if (quietWrongPassword) return false;
             Error = Loc.Instance["Offline_Damaged"];
-            return;
+            return true;
         }
         vault.LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob);
         vault.OfflineCopyChanged = t => AppSettings.WriteLocal(offlineFile, t);
@@ -199,14 +246,29 @@ public sealed partial class UnlockViewModel : ViewModelBase
             try { await vault.SyncAfterOfflineAsync(); }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
             catch (Vault.Core.Server.ServerSaveException) { } // what could not be sent stays in the copy, tried again later
+            catch (Exception e) when (e is Vault.Core.Server.ServerRefusedException or Vault.Core.Server.ServerVault.KeysChangedException)
+            {
+                // The server does not accept this password any more (changed elsewhere, account disabled): nothing stays open.
+                vault.Account.Dispose();
+                Error = e is Vault.Core.Server.ServerRefusedException r ? ServerErrorText(r.Message) : e.Message;
+                return true;
+            }
+            if (vault.Account.MustChangePassword)
+            {
+                _recovered = vault.Account;
+                ChoosingNewPassword = true;
+                return true;
+            }
         }
         Opened(vault, url, email);
+        return true;
     }
 
     /// <summary>The server's messages are in English: the known ones in the user's language.</summary>
     internal static string ServerErrorText(string message) => message switch
     {
         _ when message.StartsWith("Username or password is incorrect", StringComparison.Ordinal) => Loc.Instance["Server_WrongPassword"],
+        _ when message.StartsWith("The server asks for key settings", StringComparison.Ordinal) => Loc.Instance["Server_KeyWeak"],
         _ when message.StartsWith("Sign-up is by invitation only", StringComparison.Ordinal) => Loc.Instance["Server_NotInvited"],
         _ when message.StartsWith("An account with this address exists", StringComparison.Ordinal) => Loc.Instance["Server_AccountExists"],
         _ when message.StartsWith("Too many failed attempts", StringComparison.Ordinal) => Loc.Instance["Server_TooManyAttempts"],

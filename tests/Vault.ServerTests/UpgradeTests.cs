@@ -81,7 +81,8 @@ public sealed class UpgradeTests
         // The new columns work: account recovery for everybody, Marco enrolled at sign-in, recovered by the owner.
         var org = owner.Orgs.Values.Single();
         await new ServerAdmin(owner).SetRecoveryPolicyAsync(org, 2);
-        Assert.Equal(["Azienda"], (await SignIn("marco@esempio.it")).RecoveryEnrolledNow);
+        var marcoAgain = await SignIn("marco@esempio.it");
+        await marcoAgain.SetRecoveryAsync(Assert.Single(marcoAgain.RecoveryRequired), true);
         owner = await SignIn("titolare@esempio.it");
         org = owner.Orgs.Values.Single();
         var target = (await new ServerAdmin(owner).MembersAsync(org)).Single(m => m.Email == "marco@esempio.it");

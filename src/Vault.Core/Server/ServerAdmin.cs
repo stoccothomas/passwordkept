@@ -209,6 +209,7 @@ public sealed class ServerAdmin(ServerAccount account)
                    ?? throw new ServerRefusedException("This member cannot be recovered.", System.Net.HttpStatusCode.NotFound);
         var email = info["email"]!.ToString();
         var kdf = new KdfSettings((KdfType)((int?)info["kdf"] ?? 0), (int?)info["kdfIterations"] ?? 600_000, (int?)info["kdfMemory"], (int?)info["kdfParallelism"]);
+        if (ServerAccount.KdfProblem(kdf) is { } problem) throw new ServerRefusedException(problem, System.Net.HttpStatusCode.BadRequest);
         var userKey = PqCrypto.Open(info["resetPasswordKey"]!.ToString(), org.RecoverySeed);
         byte[]? mk = null;
         try

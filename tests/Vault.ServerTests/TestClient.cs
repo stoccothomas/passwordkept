@@ -36,15 +36,28 @@ public sealed class ServerFixture(bool bitwardenApps = true, string? trustedProx
         if (trustedProxies is not null) builder.UseSetting("PK_TRUSTED_PROXIES", trustedProxies);
         if (publicUrl is not null) builder.UseSetting("PK_PUBLIC_URL", publicUrl);
         // The test server has no network: the address of the caller comes from X-Test-Peer (203.0.113.9 if absent).
-        builder.ConfigureServices(s => s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, PeerAddress>());
+        builder.ConfigureServices(s => { s.AddSingleton(_failing); s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, PeerAddress>(); });
     }
 
-    private sealed class PeerAddress : Microsoft.AspNetCore.Hosting.IStartupFilter
+    /// <summary>Paths whose next request fails as a server in trouble would (502), once each.</summary>
+    public sealed class Failing { public readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Paths = new(); }
+    private readonly Failing _failing = new();
+
+    /// <summary>The next request to <paramref name="path"/> fails once.</summary>
+    public void FailNext(string path) => _failing.Paths.AddOrUpdate(path, 1, (_, n) => n + 1);
+
+    private sealed class PeerAddress(Failing failing) : Microsoft.AspNetCore.Hosting.IStartupFilter
     {
         public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
         {
             Microsoft.AspNetCore.Builder.UseExtensions.Use(app, (Microsoft.AspNetCore.Http.HttpContext ctx, Func<Task> go) =>
             {
+                var path = ctx.Request.Path.Value ?? "";
+                if (failing.Paths.TryGetValue(path, out var n) && n > 0 && failing.Paths.TryUpdate(path, n - 1, n))
+                {
+                    ctx.Response.StatusCode = 502;
+                    return Task.CompletedTask;
+                }
                 ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(
                     ctx.Request.Headers.TryGetValue("X-Test-Peer", out var peer) ? peer.ToString() : "203.0.113.9");
                 return go();

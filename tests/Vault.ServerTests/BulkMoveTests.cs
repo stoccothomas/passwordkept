@@ -99,9 +99,9 @@ public sealed class BulkMoveTests : IDisposable
 
         // Opened without the server: a wrong password does not open it.
         await Assert.ThrowsAnyAsync<System.Security.Cryptography.CryptographicException>(() =>
-            ServerVault.OpenOfflineAsync(copy!, "sbagliata", "device-m", "Test", handler: _server.Server.CreateHandler()));
+            ServerVault.OpenOfflineAsync(copy!, "http://localhost", "marco@esempio.it", "sbagliata", "device-m", "Test", handler: _server.Server.CreateHandler()));
         await owner.ReadSettingsAsync();
-        var off = await ServerVault.OpenOfflineAsync(copy!, Pw, "device-marco@esempio.it", "Test", handler: _server.Server.CreateHandler());
+        var off = await ServerVault.OpenOfflineAsync(copy!, "http://localhost", "marco@esempio.it", Pw, "device-marco@esempio.it", "Test", handler: _server.Server.CreateHandler());
         string? offCopy = null;
         off.OfflineCopyChanged = t => offCopy = t;
         Assert.True(off.Account.IsOffline);
@@ -131,7 +131,7 @@ public sealed class BulkMoveTests : IDisposable
         ov.Database.Save();
 
         // Back: reopened from the copy (as after a restart) and joined.
-        off = await ServerVault.OpenOfflineAsync(offCopy!, Pw, "device-marco@esempio.it", "Test", handler: _server.Server.CreateHandler());
+        off = await ServerVault.OpenOfflineAsync(offCopy!, "http://localhost", "marco@esempio.it", Pw, "device-marco@esempio.it", "Test", handler: _server.Server.CreateHandler());
         off.OfflineCopyChanged = t => offCopy = t;
         await off.SyncAfterOfflineAsync();
         Assert.False(off.Account.IsOffline);
@@ -156,6 +156,111 @@ public sealed class BulkMoveTests : IDisposable
         await off.Account.ReadSettingsAsync();
         await off.LoadAsync();
         Assert.Null(offCopy);
+    }
+
+    [Fact]
+    public async Task A_copy_on_the_computer_pointed_at_another_server_or_account_does_not_open()
+    {
+        var (_, _, marco) = await Company();
+        _server.Db(db => { db.Options.Add(new Vault.Server.Data.ServerOption { Name = "offline-users", Value = marco.UserId.ToString() }); return db.SaveChanges(); });
+        await marco.ReadSettingsAsync();
+        string? copy = null;
+        await new ServerVault(marco) { OfflineCopyChanged = t => copy = t }.LoadAsync();
+        // The address in the file changed by someone who can write in the program's folder: refused, nothing sent anywhere.
+        var forged = copy!.Replace("\"url\":\"http://localhost/\"", "\"url\":\"https://evil.example/\"");
+        Assert.NotEqual(copy, forged);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ServerVault.OpenOfflineAsync(forged, "https://evil.example", "marco@esempio.it", Pw, "d", "Test"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ServerVault.OpenOfflineAsync(forged, "http://localhost", "marco@esempio.it", Pw, "d", "Test"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ServerVault.OpenOfflineAsync(copy, "http://localhost", "altro@esempio.it", Pw, "d", "Test"));
+        var ok = await ServerVault.OpenOfflineAsync(copy, "http://localhost", "marco@esempio.it", Pw, "d", "Test", handler: _server.Server.CreateHandler());
+        Assert.True(ok.Account.IsOffline);
+    }
+
+    [Fact]
+    public async Task Changes_made_without_the_server_survive_a_reading_that_fails_and_a_deleted_item_stays_deleted()
+    {
+        var (owner, _, marco) = await Company();
+        var ov = await Open(owner);
+        Group(ov, "Condivise").AddEntry("Resta", "u", "resta-1", "https://resta.example", "");
+        Group(ov, "Condivise").AddEntry("Da cancellare", "u", "canc-1", "https://canc.example", "");
+        ov.Database.Save();
+        _server.Db(db => { db.Options.Add(new Vault.Server.Data.ServerOption { Name = "offline-users", Value = marco.UserId.ToString() }); return db.SaveChanges(); });
+        await marco.ReadSettingsAsync();
+        string? copy = null;
+        await new ServerVault(marco) { OfflineCopyChanged = t => copy = t }.LoadAsync();
+
+        var off = await ServerVault.OpenOfflineAsync(copy!, "http://localhost", "marco@esempio.it", Pw, "device-marco@esempio.it", "Test", handler: _server.Server.CreateHandler());
+        off.OfflineCopyChanged = t => copy = t;
+        Find(off.Database, "Resta").Edit(ed => ed.Password = "resta-marco");
+        off.Database.Save();
+        // Meanwhile the owner deletes for good an item Marco did not touch.
+        ov = await Open(owner);
+        Find(ov.Database, "Da cancellare").Delete();
+        ov.Database.Save();
+        Find(ov.Database, "Da cancellare").Delete(); // from the recycle bin: for good
+        ov.Database.Save();
+
+        // The sync of the server fails once after signing in: still the copy, changes kept.
+        _server.FailNext("/api/sync");
+        await Assert.ThrowsAnyAsync<Exception>(() => off.SyncAfterOfflineAsync());
+        Assert.True(off.Account.IsOffline);
+        Assert.True(off.OfflinePending);
+        Assert.Equal("resta-marco", Find(off.Database, "Resta").Password);
+        Assert.True(ServerVault.ReadOfflineHeader(copy!)!.Pending);
+
+        await off.SyncAfterOfflineAsync();
+        Assert.False(off.OfflinePending);
+        ov = await Open(owner);
+        Assert.Equal("resta-marco", Find(ov.Database, "Resta").Password);
+        Assert.DoesNotContain(ov.Database.Entries(includeRecycleBin: true), e => e.Title == "Da cancellare");
+    }
+
+    [Fact]
+    public async Task Keys_of_an_organization_handed_out_again_by_the_server_are_refused()
+    {
+        var (_, org, marco) = await Company();
+        var pins = new Dictionary<Guid, (string, string?)>();
+        string? Check(ServerAccount a)
+        {
+            foreach (var (id, fp) in a.OrgKeyFingerprints())
+            {
+                if (pins.TryGetValue(id, out var seen) && seen.Item1 != fp.Key) return "changed";
+                pins[id] = fp;
+            }
+            return null;
+        }
+        await new ServerVault(marco) { KeyCheck = Check }.LoadAsync();
+        Assert.Single(pins);
+        // The server seals keys of its own for Marco (it holds his public key).
+        var fake = new OrgInfo { Id = org.Id, Key = SymmetricKey.New(), ReservedKey = SymmetricKey.New() };
+        var sealedFake = ServerAccount.SealOrgKeys(fake, marco.PqPublicKey!);
+        _server.Db(db => { db.OrgUsers.Single(o => o.Email == "marco@esempio.it").PqKey = sealedFake; return db.SaveChanges(); });
+        await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => new ServerVault(marco) { KeyCheck = Check }.LoadAsync());
+    }
+
+    [Fact]
+    public async Task Weak_key_settings_from_the_server_are_refused_before_sending_anything()
+    {
+        var (_, _, marco) = await Company();
+        _server.Db(db => { db.Users.Single(u => u.Email == "marco@esempio.it").KdfIterations = 1; return db.SaveChanges(); });
+        var e = await Assert.ThrowsAsync<ServerRefusedException>(() => Account("marco@esempio.it", register: false));
+        Assert.StartsWith("The server asks for key settings", e.Message);
+        Assert.Null(ServerAccount.KdfProblem(new KdfSettings(KdfType.Argon2id, 3, 64, 4)));
+        Assert.NotNull(ServerAccount.KdfProblem(new KdfSettings(KdfType.Argon2id, 3, 1, 4)));
+        Assert.NotNull(ServerAccount.KdfProblem(new KdfSettings(KdfType.Argon2id, 3, 100_000, 4)));
+    }
+
+    [Fact]
+    public async Task Duplicates_are_only_merged_between_copies_seen_by_the_same_people()
+    {
+        var (owner, _, _) = await Company();
+        var ov = await Open(owner);
+        ov.Database.Root.AddEntry("Posta", "info", "stessa", "https://posta.example", "nota personale");
+        Group(ov, "Condivise").AddEntry("Posta", "info", "stessa", "https://posta.example", "");
+        ov.Database.Save();
+        ov = await Open(owner);
+        Assert.Single(Duplicates.Find(ov.Database.Entries()));          // by site, user and password alone they look the same
+        Assert.Empty(Duplicates.Find(ov.Database.Entries(), ov.ScopeOf)); // personal and company: never merged
     }
 
     private static VaultEntry Find(VaultDatabase db, string title) => db.Entries(includeRecycleBin: true).Single(e => e.Title == title);

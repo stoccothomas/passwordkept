@@ -276,15 +276,29 @@ public sealed partial class MainViewModel : ViewModelBase
                 var busyNow = Editing is not null || SettingsPanel is not null || FolderDialogOpen || ConfirmDialogOpen || LinkDialogOpen;
                 if (busyNow) return;
                 try { await server.SyncAfterOfflineAsync(); }
-                catch (ServerSaveException e) when (!e.Refused) { ReplaceDatabase(server.Database); return; }
+                catch (ServerSaveException e) when (!e.Refused)
+                {
+                    // Signed in and joined, but not all sent: shown as it is, sent again at the next tick.
+                    ReplaceDatabase(server.Database);
+                    OnPropertyChanged(nameof(ServerOfflineText));
+                    return;
+                }
                 catch (ServerSaveException e) { ShowRefused(e); }
+                catch (Exception e) when (e is ServerRefusedException { Status: not System.Net.HttpStatusCode.TooManyRequests } or ServerVault.KeysChangedException)
+                {
+                    // The server refuses the password kept for this (changed elsewhere, account disabled) or hands out other
+                    // keys: never tried again with it (a lockout), the archive is locked; the changes stay in the copy.
+                    _shell.Lock();
+                    return;
+                }
                 ReplaceDatabase(server.Database);
                 ServerOffline = false;
                 OnPropertyChanged(nameof(ServerOfflineText));
                 _ = AfterServerSignInAsync();
                 return;
             }
-            if (_pendingPush)
+            // Changes joined after working without the server and not all sent yet count as changes waiting.
+            if (_pendingPush || server.OfflinePending)
             {
                 // Reading the server now would throw away what was changed here while it was unreachable.
                 try
@@ -323,6 +337,7 @@ public sealed partial class MainViewModel : ViewModelBase
             // The session ended (password changed elsewhere, account disabled): sign in again.
             _shell.Lock();
         }
+        catch (ServerVault.KeysChangedException) { _shell.Lock(); } // signing in again says why
         catch (ServerRefusedException) { }
         catch (ObjectDisposedException) { } // locked meanwhile
         finally { _saving.Release(); }
@@ -992,7 +1007,8 @@ public sealed partial class MainViewModel : ViewModelBase
     private void RunChecks()
     {
         // On a server only the items this user may change and see are merged.
-        _duplicates = Duplicates.Find(Database.Entries().Where(e => Server?.Rights(e) is null or { CanEdit: true, CanViewPassword: true, NeedsFetch: false }));
+        _duplicates = Duplicates.Find(Database.Entries().Where(e => Server?.Rights(e) is null or { CanEdit: true, CanViewPassword: true, NeedsFetch: false }),
+            Server is { } sv ? sv.ScopeOf : null);
         _duplicateOf = _duplicates.SelectMany(g => g.Select(e => (e.Uuid, g))).ToDictionary(x => x.Uuid, x => x.g);
         _checks = SecurityCheck.Run(Database.Entries(), Leaks.Checker).ToDictionary(c => c.Entry.Uuid);
         FollowServerLeaks();
@@ -1326,9 +1342,14 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (Server is not { } server || server.Account.IsOffline) return;
         var account = server.Account;
-        foreach (var name in account.RecoveryEnrolledNow.ToList())
-            await AskAsync(Loc.Instance.Format("Recovery_EnrolledNotice", name), Loc.Instance["Recovery_Understood"]);
-        account.RecoveryEnrolledNow.Clear();
+        // An organization asks everybody to join account recovery: asked here, with the fingerprint of the recovery key to
+        // check with the administrator (never joined without asking: the user key goes to whoever holds that key).
+        foreach (var org in account.RecoveryRequired)
+        {
+            if (!await AskAsync(Loc.Instance.Format("Recovery_RequiredAsk", org.Name, ServerAccount.Fingerprint(org.RecoveryPublicKey!)), Loc.Instance["Recovery_Join"])) continue;
+            try { await account.SetRecoveryAsync(org, true); }
+            catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException) { }
+        }
         var settings = _shell.Settings;
         foreach (var org in account.Orgs.Values.Where(o => o.IsConfirmed && o.RecoveryPolicy == 1 && !o.RecoveryEnrolled && o.RecoveryPublicKey is not null))
         {
