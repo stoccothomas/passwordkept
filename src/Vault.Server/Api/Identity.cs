@@ -159,7 +159,8 @@ public static class Identity
             if (user.Disabled) return InvalidGrant("This account is disabled.");
             GiveBack(ip ?? "");
             user.FailedLogins = 0;
-            if (F("deviceIdentifier").Length > 256 || F("deviceName").Length > 256) return InvalidGrant();
+            if (F("deviceIdentifier").Length > 256 || F("deviceName").Length > 256 || F("client_id").Length > 64)
+                return Json.Error("The device name or the app name is too long.");
             var identifier = F("deviceIdentifier").Length > 0 ? F("deviceIdentifier") : Guid.NewGuid().ToString();
             var dev = await db.Devices.FirstOrDefaultAsync(d => d.UserId == user.Id && d.Identifier == identifier);
             if (dev is null)
@@ -228,22 +229,33 @@ public static class Identity
         return Results.Json(Secrets.Sha256("verify|" + email));
     }
 
-    /// <summary>Wrong invitation codes tried before the invitation is cancelled.</summary>
+    /// <summary>Wrong invitation codes for one invitation before the administrator is told (twice as many per address: refused for 15 minutes).</summary>
     public const int MaxWrongInviteCodes = 10;
+
+    private static readonly ConcurrentDictionary<string, (int Count, DateTime Since)> WrongCodes = new();
 
     /// <summary>The weakest Argon2id memory accepted, in MiB (as the Bitwarden apps).</summary>
     public const int MinArgon2MemoryMiB = 16;
 
-    private static async Task<IResult> Register(HttpRequest req, VaultDb db)
+    private static async Task<IResult> Register(HttpRequest req, VaultDb db, ServerSettings settings)
     {
         var body = await req.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
         var email = (body.Str("email") ?? "").Trim().ToLowerInvariant();
         var invitation = await db.Invitations.FirstOrDefaultAsync(i => i.Email == email && i.ExpirationDate > DateTime.UtcNow);
         // One answer whether the address is invited or not, the code wrong or missing: nobody learns who is about to join.
         const string refused = "Sign-up needs an invitation and its code: check the code, or ask your administrator for a new invitation.";
+        // Wrong codes are limited per address of the caller (a code has 59 bits: guessing is hopeless, but no flood).
+        // The invitation itself stays: cancelling it would let anybody stop the arrival of a colleague.
+        var from = AddressGroup(req.HttpContext.Connection.RemoteIpAddress) ?? "";
+        if (WrongCodes.TryGetValue(from, out var w) && DateTime.UtcNow - w.Since <= TimeSpan.FromMinutes(15) && w.Count >= settings.MaxWrongInviteCodesPerAddress)
+            return Json.Error("Too many sign-in attempts from this address: try again later.", 429);
         if (invitation?.CodeHash is null || !InviteCodes.Matches(body.Str("pkInviteCode"), invitation.CodeHash))
         {
-            if (invitation?.CodeHash is not null && ++invitation.FailedCodes >= MaxWrongInviteCodes) db.Invitations.Remove(invitation);
+            var now = DateTime.UtcNow;
+            WrongCodes.AddOrUpdate(from, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(15) ? (1, now) : (u.Count + 1, u.Since));
+            // Told to the administrator once, when the wrong codes for an invitation reach the threshold.
+            if (invitation?.CodeHash is not null && ++invitation.FailedCodes == MaxWrongInviteCodes)
+                Audit.Log(db, EventTypes.InvitationCodesWrong, null, detail: invitation.Email, ip: from);
             await db.SaveChangesAsync();
             return Json.Error(refused);
         }
@@ -270,8 +282,8 @@ public static class Identity
             MasterPasswordHash = Secrets.HashLogin(hash),
             MasterPasswordHint = null, // hints are refused (NIST SP 800-63B-4)
             Key = key!,
-            PublicKey = keys?.Str("publicKey"),
-            PrivateKey = keys?.Str("encryptedPrivateKey"),
+            PublicKey = keys?.Str("publicKey") is { Length: <= 4096 } publicKey ? publicKey : null,
+            PrivateKey = keys?.Str("encryptedPrivateKey") is { Length: <= 16384 } privateKey ? privateKey : null,
             Kdf = kdf,
             KdfIterations = iterations,
             KdfMemory = kdf == 1 ? memory : null,

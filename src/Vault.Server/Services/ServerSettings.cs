@@ -30,6 +30,8 @@ public sealed class ServerSettings
     /// <summary>Sign-ins with a password from one address in a minute, whatever the account: against guessing on many accounts.</summary>
     /// <summary>Failed password sign-ins accepted per minute from one address (PK_MAX_LOGINS_PER_MINUTE); then 429 for the rest of the minute.</summary>
     public int MaxLoginsPerMinutePerAddress { get; init; } = 60;
+    /// <summary>Wrong invitation codes accepted from one address in 15 minutes; then refused until the 15 minutes are over.</summary>
+    public int MaxWrongInviteCodesPerAddress { get; init; } = 20;
     public int EventRetentionDays { get; init; } = 365;
     /// <summary>
     /// Whether the Bitwarden apps may sign in. Off, only Passwordkept does: then no key is ever handed over
@@ -92,7 +94,7 @@ public sealed class ServerSettings
         // The tests sign in many times from one address: the limit per address only where a test sets it.
         var s = new ServerSettings { DataDirectory = dataDirectory, AdminToken = "test-admin-token", PublicUrl = Origin(publicUrl ?? "http://localhost"),
             MaxItemViewsPerMinute = 5, MaxItemViewsPerHour = 50, BitwardenApps = bitwardenApps, UpdateCheck = false, LeakStartDelaySeconds = 0, LeakUpdateDays = 0,
-            TrustedProxies = List(trustedProxies), MaxLoginsPerMinutePerAddress = loginsPerMinute ?? 100_000 };
+            TrustedProxies = List(trustedProxies), MaxLoginsPerMinutePerAddress = loginsPerMinute ?? 100_000, MaxWrongInviteCodesPerAddress = 100_000 };
         s.LoadSigningKey();
         return s;
     }

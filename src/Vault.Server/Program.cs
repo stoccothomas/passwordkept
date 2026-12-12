@@ -72,6 +72,9 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.SetIsOriginAllowed(origi
     || origin == settings.PublicUrl).AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
+if (settings.AdminToken is { Length: < 20 })
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Vault.Server").LogWarning(
+        "PK_ADMIN_TOKEN is shorter than 20 characters: the console is protected only by it. Choose a long random one (for example: openssl rand -base64 32).");
 if (settings.TrustedProxies.Count > 0) app.UseForwardedHeaders();
 else
 {
@@ -102,23 +105,12 @@ app.Use(async (ctx, next) =>
 });
 app.Use(async (ctx, next) =>
 {
-    // A body of the wrong kind (text where JSON or a form is expected): 415 before anything reads it.
-    var hasBody = (ctx.Request.ContentLength ?? 0) > 0 || ctx.Request.Headers.TransferEncoding.Count > 0;
-    if (hasBody && HttpMethods.IsPost(ctx.Request.Method) || hasBody && HttpMethods.IsPut(ctx.Request.Method))
-    {
-        var form = ctx.Request.HasFormContentType;
-        var json = ctx.Request.HasJsonContentType();
-        if (ctx.Request.Path.StartsWithSegments("/admin") ? !form : !form && !json)
-        {
-            ctx.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
-            return;
-        }
-    }
     // A request that cannot be read (broken JSON, a value of the wrong kind, the same key twice) is the caller's
     // mistake: 400, not 500.
     try { await next(); }
     catch (Exception e) when ((e is System.Text.Json.JsonException or BadHttpRequestException or FormatException
-                               || e is ArgumentException && e.StackTrace?.Contains("System.Text.Json", StringComparison.Ordinal) == true)
+                               || e is ArgumentException or InvalidOperationException && e.StackTrace?.Contains("System.Text.Json", StringComparison.Ordinal) == true
+                               || e is InvalidOperationException && e.StackTrace?.Contains("HttpRequestJsonExtensions", StringComparison.Ordinal) == true)
                               && !ctx.Response.HasStarted)
     {
         // The headers set above (security, CORS) stay: only the answer changes. A body too large keeps its 413.
@@ -126,6 +118,24 @@ app.Use(async (ctx, next) =>
     }
 });
 app.UseCors();
+app.Use(async (ctx, next) =>
+{
+    // A body of the wrong kind: 415 before anything reads it (after CORS, so a browser extension reads the answer).
+    // The console takes forms, the sign-in takes a form, everything else JSON. Whether a body comes is asked to the
+    // server itself: an HTTP/2 body has no length written.
+    var canHaveBody = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody ?? false;
+    if (canHaveBody && (HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsPut(ctx.Request.Method)))
+    {
+        var path = ctx.Request.Path;
+        var formOnly = path.StartsWithSegments("/admin") || path.StartsWithSegments("/identity/connect/token");
+        if (formOnly ? !ctx.Request.HasFormContentType : !ctx.Request.HasJsonContentType())
+        {
+            ctx.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+            return;
+        }
+    }
+    await next();
+});
 app.UseAuthentication();
 app.UseAuthorization();
 // PK_LOG_REQUESTS=true: one line per request (method, path, answer, time, app), to see what an app asks when it

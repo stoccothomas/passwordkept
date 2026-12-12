@@ -22,8 +22,13 @@ public static class Json
     }, Options, statusCode: status);
 
     /// <summary>A value as text; null when missing, or when it is an object or a list.</summary>
-    public static string? Str(this JsonObject o, string name) =>
-        o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value is JsonValue v ? v.GetValue<object>()?.ToString() : null;
+    public static string? Str(this JsonObject o, string name)
+    {
+        if (o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value is not JsonValue v) return null;
+        // Text that is not valid UTF-16 (half a surrogate pair) is a broken request: 400, never a 500.
+        try { return v.GetValue<object>()?.ToString(); }
+        catch (InvalidOperationException e) { throw new JsonException("Invalid text", e); }
+    }
 
     public static JsonNode? Get(this JsonObject o, string name) =>
         o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
@@ -78,14 +83,18 @@ public static class Json
                         else Hide(o[k]);
                     break;
                 case JsonArray a:
-                    foreach (var x in a) Hide(x);
+                    // Plain values in a list have no name to judge them by: hidden too.
+                    for (var i = 0; i < a.Count; i++)
+                        if (a[i] is JsonValue) a[i] = "[hidden]";
+                        else Hide(a[i]);
                     break;
             }
         }
     }
 
     private static bool SecretName(string name) =>
-        new[] { "hash", "key", "password", "token", "code", "secret", "otp", "totp", "pin", "seed" }.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+        new[] { "hash", "key", "password", "passphrase", "token", "code", "secret", "otp", "totp", "pin", "seed", "credential", "userhandle", "signature", "authenticatordata" }
+            .Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The first text value of an item that is not sealed, or null when all are. The server refuses an

@@ -151,12 +151,13 @@ public sealed class SecurityTests : IDisposable
     }
 
     [Fact]
-    public async Task Ten_wrong_codes_cancel_the_invitation()
+    public async Task Ten_wrong_codes_are_told_to_the_administrator_and_the_invitation_stays()
     {
         var code = _server.Invite("anna@esempio.it");
         for (var i = 0; i < Identity.MaxWrongInviteCodes; i++) await New("anna@esempio.it").Register("AAAA-BBBB-CCCC");
-        Assert.False(_server.Db(db => db.Invitations.Any(x => x.Email == "anna@esempio.it")));
-        Assert.Equal(HttpStatusCode.BadRequest, (await New("anna@esempio.it").Register(code)).StatusCode); // even the right one now
+        // Nobody can stop a colleague's arrival by guessing: the invitation and its code still work.
+        Assert.True(_server.Db(db => db.Events.Any(e => e.Type == EventTypes.InvitationCodesWrong && e.Detail == "anna@esempio.it")));
+        Assert.True((await New("anna@esempio.it").Register(code)).IsSuccessStatusCode);
     }
 
     [Fact]
@@ -206,6 +207,12 @@ public sealed class SecurityTests : IDisposable
         Assert.True(twice.Headers.Contains("X-Frame-Options"));
         var admin = await http.PostAsync("/admin/login", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, admin.StatusCode);
+        // A form where JSON is expected, and half a surrogate pair in a text: refused, never a 500.
+        var form = await http.PostAsync("/identity/accounts/prelogin", new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = "a" }));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, form.StatusCode);
+        var surrogate = await http.PostAsync("/identity/accounts/prelogin", new StringContent("{\"email\":\"\\ud800\"}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, surrogate.StatusCode);
+        Assert.True(surrogate.Headers.Contains("X-Frame-Options"));
     }
 
     [Fact]
