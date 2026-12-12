@@ -1193,7 +1193,7 @@ else
         var usersPage = "";
         RunTask(async () => usersPage = await AllowOffline("marco@esempio.it"));
         File.WriteAllText(Path.Combine(outDir, "console-utenti.html"), usersPage);
-        Check(System.Text.RegularExpressions.Regex.IsMatch(usersPage, "marco@esempio.it</div></td>.*?'ok'>Sì<"), "console: Marco may work without the server");
+        Check(System.Text.RegularExpressions.Regex.IsMatch(usersPage, "marco@esempio.it</div></td>.*?switch on.*?Permesso<"), "console: Marco may work without the server");
         var su12 = (UnlockViewModel)shell.CurrentPage;
         su12.ServerEmail = "marco@esempio.it"; su12.Password = fresh;
         su12.UnlockCommand.Execute(null);

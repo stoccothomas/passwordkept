@@ -363,7 +363,9 @@ public static class AdminConsole
             var state = u.Disabled ? "<span class='err'>Disattivato</span>" : u.LockedUntil > DateTime.UtcNow ? "<span class='warn'>Bloccato</span>" : "<span class='ok'>Attivo</span>";
             var off = offline.Contains(u.Id);
             sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td>" +
-                      $"<td><form method='post' action='/admin/users/{u.Id}/offline'><span class='{(off ? "ok" : "dim")}'>{(off ? "Sì" : "No")}</span> <button class='link'>{(off ? "Togli" : "Permetti")}</button></form></td>" +
+                      $"<td><form method='post' action='/admin/users/{u.Id}/offline' class='sw'><button class='switch{(off ? " on" : "")}' role='switch' aria-checked='{(off ? "true" : "false")}' " +
+                      $"aria-label='Archivio offline per {H(u.Email)}' title='{(off ? "Clic per togliere il permesso" : "Clic per permettere")}'><span></span></button>" +
+                      $"<span class='{(off ? "t1" : "dim")}'>{(off ? "Permesso" : "Non permesso")}</span></form></td>" +
                       $"<td class='mono'>{u.CreationDate.ToLocalTime():dd/MM/yyyy}</td>" +
                       $"<td><form method='post' action='/admin/users/{u.Id}/disable'><button class='link'>{(u.Disabled ? "Riattiva" : "Disattiva")}</button></form> " +
                       $"<a class='link danger' href='/admin/users/{u.Id}/delete'>Elimina</a></td></tr>");
@@ -438,6 +440,12 @@ public static class AdminConsole
         input{background:#0A0E14;border:1px solid #273449;color:var(--t1);border-radius:4px;padding:10px 12px;font:inherit;min-width:280px}
         button{background:rgba(0,229,255,.08);border:1px solid var(--accent);color:var(--accent);border-radius:4px;padding:10px 16px;font:inherit;cursor:pointer;margin-left:8px}
         button.link{background:none;border:none;padding:0;margin:0;color:var(--accent)}
+        form.sw{display:inline-flex;align-items:center;gap:10px;margin:0}
+        button.switch{position:relative;width:40px;height:22px;padding:0;margin:0;border-radius:11px;border:1px solid var(--line);background:#111827;flex:none}
+        button.switch span{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted2);transition:left .15s}
+        button.switch.on{background:rgba(0,229,255,.22);border-color:var(--accent)}
+        button.switch.on span{left:20px;background:var(--accent)}
+        button.switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
         a.link{color:var(--accent);text-decoration:none;margin-left:14px}a.link.danger{color:#FF6B8E}
         button.danger{background:rgba(255,42,95,.08);border-color:#FF2A5F;color:#FF6B8E}
         form.inline label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}td form{display:inline}
