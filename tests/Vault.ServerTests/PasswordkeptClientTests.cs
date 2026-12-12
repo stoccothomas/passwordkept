@@ -698,7 +698,8 @@ public sealed class PasswordkeptClientTests : IDisposable
         var newer = SshKeys.Generate();
         ssh.Edit(ed => { ed.SetPart(ItemKind.SshKey, "privateKey", newer.PrivateKey); ed.SetPart(ItemKind.SshKey, "publicKey", newer.PublicKey); ed.SetPart(ItemKind.SshKey, "keyFingerprint", newer.Fingerprint); });
         vault.Database.Save();
-        Assert.DoesNotContain("456", string.Concat(_server.Db(db => db.Ciphers.Select(c => c.Data).ToList())));
+        // As a JSON value: three digits can turn up by chance inside the random base64 of the sealed values.
+        Assert.DoesNotContain("\"456\"", string.Concat(_server.Db(db => db.Ciphers.Select(c => c.Data).ToList())));
         Assert.DoesNotContain("Venezia", string.Concat(_server.Db(db => db.Ciphers.Select(c => c.Data).ToList())));
 
         // The Bitwarden app reads every part, the changed ones changed, the unknown one still there.
