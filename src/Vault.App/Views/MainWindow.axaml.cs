@@ -20,7 +20,20 @@ public partial class MainWindow : Window
         Ui.TopLevel = this;
         AddHandler(KeyDownEvent, (_, _) => Shell?.Activity(), RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerMovedEvent, (_, _) => Shell?.Activity(), RoutingStrategies.Tunnel, handledEventsToo: true);
-        Closing += (_, _) => Shell?.Lock();
+        Closing += OnClosing;
+    }
+
+    private bool _clipboardCleared;
+
+    // The archive locks; a password still on the clipboard is taken off before the program ends (one second at most).
+    private async void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        Shell?.Lock();
+        if (_clipboardCleared || !Ui.HoldsSecret) return;
+        e.Cancel = true;
+        _clipboardCleared = true;
+        await Ui.ClearBeforeExitAsync();
+        Close();
     }
 
     private ShellViewModel? Shell => DataContext as ShellViewModel;

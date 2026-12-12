@@ -22,7 +22,7 @@ public static class PublicSuffix
     private sealed record Rules(HashSet<string> Plain, HashSet<string> Wildcards, HashSet<string> Exceptions, string Version);
 
     private static Rules? _rules;
-    private static Rules Current => _rules ??= Parse(Embedded());
+    private static Rules Current => _rules ??= EmbeddedRules;
 
     /// <summary>The version of the list in use ("2026-12-08_20-45-04_UTC"), empty when it has none.</summary>
     public static string Version => Current.Version;
@@ -101,7 +101,7 @@ public static class PublicSuffix
             var file = Path.Combine(folder, "public_suffix_list.dat");
             if (!File.Exists(file)) return;
             var saved = Parse(File.ReadAllText(file));
-            if (IsValid(saved) && string.CompareOrdinal(saved.Version, Current.Version) > 0) _rules = saved;
+            if (IsAcceptable(saved, DateTime.UtcNow) && IsNewer(saved, Current)) _rules = saved;
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -121,12 +121,12 @@ public static class PublicSuffix
             http.Timeout = TimeSpan.FromMinutes(1);
             var text = await http.GetStringAsync(Url, ct);
             var fresh = Parse(text);
-            if (!IsValid(fresh)) return false;
+            if (!IsAcceptable(fresh, DateTime.UtcNow)) return false;
             Directory.CreateDirectory(folder);
             var tmp = file + ".tmp";
             await File.WriteAllTextAsync(tmp, text, ct);
             File.Move(tmp, file, overwrite: true);
-            if (string.CompareOrdinal(fresh.Version, Current.Version) <= 0) return false;
+            if (!IsNewer(fresh, Current)) return false;
             _rules = fresh;
             return true;
         }
@@ -136,8 +136,33 @@ public static class PublicSuffix
         }
     }
 
-    // A real list has thousands of rules and the common ones; a captive portal page or a cut download has not.
-    private static bool IsValid(Rules r) => r.Plain.Count > 5000 && r.Plain.Contains("com") && r.Plain.Contains("co.uk") && r.Plain.Contains("github.io");
+    /// <summary>
+    /// True when a downloaded list can be used: a version stamp in the list's own form, not from the future,
+    /// and nearly all the rules of the list inside the program (rules are added over time, seldom removed).
+    /// A captive portal page, a cut download or a list made up to drop some names fails here.
+    /// </summary>
+    public static bool IsAcceptable(string text, DateTime utcNow) => IsAcceptable(Parse(text), utcNow);
+
+    private static bool IsAcceptable(Rules r, DateTime utcNow)
+    {
+        if (VersionTime(r.Version) is not { } when || when > utcNow.AddDays(1)) return false;
+        if (!r.Plain.Contains("com") || !r.Plain.Contains("co.uk") || !r.Plain.Contains("github.io")) return false;
+        var inside = EmbeddedRules;
+        var kept = inside.Plain.Count(r.Plain.Contains) + inside.Wildcards.Count(r.Wildcards.Contains) + inside.Exceptions.Count(r.Exceptions.Contains);
+        var all = inside.Plain.Count + inside.Wildcards.Count + inside.Exceptions.Count;
+        return kept * 100L >= all * 99L;
+    }
+
+    private static bool IsNewer(Rules candidate, Rules current) =>
+        VersionTime(candidate.Version) is { } a && (VersionTime(current.Version) is not { } b || a > b);
+
+    /// <summary>The time of a version stamp such as "2026-12-08_20-45-04_UTC"; null for anything else.</summary>
+    private static DateTime? VersionTime(string version) =>
+        DateTime.TryParseExact(version, "yyyy-MM-dd_HH-mm-ss_'UTC'", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+
+    private static Rules? _embedded;
+    private static Rules EmbeddedRules => _embedded ??= Parse(Embedded());
 
     private static string Embedded()
     {

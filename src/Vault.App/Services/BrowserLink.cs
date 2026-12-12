@@ -41,12 +41,18 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
     public string? LinkKey(string id) =>
         id.Length > 0 && Main?.Database.CustomData.GetValueOrDefault(KeePassXcProtocol.LinkPrefix + id) is { Length: > 0 } key ? key : null;
 
+    /// <summary>True when the archive has a browser link with this name already: a new link never takes its place.</summary>
+    public static bool IsLinkNameTaken(VaultDatabase db, string name) =>
+        db.CustomData.ContainsKey(KeePassXcProtocol.LinkPrefix + name.Trim());
+
     public async Task<string?> LinkAsync(string idKey)
     {
         if (Main is not { } main) return null;
         Ui.BringToFront();
         var name = await main.AskBrowserLinkAsync();
         if (name is null || Main != main) return null;
+        // The key of a browser linked before is never replaced by a new one under the same name.
+        if (IsLinkNameTaken(main.Database, name)) return null;
         main.Database.SetCustomData(KeePassXcProtocol.LinkPrefix + name, idKey);
         main.Database.SetCustomData("KPXC_CREATED_" + name, DateTime.Now.ToString("g", Loc.Instance.Culture));
         await main.SaveAsync();
@@ -82,13 +88,8 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
     public async Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid)
     {
         if (Main is not { } main) return false;
-        VaultEntry? entry = null;
-        if (uuid is { Length: 32 })
-        {
-            var b64 = Convert.ToBase64String(Convert.FromHexString(uuid));
-            entry = main.Database.FindEntry(b64);
-        }
-        if (entry is null)
+        VaultEntry entry;
+        if (uuid is null)
         {
             var title = SiteMatch.Host(url) ?? url;
             entry = main.Database.Root.AddEntry(title, userName, password, url);
@@ -96,8 +97,13 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
         }
         else
         {
-            // An item of the company this user may not change (or not see): left as it is.
-            if (main.Server?.Rights(entry) is { CanEdit: false } or { CanViewPassword: false } or { NeedsFetch: true }) return false;
+            // An item the page names: it must exist, be of that page's site, and not be in a collection of the company
+            // (a shared password is changed in Passwordkept, where the person sees which one it is).
+            if (LoginUpdate.ArchiveId(uuid) is not { } id || main.Database.FindEntry(id) is not { } found) return false;
+            var rights = main.Server?.Rights(found);
+            var mayEdit = rights is not ({ CanEdit: false } or { CanViewPassword: false } or { NeedsFetch: true });
+            if (LoginUpdate.Check(Sites(found), url, rights is { IsShared: true }, mayEdit) != LoginUpdateRefusal.None) return false;
+            entry = found;
             entry.Edit(e => { e.UserName = userName; e.Password = password; });
         }
         // An editor the person has open stays open.
@@ -197,9 +203,15 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
 
     public void ShowForUnlock() => Ui.BringToFront();
 
-    /// <summary>Tells the extension when the archive locks or unlocks, so it updates its icon.</summary>
-    public void PageChanged(bool unlocked) =>
+    /// <summary>
+    /// Tells the extension when the archive locks or unlocks, so it updates its icon. Every change of page (locked,
+    /// another archive opened) ends the browsers' links: each one proves its link again on the archive open now.
+    /// </summary>
+    public void PageChanged(bool unlocked)
+    {
+        _protocol.ArchiveChanged();
         _ = _server.BroadcastAsync(unlocked ? KeePassXcProtocol.UnlockedSignal : KeePassXcProtocol.LockedSignal);
+    }
 
     public void Dispose() => _server.Dispose();
 }

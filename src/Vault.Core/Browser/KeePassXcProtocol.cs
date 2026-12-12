@@ -63,10 +63,39 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         public byte[]? ClientPublicKey;
         public byte[]? PublicKey;
         public byte[]? SecretKey;
+        /// <summary>Linked to the archive open now: set by "associate" or "test-associate", cleared at every change.</summary>
         public bool Associated;
+        /// <summary>The link the session proved, its key, and the archive it is in (its hash).</summary>
+        public string? LinkId, LinkKey, Database;
+        public long LastUsed;
+
+        public void Forget()
+        {
+            Associated = false;
+            LinkId = LinkKey = Database = null;
+        }
     }
 
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
+    private long _clock;
+
+    /// <summary>
+    /// The browsers talking at once. A browser makes a new one at every start; beyond this the one unused
+    /// for the longest time is dropped (it only has to exchange its keys again).
+    /// </summary>
+    public const int MaxSessions = 64;
+
+    /// <summary>The sessions kept now.</summary>
+    public int SessionCount => _sessions.Count;
+
+    /// <summary>
+    /// The archive was locked, closed or another one opened: no browser stays linked. Each one proves its link
+    /// again ("test-associate") on the archive open now before it gets anything.
+    /// </summary>
+    public void ArchiveChanged()
+    {
+        foreach (var s in _sessions.Values) s.Forget();
+    }
 
     public static string LockedSignal => new JsonObject { ["action"] = "database-locked" }.ToJsonString();
     public static string UnlockedSignal => new JsonObject { ["action"] = "database-unlocked" }.ToJsonString();
@@ -97,11 +126,12 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         var clientId = Str(request, "clientID");
         if (action.Length == 0) return Error(action, IncorrectAction);
         if (clientId.Length == 0) return null;
-        var session = _sessions.GetOrAdd(clientId, _ => new Session());
+        var session = SessionOf(clientId);
 
         if (action == "change-public-keys") return ChangePublicKeys(request, session, action);
         if (!vault.IsUnlocked)
         {
+            session.Forget();
             if (Str(request, "triggerUnlock") == "true") vault.ShowForUnlock();
             return Error(action, session.ClientPublicKey is null ? PublicKeyNotReceived : DatabaseNotOpened);
         }
@@ -117,6 +147,9 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         var reply = Nonce(nonce) is { } n ? Convert.ToBase64String(NaclBox.Increment(n)) : null;
         if (reply is null) return Error(action, CannotDecrypt);
         var hash = DatabaseHash();
+        // Linked to another archive than the one open now (or the link was removed from it): not linked any more.
+        if (session.Associated && (session.Database != hash || session.LinkId is null || vault.LinkKey(session.LinkId) != session.LinkKey))
+            session.Forget();
 
         switch (action)
         {
@@ -129,9 +162,12 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 var key = Str(message, "key");
                 if (key.Length == 0 || key != Convert.ToBase64String(session.ClientPublicKey)) return Error(action, AssociationFailed);
                 var idKey = Str(message, "idKey") is { Length: > 0 } k ? k : key;
+                session.Forget();
                 var id = await vault.LinkAsync(idKey);
                 if (id is null) return Error(action, Denied);
-                session.Associated = true;
+                // The archive may have changed while the person was asked.
+                if (!vault.IsUnlocked || DatabaseHash() != hash || vault.LinkKey(id) != idKey) return Error(action, AssociationFailed);
+                Bind(session, id, idKey, hash);
                 return Encrypt(action, reply, session, new JsonObject { ["hash"] = hash, ["id"] = id });
             }
 
@@ -140,9 +176,10 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 if (message is null) return Error(action, CannotDecrypt);
                 var id = Str(message, "id");
                 var key = Str(message, "key");
+                session.Forget();
                 if (id.Length == 0 || key.Length == 0) return Error(action, DatabaseNotOpened);
                 if (vault.LinkKey(id) is not { } saved || saved != key) return Error(action, AssociationFailed);
-                session.Associated = true;
+                Bind(session, id, key, hash);
                 return Encrypt(action, reply, session, new JsonObject { ["hash"] = hash, ["id"] = id });
             }
 
@@ -150,9 +187,9 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
             {
                 if (!session.Associated) return Error(action, AssociationFailed);
                 if (message is null) return Error(action, CannotDecrypt);
+                if (!KeysMatch(message, session)) return Error(action, AssociationFailed);
                 var url = Str(message, "url");
                 if (url.Length == 0) return Error(action, NoUrl);
-                if (!KeysKnown(message)) return Error(action, AssociationFailed);
                 var logins = await vault.LoginsAsync(url, Str(message, "submitUrl"));
                 if (logins.Count == 0) return Error(action, NoLogins);
                 var entries = new JsonArray();
@@ -172,9 +209,14 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
             {
                 if (!session.Associated) return Error(action, AssociationFailed);
                 if (message is null) return Error(action, CannotDecrypt);
+                // The extension names its link here ("id"); a list of keys, when sent, must hold the link too.
+                if (message["keys"] is not null ? !KeysMatch(message, session) : Str(message, "id") != session.LinkId)
+                    return Error(action, AssociationFailed);
                 var url = Str(message, "url");
                 if (url.Length == 0) return Error(action, NoUrl);
                 var uuid = Str(message, "uuid");
+                // An item is named by 32 hex digits; anything else is an error, never a new account made instead.
+                if (uuid.Length > 0 && !IsUuid(uuid)) return Error(action, IncorrectAction);
                 var ok = await vault.SaveLoginAsync(url, Str(message, "login"), Str(message, "password"), uuid.Length > 0 ? uuid : null);
                 return Encrypt(action, reply, session, new JsonObject
                 {
@@ -187,7 +229,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
             {
                 if (!session.Associated) return Error(action, AssociationFailed);
                 if (message is null) return Error(action, CannotDecrypt);
-                if (!KeysKnown(message)) return Error(action, AssociationFailed);
+                if (!KeysMatch(message, session)) return Error(action, AssociationFailed);
                 var answer = message["publicKey"] is JsonObject pk && pk.Count > 0
                     ? await PasskeyAsync(action, pk, Str(message, "origin"))
                     : PasskeyError(WebAuthn.EmptyPublicKey);
@@ -198,12 +240,15 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 return Encrypt(action, reply, session, new JsonObject { ["password"] = vault.GeneratePassword() });
 
             case "lock-database":
+                if (!session.Associated) return Error(action, AssociationFailed);
                 vault.Lock();
                 return Encrypt(action, reply, session, new JsonObject());
 
             case "get-database-groups":
+            case "create-new-group":
                 if (!session.Associated) return Error(action, AssociationFailed);
-                return Error(action, NoGroups);
+                if (message?["keys"] is not null && !KeysMatch(message, session)) return Error(action, AssociationFailed);
+                return Error(action, action == "get-database-groups" ? NoGroups : IncorrectAction);
 
             default:
                 return Error(action, IncorrectAction);
@@ -244,10 +289,39 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
     private string DatabaseHash() =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(vault.RootUuidHex))).ToLowerInvariant();
 
-    private bool KeysKnown(JsonObject message)
+    private static void Bind(Session session, string id, string key, string hash)
     {
-        if (message["keys"] is not JsonArray keys) return true;
-        return keys.OfType<JsonObject>().Any(k => vault.LinkKey(Str(k, "id")) is { } saved && saved == Str(k, "key"));
+        session.LinkId = id;
+        session.LinkKey = key;
+        session.Database = hash;
+        session.Associated = true;
+    }
+
+    /// <summary>
+    /// The "keys" the extension sends with a request: there must be some, and one of them must be the link this
+    /// session proved, still saved in the archive open now.
+    /// </summary>
+    private bool KeysMatch(JsonObject message, Session session)
+    {
+        if (message["keys"] is not JsonArray { Count: > 0 } keys || session.LinkId is not { } id) return false;
+        return keys.OfType<JsonObject>().Any(k => Str(k, "id") == id && Str(k, "key") == session.LinkKey)
+               && vault.LinkKey(id) == session.LinkKey;
+    }
+
+    private static bool IsUuid(string s) => s.Length == 32 && s.All(Uri.IsHexDigit);
+
+    /// <summary>The session of a browser; a new one beyond <see cref="MaxSessions"/> drops the one unused the longest.</summary>
+    private Session SessionOf(string clientId)
+    {
+        var session = _sessions.GetOrAdd(clientId, _ => new Session());
+        session.LastUsed = Interlocked.Increment(ref _clock);
+        while (_sessions.Count > MaxSessions)
+        {
+            var oldest = _sessions.Where(p => p.Value != session).MinBy(p => p.Value.LastUsed);
+            if (oldest.Value is null) break;
+            _sessions.TryRemove(oldest);
+        }
+        return session;
     }
 
     private string ChangePublicKeys(JsonObject request, Session session, string action)

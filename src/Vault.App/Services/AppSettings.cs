@@ -67,15 +67,14 @@ public sealed class AppSettings
         Path.Combine(Directory, "server", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(url.TrimEnd('/').ToLowerInvariant() + "|" + email.Trim().ToLowerInvariant())))[..24] + extension);
 
-    /// <summary>Writes a file of this folder whole or not at all (another file first, then renamed); null deletes it.</summary>
+    /// <summary>Writes a file of this folder whole or not at all (another file first, then renamed), readable by the user only; null deletes it.</summary>
     public static void WriteLocal(string path, string? text)
     {
         try
         {
             if (text is null) { if (File.Exists(path)) File.Delete(path); return; }
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path + ".tmp", text);
-            File.Move(path + ".tmp", path, overwrite: true);
+            Vault.Core.IO.PrivateFile.WriteAllText(path, text);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -118,9 +117,8 @@ public sealed class AppSettings
         try
         {
             System.IO.Directory.CreateDirectory(Directory);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(tmp, FilePath, overwrite: true);
+            // Readable by the user only: the settings name the archives, the key files and the server account.
+            Vault.Core.IO.PrivateFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

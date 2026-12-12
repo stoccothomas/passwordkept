@@ -5,6 +5,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
+using Vault.Core.IO;
 using Vault.Core.Model;
 
 namespace Vault.Core.Import;
@@ -20,11 +21,15 @@ public static class OnePasswordPux
 {
     private const string Password = "005"; // category of the passwords kept from the generator
 
-    public static List<ImportedItem> Read(string path, string generatedFolderName, string archivedFolderName)
+    /// <summary>The most an export may give once uncompressed: far more than any real one, and still bearable in memory.</summary>
+    public const long MaxBytes = 256L * 1024 * 1024;
+
+    public static List<ImportedItem> Read(string path, string generatedFolderName, string archivedFolderName, long maxBytes = MaxBytes)
     {
         using var zip = OpenZip(path);
         var data = zip.GetEntry("export.data") ?? throw new InvalidDataException("Not a 1Password export (.1pux)");
-        using var stream = data.Open();
+        // Counted on what really comes out, whatever size the zip says.
+        using var stream = new LimitedReadStream(data.Open(), maxBytes, "The 1Password export");
         using var doc = JsonDocument.Parse(stream);
         if (!doc.RootElement.TryGetProperty("accounts", out var accounts) || accounts.ValueKind != JsonValueKind.Array)
             throw new InvalidDataException("Not a 1Password export (.1pux)");

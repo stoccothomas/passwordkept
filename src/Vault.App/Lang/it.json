@@ -506,5 +506,10 @@
   "Ssh_ReplaceConfirm": "C'è già una chiave privata. Se ne generi una nuova, quella di prima sparisce da questo elemento.",
   "Ssh_Replace": "Genera una nuova",
   "Kind_Filter": "Mostra solo un tipo",
-  "Field_ItemName": "NOME DELL'ELEMENTO"
+  "Field_ItemName": "NOME DELL'ELEMENTO",
+  "Import_TooLarge": "Il file, una volta decompresso, è troppo grande per essere importato. Controlla di aver scelto il file giusto.",
+  "Unlock_TooLarge": "L'archivio, una volta decompresso, supera 1 GB: Passwordkept non lo apre. Potrebbe essere danneggiato o costruito apposta.",
+  "Link_NameTaken": "C'è già un browser collegato con questo nome. Scegline un altro.",
+  "Link_Replaced": "Un altro browser ha chiesto di collegarsi e questa richiesta ha preso il posto di quella di prima. Se non l'hai chiesto tu, rifiuta.",
+  "Browser_CompanyItem": "Il browser voleva cambiare la password di un elemento dell'azienda. Per sicurezza non è stata cambiata: se serve, cambiala qui in Passwordkept."
 }
