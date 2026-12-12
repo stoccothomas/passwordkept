@@ -50,6 +50,8 @@ certificate, renewal and nightly backups:
 curl -fsSL https://raw.githubusercontent.com/stoccothomas/passwordkept/main/packaging/server/install.sh | sudo bash
 ```
 
+Users the administrator allows (console, Users page) keep an encrypted copy on their computer: when the server does not answer, Passwordkept opens from it with the master password and everything can be changed, except the reserved collections, which stay on the server only. When the server is back the changes are sent; for an item changed on both sides the newer change wins and the other password goes into its history.
+
 Details, options and `pk-server` (status, update, backup, restore): [packaging/server/README.md](packaging/server/README.md).
 
 ## Build and test

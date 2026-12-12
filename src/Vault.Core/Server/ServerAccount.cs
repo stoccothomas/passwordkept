@@ -113,8 +113,9 @@ public sealed class ServerAccount : IDisposable
             TenantDomains = settings?["tenantDomains"] is System.Text.Json.Nodes.JsonArray a
                 ? a.Select(x => x?.ToString() ?? "").Where(x => x.Length > 0).ToList() : [];
             CanAddTenantDomains = (bool?)settings?["canAddTenantDomains"] ?? false;
+            OfflineAllowed = (bool?)settings?["offlineAllowed"] ?? false;
         }
-        catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; TenantDomains = []; CanAddTenantDomains = false; }
+        catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; TenantDomains = []; CanAddTenantDomains = false; OfflineAllowed = false; }
     }
 
     /// <summary>This user is owner or administrator: may add a domain to <see cref="TenantDomains"/> for everybody.</summary>
@@ -168,6 +169,8 @@ public sealed class ServerAccount : IDisposable
                 _kdf = kdf, _deviceId = deviceId, _deviceName = deviceName,
                 MustChangePassword = (bool?)token["ForcePasswordReset"] ?? false,
             };
+            acc.EncryptedUserKey = token["Key"]!.ToString();
+            acc.EncryptedPrivateKey = token["PrivateKey"]?.ToString() is { Length: > 0 } epk ? epk : null;
             if (token["PrivateKey"]?.ToString() is { Length: > 0 } pk) acc.RsaPrivateKey = BwCrypto.Decrypt(pk, userKey);
             acc.BitwardenApps = (bool?)(await api.ConfigAsync())["passwordkept"]?["bitwardenApps"] ?? true;
             await acc.ReadProfileAsync(await api.GetAsync("api/accounts/profile") ?? []);
@@ -179,6 +182,65 @@ public sealed class ServerAccount : IDisposable
             api.Dispose();
             throw;
         }
+    }
+
+    // ------------------------------------------------------------ without the server
+
+    /// <summary>The user key sealed with the master password, as the server keeps it: what opens the copy on the computer.</summary>
+    public string EncryptedUserKey { get; private set; } = "";
+    public string? EncryptedPrivateKey { get; private set; }
+    public KdfSettings Kdf => _kdf;
+
+    /// <summary>Opened from the copy on the computer, the server not reachable: <see cref="ReconnectAsync"/> signs in when it is back.</summary>
+    public bool IsOffline { get; private set; }
+    /// <summary>The administrator lets this user keep the archive on the computer (from the server settings).</summary>
+    public bool OfflineAllowed { get; private set; }
+    private string? _offlineHash;
+
+    /// <summary>
+    /// The account opened with the master password and the copy on the computer, without asking the server.
+    /// A wrong password does not open the user key: <see cref="System.Security.Cryptography.CryptographicException"/>.
+    /// </summary>
+    public static async Task<ServerAccount> OpenOfflineAsync(string url, string email, KdfSettings kdf, string encryptedUserKey, string? encryptedPrivateKey,
+        string password, string deviceId, string deviceName, HttpMessageHandler? handler = null)
+    {
+        email = email.Trim().ToLowerInvariant();
+        var mk = await Task.Run(() => BwCrypto.MasterKey(password, email, kdf));
+        SymmetricKey userKey;
+        string hash;
+        try
+        {
+            userKey = new SymmetricKey(BwCrypto.Decrypt(encryptedUserKey, BwCrypto.StretchMasterKey(mk)));
+            hash = BwCrypto.MasterPasswordHash(mk, password);
+        }
+        finally { CryptographicOperations.ZeroMemory(mk); }
+        var acc = new ServerAccount(new ServerApi(url, handler), email, userKey)
+        {
+            _kdf = kdf, _deviceId = deviceId, _deviceName = deviceName, _offlineHash = hash,
+            IsOffline = true, OfflineAllowed = true,
+            EncryptedUserKey = encryptedUserKey, EncryptedPrivateKey = encryptedPrivateKey,
+        };
+        if (encryptedPrivateKey is not null) acc.RsaPrivateKey = BwCrypto.Decrypt(encryptedPrivateKey, userKey);
+        return acc;
+    }
+
+    /// <summary>The settings read at the last synchronization, kept with the copy on the computer.</summary>
+    internal void UseOfflineSettings(IReadOnlyList<string> tenants) => TenantDomains = tenants;
+
+    /// <summary>
+    /// Signs in to the server again after working without it. Throws as a sign-in does (network, refused);
+    /// a refusal means the password changed elsewhere or the account was disabled.
+    /// </summary>
+    public async Task ReconnectAsync()
+    {
+        if (!IsOffline || _offlineHash is null) return;
+        var token = await Api.LoginAsync(Email, _offlineHash, _deviceId, _deviceName);
+        MustChangePassword = (bool?)token["ForcePasswordReset"] ?? false;
+        EncryptedUserKey = token["Key"]!.ToString();
+        IsOffline = false;
+        _offlineHash = null;
+        BitwardenApps = (bool?)(await Api.ConfigAsync())["passwordkept"]?["bitwardenApps"] ?? true;
+        await ReadSettingsAsync();
     }
 
     /// <summary>Creates the account of an invited address: keys made here (RSA for the Bitwarden apps, ML-KEM for Passwordkept).</summary>
@@ -218,7 +280,7 @@ public sealed class ServerAccount : IDisposable
             PqSeed = BwCrypto.Decrypt(pq, UserKey);
             PqPublicKey = Convert.FromBase64String(pqPub);
         }
-        else if (PqSeed is null)
+        else if (PqSeed is null && !IsOffline)
         {
             var (pub, seed) = PqCrypto.NewKeyPair();
             await Api.PostAsync("api/pk/keys", new { publicKey = Convert.ToBase64String(pub), encryptedPrivateKey = BwCrypto.Encrypt(seed, UserKey) });
@@ -301,14 +363,16 @@ public sealed class ServerAccount : IDisposable
         try
         {
             var newHash = BwCrypto.MasterPasswordHash(next, newPassword);
+            var key = BwCrypto.Encrypt(UserKey.Bytes, BwCrypto.StretchMasterKey(next));
             await Api.PostAsync("api/accounts/password", new
             {
                 masterPasswordHash = BwCrypto.MasterPasswordHash(current, currentPassword),
                 newMasterPasswordHash = newHash,
-                key = BwCrypto.Encrypt(UserKey.Bytes, BwCrypto.StretchMasterKey(next)),
+                key,
             });
             await Api.LoginAsync(Email, newHash, _deviceId, _deviceName);
             MustChangePassword = false;
+            EncryptedUserKey = key;
         }
         finally
         {

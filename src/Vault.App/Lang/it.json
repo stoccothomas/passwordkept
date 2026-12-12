@@ -202,6 +202,8 @@
   "Server_FetchFailed": "Non riesco ad aprire l'elemento: {0}",
   "Server_Refused": "Il server non ha accettato la modifica: {0}. Ti mostro quello che c'è sul server.",
   "Server_SaveFailed": "Non riesco a salvare sul server: {0}. Le modifiche restano qui, riprova.",
+  "Offline_Working": "Senza server: lavori sulla copia di questo computer. Le modifiche partono quando il server torna raggiungibile.",
+  "Offline_Damaged": "La copia su questo computer è danneggiata e il server non risponde. Riprova quando il server è raggiungibile.",
   "Server_Offline": "Server non raggiungibile",
   "Import_Into": "Dove",
   "Import_ToPersonal": "Personali",

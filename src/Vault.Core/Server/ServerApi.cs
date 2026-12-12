@@ -110,7 +110,8 @@ public sealed class ServerApi : IDisposable
 
     private async Task EnsureTokenAsync()
     {
-        if (_access is null) throw new InvalidOperationException("Not signed in");
+        // Opened without the server (the copy on the computer): every request fails as without network until it signs in.
+        if (_access is null) throw new HttpRequestException("Not connected to the server");
         if (DateTime.UtcNow < _accessUntil || _refresh is null) return;
         await _renew.WaitAsync();
         try

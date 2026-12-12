@@ -121,6 +121,20 @@ public static class AdminConsole
             await db.SaveChangesAsync();
             return Flash("/admin/users", true, $"Invito registrato per {H(email)}.");
         }).DisableAntiforgery();
+        // Who may use Passwordkept without the server: a copy of the archive on the computer (reserved collections excluded).
+        app.MapPost("/admin/users/{id:guid}/offline", async (Guid id, HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
+            var on = !(await ServerOptions.GetOfflineUsersAsync(db)).Contains(id);
+            await ServerOptions.SetOfflineUserAsync(db, id, on);
+            Audit.Log(db, EventTypes.ServerSettingChanged, null, userId: id, detail: "archivio offline " + (on ? "permesso" : "tolto") + " a " + u.Email);
+            await db.SaveChangesAsync();
+            return Flash("/admin/users", true, on
+                ? $"{H(u.Email)} può usare Passwordkept anche senza server, dal prossimo accesso. Le raccolte riservate restano solo sul server."
+                : $"{H(u.Email)} non può più usare Passwordkept senza server: la copia sul suo computer viene cancellata al prossimo accesso.");
+        }).DisableAntiforgery();
         app.MapPost("/admin/users/{id:guid}/disable", async (Guid id, HttpContext ctx, VaultDb db) =>
         {
             if (!Signed(ctx)) return Results.Redirect("/admin");
@@ -340,16 +354,22 @@ public static class AdminConsole
     private static async Task<string> Users(VaultDb db)
     {
         var sb = new StringBuilder("<form method='post' action='/admin/invite' class='inline'><input type='email' name='email' placeholder='e-mail da invitare' required><button>Invita</button></form>");
-        sb.Append("<table><tr><th class='label'>Persona</th><th class='label'>Stato</th><th class='label'>Creato</th><th></th></tr>");
+        sb.Append("<p class='dim'><b>Archivio offline</b>: chi ce l'ha tiene sul computer una copia cifrata delle sue password e può usare Passwordkept " +
+                  "anche quando il server non risponde, modifiche comprese; al ritorno della rete si sincronizza. Le raccolte riservate restano solo sul server.</p>");
+        sb.Append("<table><tr><th class='label'>Persona</th><th class='label'>Stato</th><th class='label'>Archivio offline</th><th class='label'>Creato</th><th></th></tr>");
+        var offline = await ServerOptions.GetOfflineUsersAsync(db);
         foreach (var u in await db.Users.OrderBy(u => u.Email).ToListAsync())
         {
             var state = u.Disabled ? "<span class='err'>Disattivato</span>" : u.LockedUntil > DateTime.UtcNow ? "<span class='warn'>Bloccato</span>" : "<span class='ok'>Attivo</span>";
-            sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td><td class='mono'>{u.CreationDate.ToLocalTime():dd/MM/yyyy}</td>" +
+            var off = offline.Contains(u.Id);
+            sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td>" +
+                      $"<td><form method='post' action='/admin/users/{u.Id}/offline'><span class='{(off ? "ok" : "dim")}'>{(off ? "Sì" : "No")}</span> <button class='link'>{(off ? "Togli" : "Permetti")}</button></form></td>" +
+                      $"<td class='mono'>{u.CreationDate.ToLocalTime():dd/MM/yyyy}</td>" +
                       $"<td><form method='post' action='/admin/users/{u.Id}/disable'><button class='link'>{(u.Disabled ? "Riattiva" : "Disattiva")}</button></form> " +
                       $"<a class='link danger' href='/admin/users/{u.Id}/delete'>Elimina</a></td></tr>");
         }
         foreach (var i in await db.Invitations.OrderBy(i => i.Email).ToListAsync())
-            sb.Append($"<tr><td class='t1'>{H(i.Email)}</td><td class='dim'>Invitato</td><td class='mono'>{i.CreationDate.ToLocalTime():dd/MM/yyyy}</td><td></td></tr>");
+            sb.Append($"<tr><td class='t1'>{H(i.Email)}</td><td class='dim'>Invitato</td><td></td><td class='mono'>{i.CreationDate.ToLocalTime():dd/MM/yyyy}</td><td></td></tr>");
         return sb.Append("</table>").ToString();
     }
 

@@ -69,6 +69,8 @@ public static class Misc
                 tenantDomains = await ServerOptions.GetTenantDomainsAsync(db),
                 // Owners and administrators may add one from the client ("Tieni separati i siti di ...").
                 canAddTenantDomains = await CanAddTenantDomainsAsync(db, _),
+                // Whether this user may keep the archive on the computer and use it without the server (chosen in the console).
+                offlineAllowed = (await ServerOptions.GetOfflineUsersAsync(db)).Contains(_.User.Id),
                 @object = "pkSettings",
             }, Json.Options))).RequireAuthorization();
 

@@ -195,6 +195,8 @@
   "Server_FetchFailed": "Ne mogu da otvorim stavku: {0}",
   "Server_Refused": "Server nije prihvatio izmenu: {0}. Prikazujem ono što je na serveru.",
   "Server_SaveFailed": "Ne mogu da sačuvam na serveru: {0}. Izmene ostaju ovde, pokušajte ponovo.",
+  "Offline_Working": "Bez servera: radiš na kopiji sa ovog računara. Izmene se šalju kad server ponovo bude dostupan.",
+  "Offline_Damaged": "Kopija na ovom računaru je oštećena, a server ne odgovara. Pokušaj ponovo kad server bude dostupan.",
   "Server_Offline": "Server nije dostupan",
   "Import_Into": "Gde",
   "Import_ToPersonal": "Lične",

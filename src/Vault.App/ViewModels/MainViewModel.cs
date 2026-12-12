@@ -102,6 +102,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Leaks.UseServer(Server?.Account);
         Leaks.PropertyChanged += OnLeaksChanged;
         ApplyTenantDomains();
+        ServerOffline = Server?.Account.IsOffline == true;
         RunChecks();
         BuildNav();
         SelectNav(Nav[0]);
@@ -230,6 +231,8 @@ public sealed partial class MainViewModel : ViewModelBase
 
     /// <summary>The server cannot be reached: changes stay here and are sent at the next save that works.</summary>
     [ObservableProperty] public partial bool ServerOffline { get; private set; }
+    /// <summary>Under the account name: unreachable for a moment, or working on the copy of this computer.</summary>
+    public string ServerOfflineText => Server?.Account.IsOffline == true ? Loc.Instance["Offline_Working"] : Loc.Instance["Server_Offline"];
 
     /// <summary>Another archive replaces the one shown (the server's newer copy).</summary>
     private void ReplaceDatabase(VaultDatabase db)
@@ -259,6 +262,21 @@ public sealed partial class MainViewModel : ViewModelBase
         await _saving.WaitAsync();
         try
         {
+            if (server.Account.IsOffline)
+            {
+                // Working on the copy of this computer: when the server answers again, what was changed here is sent
+                // (for an item changed on both sides the newer change wins) and everything is read again.
+                var busyNow = Editing is not null || SettingsPanel is not null || FolderDialogOpen || ConfirmDialogOpen || LinkDialogOpen;
+                if (busyNow) return;
+                try { await server.SyncAfterOfflineAsync(); }
+                catch (ServerSaveException e) when (!e.Refused) { ReplaceDatabase(server.Database); return; }
+                catch (ServerSaveException e) { ShowRefused(e); }
+                ReplaceDatabase(server.Database);
+                ServerOffline = false;
+                OnPropertyChanged(nameof(ServerOfflineText));
+                _ = AfterServerSignInAsync();
+                return;
+            }
             if (_pendingPush)
             {
                 // Reading the server now would throw away what was changed here while it was unreachable.
@@ -853,7 +871,7 @@ public sealed partial class MainViewModel : ViewModelBase
         {
             await Task.Run(() => Database.Save());
             SaveError = null;
-            ServerOffline = false;
+            ServerOffline = Server?.Account.IsOffline == true; // saved on the copy of this computer: still without the server
             _pendingPush = false;
             if (Database.MergedOnLastSave && Editing is null) Reload();
         }
@@ -1299,7 +1317,7 @@ public sealed partial class MainViewModel : ViewModelBase
     /// </summary>
     public async Task AfterServerSignInAsync()
     {
-        if (Server is not { } server) return;
+        if (Server is not { } server || server.Account.IsOffline) return;
         var account = server.Account;
         foreach (var name in account.RecoveryEnrolledNow.ToList())
             await AskAsync(Loc.Instance.Format("Recovery_EnrolledNotice", name), Loc.Instance["Recovery_Understood"]);

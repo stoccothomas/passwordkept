@@ -65,7 +65,7 @@
               </StackPanel>
             </StackPanel>
           </Button>
-          <TextBlock Text="{l:T Server_Offline}" IsVisible="{Binding ServerOffline}" FontSize="12" Foreground="{StaticResource FoundTitle}" Margin="8,0,0,0" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding ServerOfflineText}" IsVisible="{Binding ServerOffline}" FontSize="12" Foreground="{StaticResource FoundTitle}" Margin="8,0,0,0" TextWrapping="Wrap"/>
           <TextBlock Text="{x:Static l:AppInfo.NameAndVersion}" FontSize="12" Foreground="{StaticResource Muted}" Margin="8,0,0,0"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="8,2,0,18">

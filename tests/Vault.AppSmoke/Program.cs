@@ -1177,6 +1177,69 @@ else
         shell.NewRelease = null;
         RunTask(() => ClientUpdates(true));
         shell.Lock();
+
+        // Without the server: the administrator allows Marco the copy on his computer; with the server down he works
+        // on it, and what he changed reaches the server when it is back.
+        async Task<string> AllowOffline(string email)
+        {
+            using var admin = new HttpClient(new HttpClientHandler { UseCookies = true, AllowAutoRedirect = false }) { BaseAddress = new Uri(url) };
+            await admin.PostAsync("/admin/login", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "smoke-admin" }));
+            var page = await admin.GetStringAsync("/admin/users");
+            var id = System.Text.RegularExpressions.Regex.Match(page, System.Text.RegularExpressions.Regex.Escape(email) + "</div></td>.*?/admin/users/([0-9a-f-]+)/offline").Groups[1].Value;
+            var req = new HttpRequestMessage(HttpMethod.Post, $"/admin/users/{id}/offline") { Content = new FormUrlEncodedContent(new Dictionary<string, string>()) };
+            await admin.SendAsync(req);
+            return await admin.GetStringAsync("/admin/users");
+        }
+        var usersPage = "";
+        RunTask(async () => usersPage = await AllowOffline("marco@esempio.it"));
+        File.WriteAllText(Path.Combine(outDir, "console-utenti.html"), usersPage);
+        Check(System.Text.RegularExpressions.Regex.IsMatch(usersPage, "marco@esempio.it</div></td>.*?'ok'>Sì<"), "console: Marco may work without the server");
+        var su12 = (UnlockViewModel)shell.CurrentPage;
+        su12.ServerEmail = "marco@esempio.it"; su12.Password = fresh;
+        su12.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su12.IsBusy && su12.Error is not null), 3000);
+        var offlineFile = AppSettings.ServerOfflineFile(url, "marco@esempio.it");
+        Check(File.Exists(offlineFile), "the copy is on the computer after signing in");
+        shell.Lock();
+        server.Kill(entireProcessTree: true);
+        server.WaitForExit();
+        var su13 = (UnlockViewModel)shell.CurrentPage;
+        su13.ServerEmail = "marco@esempio.it"; su13.Password = "sbagliata-del-tutto";
+        su13.UnlockCommand.Execute(null);
+        WaitFor(() => !su13.IsBusy && su13.Error is not null, 3000);
+        Check(su13.Error == Loc.Instance["Server_WrongPassword"], "without the server a wrong password opens nothing: " + su13.Error);
+        su13.Password = fresh;
+        su13.UnlockCommand.Execute(null);
+        WaitFor(() => shell.CurrentPage is MainViewModel || (!su13.IsBusy && su13.Error is not null), 3000);
+        var om = shell.CurrentPage as MainViewModel;
+        Check(om is { ServerOffline: true } && om.Server!.Account.IsOffline && om.ServerOfflineText == Loc.Instance["Offline_Working"], $"opened from the copy without the server {su13.Error}");
+        om!.Database.Root.AddEntry("Creata senza server", "marco", "offline-2026!", "https://offline.example", "");
+        RunTask(() => om.CommitAsync(null)); Pump();
+        Check(Vault.Core.Server.ServerVault.ReadOfflineHeader(File.ReadAllText(offlineFile))!.Pending && om.ServerOffline, "the change waits in the copy, the notice stays");
+        om.SelectRowCommand.Execute(om.Rows.First(r => r.Title == "Creata senza server")); Pump();
+        Shot("24-senza-server");
+        using var server2 = System.Diagnostics.Process.Start(spsi)!;
+        server2.OutputDataReceived += (_, _) => { }; server2.ErrorDataReceived += (_, _) => { };
+        server2.BeginOutputReadLine(); server2.BeginErrorReadLine();
+        try
+        {
+            using var probe2 = new HttpClient();
+            for (var i = 0; i < 100; i++) { try { if (probe2.GetAsync(url + "/alive").ConfigureAwait(false).GetAwaiter().GetResult().IsSuccessStatusCode) break; } catch (HttpRequestException) { } Thread.Sleep(100); }
+            RunTask(() => om.CatchUpWithServerAsync()); Pump();
+            Check(!om.ServerOffline && !om.Server!.Account.IsOffline, "back on the server by itself");
+            Check(!Vault.Core.Server.ServerVault.ReadOfflineHeader(File.ReadAllText(offlineFile))!.Pending, "nothing waits any more");
+            Vault.Core.Server.ServerVault cv = null!;
+            RunTask(async () =>
+            {
+                cv = new Vault.Core.Server.ServerVault(await Vault.Core.Server.ServerAccount.SignInAsync(url, "marco@esempio.it", fresh, "smoke-check", "Smoke"));
+                await cv.LoadAsync();
+            });
+            Check(cv.Database.Entries().Any(e => e.Title == "Creata senza server" && e.Password == "offline-2026!"), $"the item made without the server is on the server: server [{string.Join(", ", cv.Database.Entries().Select(e => e.Title))}] shown [{string.Join(", ", om.Database.Entries().Select(e => e.Title))}]");
+            om.SelectRowCommand.Execute(om.Rows.First(r => r.Title == "Creata senza server")); Pump();
+            Shot("25-di-nuovo-sul-server");
+            shell.Lock();
+        }
+        finally { try { server2.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }
     }
     finally
     {

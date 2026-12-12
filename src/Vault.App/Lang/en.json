@@ -202,6 +202,8 @@
   "Server_FetchFailed": "The item cannot be opened: {0}",
   "Server_Refused": "The server did not accept the change: {0}. Showing what the server holds.",
   "Server_SaveFailed": "Cannot save to the server: {0}. The changes stay here, try again.",
+  "Offline_Working": "Without the server: you are working on the copy of this computer. The changes are sent when the server can be reached again.",
+  "Offline_Damaged": "The copy on this computer is damaged and the server does not answer. Try again when the server can be reached.",
   "Server_Offline": "Server not reachable",
   "Import_Into": "Into",
   "Import_ToPersonal": "Personal",

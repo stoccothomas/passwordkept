@@ -106,10 +106,27 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 CreatingAccount = false;
                 RepeatPassword = "";
             }
+            var offlineFile = AppSettings.ServerOfflineFile(url, email);
+            var offlineText = File.Exists(offlineFile) ? await File.ReadAllTextAsync(offlineFile) : null;
+            var localFile = AppSettings.ServerLocalFile(url, email);
+            // Changes made without the server and not sent yet: opened from the copy first, so they are not lost.
+            if (_recovered is null && !CreatingAccount && offlineText is not null
+                && Vault.Core.Server.ServerVault.ReadOfflineHeader(offlineText) is { Pending: true })
+            {
+                await OpenOfflineAsync(url, email, offlineText, offlineFile, localFile, tryServer: true);
+                return;
+            }
             Vault.Core.Server.ServerAccount account;
             if (_recovered is null)
             {
-                account = await Vault.Core.Server.ServerAccount.SignInAsync(url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName);
+                try { account = await Vault.Core.Server.ServerAccount.SignInAsync(url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName); }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException && offlineText is not null
+                                          && e is not HttpRequestException { InnerException: System.Security.Authentication.AuthenticationException })
+                {
+                    // The server does not answer: the copy on this computer, when the administrator allows it.
+                    await OpenOfflineAsync(url, email, offlineText!, offlineFile, localFile, tryServer: false);
+                    return;
+                }
                 if (account.MustChangePassword)
                 {
                     _recovered = account;
@@ -125,30 +142,15 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 ChoosingNewPassword = false;
                 NewPassword = RepeatNewPassword = "";
             }
-            var local = AppSettings.ServerLocalFile(url, email);
             var vault = new Vault.Core.Server.ServerVault(account)
             {
-                LocalBlob = File.Exists(local) ? await File.ReadAllTextAsync(local) : null,
-                LocalBlobChanged = blob =>
-                {
-                    try
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(local)!);
-                        File.WriteAllText(local + ".tmp", blob);
-                        File.Move(local + ".tmp", local, overwrite: true);
-                    }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                },
+                LocalBlob = File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null,
+                LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob),
+                OfflineCopyChanged = text => AppSettings.WriteLocal(offlineFile, text),
             };
             try { await vault.LoadAsync(); }
             catch { account.Dispose(); throw; }
-            Password = "";
-            _shell.Settings.UseServer = true;
-            _shell.Settings.ServerUrl = url;
-            _shell.Settings.ServerEmail = email;
-            _shell.Settings.Save();
-            _shell.ShowMain(vault.Database);
-            if (_shell.CurrentPage is MainViewModel main) _ = main.AfterServerSignInAsync();
+            Opened(vault, url, email);
         }
         catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; }
         catch (Vault.Core.Server.ServerRefusedException e) { Error = ServerErrorText(e.Message); }
@@ -159,6 +161,46 @@ public sealed partial class UnlockViewModel : ViewModelBase
         catch (HttpRequestException e) { Error = Loc.Instance.Format("Server_Unreachable", e.Message); }
         catch (TaskCanceledException) { Error = Loc.Instance.Format("Server_Unreachable", "timeout"); }
         catch (System.Security.Cryptography.CryptographicException) { Error = Loc.Instance["Server_KeysDamaged"]; }
+    }
+
+    private void Opened(Vault.Core.Server.ServerVault vault, string url, string email)
+    {
+        Password = "";
+        _shell.Settings.UseServer = true;
+        _shell.Settings.ServerUrl = url;
+        _shell.Settings.ServerEmail = email;
+        _shell.Settings.Save();
+        _shell.ShowMain(vault.Database);
+        if (_shell.CurrentPage is MainViewModel main) _ = main.AfterServerSignInAsync();
+    }
+
+    /// <summary>
+    /// The account opened from the copy on this computer. With <paramref name="tryServer"/> the server is tried at once,
+    /// to send what was changed without it; when it does not answer the work goes on with the copy.
+    /// </summary>
+    private async Task OpenOfflineAsync(string url, string email, string text, string offlineFile, string localFile, bool tryServer)
+    {
+        Vault.Core.Server.ServerVault vault;
+        try
+        {
+            vault = await Vault.Core.Server.ServerVault.OpenOfflineAsync(text, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName,
+                File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null);
+        }
+        catch (System.Security.Cryptography.CryptographicException) { Error = Loc.Instance["Server_WrongPassword"]; return; }
+        catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or FormatException)
+        {
+            Error = Loc.Instance["Offline_Damaged"];
+            return;
+        }
+        vault.LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob);
+        vault.OfflineCopyChanged = t => AppSettings.WriteLocal(offlineFile, t);
+        if (tryServer)
+        {
+            try { await vault.SyncAfterOfflineAsync(); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
+            catch (Vault.Core.Server.ServerSaveException) { } // what could not be sent stays in the copy, tried again later
+        }
+        Opened(vault, url, email);
     }
 
     /// <summary>The server's messages are in English: the known ones in the user's language.</summary>

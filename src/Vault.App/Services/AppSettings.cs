@@ -53,9 +53,30 @@ public sealed class AppSettings
     /// Where the data of a server account kept on this computer go (the browser links), sealed with a key
     /// of the account: useless without the master password.
     /// </summary>
-    public static string ServerLocalFile(string url, string email) =>
+    public static string ServerLocalFile(string url, string email) => ServerFile(url, email, ".links");
+
+    /// <summary>
+    /// The copy of a server account on this computer, when the administrator allows it: sealed with a key of the
+    /// account, opened with the master password when the server cannot be reached.
+    /// </summary>
+    public static string ServerOfflineFile(string url, string email) => ServerFile(url, email, ".offline");
+
+    private static string ServerFile(string url, string email, string extension) =>
         Path.Combine(Directory, "server", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(url.TrimEnd('/').ToLowerInvariant() + "|" + email.Trim().ToLowerInvariant())))[..24] + ".links");
+            System.Text.Encoding.UTF8.GetBytes(url.TrimEnd('/').ToLowerInvariant() + "|" + email.Trim().ToLowerInvariant())))[..24] + extension);
+
+    /// <summary>Writes a file of this folder whole or not at all (another file first, then renamed); null deletes it.</summary>
+    public static void WriteLocal(string path, string? text)
+    {
+        try
+        {
+            if (text is null) { if (File.Exists(path)) File.Delete(path); return; }
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path + ".tmp", text);
+            File.Move(path + ".tmp", path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
 
     /// <summary>
     /// The key file used with each archive, as KeePass remembers it: only where it is, never its content.

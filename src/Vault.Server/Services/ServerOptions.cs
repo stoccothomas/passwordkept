@@ -20,6 +20,20 @@ public static class ServerOptions
     /// <summary>Domains where each customer has a name of their own ("gestionale.example"), one per line: two accounts there are not duplicates.</summary>
     public const string TenantDomains = "tenant-domains";
 
+    /// <summary>The users who may keep a copy of their archive on the computer and use Passwordkept without the server (ids, one per line).</summary>
+    public const string OfflineUsers = "offline-users";
+
+    public static async Task<HashSet<Guid>> GetOfflineUsersAsync(VaultDb db) =>
+        (await GetTextAsync(db, OfflineUsers)).Split('\n').Select(l => Guid.TryParse(l.Trim(), out var g) ? g : Guid.Empty)
+            .Where(g => g != Guid.Empty).ToHashSet();
+
+    public static async Task SetOfflineUserAsync(VaultDb db, Guid user, bool allowed)
+    {
+        var set = await GetOfflineUsersAsync(db);
+        if (allowed) set.Add(user); else set.Remove(user);
+        await SetTextAsync(db, OfflineUsers, string.Join('\n', set));
+    }
+
     public static async Task<string> GetTextAsync(VaultDb db, string name) =>
         (await db.Options.AsNoTracking().FirstOrDefaultAsync(o => o.Name == name))?.Value ?? "";
 

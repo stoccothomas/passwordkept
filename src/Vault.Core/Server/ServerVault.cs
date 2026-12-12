@@ -127,7 +127,11 @@ public sealed class ServerVault : IVaultStore
         await Account.ReadProfileAsync(sync["profile"]!.AsObject());
         await BootstrapReservedKeyAsync();
         _revision = await RevisionAsync();
+        _lastSync = sync.ToJsonString();
         Build(sync);
+        _syncedAt = DateTime.UtcNow;
+        OfflinePending = false;
+        KeepOfflineCopy();
         return Database;
     }
 
@@ -215,6 +219,8 @@ public sealed class ServerVault : IVaultStore
             else target = info.FolderId is { } f && folderGroups.TryGetValue(f, out var fg) ? fg : db.Root;
             var entry = AddEntry(target, info, c);
             if (info.Deleted) entry.MoveTo(new VaultGroup(db, db.EnsureRecycleBin()));
+            // Where it is since its last change on the server: a move made later without the server is newer.
+            VaultDatabase.SetChild(entry.Element.Element("Times")!, "LocationChanged", KdbxFile.FormatTime(info.Revision));
             info.Content = ContentOf(entry);
             info.Personal = PersonalOf(entry);
             items[entry.Uuid] = info;
@@ -509,6 +515,8 @@ public sealed class ServerVault : IVaultStore
     {
         e.Title, e.UserName, e.Password, e.Url, e.Notes,
         Fields = e.CustomFields.Select(f => new[] { f.Name, f.Value, f.Protected ? "1" : "0" }),
+        // The old passwords: a version joined in from work done without the server is sent too.
+        Old = e.History.Select(h => h.Password).Where(p => p.Length > 0 && p != e.Password).Distinct().Order(StringComparer.Ordinal),
     });
 
     private static string PersonalOf(VaultEntry e) => e.IsFavorite ? "*" : "";
@@ -594,6 +602,186 @@ public sealed class ServerVault : IVaultStore
         return sealedContent;
     }
 
+    // ================================================================ without the server
+
+    /// <summary>The last synchronization read from the server, as it came (sealed values still sealed).</summary>
+    private string? _lastSync;
+    /// <summary>When the archive shown was last the same as on the server: changes after it are sent on reconnecting.</summary>
+    private DateTime _syncedAt = DateTime.UtcNow;
+
+    /// <summary>Changes made here that the server does not have yet (made without it, or while it did not answer).</summary>
+    public bool OfflinePending { get; private set; }
+
+    /// <summary>
+    /// The copy of the archive on the computer changed: its new text, to be written; null when it must be deleted
+    /// (the administrator did not allow it).
+    /// </summary>
+    public Action<string?>? OfflineCopyChanged { get; set; }
+
+    /// <summary>What can be read of a copy on the computer without the password.</summary>
+    public sealed record OfflineHeader(string Url, string Email, KdfSettings Kdf, string Key, string? PrivateKey, DateTime Saved, bool Pending);
+
+    private sealed record OfflineBody(string Sync, string Xml, List<string> Binaries, List<bool> Protected, DateTime SyncedAt, bool Pending, List<string> Tenants);
+
+    private void KeepOfflineCopy()
+    {
+        if (OfflineCopyChanged is not { } write) return;
+        if (!Account.OfflineAllowed && !OfflinePending) { write(null); return; }
+        try { write(OfflineCopy()); }
+        catch (Exception e) when (e is CryptographicException or JsonException or InvalidOperationException) { }
+    }
+
+    /// <summary>
+    /// The archive as shown, sealed with a key of the account (useless without the master password), with the last
+    /// synchronization. Reserved collections are left out: their items stay on the server only.
+    /// </summary>
+    public string OfflineCopy()
+    {
+        var reservedIds = _items.Values.Where(i => i.Reserved).Select(i => i.Id.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sync = JsonNode.Parse(_lastSync ?? throw new InvalidOperationException("Never read from the server"))!.AsObject();
+        if (sync["ciphers"] is JsonArray ciphers)
+            foreach (var c in ciphers.OfType<JsonObject>().Where(c => reservedIds.Contains(c["id"]?.ToString() ?? "")).ToList()) ciphers.Remove(c);
+        var xml = new XDocument(Database.File.Xml);
+        var reservedGroups = _groups.Where(g => g.Value.Reserved).Select(g => g.Key).ToHashSet();
+        foreach (var e in xml.Descendants("Entry").Where(e => e.Parent?.Name == "Group").ToList())
+        {
+            var uuid = e.Element("UUID")?.Value ?? "";
+            if ((_items.TryGetValue(uuid, out var i) && i.Reserved) || reservedGroups.Contains(e.Parent!.Element("UUID")?.Value ?? "")) e.Remove();
+        }
+        var body = new OfflineBody(sync.ToJsonString(), xml.ToString(SaveOptions.DisableFormatting),
+            Database.File.Binaries.Select(b => Convert.ToBase64String(b.Data)).ToList(), Database.File.Binaries.Select(b => b.Protected).ToList(),
+            _syncedAt, OfflinePending, Account.TenantDomains.ToList());
+        var kdf = Account.Kdf;
+        return new JsonObject
+        {
+            ["passwordkeptOffline"] = 1,
+            ["url"] = Account.Api.BaseAddress.ToString(),
+            ["email"] = Account.Email,
+            ["kdf"] = (int)kdf.Type, ["kdfIterations"] = kdf.Iterations, ["kdfMemory"] = kdf.MemoryMiB, ["kdfParallelism"] = kdf.Parallelism,
+            ["key"] = Account.EncryptedUserKey,
+            ["privateKey"] = Account.EncryptedPrivateKey,
+            ["saved"] = DateTime.UtcNow.ToString("O"),
+            ["pending"] = OfflinePending,
+            ["body"] = BwCrypto.Encrypt(JsonSerializer.Serialize(body), Account.LocalKey()),
+        }.ToJsonString();
+    }
+
+    /// <summary>The part of a copy on the computer readable without the password, or null when the text is not one.</summary>
+    public static OfflineHeader? ReadOfflineHeader(string text)
+    {
+        try
+        {
+            if (JsonNode.Parse(text) is not JsonObject o || (int?)o["passwordkeptOffline"] != 1) return null;
+            var kdf = new KdfSettings((KdfType)((int?)o["kdf"] ?? 0), (int?)o["kdfIterations"] ?? 600_000, (int?)o["kdfMemory"], (int?)o["kdfParallelism"]);
+            return new OfflineHeader(o["url"]!.ToString(), o["email"]!.ToString(), kdf, o["key"]!.ToString(), o["privateKey"]?.ToString(),
+                DateTime.TryParse(o["saved"]?.ToString(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : DateTime.MinValue,
+                (bool?)o["pending"] ?? false);
+        }
+        catch (Exception e) when (e is JsonException or NullReferenceException or InvalidOperationException or FormatException) { return null; }
+    }
+
+    /// <summary>
+    /// The archive opened from the copy on the computer, without the server: everything as at the last synchronization
+    /// plus the changes made since, reserved collections excepted. A wrong password: <see cref="CryptographicException"/>.
+    /// </summary>
+    public static async Task<ServerVault> OpenOfflineAsync(string text, string password, string deviceId, string deviceName,
+        string? localBlob = null, HttpMessageHandler? handler = null)
+    {
+        var h = ReadOfflineHeader(text) ?? throw new InvalidDataException("Not a copy of a Passwordkept archive");
+        var account = await ServerAccount.OpenOfflineAsync(h.Url, h.Email, h.Kdf, h.Key, h.PrivateKey, password, deviceId, deviceName, handler);
+        try
+        {
+            var sealedBody = JsonNode.Parse(text)!["body"]!.ToString();
+            var body = JsonSerializer.Deserialize<OfflineBody>(BwCrypto.DecryptString(sealedBody, account.LocalKey()))
+                       ?? throw new InvalidDataException("Empty copy");
+            account.UseOfflineSettings(body.Tenants);
+            var vault = new ServerVault(account) { LocalBlob = localBlob };
+            var sync = JsonNode.Parse(body.Sync)!.AsObject();
+            await account.ReadProfileAsync(sync["profile"]!.AsObject());
+            vault._lastSync = body.Sync;
+            vault.Build(sync);
+            var file = new KdbxFile { Xml = XDocument.Parse(body.Xml) };
+            for (var i = 0; i < body.Binaries.Count; i++) file.Binaries.Add(new KdbxBinary(Convert.FromBase64String(body.Binaries[i]), body.Protected.ElementAtOrDefault(i)));
+            var db = new VaultDatabase(file) { Store = vault };
+            vault.Database = db;
+            vault._localData = LocalDataOf(db);
+            vault._syncedAt = body.SyncedAt;
+            vault.OfflinePending = body.Pending;
+            return vault;
+        }
+        catch
+        {
+            account.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The server is back: signs in, reads everything again and sends what was changed here meanwhile. For an item changed
+    /// both here and on the server the newer change wins; the other one goes into its history (old passwords).
+    /// Throws as a sign-in does when the server still cannot be reached; then nothing changes here.
+    /// </summary>
+    public async Task SyncAfterOfflineAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var mine = Database;
+            var since = _syncedAt;
+            var pending = OfflinePending;
+            await Account.ReconnectAsync();
+            // The copy on the computer keeps the changes until they are on the server.
+            var write = OfflineCopyChanged;
+            if (pending) OfflineCopyChanged = null;
+            try { await LoadCoreAsync(); }
+            finally { OfflineCopyChanged = write; }
+            if (!pending) return;
+            OfflinePending = true;
+            _syncedAt = since;
+            Merge.Into(Database, ChangesSince(mine, since, Database));
+            await PushCoreAsync(Database);
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// What was changed in <paramref name="mine"/> after <paramref name="since"/>, as an archive that joins into
+    /// <paramref name="target"/> (the server's copy read again): its folders take the ids they have there, matched by
+    /// name, and everything not changed is left out (so what someone deleted on the server meanwhile stays deleted).
+    /// </summary>
+    private static VaultDatabase ChangesSince(VaultDatabase mine, DateTime since, VaultDatabase target)
+    {
+        var file = new KdbxFile { Xml = new XDocument(mine.File.Xml) };
+        foreach (var b in mine.File.Binaries) file.Binaries.Add(b);
+        var top = file.Xml.Root!.Element("Root")!.Element("Group")!;
+        var targetTop = target.File.Xml.Root!.Element("Root")!.Element("Group")!;
+        static string PathOfGroup(XElement g, XElement top) =>
+            string.Join("\u001f", g.AncestorsAndSelf("Group").TakeWhile(x => x != top).Reverse().Select(x => x.Element("Name")?.Value ?? ""));
+        var targetPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var g in targetTop.Descendants("Group")) targetPaths.TryAdd(PathOfGroup(g, targetTop), g.Element("UUID")!.Value);
+        var myBin = mine.RecycleBin?.Uuid;
+        var meta = file.Xml.Root!.Element("Meta")!;
+        foreach (var g in top.Descendants("Group").ToList())
+        {
+            var uuid = g.Element("UUID")!.Value;
+            string? id = uuid == myBin ? new VaultGroup(target, target.EnsureRecycleBin()).Uuid : targetPaths.GetValueOrDefault(PathOfGroup(g, top));
+            if (id is null || id == uuid) continue;
+            g.Element("UUID")!.Value = id;
+            if (uuid == myBin) VaultDatabase.SetChild(meta, "RecycleBinUUID", id);
+        }
+        top.Element("UUID")!.Value = targetTop.Element("UUID")!.Value;
+
+        // The times of an archive have whole seconds: a change made in the same second as the synchronization counts.
+        since = new DateTime(since.Ticks - since.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        static DateTime T(XElement e, string name) =>
+            e.Element("Times")?.Element(name)?.Value is { Length: > 0 } v ? KdbxFile.ParseTime(v) : DateTime.MinValue;
+        foreach (var e in top.Descendants("Entry").Where(e => e.Parent?.Name == "Group").ToList())
+            if (T(e, "LastModificationTime") < since && T(e, "LocationChanged") < since) e.Remove();
+        foreach (var g in top.Descendants("Group").Reverse().ToList())
+            if (!g.Descendants("Entry").Any() && T(g, "LastModificationTime") < since && T(g, "CreationTime") < since) g.Remove();
+        return new VaultDatabase(file);
+    }
+
     // ================================================================ saving
 
     public void Save(VaultDatabase db) => PushAsync(db).GetAwaiter().GetResult();
@@ -618,6 +806,13 @@ public sealed class ServerVault : IVaultStore
     {
         // Read again from the server meanwhile: the change was made on the copy shown before.
         if (db != Database) throw new ServerSaveException("The account was read again from the server: repeat the change.", refused: true);
+        // Without the server: kept on the computer, sent when it is back (SyncAfterOfflineAsync).
+        if (Account.IsOffline)
+        {
+            OfflinePending = true;
+            KeepOfflineCopy();
+            return;
+        }
         var problems = new Problems();
         async Task Try(Func<Task> step)
         {
@@ -723,6 +918,10 @@ public sealed class ServerVault : IVaultStore
         }
 
         _revision = await SafeRevisionAsync();
+        // What could not reach the server stays in the copy on the computer, also if the program is closed.
+        if (problems.Network) OfflinePending = true;
+        else if (problems.Messages.Count == 0) { OfflinePending = false; _syncedAt = DateTime.UtcNow; }
+        KeepOfflineCopy();
         if (problems.Messages.Count > 0)
             throw new ServerSaveException(string.Join("\n", problems.Messages.Distinct()), problems.Refused && !problems.Network, problems.Conflicts);
     }
@@ -1130,6 +1329,8 @@ public sealed class ServerVault : IVaultStore
     /// <summary>Rights of the group an entry would be created in: false for a read-only collection.</summary>
     public bool CanAddTo(VaultGroup g)
     {
+        // Without the server the reserved collections are closed: their items are never kept on the computer.
+        if (Account.IsOffline && IsReservedGroup(g)) return false;
         if (!_groups.TryGetValue(g.Uuid, out var gi))
             // A group made here and not saved yet: in the organization it becomes a collection, for who may make them.
             return OrgOf(g, _groups) is not { } org || CanCreateIn(org);
