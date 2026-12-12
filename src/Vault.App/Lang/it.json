@@ -207,7 +207,7 @@
   "Server_KeysChanged": "Le chiavi di {0} non sono quelle viste finora su questo computer. Passwordkept non apre l'archivio: potrebbe essere un server falso o manomesso. Avvisa subito chi amministra.",
   "Server_KeyWeak": "Il server chiede una protezione della password troppo debole, o troppo pesante per questo computer. Per sicurezza Passwordkept non invia la password: avvisa chi amministra.",
   "Recovery_RequiredAsk": "{0} chiede a tutti di attivare il recupero dell'account. Se perdi la password principale, un titolare o un amministratore potrà dartene una provvisoria, e in quel momento potrà leggere anche i tuoi elementi personali.\n\nPrima di attivarlo, controlla con chi amministra che l'impronta della chiave di recupero sia questa:\n{1}",
-  "Offline_KeptAside": "Su questo computer c'erano modifiche fatte senza server, protette dalla password principale di prima. Non sono state inviate: il file è stato messo da parte nella cartella del programma. Se ti servono, chiedi aiuto a chi amministra.",
+  "Offline_KeptAside": "Su questo computer c'erano modifiche fatte senza server, protette dalla password principale di prima, e non sono state inviate. Il file è stato messo da parte nella cartella del programma e verrà cancellato fra 30 giorni. Se ti servono quelle modifiche, chiedi aiuto a chi amministra prima di allora.",
   "Offline_WaitsForServer": "Il server non risponde. Su questo computer ci sono modifiche che aspettano di essere inviate e partiranno al prossimo accesso con il server raggiungibile. Senza il permesso di chi amministra, però, non si può lavorare senza server.",
   "Server_InvitationRefused": "Per creare l'account servono l'invito e il suo codice. Controlla il codice, oppure chiedi a chi amministra un invito nuovo.",
   "Server_Offline": "Server non raggiungibile",
@@ -515,8 +515,6 @@
   "Link_Replaced": "Un altro browser ha chiesto di collegarsi: questa richiesta sostituisce la precedente. Se la richiesta non è tua, rifiuta.",
   "Browser_CompanyItem": "Il browser voleva cambiare la password di «{0}», un elemento dell'azienda. Per sicurezza non è stata cambiata: se serve, cambiala qui in Passwordkept.",
   "Server_InviteCode": "Codice di invito",
-  "Server_WrongInviteCode": "Il codice di invito non è corretto. Controllalo, oppure chiedi a chi amministra un invito nuovo.",
-  "Server_OldInvitation": "Questo invito non ha un codice, perché è stato fatto con una versione precedente del server. Chiedi a chi amministra un invito nuovo.",
   "Server_TooManyFromAddress": "Troppi accessi da questa rete in poco tempo: riprova fra un minuto.",
   "Company_InviteCodes": "Codici di invito",
   "Company_InviteCodesHelp": "Dai a ogni persona il suo codice di invito: le serve per creare l'account. Vale 14 giorni e viene mostrato solo ora, quindi copialo prima di lasciare la pagina."

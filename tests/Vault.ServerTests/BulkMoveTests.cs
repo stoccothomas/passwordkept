@@ -215,6 +215,28 @@ public sealed class BulkMoveTests : IDisposable
     }
 
     [Fact]
+    public async Task An_item_deleted_for_good_without_the_server_is_deleted_on_the_server_too()
+    {
+        var (owner, _, marco) = await Company();
+        var ov = await Open(owner);
+        Group(ov, "Condivise").AddEntry("Via", "u", "via-1", "https://via.example", "");
+        ov.Database.Save();
+        _server.Db(db => { db.Options.Add(new Vault.Server.Data.ServerOption { Name = "offline-users", Value = marco.UserId.ToString() }); return db.SaveChanges(); });
+        await marco.ReadSettingsAsync();
+        string? copy = null;
+        await new ServerVault(marco) { OfflineCopyChanged = t => copy = t }.LoadAsync();
+        var off = await ServerVault.OpenOfflineAsync(copy!, "http://localhost", "marco@esempio.it", Pw, "device-marco@esempio.it", "Test", handler: _server.Server.CreateHandler());
+        off.OfflineCopyChanged = t => copy = t;
+        Find(off.Database, "Via").Delete();
+        off.Database.Save();
+        Find(off.Database, "Via").Delete(); // from the recycle bin: for good
+        off.Database.Save();
+        await off.SyncAfterOfflineAsync();
+        ov = await Open(owner);
+        Assert.DoesNotContain(ov.Database.Entries(), e => e.Title == "Via");
+    }
+
+    [Fact]
     public async Task Keys_of_an_organization_handed_out_again_by_the_server_are_refused()
     {
         var (_, org, marco) = await Company();

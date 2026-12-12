@@ -148,9 +148,12 @@ public static class PublicSuffix
         if (VersionTime(r.Version) is not { } when || when > utcNow.AddDays(1)) return false;
         if (!r.Plain.Contains("com") || !r.Plain.Contains("co.uk") || !r.Plain.Contains("github.io")) return false;
         var inside = EmbeddedRules;
+        // An exception the list inside the program does not have could cancel a rule ("!github.io" would make every
+        // github.io page one site): exceptions are added very rarely, so a new one is refused. Rules may go only a few.
+        if (r.Exceptions.Any(e => !inside.Exceptions.Contains(e))) return false;
         var kept = inside.Plain.Count(r.Plain.Contains) + inside.Wildcards.Count(r.Wildcards.Contains) + inside.Exceptions.Count(r.Exceptions.Contains);
         var all = inside.Plain.Count + inside.Wildcards.Count + inside.Exceptions.Count;
-        return kept * 100L >= all * 99L;
+        return kept * 1000L >= all * 998L;
     }
 
     private static bool IsNewer(Rules candidate, Rules current) =>

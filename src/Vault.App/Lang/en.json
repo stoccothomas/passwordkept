@@ -207,7 +207,7 @@
   "Server_KeysChanged": "The keys of {0} are not the ones seen so far on this computer. Passwordkept does not open the archive: the server may be fake or tampered with. Tell your administrator now.",
   "Server_KeyWeak": "The server asks for key settings that are too weak or too heavy. Passwordkept does not send it the password: tell your administrator.",
   "Recovery_RequiredAsk": "{0} asks everybody to turn on account recovery. If you lose your master password, an owner or administrator can give you a temporary one, and at that moment can also read your personal items.\n\nBefore turning it on, check with your administrator that the fingerprint of the recovery key is this one:\n{1}",
-  "Offline_KeptAside": "This computer had changes made without the server, protected by the previous master password. They were not sent: the file was put aside in the program's folder. If you need them, ask your administrator.",
+  "Offline_KeptAside": "This computer had changes made without the server, protected by the previous master password, and they were not sent. The file was put aside in the program's folder and will be deleted in 30 days. If you need those changes, ask your administrator before then.",
   "Offline_WaitsForServer": "The server does not answer. This computer has changes waiting to be sent: they go at the next sign-in with the server reachable. Without your administrator's permission, though, you cannot work without the server.",
   "Server_InvitationRefused": "Creating the account needs the invitation and its code. Check the code, or ask your administrator for a new invitation.",
   "Server_Offline": "Server not reachable",
@@ -515,8 +515,6 @@
   "Link_Replaced": "Another browser asked to link and its request replaced the earlier one. If you did not ask for it, refuse.",
   "Browser_CompanyItem": "The browser wanted to change the password of «{0}», a company item. To be safe it was not changed: if needed, change it here in Passwordkept.",
   "Server_InviteCode": "Invitation code",
-  "Server_WrongInviteCode": "The invitation code is not right. Check it, or ask the administrator to invite you again.",
-  "Server_OldInvitation": "This invitation was made by an older version of the server and has no code. Ask the administrator to invite you again.",
   "Server_TooManyFromAddress": "Too many sign-ins from this network in a short time: try again in a minute.",
   "Company_InviteCodes": "Invitation codes",
   "Company_InviteCodesHelp": "Give each person their invitation code: they need it to create the account. It is valid for 14 days and shown only now, so copy it before leaving the page."

@@ -63,6 +63,22 @@ public sealed class AppSettings
     /// </summary>
     public static string ServerOfflineFile(string url, string email) => ServerFile(url, email, ".offline");
 
+    /// <summary>
+    /// Copies put aside because the master password changed elsewhere (".offline.old-…") are deleted after 30 days:
+    /// they open only with a password that is no longer valid, and that password may be the leaked one.
+    /// </summary>
+    public static void DeleteOldOfflineCopies()
+    {
+        try
+        {
+            var dir = Path.Combine(Directory, "server");
+            if (!System.IO.Directory.Exists(dir)) return;
+            foreach (var f in System.IO.Directory.EnumerateFiles(dir, "*.offline.old-*"))
+                if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-30)) File.Delete(f);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     private static string ServerFile(string url, string email, string extension) =>
         Path.Combine(Directory, "server", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(url.TrimEnd('/').ToLowerInvariant() + "|" + email.Trim().ToLowerInvariant())))[..24] + extension);

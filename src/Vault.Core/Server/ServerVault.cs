@@ -792,25 +792,37 @@ public sealed class ServerVault : IVaultStore
         {
             var mine = Database;
             var baseline = _items;
-            var groupsBefore = _groups;
             var pending = OfflinePending;
+            // Everything a reading replaces, put back as it was when the reading or the joining fails: the copy on the
+            // computer must never pair the new reading with the old archive (items would come back as new).
+            var (groupsBefore, syncBefore, revisionBefore, syncedBefore, orgsBefore) = (_groups, _lastSync, _revision, _syncedAt, Account.Orgs.ToDictionary());
+            void PutBack()
+            {
+                Database = mine; _items = baseline; _groups = groupsBefore; OfflinePending = pending;
+                _lastSync = syncBefore; _revision = revisionBefore; _syncedAt = syncedBefore;
+                Account.Orgs.Clear();
+                foreach (var (id, org) in orgsBefore) Account.Orgs[id] = org;
+                Account.BackOffline();
+            }
             await Account.ReconnectAsync();
             // The copy on the computer keeps the changes until they are on the server.
             var write = OfflineCopyChanged;
             if (pending) OfflineCopyChanged = null;
-            try { await LoadCoreAsync(); }
+            try
+            {
+                await LoadCoreAsync();
+                if (pending) Merge.Into(Database, ChangesMadeHere(mine, baseline, Database));
+            }
             catch
             {
-                // Signed in but not read: still the copy (and its changes), signed in again at the next try.
-                Database = mine; _items = baseline; _groups = groupsBefore; OfflinePending = pending;
-                Account.BackOffline();
+                // Signed in but not read or not joined: still the copy (and its changes), signed in again at the next try.
+                PutBack();
                 throw;
             }
             finally { OfflineCopyChanged = write; }
             Account.Reconnected();
             if (!pending) return;
             OfflinePending = true;
-            Merge.Into(Database, ChangesMadeHere(mine, baseline, Database));
             KeepOfflineCopy(); // the joined archive, pending, before sending it
             await PushCoreAsync(Database);
         }

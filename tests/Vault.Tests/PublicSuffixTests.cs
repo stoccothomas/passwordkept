@@ -78,4 +78,16 @@ public class PublicSuffixTests
                 : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
         }
     }
+
+    [Fact]
+    public async Task A_list_with_a_new_exception_is_refused()
+    {
+        var text = await File.ReadAllTextAsync(Source());
+        var version = System.Text.RegularExpressions.Regex.Match(text, @"// VERSION: (\S+)").Groups[1].Value;
+        var later = DateTime.ParseExact(version, "yyyy-MM-dd_HH-mm-ss_'UTC'", System.Globalization.CultureInfo.InvariantCulture).AddHours(1);
+        var newer = text.Replace(version, later.ToString("yyyy-MM-dd_HH-mm-ss_'UTC'"));
+        Assert.True(PublicSuffix.IsAcceptable(newer, later.AddHours(1)));
+        // "!github.io" would make every github.io page the same site.
+        Assert.False(PublicSuffix.IsAcceptable(newer + "\n!github.io\n", later.AddHours(1)));
+    }
 }

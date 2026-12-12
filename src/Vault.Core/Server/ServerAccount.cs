@@ -113,6 +113,9 @@ public sealed class ServerAccount : IDisposable
             CanAddTenantDomains = (bool?)settings?["canAddTenantDomains"] ?? false;
             OfflineAllowed = (bool?)settings?["offlineAllowed"] ?? false;
         }
+        // A server in trouble (5xx, too many requests) says nothing new: what was read before stays. Only a server that
+        // does not have these settings at all (an older version) leaves the defaults.
+        catch (ServerRefusedException e) when ((int)e.Status >= 500 || e.Status == System.Net.HttpStatusCode.TooManyRequests) { throw new HttpRequestException(e.Message, e); }
         catch (ServerRefusedException) { ClientUpdateNotices = true; LeakDatabase = "off"; TenantDomains = []; CanAddTenantDomains = false; OfflineAllowed = false; }
     }
 
@@ -261,12 +264,8 @@ public sealed class ServerAccount : IDisposable
         if (!IsOffline || _offlineHash is null) return;
         var token = await Api.LoginAsync(Email, _offlineHash, _deviceId, _deviceName);
         MustChangePassword = (bool?)token["ForcePasswordReset"] ?? false;
-        EncryptedUserKey = token["Key"]!.ToString();
-        if (token["PrivateKey"]?.ToString() is { Length: > 0 } pk)
-        {
-            EncryptedPrivateKey = pk;
-            RsaPrivateKey = BwCrypto.Decrypt(pk, UserKey);
-        }
+        // The keys sealed with the master password are kept as they were: the sign-in used the same password, so they
+        // cannot have changed, and taking the server's would let it make every later copy on the computer unopenable.
         BitwardenApps = (bool?)(await Api.ConfigAsync())["passwordkept"]?["bitwardenApps"] ?? true;
         await ReadSettingsAsync();
         // Online only when everything above went through: otherwise the next try signs in again.

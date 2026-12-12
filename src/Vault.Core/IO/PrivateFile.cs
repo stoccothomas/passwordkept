@@ -17,19 +17,30 @@ public static class PrivateFile
     /// </summary>
     public static void WriteAllText(string path, string text)
     {
-        var tmp = path + ".tmp";
-        if (OperatingSystem.IsWindows())
+        // A name of its own each time: two saves at the same moment never write into the same file.
+        var tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
         {
-            File.WriteAllText(tmp, text);
+            if (OperatingSystem.IsWindows()) File.WriteAllText(tmp, text);
+            else
+            {
+                using (var f = new FileStream(tmp, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = OwnerOnly }))
+                    f.Write(new UTF8Encoding(false).GetBytes(text));
+                File.SetUnixFileMode(tmp, OwnerOnly);
+            }
+            File.Move(tmp, path, overwrite: true);
         }
-        else
+        catch
         {
-            // A leftover from an earlier try would keep its rights: the mode is set only when a file is made.
-            File.Delete(tmp);
-            using (var f = new FileStream(tmp, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = OwnerOnly }))
-                f.Write(new UTF8Encoding(false).GetBytes(text));
-            File.SetUnixFileMode(tmp, OwnerOnly);
+            Quietly(() => File.Delete(tmp));
+            throw;
         }
-        File.Move(tmp, path, overwrite: true);
+        // The fixed name earlier versions used: a leftover there is not needed any more.
+        Quietly(() => File.Delete(path + ".tmp"));
+    }
+
+    private static void Quietly(Action a)
+    {
+        try { a(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 }

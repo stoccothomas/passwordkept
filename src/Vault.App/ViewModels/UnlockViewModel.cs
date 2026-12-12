@@ -289,8 +289,6 @@ public sealed partial class UnlockViewModel : ViewModelBase
         _ when message.StartsWith("The server asks for key settings", StringComparison.Ordinal) => Loc.Instance["Server_KeyWeak"],
         _ when message.StartsWith("Sign-up needs an invitation and its code", StringComparison.Ordinal) => Loc.Instance["Server_InvitationRefused"],
         _ when message.StartsWith("Sign-up is by invitation only", StringComparison.Ordinal) => Loc.Instance["Server_NotInvited"],
-        _ when message.StartsWith("The invitation code is wrong", StringComparison.Ordinal) => Loc.Instance["Server_WrongInviteCode"],
-        _ when message.StartsWith("This invitation was made by an older version", StringComparison.Ordinal) => Loc.Instance["Server_OldInvitation"],
         _ when message.StartsWith("Too many sign-in attempts from this address", StringComparison.Ordinal) => Loc.Instance["Server_TooManyFromAddress"],
         _ when message.StartsWith("An account with this address exists", StringComparison.Ordinal) => Loc.Instance["Server_AccountExists"],
         _ when message.StartsWith("Too many failed attempts", StringComparison.Ordinal) => Loc.Instance["Server_TooManyAttempts"],
