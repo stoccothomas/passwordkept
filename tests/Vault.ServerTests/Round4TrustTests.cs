@@ -303,7 +303,7 @@ public sealed class Round4TrustTests : IDisposable
     // ------------------------------------------------------------------ R4-5: what is forgotten when keys are accepted
 
     [Fact]
-    public async Task A_reserved_collection_made_ordinary_elsewhere_is_acknowledged_alone_and_its_items_keep_the_reserved_key()
+    public async Task A_reserved_collection_made_ordinary_without_a_tag_stays_reserved_and_with_one_turns_ordinary_its_items_keeping_the_reserved_key()
     {
         var owner = await Account("titolare@esempio.it");
         var a = new ServerAdmin(owner);
@@ -323,19 +323,18 @@ public sealed class Round4TrustTests : IDisposable
         // The insider unreserves on the server directly, without unsealing anything (as a co-administrator elsewhere would first).
         await owner.Api.PutAsync($"api/organizations/{org.Id}/collections/{r}", new { reserved = false });
 
-        var refusals = new List<KeysRefusal>();
+        // Without the tag of someone holding the reserved key: no question, nothing to acknowledge, it stays reserved.
         var pins2 = new OrgKeyPins(store2);
-        await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => new ServerVault(second) { KeyCheck = Check(pins2, refusals) }.LoadAsync());
-        var refusal = Assert.Single(refusals);
-        Assert.Equal(KeysChange.ReservedCollection, refusal.Kind);
-        Assert.Equal([r], refusal.Collections);
-        // Acknowledged: only that collection is forgotten, the keys (the reserved one too) stay pinned.
-        pins2.AcceptUnreserved(Url, second.Email, org.Id, refusal.Collections);
-        // The collection is remembered as ordinary (last part): the item sealed with the reserved key it still lists does not
-        // make it reserved again.
-        Assert.Equal(string.Join('|', pinBefore.Split('|').Take(2)) + "||||" + r, store2.Values.Single());
+        var still = new ServerVault(second) { KeyCheck = Check(pins2) };
+        await still.LoadAsync();
+        Assert.True(still.IsReservedGroup(still.Database.Groups().Single(g => g.Name == "Banche")));
+        Assert.Equal(pinBefore.Split('|')[..3], store2.Values.Single().Split('|')[..3]);
+        // An administrator holding the reserved key makes it ordinary from Passwordkept (nothing unsealed): the tag says so.
+        await v1.SetCollectionReservedAsync(org.Id, r, false, []);
         var after = new ServerVault(second) { KeyCheck = Check(pins2) };
         await after.LoadAsync();
+        Assert.False(after.IsReservedGroup(after.Database.Groups().Single(g => g.Name == "Banche")));
+        Assert.DoesNotContain(r.ToString(), store2.Values.Single().Split('|')[2]);
         // Banca keeps the reserved key: being in an ordinary collection now is not this computer's doing.
         Assert.Equal(0, await after.RekeyAsync());
         var name = JsonNode.Parse(_server.Db(db => db.Ciphers.Single(c => c.OrganizationId != null)).Data)!["name"]!.ToString();
@@ -434,15 +433,17 @@ public sealed class Round4TrustTests : IDisposable
         var v = new ServerVault(liar) { KeyCheck = Check(pins) };
         await v.LoadAsync();
         lie = true;
-        // Made reserved from the vault: the reading right after it is refused already.
-        await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => v.SetCollectionReservedAsync(org.Id, clienti, true));
+        // Made reserved from the vault: the reading right after it keeps it reserved, and pinned.
+        await v.SetCollectionReservedAsync(org.Id, clienti, true);
         Assert.Contains(clienti.ToString(), store.Values.Single());
+        Assert.True(v.IsReservedGroup(v.Database.Groups().Single(g => g.Name == "Clienti")));
         // Made reserved from the Company page: the same at the next reading.
         var made = await new ServerAdmin(liar).CreateCollectionAsync(liar.Orgs.Values.Single(), "Banche", reserved: true);
-        var refusals = new List<KeysRefusal>();
-        await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => new ServerVault(liar) { KeyCheck = Check(pins, refusals) }.LoadAsync());
-        Assert.Contains(made, refusals.Single().Collections);
-        Assert.Contains(clienti, refusals.Single().Collections);
+        var next = new ServerVault(liar) { KeyCheck = Check(pins) };
+        await next.LoadAsync();
+        Assert.True(next.IsReservedGroup(next.Database.Groups().Single(g => g.Name == "Banche")));
+        Assert.True(next.IsReservedGroup(next.Database.Groups().Single(g => g.Name == "Clienti")));
+        Assert.Contains(made.ToString(), store.Values.Single());
     }
 
     // ------------------------------------------------------------------ an item without a name

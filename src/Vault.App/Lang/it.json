@@ -529,7 +529,6 @@
   "Company_HandedOver": "Chiavi consegnate.",
   "Company_MemberKeysChanged": "Le chiavi di questo membro sono cambiate dopo che hai visto l'impronta, quindi Passwordkept non ha consegnato niente. Controllate di nuovo l'impronta insieme.",
   "Recovery_AdminFingerprint": "Impronta della chiave di recupero: {0}. Le persone dell'azienda la controllano con te prima di iscriversi.",
-  "Server_ReservedChanged": "Una raccolta riservata di {0} ora risulta ordinaria, ma da questo computer nessuno l'ha cambiata. Passwordkept non apre l'archivio: potrebbe essere un server falso o manomesso. Avvisa subito chi amministra.",
   "Server_NewKeysMade": "Passwordkept ha creato nuove chiavi per questo account. Se usavi già questo account con Passwordkept, avvisa chi amministra: il server non ha dato le chiavi di prima, e chi amministra dovrà controllare di nuovo l'impronta con te.",
   "Company_RecoveryKeyNote": "Con le chiavi va anche la chiave di recupero degli account, che apre gli account delle persone iscritte al recupero. Il server indica per {0} il ruolo {1}: continua solo se è giusto.",
   "Recovery_NeverChecked": "Su questo computer l'impronta di questa persona non è mai stata controllata, quindi Passwordkept non può verificare che la chiave da recuperare sia la sua. Il recupero va fatto dal computer da cui questa persona è stata confermata.",
@@ -537,8 +536,6 @@
   "Company_RoleNote": "Il server indica per {0} il ruolo {1}: continua solo se è giusto.",
   "Server_OrgFingerprintNow": "Impronta della chiave dell'organizzazione che il server dà ora: {0}. Chi amministra la vede nella pagina Azienda. Usa le chiavi nuove solo se è uguale.",
   "Server_ReservedKeyChanged": "La chiave delle raccolte riservate di {0} non è quella vista finora su questo computer, oppure il server non la dà più. Passwordkept non apre l'archivio: potrebbe essere un server falso o manomesso. Avvisa subito chi amministra.",
-  "Server_ReservedAcceptAsk": "Continua solo se chi amministra ti ha detto di aver reso ordinaria quella raccolta. Gli elementi già protetti con la chiave delle raccolte riservate restano protetti. Se nessuno ne sa niente, il server potrebbe essere falso: non continuare.",
-  "Server_ReservedAccept": "Ho verificato con chi amministra: la raccolta ora è ordinaria",
   "Server_ReservedKeyMade": "Passwordkept ha creato la chiave delle raccolte riservate di {0}, perché il server dice che nessuno ne aveva una. Se le raccolte riservate esistevano già, avvisa subito chi amministra: potrebbero ritrovarsi divise tra due chiavi, oppure il server potrebbe essere falso o manomesso.",
   "Company_OrgFingerprint": "Impronta della chiave dell'organizzazione: {0}. È uguale per tutte le persone dell'organizzazione.",
   "Recovery_PinnedIdentity": "Su questo computer le chiavi di questa persona sono state controllate per l'indirizzo {0}: la password provvisoria vale per quell'indirizzo. Continua solo se è la persona giusta.",
@@ -556,5 +553,6 @@
   "Recovery_AdminFingerprintUnchecked": "Impronta della chiave di recupero ricevuta: {0}. Non l'hai ancora confrontata: leggila con chi ha attivato il recupero prima che altre persone la controllino con te.",
   "Recovery_ComparedButton": "L'ho confrontata: è uguale",
   "Recovery_RequiredAskOrigin": "{0} chiede a ogni persona di attivare il recupero dell'account. Se perdi la password principale, chi è titolare o amministra potrà dartene una provvisoria, e in quel momento potrà leggere anche i tuoi elementi personali.\n\nPrima di attivarlo, controlla con chi ha attivato il recupero che l'impronta della chiave di recupero sia questa:\n{1}",
-  "Recovery_CheckFingerprintOrigin": "Prima di iscriverti, controlla con chi ha attivato il recupero che l'impronta della chiave di recupero sia questa:\n{0}"
+  "Recovery_CheckFingerprintOrigin": "Prima di iscriverti, controlla con chi ha attivato il recupero che l'impronta della chiave di recupero sia questa:\n{0}",
+  "Company_ReservedFingerprintMember": "Impronta della chiave delle raccolte riservate: {0}. Confrontala con chi amministra: se è diversa, non usare le raccolte riservate e avvisa subito, il server potrebbe averti dato una chiave non vera."
 }

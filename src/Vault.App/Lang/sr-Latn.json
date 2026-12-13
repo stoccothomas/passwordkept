@@ -529,7 +529,6 @@
   "Update_NoWrite": "U fasciklu programa ne može da se piše, pa se ovde ne može ažurirati.\n\nOtvoriti stranicu da se preuzme ručno?",
   "Update_DownloadFailed": "Nova verzija nije mogla da se preuzme ({0}).\n\nOtvoriti stranicu da se preuzme ručno?",
   "Update_Manual": "Preuzmi sa sajta",
-  "Server_ReservedChanged": "Rezervisana zbirka za {0} sada se prikazuje kao obična, a sa ovog računara niko je nije promenio. Passwordkept ne otvara arhivu: server je možda lažan ili izmenjen. Odmah javite administratoru.",
   "Server_NewKeysMade": "Passwordkept je napravio nove ključeve za ovaj nalog. Ako ste ovaj nalog već koristili sa Passwordkept, javite administratoru: server nije dao ranije ključeve i otisak treba ponovo proveriti sa vama.",
   "Company_RecoveryKeyNote": "Sa ključevima ide i ključ za oporavak naloga, koji otvara naloge osoba upisanih u oporavak. Server za {0} navodi ulogu {1}: nastavite samo ako je to tačno.",
   "Recovery_NeverChecked": "Otisak ove osobe nikada nije proveren na ovom računaru, pa Passwordkept ne može da potvrdi da je ključ za oporavak njen. Oporavak treba uraditi sa računara na kom je ova osoba potvrđena.",
@@ -537,8 +536,6 @@
   "Company_RoleNote": "Server navodi za {0} ulogu {1}: nastavite samo ako je tačno.",
   "Server_OrgFingerprintNow": "Otisak ključa organizacije koji server sada daje: {0}. Administrator ga vidi na stranici Firma. Koristite nove ključeve samo ako je isti.",
   "Server_ReservedKeyChanged": "Ključ rezervisanih zbirka za {0} nije onaj viđen do sada na ovom računaru, ili ga server više ne daje. Passwordkept ne otvara arhivu: server je možda lažan ili izmenjen. Odmah javite administratoru.",
-  "Server_ReservedAcceptAsk": "Nastavite samo ako vam je administrator rekao da je ta zbirka postala obična. Stavke već zaštićene ključem rezervisanih zbirka ostaju zaštićene. Ako niko ne zna za to, server je možda lažan: ne nastavljajte.",
-  "Server_ReservedAccept": "Provereno sa administratorom: zbirka je sada obična",
   "Server_ReservedKeyMade": "Passwordkept je napravio ključ rezervisanih zbirka za {0}, jer server kaže da ga niko nije imao. Ako su rezervisane zbirke već postojale, odmah javite administratoru: mogle bi biti podeljene između dva ključa, ili je server možda lažan ili izmenjen.",
   "Company_OrgFingerprint": "Otisak ključa organizacije: {0}. Isti je za sve u organizaciji.",
   "Recovery_PinnedIdentity": "Na ovom računaru ključevi ove osobe su provereni za adresu {0}: privremena lozinka važi za tu adresu. Nastavite samo ako je to prava osoba.",
@@ -556,5 +553,6 @@
   "Recovery_AdminFingerprintUnchecked": "Otisak primljenog ključa za oporavak: {0}. Još ga niste uporedili: pročitajte ga sa osobom koja je uključila oporavak pre nego što ga kolege provere sa vama.",
   "Recovery_ComparedButton": "Upoređeno: isti je",
   "Recovery_RequiredAskOrigin": "{0} traži od svih da se prijave za oporavak naloga. Ako izgubite glavnu lozinku, vlasnik ili administrator može da vam da privremenu i tada može da čita i vaše lične stavke.\n\nPre prijave proverite sa osobom koja je uključila oporavak da je otisak ključa za oporavak ovaj:\n{1}",
-  "Recovery_CheckFingerprintOrigin": "Pre upisa proverite sa osobom koja je uključila oporavak da je otisak ključa za oporavak ovaj:\n{0}"
+  "Recovery_CheckFingerprintOrigin": "Pre upisa proverite sa osobom koja je uključila oporavak da je otisak ključa za oporavak ovaj:\n{0}",
+  "Company_ReservedFingerprintMember": "Otisak ključa rezervisanih zbirka: {0}. Uporedite ga sa administratorom: ako je drugačiji, ne koristite rezervisane zbirke i odmah javite, server vam je možda dao ključ koji nije pravi."
 }

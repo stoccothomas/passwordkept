@@ -411,11 +411,12 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// The fingerprint of the reserved key follows, for who holds it: a member asked to take a reserved key for the first
-    /// time compares it with this one.
+    /// time compares it with this one. A member shown it here is asked to compare it too: the very first reading takes the
+    /// reserved key the server gives with no question (nothing remembered yet to check it against).
     /// </remarks>
     public string? OrgFingerprintText => Org?.KeyFingerprint is { } f
         ? Loc.Instance.Format("Company_OrgFingerprint", f)
-          + (Org.ReservedKeyFingerprint is { } r ? "\n" + Loc.Instance.Format("Company_ReservedFingerprint", r) : "")
+          + (Org.ReservedKeyFingerprint is { } r ? "\n" + Loc.Instance.Format(Org.IsAdmin ? "Company_ReservedFingerprint" : "Company_ReservedFingerprintMember", r) : "")
         : null;
 
     /// <summary>

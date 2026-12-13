@@ -103,7 +103,8 @@ public sealed class ServerApi : IDisposable
         using var res = await _http.PostAsync("identity/connect/token", form);
         var body = await ReadAsync(res);
         if (!res.IsSuccessStatusCode)
-            throw new ServerRefusedException(ErrorText(body) ?? res.ReasonPhrase ?? "Refused", res.StatusCode, body?["error_description"]?.ToString());
+            throw new ServerRefusedException(ErrorText(body) ?? res.ReasonPhrase ?? "Refused", res.StatusCode,
+                body?["error_description"]?.ToString() ?? body?["error"]?.ToString());
         if (body?["access_token"] is null || body["Key"] is null) throw NotAServer();
         _access = body["access_token"]!.ToString();
         _refresh = body["refresh_token"]?.ToString() ?? _refresh;
@@ -120,10 +121,19 @@ public sealed class ServerApi : IDisposable
         try
         {
             if (DateTime.UtcNow < _accessUntil) return;
-            await TokenAsync(new FormUrlEncodedContent(new Dictionary<string, string>
+            try
             {
-                ["grant_type"] = "refresh_token", ["refresh_token"] = _refresh, ["client_id"] = ClientId,
-            }));
+                await TokenAsync(new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["grant_type"] = "refresh_token", ["refresh_token"] = _refresh, ["client_id"] = ClientId,
+                }));
+            }
+            catch (ServerRefusedException e) when (e.Status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized && e.Code is "invalid_username_or_password" or "invalid_grant")
+            {
+                // The renewal refused by the server itself (password changed elsewhere, account disabled, device removed):
+                // the session ended, said as a 401 asking for the token is said, so that the program locks either way.
+                throw new ServerRefusedException(e.Message, HttpStatusCode.Unauthorized, SessionEndedCode);
+            }
         }
         finally { _renew.Release(); }
     }

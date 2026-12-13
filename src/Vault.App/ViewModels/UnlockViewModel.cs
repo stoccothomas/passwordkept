@@ -224,8 +224,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     /// <summary>
     /// The keys of the server were refused and the person may accept the change after checking with the administrator:
-    /// a new organization (comparing its fingerprint), reserved collections made ordinary, or a first reserved key (comparing
-    /// its fingerprint). Never for the keys of the account itself, nor for a reserved key or a recovery key changed while
+    /// a new organization (comparing its fingerprint), or a first reserved key (comparing its fingerprint). A reserved
+    /// collection told ordinary is never accepted from here: it is ordinary only with the tag of someone holding the
+    /// reserved key (see OrgKeyPins), and stays reserved until then. Never for the keys of the account itself, nor for a reserved key or a recovery key changed while
     /// the organization key stays.
     /// </summary>
     [ObservableProperty] public partial bool KeysRefused { get; private set; }
@@ -252,10 +253,6 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 KeysAcceptAsk = Loc.Instance["Server_KeysAcceptAsk"];
                 KeysAcceptLabel = Loc.Instance["Server_KeysAccept"];
                 break;
-            case Vault.Core.Server.KeysChange.ReservedCollection:
-                KeysAcceptAsk = Loc.Instance["Server_ReservedAcceptAsk"];
-                KeysAcceptLabel = Loc.Instance["Server_ReservedAccept"];
-                break;
             case Vault.Core.Server.KeysChange.NewReservedKey when last.Refusal.ReservedPin is not null:
                 KeysAcceptAsk = Loc.Instance["Server_NewReservedAcceptAsk"];
                 KeysAcceptLabel = Loc.Instance["Server_NewReservedAccept"];
@@ -268,8 +265,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     /// <summary>
     /// "Ho verificato con chi amministra". For a new organization the keys remembered for this server and account are
-    /// forgotten; for reserved collections made ordinary only those collections stop being remembered as reserved (the
-    /// keys stay, items sealed with the reserved key keep it). Then the sign-in is tried again.
+    /// forgotten; for a first reserved key, the one whose fingerprint was shown is remembered. Then the sign-in is tried again.
     /// </summary>
     [RelayCommand]
     private async Task AcceptNewKeysAsync()
@@ -280,9 +276,6 @@ public sealed partial class UnlockViewModel : ViewModelBase
         switch (refused.Refusal.Kind)
         {
             case Vault.Core.Server.KeysChange.OrgKey: pins.AcceptNewOrganization(refused.Url, refused.Email, refused.Refusal.OrgId); break;
-            case Vault.Core.Server.KeysChange.ReservedCollection:
-                pins.AcceptUnreserved(refused.Url, refused.Email, refused.Refusal.OrgId, refused.Refusal.Collections);
-                break;
             // Only the reserved key whose fingerprint was on screen: another one given meanwhile is refused again.
             case Vault.Core.Server.KeysChange.NewReservedKey when refused.Refusal.ReservedPin is { } reservedPin:
                 pins.AcceptReservedKey(refused.Url, refused.Email, refused.Refusal.OrgId, reservedPin);
@@ -310,8 +303,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
                                                + (r.OrgFingerprint is { } f ? "\n\n" + Loc.Instance.Format("Server_OrgFingerprintNow", f) : ""),
         Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName) + "\n\n" + Loc.Instance["Server_ReservedKeyWayBack"],
         Vault.Core.Server.KeysChange.NewReservedKey => Loc.Instance.Format("Server_NewReservedKey", r.OrgName, r.ReservedFingerprint ?? "?"),
-        Vault.Core.Server.KeysChange.RecoveryKey => Loc.Instance.Format("Server_RecoveryKeyChanged", r.OrgName),
-        _ => Loc.Instance.Format("Server_ReservedChanged", r.OrgName),
+        _ => Loc.Instance.Format("Server_RecoveryKeyChanged", r.OrgName),
     };
 
     private void Opened(Vault.Core.Server.ServerVault vault, string url, string email)
