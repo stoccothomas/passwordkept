@@ -85,22 +85,31 @@ public sealed class AppSettings
     }
 
     /// <summary>
+    /// Counts the servers removed from this computer while the program runs (not saved): what an account signed in before
+    /// would pin afterwards (a save under way) is ignored, see UnlockViewModel.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int ForgetGeneration => Volatile.Read(ref _forgetGeneration);
+    private int _forgetGeneration;
+
+    /// <summary>
     /// Removes this server and e-mail from this computer, after the person was asked: what was remembered of the keys of
     /// its organization and of its list of collections, the member keys checked there, the questions already asked, the
     /// browser links and the copy for working without the server. A copy holding changes not sent yet is put aside
-    /// (".offline.old-…", deleted after 30 days like the others), never deleted. The next sign-in is a first one: its
-    /// fingerprints are compared again with whoever administers.
+    /// (".offline.old-…", deleted after 30 days like the others), never deleted: its path is returned, to be said to the
+    /// person (null when none was). The next sign-in is a first one: its fingerprints are compared again with whoever
+    /// administers.
     /// </summary>
-    public void ForgetServer(string url, string email)
+    public string? ForgetServer(string url, string email)
     {
+        Interlocked.Increment(ref _forgetGeneration);
         var prefixes = Vault.Core.Server.OrgKeyPins.Prefixes(url, email);
         new Vault.Core.Server.OrgKeyPins(OrgKeyPins).Forget(url, email);
         lock (OrgKeyPins)
             foreach (var k in MemberKeyPins.Keys.Where(k => prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal))).ToList()) MemberKeyPins.Remove(k);
-        var mail = email.Trim().ToLowerInvariant();
-        RecoveryAsked.RemoveAll(k => k.StartsWith(url.Trim().TrimEnd('/') + "|" + mail + "|", StringComparison.OrdinalIgnoreCase)
-                                     || prefixes.Any(p => k.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
+        RecoveryAsked.RemoveAll(k => prefixes.Any(p => k.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
         Save();
+        string? aside = null;
         try
         {
             WriteLocalOrThrow(ServerLocalFile(url, email), null);
@@ -109,14 +118,16 @@ public sealed class AppSettings
             {
                 if (Vault.Core.Server.ServerVault.ReadOfflineHeader(File.ReadAllText(offline)) is { Pending: true })
                 {
-                    var aside = offline + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
-                    File.Move(offline, aside, overwrite: false);
-                    File.SetLastWriteTimeUtc(aside, DateTime.UtcNow);
+                    var moved = offline + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                    File.Move(offline, moved, overwrite: false);
+                    File.SetLastWriteTimeUtc(moved, DateTime.UtcNow);
+                    aside = moved;
                 }
                 else File.Delete(offline);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return aside;
     }
 
     private static string ServerFile(string url, string email, string extension) =>

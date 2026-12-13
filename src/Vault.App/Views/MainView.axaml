@@ -1081,6 +1081,28 @@
                     <TextBlock Grid.Row="3" Grid.Column="2" Text="{l:T Company_CmpLogReserved}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                   </Grid>
                 </Border>
+                <!-- The server showed a list of collections that does not follow from the one kept here -->
+                <Border IsVisible="{Binding ManifestForked}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource Orange}" StrokeThickness="1.8" Width="15" Height="15"/>
+                      <TextBlock Text="{l:T Company_ForkTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                    </StackPanel>
+                    <TextBlock Text="{l:T Company_ForkWarning}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+                <!-- Kinds decided in the list but not completed (a change stopped half way) -->
+                <Border IsVisible="{Binding HasToComplete}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource Orange}" StrokeThickness="1.8" Width="15" Height="15"/>
+                      <TextBlock Text="{l:T Company_ToCompleteTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                    </StackPanel>
+                    <TextBlock Text="{l:T Company_ToCompleteWarning}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding ToCompleteNames}" FontSize="13" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CompleteKindsCommand}" Content="{l:T Company_Complete}" HorizontalAlignment="Left"/>
+                  </StackPanel>
+                </Border>
                 <!-- Collections the list of collections does not name: each with the kind it seems to have, decided by an administrator -->
                 <Border IsVisible="{Binding HasToConfirm}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
                   <StackPanel Spacing="8">

@@ -508,15 +508,20 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
     /// Makes a collection and, when this user writes the list of collections (<see cref="OrgInfo.CanDecideKinds"/>), lists it
     /// with its kind right after (another administrator writing the list meanwhile: read again and tried again, a few times).
     /// Until it is listed (not written, or made by someone who cannot write the list) it is reserved for every member holding
-    /// the reserved key, waiting for an administrator. An id the server answers with that this computer knows already (a
-    /// collection seen, or one the list names) is never listed: it could be the id of a reserved collection.
+    /// the reserved key, waiting for an administrator. The id is chosen here: the collection is listed only when the server
+    /// made it with that id (an id the server answers with could be the one of a reserved collection).
     /// </summary>
     internal static async Task<Guid> PostCollectionAsync(ServerAccount account, OrgInfo org, string name, bool reserved)
     {
-        var r = await account.Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = BwCrypto.Encrypt(name, org.Key!), reserved });
-        var id = Guid.Parse(r!["id"]!.ToString());
+        // The id is chosen here, new: a collection is listed only under the id chosen for it, never one the server answers
+        // with (it could be the id of a reserved collection hidden from this computer).
+        var chosen = Guid.NewGuid();
+        var r = await account.Api.PostAsync($"api/organizations/{org.Id}/collections", new { id = chosen, name = BwCrypto.Encrypt(name, org.Key!), reserved });
+        var id = Guid.TryParse(r?["id"]?.ToString(), out var answered) ? answered
+            : throw new ServerRefusedException("The server did not say which collection it made.", System.Net.HttpStatusCode.BadGateway);
         if (!org.CanDecideKinds) return id;
-        if (org.CollectionsReserved.ContainsKey(id) || org.Manifest?.Collections.ContainsKey(id) == true || org.ServerManifest?.Collections.ContainsKey(id) == true)
+        if (id != chosen || org.CollectionsReserved.ContainsKey(id) || org.Manifest?.Collections.ContainsKey(id) == true
+            || org.ServerManifest?.Collections.ContainsKey(id) == true)
             throw new ServerRefusedException("The server answered with the id of a collection that exists already: it was not listed.", System.Net.HttpStatusCode.Conflict);
         for (var attempt = 1; ; attempt++)
         {

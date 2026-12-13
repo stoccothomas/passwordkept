@@ -326,6 +326,7 @@ public sealed class Round4TrustTests : IDisposable
         // Without a new list of collections from someone holding the reserved key: no question, nothing to acknowledge, it
         // stays reserved (the list names it reserved).
         var pins2 = new OrgKeyPins(store2);
+        second.KeptManifestVersion = o => pins2.KeptManifestVersion(Url, "titolare@esempio.it", o);
         var still = new ServerVault(second) { KeyCheck = Check(pins2) };
         await still.LoadAsync();
         Assert.True(still.IsReservedGroup(still.Database.Groups().Single(g => g.Name == "Banche")));

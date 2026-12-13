@@ -219,8 +219,15 @@ public sealed partial class UnlockViewModel : ViewModelBase
     private void MadeHereWrittenAtOnce(Vault.Core.Server.ServerAccount account)
     {
         var settings = _shell.Settings;
-        account.MadeHere = a => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).PinMadeHere(a);
+        // Nothing is pinned any more for an account whose server was removed from this computer meanwhile.
+        var generation = settings.ForgetGeneration;
+        account.MadeHere = a =>
+        {
+            if (settings.ForgetGeneration == generation) new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).PinMadeHere(a);
+        };
         account.PinnedOrganizations = PinnedOrganizations(settings, account.Api.BaseAddress.ToString(), account.Email);
+        var url = account.Api.BaseAddress.ToString();
+        account.KeptManifestVersion = org => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).KeptManifestVersion(url, account.Email, org);
     }
 
     private static Func<IReadOnlySet<Guid>> PinnedOrganizations(AppSettings settings, string url, string email) =>
@@ -316,20 +323,26 @@ public sealed partial class UnlockViewModel : ViewModelBase
     private void RemoveServer()
     {
         if (_removable is not { } r || !RemovingServer) return;
-        _shell.Settings.ForgetServer(r.Url, r.Email);
+        var aside = _shell.Settings.ForgetServer(r.Url, r.Email);
         _removable = null;
         RemovingServer = false;
         CanRemoveServer = false;
-        Error = Loc.Instance["Server_Removed"];
+        Error = aside is null ? Loc.Instance["Server_Removed"] : Loc.Instance.Format("Server_RemovedKeptAside", aside);
     }
 
-    internal static Func<Vault.Core.Server.ServerAccount, string?> KeyPins(AppSettings settings, string url) => account =>
+    internal static Func<Vault.Core.Server.ServerAccount, string?> KeyPins(AppSettings settings, string url)
+    {
+        var generation = settings.ForgetGeneration;
+        return account => settings.ForgetGeneration != generation ? Loc.Instance["Server_Removed"] : KeyPinsCore(settings, url, account);
+    }
+
+    private static string? KeyPinsCore(AppSettings settings, string url, Vault.Core.Server.ServerAccount account)
     {
         if (new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).Check(url, account) is not { } refusal) return null;
         var text = RefusalText(refusal);
         LastRefusals[PinPrefix(url, account.Email)] = (text, refusal);
         return text;
-    };
+    }
 
     /// <summary>
     /// What is said when the keys are refused: for a new organization, the fingerprints of the keys the server gives now; for

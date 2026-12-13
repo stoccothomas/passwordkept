@@ -1249,10 +1249,18 @@ else
             Shot("29b-rimuovi-server");
             sk1.CancelRemoveServerCommand.Execute(null);
             Check(!sk1.RemovingServer && shell.Settings.OrgKeyPins.ContainsKey(pinId), "cancelled: nothing removed");
+            // A copy for working without the server, with changes not sent: put aside, and where it went said.
+            var pendingCopy = AppSettings.ServerOfflineFile(url, "marco@esempio.it");
+            Directory.CreateDirectory(Path.GetDirectoryName(pendingCopy)!);
+            File.WriteAllText(pendingCopy, "{\"passwordkeptOffline\":2,\"url\":\"" + url + "\",\"email\":\"marco@esempio.it\",\"key\":\"k\",\"pending\":true}");
+            var generation = shell.Settings.ForgetGeneration;
             sk1.AskRemoveServerCommand.Execute(null);
             sk1.RemoveServerCommand.Execute(null);
-            Check(!shell.Settings.OrgKeyPins.Keys.Any(k => k.StartsWith(pinPrefix, StringComparison.Ordinal)) && sk1.Error == Loc.Instance["Server_Removed"],
-                "removed: nothing of this server is remembered here any more: " + sk1.Error);
+            var asideFiles = Directory.GetFiles(Path.GetDirectoryName(pendingCopy)!, Path.GetFileName(pendingCopy) + ".old-*");
+            Check(!shell.Settings.OrgKeyPins.Keys.Any(k => k.StartsWith(pinPrefix, StringComparison.Ordinal)) && !File.Exists(pendingCopy) && asideFiles.Length == 1
+                  && sk1.Error == Loc.Instance.Format("Server_RemovedKeptAside", asideFiles[0]) && shell.Settings.ForgetGeneration > generation,
+                "removed: nothing of this server is remembered here any more, the copy with changes put aside and said: " + sk1.Error);
+            foreach (var f in asideFiles) File.Delete(f);
             sk1.Password = fresh;
             sk1.UnlockCommand.Execute(null);
             WaitFor(() => shell.CurrentPage is MainViewModel || (!sk1.IsBusy && sk1.Error is not null), 3000);

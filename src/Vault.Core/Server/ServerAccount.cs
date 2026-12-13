@@ -68,6 +68,21 @@ public sealed class OrgInfo
     /// the server hands out again. Null without the reserved key, or before any list was seen.
     /// </summary>
     public OrgManifest? Manifest { get; set; }
+    /// <summary>
+    /// What the server's list that <see cref="Manifest"/> stands on is called (<see cref="OrgManifest.Link"/>): the list a
+    /// change written from here is made from, and where the chain to a newer list starts.
+    /// </summary>
+    public string? ManifestLink { get; set; }
+    /// <summary>
+    /// The lists the server kept from the one kept on this computer up to the one it gives now (sealed, oldest first), read
+    /// only when a newer one is given (see <see cref="OrgManifest.ChainHolds"/>); null when not read or not available.
+    /// </summary>
+    public IReadOnlyList<string>? ManifestChain { get; set; }
+    /// <summary>
+    /// The server gave a list that does not follow from the one kept here (another list with the same number, or a newer one
+    /// without an unbroken chain), or a collection is still held because of one: said to administrators on the Company page.
+    /// </summary>
+    public bool ManifestForked { get; set; }
 
     /// <summary>Collections ordinary by the list (see <see cref="Classify"/>): with the reserved key, the only ordinary ones.</summary>
     public IReadOnlySet<Guid> KindOrdinary { get; set; } = new HashSet<Guid>();
@@ -95,11 +110,13 @@ public sealed class OrgInfo
             {
                 if (Manifest?.IsOrdinary(c, CollectionNames.GetValueOrDefault(c)) == true) { ordinary.Add(c); continue; }
                 reserved.Add(c);
-                if (Manifest?.IsListedReserved(c) != true) unconfirmed.Add(c);
+                // Held here because of a list that could not be trusted (see OrgManifest.Advance): to confirm too.
+                if (Manifest?.IsListedReserved(c) != true || Manifest.IsHeld(c)) unconfirmed.Add(c);
             }
         KindOrdinary = ordinary;
         KindReserved = reserved;
         KindUnconfirmed = unconfirmed;
+        ManifestForked |= Manifest?.Collections.Values.Any(e => e.Held) == true;
     }
 
     /// <summary>
@@ -534,6 +551,7 @@ public sealed class ServerAccount : IDisposable
                 org.ServerManifestVersion = o["pkManifestVersion"] is JsonValue vv && vv.TryGetValue<long>(out var mn) && mn > 0 ? mn : 0;
                 org.ServerManifest = org.ReservedKey is { } rk ? OrgManifest.Open(rk, org.Id, org.ServerManifestSealed) : null;
                 org.Manifest = org.ServerManifest;
+                org.ManifestLink = org.ServerManifest is not null ? OrgManifest.Link(org.ServerManifestSealed!) : null;
                 Orgs[org.Id] = org;
             }
             // An organization whose rule enrolls everybody is NOT joined here: the user key would go to whoever holds the
@@ -589,32 +607,92 @@ public sealed class ServerAccount : IDisposable
     }
 
     /// <summary>
-    /// Changes the list of collections of <paramref name="org"/> (see <see cref="OrgManifest"/>): reads the list the server
-    /// keeps now, starts from the highest of it and of the one this computer goes by, applies <paramref name="edit"/> (false:
-    /// nothing to change, nothing written) and writes it with the next number, only while the server still keeps the list
-    /// read (compare-and-set). Someone else changed it meanwhile: <see cref="KindChangedMeanwhileException"/>, nothing
-    /// changed. Written, it is the list gone by here at once, and pinned. Only an owner or administrator holding the reserved
-    /// key (<see cref="OrgInfo.CanDecideKinds"/>).
+    /// The number of the list of collections kept on this computer for an organization (0: none), see OrgKeyPins: a newer
+    /// list the server gives is read with the chain of lists from that one (<see cref="ReadManifestChainsAsync"/>).
+    /// </summary>
+    public Func<Guid, long>? KeptManifestVersion { get; set; }
+
+    /// <summary>
+    /// For each organization whose list the server gives with a number above the one kept here, the lists the server kept
+    /// from that one on (<see cref="OrgInfo.ManifestChain"/>). Not given (an older server, too many, refused): none, and a
+    /// collection known reserved here stays so (see OrgManifest.Advance).
+    /// </summary>
+    internal async Task ReadManifestChainsAsync()
+    {
+        foreach (var org in Orgs.Values)
+        {
+            org.ManifestChain = null;
+            if (org.ServerManifest is not { } now || KeptManifestVersion?.Invoke(org.Id) is not (> 0 and var kept)) continue;
+            if (ManifestMadeHere(org.Id) is { } made && made.Version > kept) kept = made.Version;
+            if (now.Version > kept) org.ManifestChain = await ReadManifestChainAsync(org.Id, kept, now.Version);
+        }
+    }
+
+    /// <summary>The sealed lists the server kept from number <paramref name="since"/> on; null when it gives none, or too many to be a chain.</summary>
+    private async Task<IReadOnlyList<string>?> ReadManifestChainAsync(Guid org, long since, long upTo)
+    {
+        if (upTo - since > OrgManifest.HistoryKept) return null;
+        try
+        {
+            if ((await Api.GetAsync($"api/pk/organizations/{org}/manifest?since={since}"))?["chain"] is not JsonArray chain) return null;
+            var list = new List<string>();
+            foreach (var n in chain)
+                if (n is JsonObject o && o["manifest"] is JsonValue m && m.TryGetValue<string>(out var t)) list.Add(t);
+                else return null;
+            return list;
+        }
+        catch (Exception e) when (e is ServerRefusedException or System.Text.Json.JsonException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>
+    /// Changes the list of collections of <paramref name="org"/> (see <see cref="OrgManifest"/>), made from the list this
+    /// computer goes by (<see cref="OrgInfo.Manifest"/>, with what it holds reserved) and from the list the server gives,
+    /// read and opened here. Its number is the one of that list plus one, and it names it as the one it replaces
+    /// (<see cref="OrgManifest.Prev"/>). Applies <paramref name="edit"/> (false, or nothing
+    /// different in kind or name: nothing written) and writes it only while the server still keeps the list read
+    /// (compare-and-set; changed meanwhile: <see cref="KindChangedMeanwhileException"/>). A newer list on the server is
+    /// taken first as a reading takes it (see OrgManifest.Advance); an older one, one that does not open, or one whose
+    /// number is not the one the server says: refused. Nothing changed either way. Written, it is the list gone by here at once, and pinned. Only an
+    /// owner or administrator holding the reserved key (<see cref="OrgInfo.CanDecideKinds"/>).
     /// </summary>
     internal async Task<OrgManifest?> EditManifestAsync(OrgInfo org, Func<Dictionary<Guid, OrgManifest.Entry>, bool> edit)
     {
         if (!org.CanDecideKinds || org.ReservedKey is not { } rk)
             throw new ServerRefusedException("Only an administrator holding the reserved key decides what the collections are.", System.Net.HttpStatusCode.Forbidden);
         var now = await Api.GetAsync($"api/pk/organizations/{org.Id}/manifest") ?? [];
-        var serverVersion = now["version"] is JsonValue v && v.TryGetValue<long>(out var n) && n >= 0 ? n : 0;
-        var onServer = OrgManifest.Open(rk, org.Id, now["manifest"] is JsonValue m && m.TryGetValue<string>(out var t) ? t : null);
-        var start = OrgManifest.Merge(org.Manifest, onServer, out _);
-        var entries = start?.Collections.ToDictionary() ?? [];
+        var serverVersion = now["version"] is JsonValue v && v.TryGetValue<long>(out var n) && n >= 0 ? n : -1;
+        var sealedNow = now["manifest"] is JsonValue m && m.TryGetValue<string>(out var t) && t.Length > 0 ? t : null;
+        var read = OrgManifest.Open(rk, org.Id, sealedNow);
+        // What the server says must be what it gives: a list that opens, with the number it says (none: number 0).
+        if (serverVersion < 0 || (sealedNow is not null && read is null) || (read?.Version ?? 0) != serverVersion)
+            throw new ServerRefusedException(Inconsistent, System.Net.HttpStatusCode.Conflict);
+        var kept = org.Manifest;
+        if (kept is not null && serverVersion < kept.Version) throw new ServerRefusedException(Inconsistent, System.Net.HttpStatusCode.Conflict);
+        // The same number: made from the list kept here (another list there with that number is a fork, and what is held
+        // here stays reserved in the new one). A newer one: taken as a reading takes it (a collection kept reserved here
+        // turns ordinary only through an unbroken chain of lists). Nothing kept yet: the list read.
+        var start = kept ?? read;
+        if (kept is not null && read is not null && read.Version > kept.Version)
+        {
+            var link = org.ManifestLink ?? "";
+            var holds = link.Length > 0
+                        && OrgManifest.ChainHolds(rk, org.Id, link, kept.Version, await ReadManifestChainAsync(org.Id, kept.Version, read.Version), sealedNow!);
+            start = OrgManifest.Advance(kept, link, read, sealedNow!, holds, out _, out _);
+        }
+        var entries = start?.Decided().ToDictionary() ?? [];
         if (!edit(entries)) return start;
+        if (entries.Count == (start?.Collections.Count ?? 0) && start is not null
+            && entries.All(e => start.Collections.TryGetValue(e.Key, out var b) && b.SameAs(e.Value) && !b.Held))
+            return start;
         if (entries.Count > OrgManifest.MaxCollections)
             throw new ServerRefusedException("Too many collections.", System.Net.HttpStatusCode.BadRequest);
-        var version = Math.Max(start?.Version ?? 0, serverVersion) + 1;
+        var version = serverVersion + 1;
         if (version > OrgManifest.MaxVersion) throw new ServerRefusedException("The list of collections cannot be changed any more.", System.Net.HttpStatusCode.BadRequest);
         // A kind decided now carries this number; one unchanged (a rename, another collection changed) keeps its own.
         foreach (var (c, e) in entries.ToList())
             entries[c] = start?.Collections.TryGetValue(c, out var before) == true && before.Reserved == e.Reserved
-                ? e with { Since = before.Since } : e with { Since = version };
-        var next = new OrgManifest(org.Id, version, entries);
+                ? e with { Since = before.Since, Held = false } : e with { Since = version, Held = false };
+        var next = new OrgManifest(org.Id, version, entries, sealedNow is null ? null : OrgManifest.Link(sealedNow));
         var sealedValue = next.Seal(rk);
         try
         {
@@ -623,6 +701,8 @@ public sealed class ServerAccount : IDisposable
         catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Conflict) { throw new KindChangedMeanwhileException(); }
         // Written: the list gone by here from now on, and pinned at once.
         org.Manifest = next;
+        org.ManifestLink = OrgManifest.Link(sealedValue);
+        org.ManifestForked = false;
         org.ServerManifest = next;
         org.ServerManifestSealed = sealedValue;
         org.ServerManifestVersion = version;
@@ -631,6 +711,9 @@ public sealed class ServerAccount : IDisposable
         NoteMadeHere();
         return next;
     }
+
+    private const string Inconsistent =
+        "The server gives a list of collections that does not match the one kept on this computer: nothing was changed. Tell whoever runs the server.";
 
     /// <summary>The reserved keys this user made from this computer (organization → pin of the key): pinned at once, see OrgKeyPins.</summary>
     internal Dictionary<Guid, string> ReservedMadeHere { get; } = [];

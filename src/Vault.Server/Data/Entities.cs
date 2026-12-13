@@ -268,3 +268,15 @@ public sealed class ExitMark
     public DateTime Date { get; set; } = DateTime.UtcNow;
     public Guid? MarkedBy { get; set; }
 }
+
+/// <summary>
+/// The sealed lists of collections an organization had (see Vault.Core.Server.OrgManifest), the last ones only (see
+/// OrgManifest.HistoryKept): a computer checks with them that a newer list follows, link by link, from the one it kept.
+/// The server can read none of them.
+/// </summary>
+public sealed class ManifestHistory
+{
+    public Guid OrganizationId { get; set; }
+    public long Version { get; set; }
+    public string Manifest { get; set; } = "";
+}

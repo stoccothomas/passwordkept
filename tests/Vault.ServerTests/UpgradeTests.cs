@@ -107,5 +107,17 @@ public sealed class UpgradeTests
         Assert.Equal(2, outcome.Moved.Count);
         var seen = await Open(await SignIn("titolare@esempio.it"));
         Assert.Equal(2, seen.Database.Entries().Count(e => e.Title.StartsWith("Da spostare", StringComparison.Ordinal) && e.Group.Name == "Condivise"));
+
+        // The list of collections on this database: the first one confirmed, a second one after it, the chain kept.
+        var so = seen.Account.Orgs.Values.Single();
+        Assert.True(so.CanDecideKinds);
+        var rows = await new ServerAdmin(seen.Account).CollectionsAsync(so);
+        Assert.Equal(rows.Count, await seen.ConfirmKindsAsync(so.Id, rows.ToDictionary(c => c.Id, c => c.SuggestedReserved)));
+        so = seen.Account.Orgs.Values.Single();
+        await new ServerAdmin(seen.Account).CreateCollectionAsync(so, "Dopo l'aggiornamento", reserved: false);
+        var answer = await seen.Account.Api.GetAsync($"api/pk/organizations/{so.Id}/manifest?since=1");
+        var chain = answer!["chain"]!.AsArray().Select(x => x!["manifest"]!.ToString()).ToList();
+        Assert.Equal(2L, (long)answer["version"]!);
+        Assert.True(OrgManifest.ChainHolds(so.ReservedKey!, so.Id, OrgManifest.Link(chain[0]), 1, chain, answer["manifest"]!.ToString()));
     }
 }

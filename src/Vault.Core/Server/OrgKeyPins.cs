@@ -36,7 +36,8 @@ public sealed record KeysRefusal(KeysChange Kind, Guid OrgId, string OrgName, st
 /// <summary>
 /// The keys of the organization, remembered on this computer the first time they are seen
 /// ("server|e-mail|organization" → "organization key|reserved key|(empty)|recovery key|1 when the recovery key was made here
-/// or compared with whoever turned recovery on|number of the list of collections|that list, sealed, in base64"): a server that hands out keys of its own afterwards (to read what is written next) is refused. A Passwordkept
+/// or compared with whoever turned recovery on|number of the list of collections|that list, sealed, in base64|what the
+/// server's list it stands on is called"): a server that hands out keys of its own afterwards (to read what is written next) is refused. A Passwordkept
 /// server has one organization: the one pinned here for the server and e-mail is the only one used (see
 /// <see cref="ServerAccount.PinnedOrganizations"/>), and it missing while others are listed is refused too. The recovery key
 /// is pinned too: its check is sealed with the organization key, which any member or former member holds, so that check
@@ -75,6 +76,12 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         lock (store)
             return store.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && Guid.TryParse(k[prefix.Length..], out _))
                 .Select(k => Guid.Parse(k[prefix.Length..])).ToHashSet();
+    }
+
+    /// <summary>The number of the list of collections kept here for the organization (0: none), see ServerAccount.KeptManifestVersion.</summary>
+    public long KeptManifestVersion(string url, string email, Guid org)
+    {
+        lock (store) return store.TryGetValue(Prefix(url, email) + org, out var pin) ? Pin.Parse(pin).ManifestVersion : 0;
     }
 
     /// <summary>
@@ -154,24 +161,58 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             // First seen here: received, not compared (see OrgInfo.RecoveryCompared).
             if (pinnedRecovery.Length == 0) { pinnedRecovery = recoveryNow ?? ""; compared = false; }
             // The list of collections, only with the reserved key (the very one pinned, checked above): the highest one seen,
-            // never a lower one, whatever the server gives now (see OrgManifest).
-            // A newer list never undoes, by itself, a reserved decision kept here that it does not know (see OrgManifest.Merge):
-            // then the list gone by is kept here sealed by this computer, with the reserved key.
-            (OrgManifest Manifest, string Sealed)? list = null;
+            // never a lower one, whatever the server gives now (see OrgManifest). A newer list turns ordinary a collection
+            // kept here as reserved only through an unbroken chain of lists from the one kept (OrgManifest.Advance):
+            // otherwise the list gone by is kept here sealed by this computer, with that collection held reserved.
+            OrgManifest? list = null;
+            string? listSealed = null, link = null;
+            var forked = false;
             if (info.ReservedKey is { } rk)
-                foreach (var (sealedValue, version) in new (string? Sealed, long Version)[]
-                         {
-                             (p.Sealed, p.ManifestVersion), (account.ManifestMadeHere(org)?.Sealed, 0), (info.ServerManifestSealed, 0),
-                         })
-                    if (OrgManifest.Open(rk, org, sealedValue) is { } m && (version == 0 || m.Version == version)
-                        && OrgManifest.Merge(list?.Manifest, m, out var merged) is { } now && !ReferenceEquals(now, list?.Manifest))
-                        list = (now, merged ? now.Seal(rk) : sealedValue!);
+            {
+                if (p.ManifestVersion > 0 && OrgManifest.Open(rk, org, p.Sealed) is { } kept && kept.Version == p.ManifestVersion)
+                {
+                    list = kept;
+                    listSealed = p.Sealed;
+                    link = p.Link.Length == 64 ? p.Link : OrgManifest.Link(p.Sealed);
+                }
+                // Written from this computer since: made from the list kept, with what it held reserved.
+                if (account.ManifestMadeHere(org) is { } madeList && OrgManifest.Open(rk, org, madeList.Sealed) is { } m && m.Version == madeList.Version
+                    && (list is null || m.Version > list.Version))
+                {
+                    list = m;
+                    listSealed = madeList.Sealed;
+                    link = OrgManifest.Link(madeList.Sealed);
+                }
+                if (info.ServerManifestSealed is { } s && OrgManifest.Open(rk, org, s) is { } server)
+                {
+                    if (list is null)
+                    {
+                        list = server;
+                        listSealed = s;
+                        link = OrgManifest.Link(s);
+                    }
+                    else if (server.Version >= list.Version)
+                    {
+                        var holds = server.Version > list.Version && OrgManifest.ChainHolds(rk, org, link!, list.Version, info.ManifestChain, s);
+                        var now = OrgManifest.Advance(list, link!, server, s, holds, out var nowLink, out var f);
+                        forked |= f;
+                        if (!ReferenceEquals(now, list))
+                        {
+                            listSealed = ReferenceEquals(now, server) ? s : now.Seal(rk);
+                            list = now;
+                        }
+                        link = nowLink;
+                    }
+                }
+            }
             Store(id, pin, new Pin
             {
                 Key = key, Reserved = reserved ?? p.Reserved, Recovery = pinnedRecovery, Compared = compared,
-                ManifestVersion = list?.Manifest.Version ?? 0, Sealed = list?.Sealed ?? "",
+                ManifestVersion = list?.Version ?? 0, Sealed = listSealed ?? "", Link = link ?? "",
             }.Format(), ref dirty);
-            info.Manifest = list?.Manifest;
+            info.Manifest = list;
+            info.ManifestLink = link;
+            info.ManifestForked = forked;
             info.Classify();
             info.PinnedRecovery = pinnedRecovery.Length > 0 ? pinnedRecovery : null;
             info.RecoveryCompared = pinnedRecovery.Length > 0 && compared;
@@ -216,12 +257,11 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             // The list written here, only above the copy kept, and only while the reserved key held is the one pinned (the
             // list opens with it).
             if (madeList is { } l && info.ReservedKey is { } key && fingerprints.TryGetValue(org, out var keys) && keys.Reserved == p.Reserved
-                && OrgManifest.Open(key, org, l.Sealed) is { } opened && opened.Version > p.ManifestVersion)
+                && OrgManifest.Open(key, org, l.Sealed) is { } opened && opened.Version == l.Version && opened.Version > p.ManifestVersion)
             {
-                var kept = p.Sealed.Length > 0 ? OrgManifest.Open(key, org, p.Sealed) : null;
-                var now = OrgManifest.Merge(kept?.Version == p.ManifestVersion ? kept : null, opened, out var merged)!;
-                p.ManifestVersion = now.Version;
-                p.Sealed = merged ? now.Seal(key) : l.Sealed;
+                p.ManifestVersion = opened.Version;
+                p.Sealed = l.Sealed;
+                p.Link = OrgManifest.Link(l.Sealed);
             }
             if (made is not null) { p.Recovery = made; p.Compared = true; }
             var value = p.Format();
@@ -240,6 +280,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         /// <summary>The number of the list kept here (0: none), and the list itself as the server keeps it (sealed).</summary>
         public long ManifestVersion;
         public string Sealed = "";
+        /// <summary>What the server's list the kept one stands on is called (OrgManifest.Link); empty: the kept list itself.</summary>
+        public string Link = "";
 
         public static Pin Parse(string text)
         {
@@ -257,6 +299,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             {
                 Key = At(0), Reserved = At(1), Recovery = At(3), Compared = At(4) == ComparedMark,
                 ManifestVersion = version, Sealed = sealedValue,
+                Link = version > 0 && At(7) is { Length: 64 } l && l.All(char.IsAsciiHexDigitLower) ? l : "",
             };
         }
 
@@ -268,6 +311,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 Key, Reserved, "", Recovery, Recovery.Length > 0 && Compared ? ComparedMark : "",
                 list ? ManifestVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) : "",
                 list ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Sealed)) : "",
+                list ? Link : "",
             };
             // Empty parts at the end are left out.
             while (parts.Count > 2 && parts[^1].Length == 0) parts.RemoveAt(parts.Count - 1);
