@@ -382,15 +382,23 @@ public static partial class Organizations
             if (col is null) return Results.NotFound();
             if (!(await Access.Manageable(db, m)).Contains(id)) return Json.Error("Not allowed.", 403);
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            var renamed = false;
             if (body.Str("name") is { } name)
             {
                 if (!BwCrypto.IsEncString(name)) return Json.Error("The collection name must be encrypted.");
                 if (name.Length > MaxNameLength) return Json.Error("The collection name is too long.");
+                renamed = name != col.Name;
                 col.Name = name;
             }
             string? detail = null;
             var tag = body.Str("kindTag");
             if (tag is not null && !IsKindTag(tag)) return Json.Error("Invalid kind tag.");
+            // Two decisions on the kind taken at once on what was there before carry one number: only one numbered above
+            // the tag kept here is taken (a rename keeps its number, see Vault.Core.Server.CollectionKind), the other is
+            // refused and its maker reads again. Only the number written in the tag is read: what it says only its maker
+            // can check.
+            if (tag is not null && tag != col.KindTag && !NewerKind(col.KindTag, tag, renamed))
+                return Json.Error("The kind of this collection was changed meanwhile: read it again and try again.", 409);
             if (bool.TryParse(body.Str("reserved"), out var r) && r != col.Reserved)
             {
                 // Reserved or not decides who receives the items whole: the rules of the organization, not of one collection.
@@ -544,6 +552,17 @@ public static partial class Organizations
     }
 
     private static object CollectionJson(Collection c, bool manage = false, int? people = null) => new { id = c.Id, organizationId = c.OrganizationId, name = c.Name, externalId = c.ExternalId, reserved = c.Reserved, kindTag = c.KindTag, manage, peopleCount = people, @object = "collection" };
+
+    /// <summary>
+    /// Whether the tag <paramref name="tag"/> carries a number above the one of <paramref name="kept"/> (the same for a
+    /// rename, which keeps its number). A tag kept without a number (none, or of version 1) counts as 0.
+    /// </summary>
+    internal static bool NewerKind(string? kept, string tag, bool renamed)
+    {
+        var before = Vault.Core.Server.CollectionKind.Seq(kept) ?? 0;
+        var now = Vault.Core.Server.CollectionKind.Seq(tag) ?? 0;
+        return now > before || (renamed && now == before);
+    }
 
     /// <summary>The shape of a tag of the kind of a collection (see Vault.Core.Server.CollectionKind); only its maker can check it.</summary>
     internal static bool IsKindTag(string tag) => tag.Length <= 100 && KindTagShape().IsMatch(tag);

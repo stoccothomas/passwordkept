@@ -556,7 +556,7 @@
   "Recovery_RequiredAskOrigin": "{0} traži od svih da se prijave za oporavak naloga. Ako izgubite glavnu lozinku, vlasnik ili administrator može da vam da privremenu i tada može da čita i vaše lične stavke.\n\nPre prijave proverite sa osobom koja je uključila oporavak da je otisak ključa za oporavak ovaj:\n{1}",
   "Recovery_CheckFingerprintOrigin": "Pre upisa proverite sa osobom koja je uključila oporavak da je otisak ključa za oporavak ovaj:\n{0}",
   "Company_ReservedFingerprintMember": "Otisak ključa rezervisanih zbirka: {0}. Uporedite ga sa administratorom: ako je drugačiji, ne koristite rezervisane zbirke i odmah javite, server vam je možda dao ključ koji nije pravi.",
-  "Company_ToConfirmTitle": "Zbirke koje treba potvrditi kao obične",
+  "Company_ToConfirmTitle": "Zbirke koje treba potvrditi",
   "Company_ToConfirmWarning": "Ove zbirke još nemaju vrstu koju je potvrdio administrator: postojale su pre ažuriranja, ili ih je napravila ili preimenovala Bitwarden aplikacija ili neko bez rezervisanog ključa. Ovde se pojavljuje i obična zbirka koja sadrži rezervisane stavke dok se jedna rezervisana zbirka više ne vidi: server ih je možda tamo premestio. Dok ne budu potvrđene, za one koji imaju rezervisani ključ važe kao rezervisane: postojeće stavke ostaju čitljive kao do sada; ako se doda nova stavka, zbirka postaje rezervisana (administrator je posle može ponovo učiniti običnom). Potvrdite samo zbirke za koje znate da su obične: rezervisana zbirka potvrđena ovde postaje obična za sve.",
   "Company_ConfirmOrdinary": "Potvrdi kao običnu",
   "Company_ConfirmAllOrdinary": "Potvrdi sve kao obične",
@@ -568,5 +568,10 @@
   "Company_ConfirmedOrdinaryNone": "Nijedna zbirka nije potvrđena: u međuvremenu su se promenile. Ponovo proverite spisak.",
   "Company_KindNeedsAdmin": "Samo vlasnik ili administrator organizacije može da promeni vrstu zbirke. Obratite se nekom od njih.",
   "Company_UnreserveNotInCollection": "Da biste ovu zbirku učinili običnom, morate biti u njoj i imati rezervisani ključ: njena vrsta je vezana za naziv, koji vide samo oni koji su u zbirci. Dodajte sebe u zbirku ili zamolite administratora koji je u njoj.",
-  "Company_TypeToConfirm": "Za potvrdu"
+  "Company_TypeToConfirm": "Za potvrdu",
+  "Server_ManyOrganizations": "Server navodi više od jedne organizacije za ovaj nalog, ali Passwordkept server ima samo jednu i nijedna nije ona koja je već viđena na ovom računaru. Radi bezbednosti nijedna se ne koristi: otvorene su samo lične stavke. Obavestite administratora servera.",
+  "Company_ServerSaysReserved": "Server je navodi kao rezervisanu",
+  "Company_ConfirmReserved": "Potvrdi kao rezervisanu",
+  "Company_ConfirmReservedOf": "Potvrdi {0} kao rezervisanu",
+  "Company_KindChangedMeanwhile": "Vrsta ove zbirke je u međuvremenu promenjena sa drugog računara: ovde ništa nije promenjeno. Proverite kakva je sada i pokušajte ponovo."
 }

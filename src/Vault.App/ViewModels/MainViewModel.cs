@@ -1377,6 +1377,8 @@ public sealed partial class MainViewModel : ViewModelBase
         var account = server.Account;
         // A new key pair made at this sign-in (the server had none for the account): said once.
         if (account.TakeNewKeysNotice()) await AskAsync(Loc.Instance["Server_NewKeysMade"], Loc.Instance["Recovery_Understood"]);
+        // More than one organization listed and none of them the one of this computer: only the personal items are open.
+        if (account.OrganizationNotChosen) await AskAsync(Loc.Instance["Server_ManyOrganizations"], Loc.Instance["Recovery_Understood"]);
         // A reserved key made at this sign-in (the server said nobody had one): said once, a split must not go unnoticed.
         foreach (var name in account.TakeReservedKeyNotice())
             await AskAsync(Loc.Instance.Format("Server_ReservedKeyMade", name), Loc.Instance["Recovery_Understood"]);
@@ -1552,7 +1554,9 @@ public sealed partial class MainViewModel : ViewModelBase
         await _saving.WaitAsync();
         try
         {
-            await action(s);
+            try { await action(s); }
+            // Changed meanwhile elsewhere: read again already, shown as it is now, and said.
+            catch (KindChangedMeanwhileException) { ReplaceDatabase(s.Database); throw; }
             await s.LoadAsync();
             ReplaceDatabase(s.Database);
         }

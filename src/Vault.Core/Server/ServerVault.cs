@@ -33,6 +33,14 @@ public sealed class ServerConflictException(string title)
     public string Title { get; } = title;
 }
 
+/// <summary>
+/// Someone else decided on the kind of the collection meanwhile (the server keeps only a decision numbered above the one it
+/// holds): nothing was changed here, the archive was read again, and the person tries again on what is there now.
+/// </summary>
+public sealed class KindChangedMeanwhileException()
+    : ServerRefusedException("The kind of this collection was changed meanwhile elsewhere: nothing was changed here. Look at it again and try again.",
+        System.Net.HttpStatusCode.Conflict);
+
 /// <summary>What a save to the server could not do: the rest was done.</summary>
 public sealed class ServerSaveException(string message, bool refused, IReadOnlyList<string>? conflicts = null) : Exception(message)
 {
@@ -205,18 +213,10 @@ public sealed class ServerVault : IVaultStore
                 Id: Guid.TryParse(c["id"]?.ToString(), out var i) ? i : Guid.Empty, Reserved: (bool?)c["reserved"] ?? false,
                 Tag: c["kindTag"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null, Name: c["name"]))
             .Where(c => c.Id != Guid.Empty && !twice.Contains(c.Id)).ToList();
-        // Also in the collections the server says reserved: its saying so alone is no reason to tag one by itself (see
-        // OrgKeyPins.Classify), a reserved item listed there is.
-        var holdReserved = HoldReservedItems(sync);
         foreach (var org in Account.Orgs.Values)
         {
             var mine = new Dictionary<Guid, bool>();
             foreach (var c in collections.Where(c => c.Org == org.Id)) mine[c.Id] = c.Reserved;
-            // A collection that lists an item sealed with the reserved key is reserved, whatever the server says of it: a
-            // reserved collection made after this computer pinned the keys, told ordinary from its first reading, would
-            // otherwise get new items sealed with the organization key (unless a valid ordinary tag says otherwise, see
-            // OrgKeyPins.Classify). Not one made ordinary from here a moment ago (its items are being unsealed).
-            org.CollectionsHoldingReserved = mine.Keys.Where(c => holdReserved.Contains(c) && !_unreservedHere.Contains(c)).ToHashSet();
             org.CollectionsReserved = mine;
             org.UnreservedHere = _unreservedHere.ToHashSet();
             org.ReservedHere = Account.ReservedHereOf(org.Id);
@@ -236,6 +236,14 @@ public sealed class ServerVault : IVaultStore
             org.CollectionTags = tags;
             org.CollectionRawTags = raw;
             org.CollectionNames = names;
+            // A collection that lists an item sealed with the reserved key is reserved, whatever the server says of it: a
+            // reserved collection made after this computer pinned the keys, told ordinary from its first reading, would
+            // otherwise get new items sealed with the organization key (unless a valid ordinary tag says otherwise, see
+            // OrgKeyPins.Classify). Looked for in the collections the server says reserved too (its saying so alone is no
+            // reason to tag one by itself); not in one reserved by a valid reserved tag (nothing more to learn there), nor
+            // in one made ordinary from here a moment ago (its items are being unsealed).
+            var known = tags.Where(t => t.Value is { Reserved: true }).Select(t => t.Key).ToHashSet();
+            org.CollectionsHoldingReserved = HoldReservedItems(sync, org, mine.Keys.Where(c => !known.Contains(c) && !_unreservedHere.Contains(c)).ToHashSet());
             // Without a check of the keys (OrgKeyPins sets these from what it remembers): the same rule, with what this
             // reading says only, and only with the reserved key (without it the tags do not open).
             var top = new Dictionary<Guid, CollectionKind.Tag>();
@@ -261,28 +269,38 @@ public sealed class ServerVault : IVaultStore
         var orgs = Account.Orgs.Keys.ToHashSet();
         var clash = folders.Where(f => collections.Contains(f) || orgs.Contains(f)).ToHashSet();
         clash.UnionWith(collections.Where(orgs.Contains));
-        // Listed under one organization while another one remembers it on this computer (see OrgKeyPins): left out too.
-        foreach (var o in Account.Orgs.Values) clash.UnionWith(o.KindMoved);
         return clash;
     }
 
     /// <summary>
-    /// The collections that list at least one item opening with the reserved key of its organization (only an item of a
-    /// reserved collection is ever sealed with it). Items whose collections are all found already are not opened.
+    /// Which of <paramref name="wanted"/> list at least one item opening with the reserved key of <paramref name="org"/>
+    /// (only an item of a reserved collection is ever sealed with it). Items whose collections are all found already, or
+    /// not wanted, are not opened; what an item opened to is kept for the next reading (by the very values tried), so that
+    /// each item is tried once, not at every reading.
     /// </summary>
-    private HashSet<Guid> HoldReservedItems(JsonObject sync)
+    private HashSet<Guid> HoldReservedItems(JsonObject sync, OrgInfo org, HashSet<Guid> wanted)
     {
         HashSet<Guid> found = [];
+        if (org.ReservedKey is not { } rk || wanted.Count == 0) return found;
+        var keyPin = ServerAccount.KeyFingerprint(rk.Bytes);
+        var before = _opensReserved;
+        var now = new Dictionary<string, bool>();
         foreach (var c in (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>())
         {
-            if (IdOf(c["organizationId"]) is not { } orgId || !Account.Orgs.TryGetValue(orgId, out var org) || org.ReservedKey is not { } rk) continue;
-            var cols = (c["collectionIds"] as JsonArray ?? []).Select(x => IdOf(x)).OfType<Guid>().ToList();
+            if (IdOf(c["organizationId"]) != org.Id) continue;
+            var cols = (c["collectionIds"] as JsonArray ?? []).Select(x => IdOf(x)).OfType<Guid>().Where(wanted.Contains).ToList();
             if (cols.All(found.Contains)) continue;
-            if (!OpensWith(c, rk)) continue;
-            found.UnionWith(cols);
+            var tried = $"{keyPin}|{c["key"]}|{c["name"]}";
+            if (!before.TryGetValue(tried, out var opens)) opens = OpensWith(c, rk);
+            now[tried] = opens;
+            if (opens) found.UnionWith(cols);
         }
+        _opensReserved = now;
         return found;
     }
+
+    /// <summary>What the items tried at the last reading opened to with the reserved key (see HoldReservedItems).</summary>
+    private Dictionary<string, bool> _opensReserved = [];
 
     /// <summary>An organization made before Passwordkept had post-quantum keys: its owner creates the reserved key.</summary>
     /// <summary>True when a reserved key was made now.</summary>
@@ -331,12 +349,12 @@ public sealed class ServerVault : IVaultStore
         if (!_retagging.IsCompleted) return;
         var work = Account.Orgs.Values
             .Where(o => o is { IsAdmin: true, IsConfirmed: true, ReservedKey: not null } && o.KindToRetag.Count > 0 && !_retagRefused.ContainsKey(o.Id))
-            .Select(o => (o.Id, Tags: o.KindToRetag.Select(c => new { id = c, kindTag = o.MakeKindTag(c, true), previous = o.CollectionRawTags.GetValueOrDefault(c), kind = "reserved" })
+            .Select(o => (o.Id, Tags: o.KindToRetag.Select(c => new { id = c, kindTag = o.RetagKindTag(c), previous = o.CollectionRawTags.GetValueOrDefault(c), kind = "reserved" })
                 .Where(t => t.kindTag is not null).ToArray()))
             .Where(w => w.Tags.Length > 0).ToList();
         if (work.Count == 0) return;
         var api = Account.Api;
-        // Where what was tagged is written down: the thread of the interface, when there is one (the pins are the
+        // Where what was tagged is written to the pins: the thread of the interface, when there is one (the pins are the
         // program's settings).
         var context = SynchronizationContext.Current;
         _retagging = Task.Run(async () =>
@@ -354,37 +372,40 @@ public sealed class ServerVault : IVaultStore
                 }
                 catch (ServerRefusedException) { _retagRefused[org] = 0; }
                 catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException or ServerSaveException) { }
+                // Anything else is written down, never the end of the tagging (nor a task that fails).
+                catch (Exception e) { Logged(e); }
             }
         });
     }
 
     /// <summary>
-    /// The collections of <paramref name="org"/> tagged reserved in the background: noted as decisions made here and
-    /// remembered at once (see ServerAccount.NoteMadeHere). On the thread of <paramref name="context"/> when there is one
-    /// (the interface: a reading there never stops between what it notes and what it forgets, and a save there may wait for
-    /// the server without giving the thread back, so nothing here waits for it); else one operation on the server at a time.
+    /// The collections of <paramref name="org"/> tagged reserved in the background: noted as decisions made here while no
+    /// reading runs (one operation on the server at a time: a reading never stops between what it takes of them and what
+    /// it forgets), then written to the pins (see ServerAccount.NoteMadeHere). On the thread of <paramref name="context"/>
+    /// when there is one (the interface), without waiting for it: if it never gets to it, the next reading takes them
+    /// from what was noted.
     /// </summary>
     private async Task NoteRetaggedAsync(Guid org, IReadOnlyList<(Guid Id, CollectionKind.Tag Tag)> made, SynchronizationContext? context)
     {
-        void Note()
-        {
-            foreach (var (id, tag) in made) Account.NoteDecisionHere(org, id, tag);
-            Account.NoteMadeHere();
-        }
-        if (context is not null)
-        {
-            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            context.Post(_ =>
-            {
-                try { Note(); done.SetResult(); }
-                catch (Exception e) { done.SetException(e); }
-            }, null);
-            await done.Task;
-            return;
-        }
         await _gate.WaitAsync();
-        try { Note(); }
+        try { foreach (var (id, tag) in made) Account.NoteDecisionHere(org, id, tag); }
         finally { _gate.Release(); }
+        void Pin()
+        {
+            try { Account.NoteMadeHere(); }
+            catch (Exception e) { Logged(e); }
+        }
+        if (context is not null) context.Post(_ => Pin(), null);
+        else Pin();
+    }
+
+    /// <summary>Unexpected errors of work done in the background, for the program's error log: never a value of the archive.</summary>
+    public Action<Exception>? ErrorLogged { get; set; }
+
+    private void Logged(Exception e)
+    {
+        try { ErrorLogged?.Invoke(e); }
+        catch (Exception) { } // the log itself failing is never the end of the work
     }
 
     private Task _retagging = Task.CompletedTask;
@@ -479,6 +500,8 @@ public sealed class ServerVault : IVaultStore
         foreach (var c in ciphers)
         {
             if (IdOf(c["id"]) is { } listedTwice && ciphersTwice.Contains(listedTwice)) { Unreadable++; continue; }
+            // An item of an organization left out (one per server, see ServerAccount.PinnedOrganizations): never opened.
+            if (IdOf(c["organizationId"]) is { } ofOrg && Account.IgnoredOrgs.Contains(ofOrg)) continue;
             var info = Open(c);
             if (info is null) { Unreadable++; continue; }
             VaultGroup target;
@@ -1030,7 +1053,8 @@ public sealed class ServerVault : IVaultStore
     /// A wrong password: <see cref="CryptographicException"/>; a copy altered or of another account: <see cref="InvalidDataException"/>.
     /// </summary>
     public static async Task<ServerVault> OpenOfflineAsync(string text, string url, string email, string password, string deviceId, string deviceName,
-        string? localBlob = null, HttpMessageHandler? handler = null, Func<ServerAccount, string?>? keyCheck = null)
+        string? localBlob = null, HttpMessageHandler? handler = null, Func<ServerAccount, string?>? keyCheck = null,
+        Func<IReadOnlySet<Guid>>? pinnedOrganizations = null)
     {
         var h = ReadOfflineHeader(text) ?? throw new InvalidDataException("Not a copy of a Passwordkept archive");
         url = ServerApi.Normalize(url).ToString();
@@ -1038,6 +1062,7 @@ public sealed class ServerVault : IVaultStore
         if (!SameServer(h.Url, url) || !string.Equals(h.Email, email, StringComparison.Ordinal))
             throw new InvalidDataException("The copy is of another account");
         var account = await ServerAccount.OpenOfflineAsync(url, email, h.Kdf, h.Key, h.PrivateKey, password, deviceId, deviceName, handler);
+        account.PinnedOrganizations = pinnedOrganizations;
         try
         {
             var root = JsonNode.Parse(text)!;
@@ -1857,7 +1882,7 @@ public sealed class ServerVault : IVaultStore
                     await UpdateAsync(e, full, org.ReservedKey!, full.Content, full.Personal, null);
                 }
             var tag = org.MakeKindTag(collectionId, true);
-            await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = true, kindTag = tag });
+            await PutKindAsync(orgId, collectionId, new { reserved = true, kindTag = tag });
             // Made reserved here: remembered as reserved at once, also if the server says otherwise from now on.
             _unreservedHere.Remove(collectionId);
             Account.NoteReservedHere(orgId, collectionId, CollectionKind.Seq(tag) is { } made ? new CollectionKind.Tag(true, made) : null);
@@ -1880,7 +1905,7 @@ public sealed class ServerVault : IVaultStore
             var ordinaryTag = org.MakeKindTag(collectionId, false)
                 ?? throw new ServerRefusedException("Only an administrator holding the reserved key who is in this collection can make it ordinary.",
                     System.Net.HttpStatusCode.Forbidden);
-            await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = false, kindTag = ordinaryTag });
+            await PutKindAsync(orgId, collectionId, new { reserved = false, kindTag = ordinaryTag });
             // Made ordinary here: the next check of the keys does not take it for a change made by the server, and takes
             // this decision as the highest.
             _unreservedHere.Add(collectionId);
@@ -1894,11 +1919,26 @@ public sealed class ServerVault : IVaultStore
     }
 
     /// <summary>
+    /// A decision on the kind of a collection sent to the server: refused there when a decision numbered as high was taken
+    /// meanwhile elsewhere (two decisions with one number), then read again and said (<see cref="KindChangedMeanwhileException"/>).
+    /// </summary>
+    private async Task PutKindAsync(Guid orgId, Guid collectionId, object body)
+    {
+        try { await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", body); }
+        catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            await LoadCoreAsync();
+            throw new KindChangedMeanwhileException();
+        }
+    }
+
+    /// <summary>
     /// The collections waiting for a confirmation (see OrgInfo.KindUnconfirmed) that an administrator confirms as ordinary,
     /// from the Company page, seeing their names: tagged ordinary with the reserved key, in one request. The items sealed
     /// meanwhile with the reserved key there (<paramref name="unseal"/>, by default the ones <see cref="ItemsLeavingReserved"/>
     /// lists now, shown to the person before) are sealed again with the organization key. Only collections still waiting:
-    /// any other one is changed only with <see cref="SetCollectionReservedAsync"/>. Reads the archive again at the end.
+    /// any other one is changed only with <see cref="SetCollectionReservedAsync"/>. One the server says reserved is confirmed
+    /// only alone (see <see cref="OrgCollection.ServerSaysReserved"/>). Reads the archive again at the end.
     /// </summary>
     public async Task<int> ConfirmOrdinaryAsync(Guid orgId, IReadOnlyCollection<Guid> collections, IReadOnlyCollection<Guid>? unseal = null)
     {
@@ -1909,6 +1949,9 @@ public sealed class ServerVault : IVaultStore
             if (org.ReservedKey is null)
                 throw new ServerRefusedException("You have no post-quantum key for the reserved collections yet.", System.Net.HttpStatusCode.Forbidden);
             var ids = collections.Where(org.KindUnconfirmed.Contains).Distinct().ToList();
+            // One the server says reserved (made reserved by someone without the reserved key, or by another program) is
+            // confirmed only by itself, never with others at once: its name is looked at alone.
+            if (ids.Count > 1) ids = ids.Where(c => !org.CollectionsReserved.GetValueOrDefault(c)).ToList();
             if (ids.Count == 0) return 0;
             // The collections confirmed together are all ordinary afterwards: an item in two of them leaves the reserved key too.
             var shown = (unseal ?? ItemsLeavingReserved(orgId, ids).Select(i => i.Id).ToList()).ToHashSet();
@@ -2208,12 +2251,12 @@ public sealed class ServerVault : IVaultStore
     }
 
     /// <summary>
-    /// A path as the groups show it: each part trimmed, empty parts left out ("A//B/", " A " are "A/B", "A"). Nothing is
-    /// made up for them; a name made of nothing else is the empty one. A folder or collection whose name only differs so is
-    /// never renamed by itself.
+    /// A path as the groups show it: each part trimmed (" A / B " is "A/B"), nothing else. An empty part stays an empty
+    /// group at its level ("A//B" is B inside a group without a name inside A), so that a group named "" reads back as it
+    /// was written and nothing below it moves to another level. A folder or collection whose name only differs so is never
+    /// renamed by itself.
     /// </summary>
-    internal static string NormalPath(string path) =>
-        string.Join("/", path.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+    internal static string NormalPath(string path) => string.Join("/", path.Split('/', StringSplitOptions.TrimEntries));
 
     private static string PathOf(VaultGroup g, VaultGroup root)
     {

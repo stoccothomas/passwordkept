@@ -556,7 +556,7 @@
   "Recovery_RequiredAskOrigin": "{0} chiede a ogni persona di attivare il recupero dell'account. Se perdi la password principale, chi è titolare o amministra potrà dartene una provvisoria, e in quel momento potrà leggere anche i tuoi elementi personali.\n\nPrima di attivarlo, controlla con chi ha attivato il recupero che l'impronta della chiave di recupero sia questa:\n{1}",
   "Recovery_CheckFingerprintOrigin": "Prima di iscriverti, controlla con chi ha attivato il recupero che l'impronta della chiave di recupero sia questa:\n{0}",
   "Company_ReservedFingerprintMember": "Impronta della chiave delle raccolte riservate: {0}. Confrontala con chi amministra: se è diversa, non usare le raccolte riservate e avvisa subito, il server potrebbe averti dato una chiave non vera.",
-  "Company_ToConfirmTitle": "Raccolte da confermare come normali",
+  "Company_ToConfirmTitle": "Raccolte da confermare",
   "Company_ToConfirmWarning": "Queste raccolte non hanno ancora un tipo confermato da chi amministra: esistevano prima dell'aggiornamento, oppure sono state create o rinominate da un'app Bitwarden o da chi non ha la chiave riservata. Finché non le confermi, per chi ha la chiave riservata valgono come riservate. Conferma solo quelle che sai essere normali: diventano normali per tutta l'organizzazione.",
   "Company_ConfirmOrdinary": "Conferma come normale",
   "Company_ConfirmAllOrdinary": "Conferma tutte come normali",
@@ -568,5 +568,10 @@
   "Company_ConfirmedOrdinaryNone": "Nessuna raccolta confermata: nel frattempo sono cambiate. Controlla di nuovo l'elenco.",
   "Company_KindNeedsAdmin": "Solo chi è titolare o amministra l'organizzazione può cambiare il tipo di una raccolta. Chiedi a una di queste persone.",
   "Company_UnreserveNotInCollection": "Per rendere normale questa raccolta devi farne parte e avere la chiave riservata: il tipo è legato al nome, che vede solo chi ne fa parte. Aggiungiti alla raccolta, oppure chiedi a chi amministra e ne fa parte.",
-  "Company_TypeToConfirm": "Da confermare"
+  "Company_TypeToConfirm": "Da confermare",
+  "Server_ManyOrganizations": "Il server indica più di un'organizzazione per questo account, ma su un server Passwordkept ce n'è una sola e nessuna è quella già vista su questo computer. Per sicurezza non ne viene usata nessuna: sono aperti solo gli elementi personali. Avvisa chi amministra il server.",
+  "Company_ServerSaysReserved": "Il server la indica come riservata",
+  "Company_ConfirmReserved": "Conferma come riservata",
+  "Company_ConfirmReservedOf": "Conferma {0} come riservata",
+  "Company_KindChangedMeanwhile": "Nel frattempo il tipo di questa raccolta è stato cambiato da un altro computer: qui non è cambiato nulla. Controlla com'è ora e riprova."
 }

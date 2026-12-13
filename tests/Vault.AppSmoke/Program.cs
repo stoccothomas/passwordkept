@@ -762,6 +762,24 @@ else
             "each collection shows its kind: " + banche.TypeText + ", " + clientiRow.TypeText);
         // Both tagged with their kind when made: nothing waits for a confirmation as normal.
         Check(!co.HasToConfirm, "collections made from Passwordkept need no confirmation: " + string.Join(", ", co.ToConfirm.Select(r => r.Name)));
+        // One to confirm that the server says reserved (made so without the reserved key): said so, offered "as reserved"
+        // too, and left out of "confirm all as normal" (shown as rows here, then taken away).
+        var flagged = new CollectionRow(co, new Vault.Core.Server.OrgCollection(banche.Collection.Id, "Banche", true, true, 1, ToConfirm: true, ServerSaysReserved: true));
+        var plainRow = new CollectionRow(co, new Vault.Core.Server.OrgCollection(clientiRow.Collection.Id, "Clienti", true, true, 1, ToConfirm: true));
+        co.ToConfirm.Add(flagged); co.ToConfirm.Add(plainRow);
+        Check(flagged.ServerSaysReserved && !plainRow.ServerSaysReserved && !co.CanConfirmAll
+              && flagged.ConfirmReservedName == Loc.Instance.Format("Company_ConfirmReservedOf", "Banche"),
+            "a collection the server says reserved is confirmed one by one, as normal or as reserved");
+        co.ToConfirm.Add(new CollectionRow(co, new Vault.Core.Server.OrgCollection(clientiRow.Collection.Id, "Clienti", true, true, 1, ToConfirm: true)));
+        Check(co.CanConfirmAll, "confirm all is offered for two or more not said reserved by the server");
+        co.ToConfirm.Remove(co.ToConfirm[^1]);
+        co.ConfirmAllOrdinaryCommand.Execute(null);
+        WaitFor(() => sm.ConfirmDialogOpen, 1500);
+        Check(sm.ConfirmDialogOpen && sm.ConfirmText.Contains("• Clienti", StringComparison.Ordinal) && !sm.ConfirmText.Contains("Banche", StringComparison.Ordinal),
+            "confirm all as normal leaves out the one the server says reserved: " + sm.ConfirmText);
+        sm.ConfirmNoCommand.Execute(null);
+        WaitFor(() => !co.Busy);
+        co.ToConfirm.Clear();
         // After "confirm all": how many were confirmed, when some changed meanwhile.
         Check(CompanyViewModel.ConfirmedText(2, 2) == Loc.Instance["Company_ConfirmedOrdinary"]
               && CompanyViewModel.ConfirmedText(1, 2) == Loc.Instance.Format("Company_ConfirmedOrdinaryPartly", 1, 2)

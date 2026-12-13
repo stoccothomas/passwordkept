@@ -130,7 +130,12 @@ public sealed record CollectionAccess(Guid CollectionId, bool ReadOnly, bool Hid
 
 /// <summary>A collection of the organization, its name opened; Manage when this user may change its people.</summary>
 /// <summary>A collection as the Company page shows it. <paramref name="ToConfirm"/>: reserved only for lack of a valid tag, waiting for an administrator (see OrgInfo.KindUnconfirmed).</summary>
-public sealed record OrgCollection(Guid Id, string Name, bool Reserved, bool Manage = false, int PeopleCount = 0, bool ToConfirm = false);
+/// <param name="ServerSaysReserved">
+/// For one to confirm: the server says it is reserved (made reserved by an administrator without the reserved key, or by
+/// another program). Confirmed one at a time, as normal or as reserved; never with the others at once.
+/// </param>
+public sealed record OrgCollection(Guid Id, string Name, bool Reserved, bool Manage = false, int PeopleCount = 0, bool ToConfirm = false,
+    bool ServerSaysReserved = false);
 
 /// <summary>A member as anyone who manages a collection sees it: no keys, no rights.</summary>
 public sealed record OrgPerson(Guid Id, string Email, int Status, int Type, string? Name = null);
@@ -260,8 +265,9 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or FormatException) { name = "?"; }
             var id = Guid.Parse(c["id"]!.ToString());
             var tag = c["kindTag"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null;
+            var toConfirm = org.IsAdmin && org.KindUnconfirmed.Contains(id);
             return new OrgCollection(id, name, org.ReservedAsSeen(id, (bool?)c["reserved"] ?? false, tag, name), (bool?)c["manage"] ?? false,
-                (int?)c["peopleCount"] ?? 0, org.IsAdmin && org.KindUnconfirmed.Contains(id));
+                (int?)c["peopleCount"] ?? 0, toConfirm, toConfirm && org.CollectionsReserved.GetValueOrDefault(id));
         }).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 

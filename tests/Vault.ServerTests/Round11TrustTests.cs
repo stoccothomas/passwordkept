@@ -136,9 +136,10 @@ public sealed class Round11TrustTests : IDisposable
     // ================================================================== F1 (R11A): a rename is no newer decision
 
     /// <summary>
-    /// R11A: the owner on a new computer is shown an old ordinary tag of Banche (reserved since) and renames it twice, in
-    /// normal use. Each rename keeps the number of that ordinary decision: it never climbs above the reserved decision
-    /// Marco remembers, and Marco's computer keeps Banche reserved.
+    /// R11A: the owner on a new computer is shown an old ordinary tag of Banche (reserved since) and renames it, in normal
+    /// use. The rename keeps the number of that ordinary decision, below the reserved decision the server holds: the server
+    /// refuses it (nothing renamed, the reserved tag stays). Such a rename on the server all the same (kept by one) never
+    /// climbs above the reserved decision Marco remembers, and Marco's computer keeps Banche reserved.
     /// </summary>
     [Fact]
     public async Task R11A_renames_on_a_new_computer_never_climb_above_a_reserved_decision()
@@ -149,14 +150,15 @@ public sealed class Round11TrustTests : IDisposable
         Assert.Equal(new CollectionKind.Tag(false, 2), CollectionKind.Read(org.ReservedKey!, org.Id, r, "Banche", oldOrdinary));
         await Read("marco@esempio.it", mp);   // the reserved decision, numbered 3
         var fresh = new OrgKeyPins(new Dictionary<string, string>());
+        var reservedTag = TagOf(r);
         var fv = await Read("titolare@esempio.it", fresh, ShowOrdinary(r, oldOrdinary, hideItems: true));
         fv.Database.Groups().Single(x => x.Name == "Banche").Rename("Banche 2026");
-        fv.Database.Save();
-        Assert.Equal(new CollectionKind.Tag(false, 2), CollectionKind.Read(org.ReservedKey!, org.Id, r, "Banche 2026", TagOf(r)));
-        var fv2 = await Read("titolare@esempio.it", fresh, ShowOrdinary(r, TagOf(r), hideItems: true));
-        fv2.Database.Groups().Single(x => x.Name == "Banche 2026").Rename("Banche");
-        fv2.Database.Save();
-        Assert.Equal(new CollectionKind.Tag(false, 2), CollectionKind.Read(org.ReservedKey!, org.Id, r, "Banche", TagOf(r)));
+        Assert.Throws<ServerSaveException>(() => fv.Database.Save());
+        Assert.Equal(reservedTag, TagOf(r));
+        Assert.Equal(new CollectionKind.Tag(true, 3), CollectionKind.Read(org.ReservedKey!, org.Id, r, "Banche", TagOf(r)));
+        // The rename as it was sent (refused): at the number of that ordinary decision. Kept by a server all the same.
+        var sentRename = CollectionKind.Make(org.ReservedKey!, org.Id, r, "Banche", false, 2);
+        _server.Db(db => { db.Collections.Single(x => x.Id == r).KindTag = sentRename; return db.SaveChanges(); });
         var mv = await Read("marco@esempio.it", mp, SaysOrdinary(r));
         Assert.True(Reserved(mv, "Banche"));
         Assert.Null(AddAndReadWithOrgKey(mv, "Banche", "Banca nuova", org));
@@ -165,7 +167,8 @@ public sealed class Round11TrustTests : IDisposable
     /// <summary>
     /// Nested collections: renaming the group above changes the names of the collections inside. Each ordinary one keeps
     /// its number; a nested one made reserved (seen by Marco), shown ordinary with its old tag to a new computer of the owner,
-    /// stays below the reserved decision through two renames of the group above, and Marco keeps it reserved.
+    /// is not renamed with them: its rename at the old number is below the reserved decision the server holds, refused
+    /// there. Marco keeps it reserved.
     /// </summary>
     [Fact]
     public async Task Nested_collections_renamed_with_the_group_above_keep_their_numbers()
@@ -177,22 +180,21 @@ public sealed class Round11TrustTests : IDisposable
         var oldOrdinary = TagOf(it)!;
         var ov = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()));
         await ov.SetCollectionReservedAsync(org.Id, it, true);
+        var reservedTag = TagOf(it);
         var mp = new OrgKeyPins(new Dictionary<string, string>());
         Assert.True(Reserved(await Read("marco@esempio.it", mp), "Italia"));
         var fresh = new OrgKeyPins(new Dictionary<string, string>());
-        foreach (var (from, to) in new[] { ("Clienti", "Clienti 2026"), ("Clienti 2026", "Clienti") })
-        {
-            var fv = await Read("titolare@esempio.it", fresh, ShowOrdinary(it, from == "Clienti" ? oldOrdinary : TagOf(it), hideItems: true));
-            Assert.False(Reserved(fv, "Italia"));
-            fv.Database.Groups().Single(x => x.Name == from).Rename(to);
-            fv.Database.Save();
-            Assert.Equal(new CollectionKind.Tag(false, 1), CollectionKind.Read(org.ReservedKey!, org.Id, d, to, TagOf(d)));
-            Assert.Equal(new CollectionKind.Tag(false, 1), CollectionKind.Read(org.ReservedKey!, org.Id, de, to + "/Germania", TagOf(de)));
-            Assert.Equal(new CollectionKind.Tag(false, 1), CollectionKind.Read(org.ReservedKey!, org.Id, it, to + "/Italia", TagOf(it)));
-        }
+        var fv = await Read("titolare@esempio.it", fresh, ShowOrdinary(it, oldOrdinary, hideItems: true));
+        Assert.False(Reserved(fv, "Italia"));
+        fv.Database.Groups().Single(x => x.Name == "Clienti").Rename("Clienti 2026");
+        Assert.Throws<ServerSaveException>(() => fv.Database.Save());
+        Assert.Equal(new CollectionKind.Tag(false, 1), CollectionKind.Read(org.ReservedKey!, org.Id, d, "Clienti 2026", TagOf(d)));
+        Assert.Equal(new CollectionKind.Tag(false, 1), CollectionKind.Read(org.ReservedKey!, org.Id, de, "Clienti 2026/Germania", TagOf(de)));
+        Assert.Equal(reservedTag, TagOf(it));
+        Assert.Equal(new CollectionKind.Tag(true, 2), CollectionKind.Read(org.ReservedKey!, org.Id, it, "Clienti/Italia", TagOf(it)));
         var mv = await Read("marco@esempio.it", mp, SaysOrdinary(it));
         Assert.True(Reserved(mv, "Italia"));
-        Assert.False(Reserved(mv, "Clienti"));
+        Assert.False(Reserved(mv, "Clienti 2026"));
         Assert.Null(AddAndReadWithOrgKey(mv, "Italia", "Nuovo", org));
     }
 
@@ -339,54 +341,12 @@ public sealed class Round11TrustTests : IDisposable
         Assert.DoesNotContain(sent.Sent, s => s.Path.EndsWith("/collection-kinds", StringComparison.Ordinal) && s.Body.Contains(v.ToString()));
     }
 
-    // ================================================================== CR6: each organization its own
-
-    /// <summary>
-    /// The owner is in two organizations. A collection of the first made reserved from here is remembered only in the pin of
-    /// the first: the second neither remembers it nor holds a decision on it.
-    /// </summary>
-    [Fact]
-    public async Task What_is_decided_in_one_organization_is_remembered_only_in_its_pin()
-    {
-        var (_, _, org, _, d) = await OrgWithBanche();
-        var second = Guid.NewGuid();
-        _server.Db(db =>
-        {
-            var first = db.Organizations.Single(o => o.Id == org.Id);
-            var mine = db.OrgUsers.Single(o => o.OrganizationId == org.Id && o.Email == "titolare@esempio.it");
-            db.Organizations.Add(new Organization { Id = second, Name = "Seconda", BillingEmail = first.BillingEmail, PublicKey = first.PublicKey, PrivateKey = first.PrivateKey });
-            db.OrgUsers.Add(new OrgUser { OrganizationId = second, UserId = mine.UserId, Email = mine.Email, Key = mine.Key, PqKey = mine.PqKey, Status = mine.Status, Type = mine.Type });
-            return db.SaveChanges();
-        });
-        var store = new Dictionary<string, string>();
-        var op = new OrgKeyPins(store);
-        var owner = await Account("titolare@esempio.it", register: false);
-        owner.MadeHere = op.PinMadeHere;
-        var ov = new ServerVault(owner) { KeyCheck = Check(op) };
-        await ov.LoadAsync();
-        Assert.Equal(2, owner.Orgs.Count);
-        Assert.NotNull(owner.Orgs[second].ReservedKey);
-        var other = await new ServerAdmin(owner).CreateCollectionAsync(owner.Orgs[second], "Altro", reserved: false);
-        await ov.LoadAsync();
-        await ov.SetCollectionReservedAsync(org.Id, d, true);
-        var firstPin = store.Single(kv => kv.Key.EndsWith(org.Id.ToString(), StringComparison.Ordinal)).Value;
-        var secondPin = store.Single(kv => kv.Key.EndsWith(second.ToString(), StringComparison.Ordinal)).Value;
-        Assert.Contains(d.ToString(), Part(firstPin, 2));
-        Assert.Contains(d + ":2", Part(firstPin, 8));
-        Assert.DoesNotContain(d.ToString(), secondPin);
-        Assert.DoesNotContain(other.ToString(), firstPin);
-        Assert.Contains(other + ":1:o", Part(secondPin, 8));
-        Assert.DoesNotContain(d, owner.Orgs[second].KindTop.Keys);
-        Assert.DoesNotContain(d, owner.Orgs[second].PinnedReserved);
-        Assert.DoesNotContain(other, owner.Orgs[org.Id].KindTop.Keys);
-    }
-
     // ================================================================== pins of earlier versions
 
     /// <summary>
     /// A pin written before 0.3.44 (its own mark, a collection with an unknown number, a collection kept in its twelfth
-    /// part): the keys, the recovery key and the collections it kept reserved are read as before; what it remembered of the
-    /// kinds is not, and the pin is written again without it. Odd entries in a pin of this version never fail the reading
+    /// part): the keys and the recovery key are read as before; what it remembered of the kinds (the reserved collections
+    /// too) is not, and the pin is written again without it (Banche remembered again by its reserved tag). Odd entries in a pin of this version never fail the reading
     /// and never make Banche, shown ordinary without a tag, ordinary.
     /// </summary>
     [Fact]
