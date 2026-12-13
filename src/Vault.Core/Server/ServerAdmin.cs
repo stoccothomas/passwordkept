@@ -517,9 +517,9 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         var r = await account.Api.PostAsync($"api/organizations/{org.Id}/collections",
             tag is null ? new { name = sealedName, reserved } : new { id = wanted, name = sealedName, reserved, kindTag = tag });
         var id = Guid.Parse(r!["id"]!.ToString());
-        account.Here(org.Id, id);
-        if (reserved) account.ReservedHere.Add(id);
-        if (tag is not null && id == wanted) account.KindTagsHere[id] = new CollectionKind.Tag(reserved, 1);
+        CollectionKind.Tag? made = tag is not null && id == wanted ? new CollectionKind.Tag(reserved, 1) : null;
+        if (reserved) account.NoteReservedHere(org.Id, id, made);
+        else if (made is { } m) account.NoteOrdinaryHere(org.Id, id, m);
         return id;
     }
 
