@@ -31,6 +31,9 @@ Il comando chiede il nome del server, la porta e come ottenere il certificato. D
 [packaging/server/README.md](packaging/server/README.md). Poi si gestisce con `sudo pk-server` (stato, aggiornamento,
 copie, ripristino).
 
+Un solo server per ogni database: alcuni limiti (tentativi di accesso, codici di invito, l'unica organizzazione) li
+tiene il server in funzione, quindi non avviarne due copie sugli stessi dati.
+
 ## Licenza
 
 GNU GPL v3 o successiva, con un termine aggiuntivo di attribuzione (sezione 7b): vedi `LICENSE` e `LICENSE-ADDITIONAL-TERMS.md`. In breve: usalo, studialo, modificalo, condividilo, purché il codice resti aperto e la dicitura *"Original project by Stocco Thomas, TECH.TEAM Informatica"* resti visibile.

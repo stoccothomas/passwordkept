@@ -264,7 +264,8 @@ public static class Identity
             if (invitation?.CodeHash is not null)
             {
                 // Behind the gate of the address, as wrong passwords: one step at a time, so the step that reaches the
-                // threshold is seen by exactly one request and the administrator is told exactly once.
+                // threshold is seen by exactly one request and the administrator is told exactly once. The gates live in
+                // the server process, like the one that keeps a single organization: one server per database.
                 var gate = Gate(invitation.Email);
                 await gate.WaitAsync();
                 try

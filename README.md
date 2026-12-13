@@ -52,6 +52,8 @@ curl -fsSL https://raw.githubusercontent.com/stoccothomas/passwordkept/main/pack
 
 Users the administrator allows (console, Users page) keep an encrypted copy on their computer: when the server does not answer, Passwordkept opens from it with the master password and everything can be changed, except the reserved collections, which stay on the server only. When the server is back the changes are sent; for an item changed on both sides the newer change wins and the other password goes into its history.
 
+One server process per database: some limits (sign-in attempts, invitation codes, the single organization) are kept by the running server, so do not run two copies on the same data.
+
 Details, options and `pk-server` (status, update, backup, restore): [packaging/server/README.md](packaging/server/README.md).
 
 ## Build and test
