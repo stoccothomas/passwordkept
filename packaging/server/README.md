@@ -31,7 +31,7 @@ sudo pk-server logs          # log of the server (logs db for the database)
 sudo pk-server last 80       # the last 80 lines, without following
 sudo pk-server debug on      # one line per request (no secrets), to see what an app asks; debug off to stop
 sudo pk-server update [ver]  # backs up the data, refreshes compose.yml and pk-server, then the newest image or the version given (such as 0.3.10-test); --no-backup skips the copy
-sudo pk-server backup        # database, data of the server and settings to /var/backups/passwordkept (last 14 kept)
+sudo pk-server backup        # database, data of the server (without the leaked-passwords database) and settings to /var/backups/passwordkept (last 14 kept)
 sudo pk-server restore DIR   # back to a backup
 sudo pk-server renew         # certificate: renewed when due, the server restarted if it changed
 sudo pk-server token         # the code of the admin console

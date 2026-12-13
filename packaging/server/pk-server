@@ -171,13 +171,15 @@ cmd_update() {
   wait_healthy
 }
 
+# The database of leaked passwords (data folder "leaks", about 6 GB) is left out: it is public, downloaded again by the
+# server when missing, and a restore keeps the one in place.
 cmd_backup() {
   local ts d vol
   ts=$(date +%Y%m%d-%H%M%S); d="$BACKUP_DIR/$ts"; vol="$(env_get PK_DATA_VOLUME)"
   mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"; mkdir -m 700 "$d"
   # A copy that did not finish is not left among the good ones (a restore would take it).
   if ! dc exec -T db pg_dump -U passwordkept -Fc passwordkept > "$d/db.dump" \
-     || ! docker run --rm -v "$vol:/data:ro" --entrypoint tar "$(image)" czf - -C /data . > "$d/data.tar.gz" \
+     || ! docker run --rm -v "$vol:/data:ro" --entrypoint tar "$(image)" czf - --exclude=./leaks -C /data . > "$d/data.tar.gz" \
      || ! tar czf "$d/config.tar.gz" -C / "${PK_DIR#/}/.env" "${PK_DIR#/}/certs" "${PK_ETC#/}" 2>/dev/null; then
     rm -rf "$d"
     die "copia non riuscita (il database è acceso?)." "backup failed (is the database running?)."
@@ -197,7 +199,7 @@ cmd_restore() {
     -c "DROP DATABASE IF EXISTS passwordkept WITH (FORCE)" -c "CREATE DATABASE passwordkept OWNER passwordkept" >/dev/null
   dc exec -T db pg_restore -U passwordkept -d passwordkept --no-owner < "$d/db.dump"
   docker run --rm -i --user 0 -v "$vol:/data" --entrypoint sh "$(image)" \
-    -c "find /data -mindepth 1 -delete && tar xzf - -C /data && chown -R $APP_UID:$APP_UID /data" < "$d/data.tar.gz"
+    -c "find /data -mindepth 1 ! -path /data/leaks ! -path '/data/leaks/*' -delete && tar xzf - -C /data && chown -R $APP_UID:$APP_UID /data" < "$d/data.tar.gz"
   dc start server
   wait_healthy
   say "Ripristinato da $d." "Restored from $d."
