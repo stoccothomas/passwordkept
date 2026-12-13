@@ -95,6 +95,15 @@ public sealed class ServerVault : IVaultStore
     private long _revision;
     private string _localData = "";
 
+    /// <summary>
+    /// The items seen sealed with the reserved key in this session, whatever copy of them is read afterwards: they leave
+    /// that key only when this user takes them out of reserved collections (see KeepReserved).
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, byte> _sealedReserved = [];
+
+    private static bool SameKey(SymmetricKey? a, SymmetricKey? b) =>
+        a is not null && b is not null && CryptographicOperations.FixedTimeEquals(a.Bytes, b.Bytes);
+
     /// <summary>Items that could not be opened (a key missing, or altered data): left out, never overwritten.</summary>
     public int Unreadable { get; private set; }
 
@@ -157,10 +166,13 @@ public sealed class ServerVault : IVaultStore
     /// <summary>What the synchronization says of the collections, for <see cref="KeyCheck"/>: which are reserved.</summary>
     private void NoteCollections(JsonObject sync)
     {
-        var collections = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>()
+        // A collection listed twice is left out here and in the archive (see Build): one copy could be ordinary.
+        var list = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
+        var twice = Twice(list);
+        var collections = list
             .Select(c => (Org: Guid.TryParse(c["organizationId"]?.ToString(), out var o) ? o : Guid.Empty,
                 Id: Guid.TryParse(c["id"]?.ToString(), out var i) ? i : Guid.Empty, Reserved: (bool?)c["reserved"] ?? false))
-            .Where(c => c.Id != Guid.Empty).ToList();
+            .Where(c => c.Id != Guid.Empty && !twice.Contains(c.Id)).ToList();
         foreach (var org in Account.Orgs.Values)
         {
             var mine = new Dictionary<Guid, bool>();
@@ -210,6 +222,17 @@ public sealed class ServerVault : IVaultStore
         catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { return false; }
     }
 
+    /// <summary>
+    /// The ids listed more than once in one list of the synchronization. Every copy of them is left out: which one is the
+    /// real one cannot be told, and a copy made by someone who holds the organization key (an item sealed with it in place
+    /// of a reserved one, a reserved collection listed ordinary) would have this program write with the wrong key.
+    /// </summary>
+    private static HashSet<Guid> Twice(IEnumerable<JsonObject> list) =>
+        list.Select(o => Guid.TryParse(o["id"]?.ToString(), out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty)
+            .GroupBy(g => g).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+
+    private static Guid? IdOf(JsonNode? node) => Guid.TryParse(node?.ToString(), out var g) && g != Guid.Empty ? g : null;
+
     private void Build(JsonObject sync)
     {
         var db = VaultDatabase.Create(Title, new CompositeKey(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
@@ -219,10 +242,14 @@ public sealed class ServerVault : IVaultStore
         Unreadable = 0;
 
         // Personal folders: "Lavoro/Banche" is the group Banche inside Lavoro, as in the Bitwarden apps.
+        // A folder or collection with an id that does not read as one, or listed twice, is left out (its items go to the
+        // level above): never the end of the reading.
         var folderGroups = new Dictionary<Guid, VaultGroup>();
-        foreach (var f in (sync["folders"]?.AsArray() ?? []).OfType<JsonObject>()
-                     .Select(f => (Id: Guid.Parse(f["id"]!.ToString()), Name: TryOpen(f["name"], Account.UserKey)))
-                     .Where(f => f.Name is not null).OrderBy(f => f.Name, StringComparer.Ordinal))
+        var folders = (sync["folders"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
+        var foldersTwice = Twice(folders);
+        foreach (var f in folders
+                     .Select(f => (Id: IdOf(f["id"]) ?? Guid.Empty, Name: TryOpen(f["name"], Account.UserKey)))
+                     .Where(f => f.Id != Guid.Empty && !foldersTwice.Contains(f.Id) && f.Name is not null).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
             var g = RealGroup(db.Root, f.Name!, f.Id, groups, path => new GroupInfo(GroupKind.Folder, Guid.Empty, Guid.Empty, path, Virtual: true));
             groups[ToUuid(f.Id)] = new GroupInfo(GroupKind.Folder, f.Id, Guid.Empty, f.Name!, Virtual: false);
@@ -240,24 +267,30 @@ public sealed class ServerVault : IVaultStore
             groups[ToUuid(org.Id)] = new GroupInfo(GroupKind.Org, org.Id, org.Id, "", Virtual: false);
             orgGroups[org.Id] = g;
         }
-        foreach (var c in (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>()
-                     .Select(c => (Json: c, Org: Guid.Parse(c["organizationId"]!.ToString())))
-                     .Where(c => orgGroups.ContainsKey(c.Org))
-                     .Select(c => (c.Json, c.Org, Name: TryOpen(c.Json["name"], Account.Orgs[c.Org].Key!)))
+        var collections = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
+        var collectionsTwice = Twice(collections);
+        foreach (var c in collections
+                     .Select(c => (Json: c, Id: IdOf(c["id"]) ?? Guid.Empty, Org: IdOf(c["organizationId"]) ?? Guid.Empty))
+                     .Where(c => c.Id != Guid.Empty && !collectionsTwice.Contains(c.Id) && orgGroups.ContainsKey(c.Org))
+                     .Select(c => (c.Json, c.Id, c.Org, Name: TryOpen(c.Json["name"], Account.Orgs[c.Org].Key!)))
                      .Where(c => c.Name is not null).OrderBy(c => c.Name, StringComparer.Ordinal))
         {
-            var id = Guid.Parse(c.Json["id"]!.ToString());
+            var id = c.Id;
             var org = c.Org;
             var g = RealGroup(orgGroups[org], c.Name!, id, groups, path => new GroupInfo(GroupKind.Collection, Guid.Empty, org, path, Virtual: true));
+            // Reserved when the server says so, or when it is remembered as reserved on this computer.
             groups[ToUuid(id)] = new GroupInfo(GroupKind.Collection, id, org, c.Name!, Virtual: false,
-                Reserved: (bool?)c.Json["reserved"] ?? false, ReadOnly: (bool?)c.Json["readOnly"] ?? false,
+                Reserved: ((bool?)c.Json["reserved"] ?? false) || Account.Orgs[org].PinnedReserved.Contains(id), ReadOnly: (bool?)c.Json["readOnly"] ?? false,
                 HidePasswords: (bool?)c.Json["hidePasswords"] ?? false, Manage: (bool?)c.Json["manage"] ?? false);
             collectionGroups[id] = g;
         }
 
-        // The items.
-        foreach (var c in (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>())
+        // The items. One listed twice is left out with every copy, counted unreadable, never written.
+        var ciphers = (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
+        var ciphersTwice = Twice(ciphers);
+        foreach (var c in ciphers)
         {
+            if (IdOf(c["id"]) is { } listedTwice && ciphersTwice.Contains(listedTwice)) { Unreadable++; continue; }
             var info = Open(c);
             if (info is null) { Unreadable++; continue; }
             VaultGroup target;
@@ -343,6 +376,7 @@ public sealed class ServerVault : IVaultStore
                 info.OwnerKey = k;
                 info.ItemKey = itemKey;
                 info.Plain = (JsonObject)Unseal(Content(c), plainKey, "", info.SealedPaths)!;
+                if (info.OrgId is { } inOrg && Account.Orgs[inOrg].ReservedKey is { } rk && ReferenceEquals(k, rk)) _sealedReserved[itemId] = 0;
                 return info;
             }
             catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { }
@@ -1131,16 +1165,20 @@ public sealed class ServerVault : IVaultStore
     private bool ReservedAll(List<Guid> cols) =>
         cols.Count > 0 && cols.All(IsReservedCollection);
 
-    private bool IsReservedCollection(Guid c) => _groups.Values.Any(g => g.Kind == GroupKind.Collection && g.Id == c && g.Reserved);
+    /// <summary>Reserved when the server says so, or when it is remembered as reserved on this computer (also if left out of the reading).</summary>
+    private bool IsReservedCollection(Guid c) =>
+        _groups.Values.Any(g => g.Kind == GroupKind.Collection && g.Id == c && g.Reserved) || Account.Orgs.Values.Any(o => o.PinnedReserved.Contains(c));
 
     /// <summary>
     /// The key an item of the organization keeps when sealed again. An item sealed with the reserved key never moves to the
     /// organization key because of what the server says (a collection told ordinary, the item added to an ordinary one):
     /// only when this user took it out of a reserved collection (<paramref name="leftReserved"/>) or made its collection
-    /// ordinary (<see cref="SetCollectionReservedAsync"/>).
+    /// ordinary (<see cref="SetCollectionReservedAsync"/>). That holds for any item seen sealed with the reserved key in this
+    /// session, also when the copy read now opens with the organization key (a copy made by someone who holds it).
     /// </summary>
     private SymmetricKey KeepReserved(Guid org, ItemInfo info, SymmetricKey want, bool leftReserved) =>
-        Account.Orgs[org].ReservedKey is { } rk && ReferenceEquals(info.OwnerKey, rk) && !ReferenceEquals(want, rk) && !leftReserved ? rk : want;
+        Account.Orgs[org].ReservedKey is { } rk && (SameKey(info.OwnerKey, rk) || _sealedReserved.ContainsKey(info.Id)) && !SameKey(want, rk) && !leftReserved
+            ? rk : want;
 
     /// <summary>Old passwords kept on the server for each item, as the Bitwarden apps do.</summary>
     private const int MaxOldPasswords = 5;
@@ -1170,6 +1208,8 @@ public sealed class ServerVault : IVaultStore
                 ? await Account.Api.PostAsync("api/ciphers", body)
                 : await Account.Api.PostAsync("api/ciphers/create", new { cipher = body, collectionIds = cols });
             var info = Open(r!) ?? throw new ServerRefusedException("The server answered with an item that cannot be opened.", System.Net.HttpStatusCode.BadRequest);
+            if (info.OrgId != org || !SameKey(info.OwnerKey, key))
+                throw new ServerRefusedException("The server answered with an item that is not the one sent.", System.Net.HttpStatusCode.BadRequest);
             info.Partial = false;
             info.Content = content;
             info.Personal = personal;
@@ -1214,7 +1254,7 @@ public sealed class ServerVault : IVaultStore
             body["key"] = null;
             body["favorite"] = e.IsFavorite;
             var r = await Account.Api.PutAsync($"api/ciphers/{id}/share", new { cipher = body, collectionIds = cols });
-            Refresh(e, r!, content, personal);
+            Refresh(e, r!, content, personal, id, target, key);
             _items[e.Uuid].Shown = shown;
             return;
         }
@@ -1336,7 +1376,7 @@ public sealed class ServerVault : IVaultStore
                     foreach (var (e, from) in batch)
                     {
                         if (!answers.TryGetValue(_items[e.Uuid].Id.ToString(), out var answer)) { single.Add((e, from)); continue; }
-                        Refresh(e, answer, ContentOf(e), PersonalOf(e));
+                        Refresh(e, answer, ContentOf(e), PersonalOf(e), _items[e.Uuid].Id, toOrg, key);
                         _items[e.Uuid].Shown = gi.Id;
                         moved.Add(e);
                         Step();
@@ -1394,12 +1434,20 @@ public sealed class ServerVault : IVaultStore
         {
             throw new ServerConflictException(e.Title);
         }
-        Refresh(e, r!, content, personal);
+        Refresh(e, r!, content, personal, old.Id, old.OrgId, ownerKey);
+        // Out of the reserved key by this user's choice: from now on it is an ordinary item.
+        if (old.OrgId is { } org && !SameKey(ownerKey, Account.Orgs[org].ReservedKey)) _sealedReserved.TryRemove(old.Id, out _);
     }
 
-    private void Refresh(VaultEntry e, JsonObject answer, string content, string personal)
+    /// <summary>
+    /// The item as the server keeps it after a change: it must be the same item, in the same place, sealed with the key it
+    /// was sent with. Otherwise it is not taken (the next change would go to another item, or with another key).
+    /// </summary>
+    private void Refresh(VaultEntry e, JsonObject answer, string content, string personal, Guid id, Guid? org, SymmetricKey key)
     {
         var info = Open(answer) ?? throw new ServerRefusedException("The server answered with an item that cannot be opened.", System.Net.HttpStatusCode.BadRequest);
+        if (info.Id != id || info.OrgId != org || !SameKey(info.OwnerKey, key))
+            throw new ServerRefusedException("The server answered with an item that is not the one sent.", System.Net.HttpStatusCode.BadRequest);
         info.Partial = false;
         info.Content = content;
         info.Personal = personal;
@@ -1427,14 +1475,34 @@ public sealed class ServerVault : IVaultStore
     /// again here: before the change when they become reserved, after it when they stop being reserved, so that
     /// they are always complete when read. Reads the archive again at the end.
     /// </summary>
-    public async Task SetCollectionReservedAsync(Guid orgId, Guid collectionId, bool reserved)
+    /// <remarks>
+    /// Made ordinary, only the items in <paramref name="unseal"/> leave the reserved key (by default the ones
+    /// <see cref="ItemsLeavingReserved"/> lists now): which items a collection holds is told by the server alone, so the
+    /// person sees that list before (see the Company page) and nothing else is unsealed.
+    /// </remarks>
+    public async Task SetCollectionReservedAsync(Guid orgId, Guid collectionId, bool reserved, IReadOnlyCollection<Guid>? unseal = null)
     {
         await _gate.WaitAsync();
-        try { await SetCollectionReservedCoreAsync(orgId, collectionId, reserved); }
+        try { await SetCollectionReservedCoreAsync(orgId, collectionId, reserved, unseal); }
         finally { _gate.Release(); }
     }
 
-    private async Task SetCollectionReservedCoreAsync(Guid orgId, Guid collectionId, bool reserved)
+    /// <summary>
+    /// The items that would leave the reserved key if <paramref name="collectionId"/> were made ordinary: sealed with it,
+    /// listed in that collection, in no other reserved one. Shown to the person before, by title: the server alone says
+    /// what a collection holds, and could list there an item that belongs elsewhere.
+    /// </summary>
+    public IReadOnlyList<(Guid Id, string Title)> ItemsLeavingReserved(Guid orgId, Guid collectionId)
+    {
+        if (!Account.Orgs.TryGetValue(orgId, out var org) || org.ReservedKey is not { } rk) return [];
+        return _items.Where(kv => kv.Value is { Deleted: false, Edit: true } i && i.OrgId == orgId && Known(i.Type) && i.Collections.Contains(collectionId)
+                                  && (SameKey(i.OwnerKey, rk) || _sealedReserved.ContainsKey(i.Id))
+                                  && !i.Collections.Any(c => c != collectionId && IsReservedCollection(c)))
+            .Select(kv => (kv.Value.Id, Title: Database.FindEntry(kv.Key)?.Title ?? "?"))
+            .OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    private async Task SetCollectionReservedCoreAsync(Guid orgId, Guid collectionId, bool reserved, IReadOnlyCollection<Guid>? unseal)
     {
         var org = Account.Orgs[orgId];
         if (reserved && org.ReservedKey is null)
@@ -1454,13 +1522,16 @@ public sealed class ServerVault : IVaultStore
             // Made reserved here: remembered as reserved at once, also if the server says otherwise from now on.
             _unreservedHere.Remove(collectionId);
             Account.ReservedHere.Add(collectionId);
+            Account.NoteMadeHere();
             await LoadCoreAsync();
         }
         else
         {
             // What the collection holds and which collections are reserved, as known here before the change: after it the
             // server could list in this collection items that are only in another reserved one, to have them unsealed.
-            var itemsBefore = _items.Values.Where(i => i.OrgId == orgId && i.Collections.Contains(collectionId)).Select(i => i.Id).ToHashSet();
+            // Only the items the person saw listed (or would see now): nothing the server adds there from now on.
+            var shown = (unseal ?? ItemsLeavingReserved(orgId, collectionId).Select(i => i.Id).ToList()).ToHashSet();
+            var itemsBefore = _items.Values.Where(i => i.OrgId == orgId && i.Collections.Contains(collectionId) && shown.Contains(i.Id)).Select(i => i.Id).ToHashSet();
             var reservedBefore = _groups.Values.Where(g => g is { Kind: GroupKind.Collection, Virtual: false, Reserved: true } && g.Id != collectionId)
                 .Select(g => g.Id).ToHashSet();
             await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = false });
@@ -1614,6 +1685,10 @@ public sealed class ServerVault : IVaultStore
         if (!_items.TryGetValue(e.Uuid, out var old) || !old.Partial) return;
         var r = await Account.Api.GetAsync($"api/pk/ciphers/{old.Id}") ?? throw new ServerRefusedException("Empty answer", System.Net.HttpStatusCode.NotFound);
         var info = Open(r) ?? throw new ServerRefusedException("The item cannot be opened.", System.Net.HttpStatusCode.BadRequest);
+        // The same item, in the same organization, sealed with the same key as in the list: a reserved item stays reserved
+        // (another copy, opening with the organization key, would be sealed again with it at the next change).
+        if (info.Id != old.Id || info.OrgId != old.OrgId || !SameKey(info.OwnerKey, old.OwnerKey))
+            throw new ServerRefusedException("The server answered with another item, or one sealed with another key: it was not opened.", System.Net.HttpStatusCode.BadRequest);
         info.Partial = false;
         info.Shown = old.Shown;
         // The secrets go into the entry already shown, without a new version.

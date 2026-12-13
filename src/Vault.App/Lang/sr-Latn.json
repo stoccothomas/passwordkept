@@ -545,5 +545,9 @@
   "Server_ReservedKeyMade": "Passwordkept je napravio ključ rezervisanih kolekcija za {0}, jer server kaže da ga niko nije imao. Ako su rezervisane kolekcije već postojale, odmah javi administratoru: mogle bi biti podeljene između dva ključa, ili je server možda lažan ili izmenjen.",
   "Company_OrgFingerprint": "Otisak ključa organizacije: {0}. Isti je za sve u organizaciji.",
   "Recovery_PinnedIdentity": "Na ovom računaru ključevi ove osobe su provereni za adresu {0}: privremena lozinka važi za tu adresu. Nastavi samo ako je to prava osoba.",
-  "Offline_CannotPutAside": "Kopija sa ovog računara sa neposlatim izmenama ne može da se skloni ({0}). Zatvori programe koji je možda koriste, na primer bekap ili antivirus, i pokušaj ponovo."
+  "Offline_CannotPutAside": "Kopija sa ovog računara sa neposlatim izmenama ne može da se skloni ({0}). Zatvori programe koji je možda koriste, na primer bekap ili antivirus, i pokušaj ponovo.",
+  "Server_RecoveryKeyChanged": "Ključ za oporavak naloga za {0} nije onaj viđen do sada na ovom računaru. Passwordkept ne otvara arhivu: server je možda lažan ili izmenjen, a ko ima taj ključ mogao bi da otvori naloge upisane u oporavak. Odmah javi administratoru.",
+  "Company_UnreserveItems": "Ove stavke će napustiti rezervisani ključ i biće zapečaćene ključem organizacije, koji čitaju i Bitwarden aplikacije:\n{0}\n\nKoje stavke su u kolekciji kaže server: nastavi samo ako su to zaista stavke ove kolekcije. Sve ostale stavke ostaju rezervisane.",
+  "Company_UnreserveNoItems": "Nijedna stavka neće napustiti rezervisani ključ.",
+  "Company_UnreserveMore": "…i još {0}"
 }

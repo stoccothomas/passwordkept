@@ -96,7 +96,6 @@ public sealed class Round4TrustTests : IDisposable
         await admin.ConfirmAsync(o, target);   // the question did not name the role
         Assert.EndsWith("||marco@esempio.it", Assert.Single(store.Values));
         lieHas = false;
-        Assert.Equal(0, await admin.CompleteRecoveryKeysAsync(o));
         Assert.DoesNotContain(seen, s => s.Item1.EndsWith("/recovery/keys", StringComparison.Ordinal));
         // A hand-over whose question does not name the role does not hand the recovery key either.
         target = (await admin.MembersAsync(o)).Single(x => x.Email == "marco@esempio.it");
@@ -111,7 +110,7 @@ public sealed class Round4TrustTests : IDisposable
     }
 
     [Fact]
-    public async Task A_role_pinned_by_an_earlier_version_is_not_taken_and_the_email_is_added()
+    public async Task A_role_pinned_by_an_earlier_version_is_not_taken_and_no_email_is_taken_from_the_server()
     {
         var owner = await Account("titolare@esempio.it");
         await new ServerAdmin(owner).CreateOrganizationAsync("Azienda", "Condivise");
@@ -125,11 +124,12 @@ public sealed class Round4TrustTests : IDisposable
         var id = store.Keys.Single();
         Assert.EndsWith("|1|anna@esempio.it", store[id]);
         // The pin as the earlier version wrote it: fingerprint and role (told by the server, maybe never shown).
-        store[id] = store[id].Split('|')[0] + "|1";
+        var legacy = store[id] = store[id].Split('|')[0] + "|1";
         await admin.SetRecoveryPolicyAsync(org, 1);
         var m = (await admin.MembersAsync(await Reload(owner))).Single(x => x.Email == "anna@esempio.it");
         Assert.True(admin.Trusts(org, m));
-        Assert.Equal(store[id].Split('|')[0] + "||anna@esempio.it", store[id]);   // e-mail added, role dropped
+        Assert.Equal(legacy, store[id]);                                           // no e-mail taken from the server
+        Assert.Null(admin.PinnedEmail(org, m));
         Assert.True(admin.AwaitsCheck(await Reload(owner), m));                    // the recovery key waits for a hand-over naming the role
     }
 

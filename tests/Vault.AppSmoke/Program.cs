@@ -780,7 +780,9 @@ else
         Check(co.Collections.First(c => c.Name == "Prova tipo").Reserved, "confirmed: the collection is reserved now: " + co.Message);
         co.Collections.First(c => c.Name == "Prova tipo").ChangeTypeCommand.Execute(null);
         WaitFor(() => sm.ConfirmDialogOpen, 1500);
-        Check(sm.ConfirmText == Loc.Instance.Format("Company_ConfirmUnreserve", "Prova tipo"), "making it normal again says what changes: " + sm.ConfirmText);
+        // With the items that would leave the reserved key (none in this collection).
+        Check(sm.ConfirmText == Loc.Instance.Format("Company_ConfirmUnreserve", "Prova tipo") + "\n\n" + Loc.Instance["Company_UnreserveNoItems"],
+            "making it normal again says what changes and which items leave the reserved key: " + sm.ConfirmText);
         sm.ConfirmYesCommand.Execute(null);
         WaitFor(() => !co.Busy && co.Collections.FirstOrDefault(c => c.Name == "Prova tipo")?.Reserved == false, 3000);
         Check(!co.Collections.First(c => c.Name == "Prova tipo").Reserved, "and normal again");
@@ -1218,7 +1220,11 @@ else
             var ordinary = km?.Server?.Account.Orgs.Values.Single().CollectionsReserved.First(c => !c.Value).Key ?? Guid.Empty;
             shell.Lock();
             var pinNow = shell.Settings.OrgKeyPins[pinId];
-            shell.Settings.OrgKeyPins[pinId] = pinNow.Split('|').Length > 2 ? pinNow + "," + ordinary : pinNow + "|" + ordinary;
+            // "key|reserved|collections|recovery key": the ordinary collection added to the collections.
+            var pinParts = pinNow.Split('|').ToList();
+            while (pinParts.Count < 3) pinParts.Add("");
+            pinParts[2] = pinParts[2].Length > 0 ? pinParts[2] + "," + ordinary : ordinary.ToString();
+            shell.Settings.OrgKeyPins[pinId] = string.Join("|", pinParts);
             var sk2 = (UnlockViewModel)shell.CurrentPage;
             sk2.ServerEmail = "marco@esempio.it"; sk2.Password = fresh;
             sk2.UnlockCommand.Execute(null);

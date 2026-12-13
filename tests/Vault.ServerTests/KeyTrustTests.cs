@@ -232,7 +232,6 @@ public sealed class KeyTrustTests : IDisposable
         var admin = new ServerAdmin(owner, pins);
         var m = (await admin.MembersAsync(ownerOrg)).Single(x => x.Email == "admin@esempio.it");
         Assert.True(admin.AwaitsCheck(ownerOrg, m));
-        Assert.Equal(0, await admin.CompleteRecoveryKeysAsync(ownerOrg));
         // Checked with the person: handed over, and pinned for the next time.
         await admin.HandOverKeysAsync(ownerOrg, m, roleShown: true);
         Assert.NotNull(_server.Db(db => db.OrgUsers.Single(o => o.Email == "admin@esempio.it").RecoveryKey));
