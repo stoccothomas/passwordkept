@@ -74,9 +74,17 @@ public static partial class Organizations
             }
             c.User.AccountRevisionDate = DateTime.UtcNow;
             // A chosen id taken meanwhile (by another server process, or a collection made at the same moment): refused,
-            // never a failure of the server.
+            // never a failure of the server. Said so only when that is what happened (an id chosen by the client, now
+            // taken): any other row found there already is a change made meanwhile, asked again (as for a collection).
             try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException e) when (IsDuplicateKey(e)) { return Json.Error("This id is taken.", 409); }
+            catch (DbUpdateException e) when (IsDuplicateKey(e))
+            {
+                db.ChangeTracker.Clear();
+                var chosen = firstTag is not null && chosenFirst != Guid.Empty;
+                return chosen && (await IdTaken(db, org.Id) || await IdTaken(db, chosenFirst))
+                    ? Json.Error("This id is taken.", 409)
+                    : Json.Error("The organization was changed meanwhile: try again.", 409);
+            }
             return Results.Json(new { id = org.Id, name = org.Name, collectionId = first?.Id, @object = "organization" }, Json.Options);
         }
 

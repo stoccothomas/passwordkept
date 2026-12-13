@@ -172,10 +172,10 @@ public sealed class ServerVault : IVaultStore
     }
 
     /// <summary>The keys checked (<see cref="KeyCheck"/>): it replaces what is remembered of the collections, so the kinds are made again.</summary>
+    /// <remarks>Only ever called while reading (<see cref="LoadCoreAsync"/>), which makes the kinds again when it ends.</remarks>
     private void CheckKeys()
     {
-        try { if (KeyCheck?.Invoke(Account) is { } problem) throw new KeysChangedException(problem); }
-        finally { KindsChanged(); }
+        if (KeyCheck?.Invoke(Account) is { } problem) throw new KeysChangedException(problem);
     }
 
     /// <summary>Whether something changed on the server since the last download.</summary>
@@ -205,7 +205,9 @@ public sealed class ServerVault : IVaultStore
                 Id: Guid.TryParse(c["id"]?.ToString(), out var i) ? i : Guid.Empty, Reserved: (bool?)c["reserved"] ?? false,
                 Tag: c["kindTag"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null, Name: c["name"]))
             .Where(c => c.Id != Guid.Empty && !twice.Contains(c.Id)).ToList();
-        var holdReserved = HoldReservedItems(sync, collections.Where(c => c.Reserved).Select(c => c.Id).ToHashSet());
+        // Also in the collections the server says reserved: its saying so alone is no reason to tag one by itself (see
+        // OrgKeyPins.Classify), a reserved item listed there is.
+        var holdReserved = HoldReservedItems(sync);
         foreach (var org in Account.Orgs.Values)
         {
             var mine = new Dictionary<Guid, bool>();
@@ -259,21 +261,23 @@ public sealed class ServerVault : IVaultStore
         var orgs = Account.Orgs.Keys.ToHashSet();
         var clash = folders.Where(f => collections.Contains(f) || orgs.Contains(f)).ToHashSet();
         clash.UnionWith(collections.Where(orgs.Contains));
+        // Listed under one organization while another one remembers it on this computer (see OrgKeyPins): left out too.
+        foreach (var o in Account.Orgs.Values) clash.UnionWith(o.KindMoved);
         return clash;
     }
 
     /// <summary>
     /// The collections that list at least one item opening with the reserved key of its organization (only an item of a
-    /// reserved collection is ever sealed with it). Items whose collections are all reserved already are not opened.
+    /// reserved collection is ever sealed with it). Items whose collections are all found already are not opened.
     /// </summary>
-    private HashSet<Guid> HoldReservedItems(JsonObject sync, IReadOnlySet<Guid> reservedAlready)
+    private HashSet<Guid> HoldReservedItems(JsonObject sync)
     {
         HashSet<Guid> found = [];
         foreach (var c in (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>())
         {
             if (IdOf(c["organizationId"]) is not { } orgId || !Account.Orgs.TryGetValue(orgId, out var org) || org.ReservedKey is not { } rk) continue;
             var cols = (c["collectionIds"] as JsonArray ?? []).Select(x => IdOf(x)).OfType<Guid>().ToList();
-            if (cols.All(x => reservedAlready.Contains(x) || found.Contains(x))) continue;
+            if (cols.All(found.Contains)) continue;
             if (!OpensWith(c, rk)) continue;
             found.UnionWith(cols);
         }
@@ -332,15 +336,55 @@ public sealed class ServerVault : IVaultStore
             .Where(w => w.Tags.Length > 0).ToList();
         if (work.Count == 0) return;
         var api = Account.Api;
+        // Where what was tagged is written down: the thread of the interface, when there is one (the pins are the
+        // program's settings).
+        var context = SynchronizationContext.Current;
         _retagging = Task.Run(async () =>
         {
             foreach (var (org, tags) in work)
             {
-                try { await api.PostAsync($"api/pk/organizations/{org}/collection-kinds", new { tags }); }
+                try
+                {
+                    var answer = await api.PostAsync($"api/pk/organizations/{org}/collection-kinds", new { tags });
+                    // Only the ones the server says it tagged now: a decision made here like any other, remembered at once.
+                    var done = (answer?["ids"] as JsonArray ?? []).Select(x => IdOf(x)).OfType<Guid>().ToHashSet();
+                    var made = tags.Where(t => done.Contains(t.id) && CollectionKind.Seq(t.kindTag) is not null)
+                        .Select(t => (t.id, Tag: new CollectionKind.Tag(true, CollectionKind.Seq(t.kindTag)!.Value))).ToList();
+                    if (made.Count > 0) await NoteRetaggedAsync(org, made, context);
+                }
                 catch (ServerRefusedException) { _retagRefused[org] = 0; }
                 catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException or ServerSaveException) { }
             }
         });
+    }
+
+    /// <summary>
+    /// The collections of <paramref name="org"/> tagged reserved in the background: noted as decisions made here and
+    /// remembered at once (see ServerAccount.NoteMadeHere). On the thread of <paramref name="context"/> when there is one
+    /// (the interface: a reading there never stops between what it notes and what it forgets, and a save there may wait for
+    /// the server without giving the thread back, so nothing here waits for it); else one operation on the server at a time.
+    /// </summary>
+    private async Task NoteRetaggedAsync(Guid org, IReadOnlyList<(Guid Id, CollectionKind.Tag Tag)> made, SynchronizationContext? context)
+    {
+        void Note()
+        {
+            foreach (var (id, tag) in made) Account.NoteDecisionHere(org, id, tag);
+            Account.NoteMadeHere();
+        }
+        if (context is not null)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            context.Post(_ =>
+            {
+                try { Note(); done.SetResult(); }
+                catch (Exception e) { done.SetException(e); }
+            }, null);
+            await done.Task;
+            return;
+        }
+        await _gate.WaitAsync();
+        try { Note(); }
+        finally { _gate.Release(); }
     }
 
     private Task _retagging = Task.CompletedTask;
@@ -1256,7 +1300,7 @@ public sealed class ServerVault : IVaultStore
             if (orgId is null)
             {
                 var path = PathOf(g, db.Root);
-                if (known is { Virtual: false, Kind: GroupKind.Folder } && known.Path != path)
+                if (known is { Virtual: false, Kind: GroupKind.Folder } && NormalPath(known.Path) != path)
                     await Try(async () =>
                     {
                         await Account.Api.PutAsync($"api/folders/{known.Id}", new { name = BwCrypto.Encrypt(path, Account.UserKey) });
@@ -1274,7 +1318,7 @@ public sealed class ServerVault : IVaultStore
             {
                 var org = Account.Orgs[orgId.Value];
                 var path = PathOf(g, OrgGroupOf(g, _groups)!.Value.Group);
-                if (known is { Virtual: false, Kind: GroupKind.Collection } && known.Path != path)
+                if (known is { Virtual: false, Kind: GroupKind.Collection } && NormalPath(known.Path) != path)
                 {
                     // The tag holds the name: renamed by someone who cannot tag it again, it would turn reserved (waiting
                     // for a confirmation) for every member holding the reserved key. Not sent (see CanRenameGroup).
@@ -1295,8 +1339,7 @@ public sealed class ServerVault : IVaultStore
                             _groups[g.Uuid] = known with { Path = path };
                             if (CollectionKind.Read(org.ReservedKey!, org.Id, known.Id, path, tag) is { } made)
                             {
-                                Account.Here(org.Id, known.Id);
-                                Account.KindTagsHere[known.Id] = made;
+                                Account.NoteDecisionHere(org.Id, known.Id, made);
                                 Account.NoteMadeHere();
                             }
                         });
@@ -1341,9 +1384,7 @@ public sealed class ServerVault : IVaultStore
                 {
                     await Account.Api.DeleteAsync($"api/organizations/{gi.OrgId}/collections/{gi.Id}");
                     // Deleted here: no longer remembered as reserved (its absence is no sign of a collection hidden).
-                    Account.Here(gi.OrgId, gi.Id);
-                    Account.DeletedHere.Add(gi.Id);
-                    Account.ReservedHere.Remove(gi.Id);
+                    Account.NoteDeletedHere(gi.OrgId, gi.Id);
                     Account.NoteMadeHere();
                 }
                 _groups.TryRemove(uuid, out _);
@@ -1819,9 +1860,7 @@ public sealed class ServerVault : IVaultStore
             await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = true, kindTag = tag });
             // Made reserved here: remembered as reserved at once, also if the server says otherwise from now on.
             _unreservedHere.Remove(collectionId);
-            Account.Here(orgId, collectionId);
-            Account.ReservedHere.Add(collectionId);
-            if (CollectionKind.Seq(tag) is { } made) Account.KindTagsHere[collectionId] = new CollectionKind.Tag(true, made);
+            Account.NoteReservedHere(orgId, collectionId, CollectionKind.Seq(tag) is { } made ? new CollectionKind.Tag(true, made) : null);
             Account.NoteMadeHere();
             await LoadCoreAsync();
         }
@@ -1845,9 +1884,7 @@ public sealed class ServerVault : IVaultStore
             // Made ordinary here: the next check of the keys does not take it for a change made by the server, and takes
             // this decision as the highest.
             _unreservedHere.Add(collectionId);
-            Account.Here(orgId, collectionId);
-            Account.ReservedHere.Remove(collectionId);
-            Account.KindTagsHere[collectionId] = new CollectionKind.Tag(false, CollectionKind.Seq(ordinaryTag)!.Value);
+            Account.NoteOrdinaryHere(orgId, collectionId, new CollectionKind.Tag(false, CollectionKind.Seq(ordinaryTag)!.Value));
             // Remembered at once: also if the reading after it fails, or the archive is locked before the next one.
             Account.NoteMadeHere();
             await LoadCoreAsync();
@@ -1892,9 +1929,7 @@ public sealed class ServerVault : IVaultStore
             foreach (var t in tags.Where(t => done.Contains(t.id)))
             {
                 _unreservedHere.Add(t.id);
-                Account.Here(orgId, t.id);
-                Account.ReservedHere.Remove(t.id);
-                Account.KindTagsHere[t.id] = new CollectionKind.Tag(false, CollectionKind.Seq(t.kindTag)!.Value);
+                Account.NoteOrdinaryHere(orgId, t.id, new CollectionKind.Tag(false, CollectionKind.Seq(t.kindTag)!.Value));
             }
             // Remembered at once: also if the reading after it fails, or the archive is locked before the next one.
             if (done.Count > 0) Account.NoteMadeHere();
@@ -2153,7 +2188,7 @@ public sealed class ServerVault : IVaultStore
     private static VaultGroup RealGroup(VaultGroup root, string path, Guid id, IDictionary<string, GroupInfo> groups, Func<string, GroupInfo> virtualInfo)
     {
         var g = root;
-        var parts = path.Split('/', StringSplitOptions.TrimEntries).Select(p => p.Length > 0 ? p : "?").ToArray();
+        var parts = NormalPath(path).Split('/');
         for (var i = 0; i < parts.Length - 1; i++)
         {
             var next = g.Groups.FirstOrDefault(x => x.Name == parts[i]);
@@ -2171,6 +2206,14 @@ public sealed class ServerVault : IVaultStore
         SetUuid(last.Element, id);
         return last;
     }
+
+    /// <summary>
+    /// A path as the groups show it: each part trimmed, empty parts left out ("A//B/", " A " are "A/B", "A"). Nothing is
+    /// made up for them; a name made of nothing else is the empty one. A folder or collection whose name only differs so is
+    /// never renamed by itself.
+    /// </summary>
+    internal static string NormalPath(string path) =>
+        string.Join("/", path.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
 
     private static string PathOf(VaultGroup g, VaultGroup root)
     {

@@ -312,26 +312,28 @@ public sealed class Round7TrustTests : IDisposable
         // A new one in Varie gets the reserved key.
         Assert.Null(AddAndReadWithOrgKey(mv, "Varie", "Nuovo di Marco", org));
         // Never remembered as reserved for that: only for lack of a tag.
-        Assert.DoesNotContain(varie.ToString(), store.Values.Single().Split('|')[2]);
+        Assert.DoesNotContain(varie.ToString(), store.Values.Single().Split('|') is { Length: > 2 } parts ? parts[2] : "");
 
-        // The owner, on a computer without pins: Banche (the server says reserved) is tagged reserved by itself, nothing
-        // is ever tagged ordinary by itself.
+        // The owner, on a computer without pins: Banche (only the server says reserved: empty, nothing remembered here) is
+        // not tagged by itself (round 12), it waits for an administrator like Clienti; nothing is ever tagged ordinary by itself.
         var ownerPins = new OrgKeyPins(new Dictionary<string, string>());
         var ownerVault = new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(ownerPins) };
         await ownerVault.LoadAsync();
         await ownerVault.Retagging;
         var tags = _server.Db(db => db.Collections.ToDictionary(c => c.Id, c => c.KindTag));
-        Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, banche, "Banche", tags[banche])!.Value.Reserved);
+        Assert.Null(CollectionKind.Read(org.ReservedKey!, org.Id, banche, "Banche", tags[banche]));
         // Varie lists Marco's new item, sealed with the reserved key: that says reserved (round 9), tagged so by itself.
         Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, varie, "Varie", tags[varie])!.Value.Reserved);
         var clienti = tags.Keys.Single(k => k != banche && k != varie);
         Assert.Null(CollectionKind.Read(org.ReservedKey!, org.Id, clienti, "Clienti", tags[clienti]));
-        // The Company page lists Clienti to confirm, by name.
+        // The Company page lists Banche and Clienti to confirm, by name; the owner decides Banche reserved.
         var ownerOrg = ownerVault.Account.Orgs[org.Id];
         var shown = await new ServerAdmin(ownerVault.Account).CollectionsAsync(ownerOrg);
-        Assert.Equal(["Clienti"], shown.Where(c => c.ToConfirm).Select(c => c.Name).Order().ToArray());
-        Assert.False(shown.Single(c => c.Id == banche).ToConfirm);
+        Assert.Equal(["Banche", "Clienti"], shown.Where(c => c.ToConfirm).Select(c => c.Name).Order().ToArray());
+        Assert.True(shown.Single(c => c.Id == banche).Reserved);
         Assert.True(shown.Single(c => c.Id == varie).Reserved);
+        await ownerVault.SetCollectionReservedAsync(org.Id, banche, true);
+        Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, banche, "Banche", _server.Db(db => db.Collections.Single(c => c.Id == banche).KindTag))!.Value.Reserved);
 
         // The owner makes Varie ordinary: tagged ordinary, and Marco's new item there leaves the reserved key.
         Assert.Equal(0, await ownerVault.ConfirmOrdinaryAsync(org.Id, [varie]));
