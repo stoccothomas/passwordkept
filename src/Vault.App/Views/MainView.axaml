@@ -887,6 +887,7 @@
             <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" IsVisible="{Binding Busy}"/>
             <TextBlock Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding MyFingerprint}" IsVisible="{Binding MyFingerprint, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding OrgFingerprintText}" IsVisible="{Binding OrgFingerprintText, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
 
             <StackPanel Spacing="18" IsVisible="{Binding ShowPage}">
             <!-- No organization yet: the first user makes it -->

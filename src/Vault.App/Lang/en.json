@@ -537,5 +537,12 @@
   "Company_RecoveryKeyNote": "The account recovery key goes too: it opens the accounts of the people enrolled in recovery. The server gives {0} the role {1}: go on only if that is right.",
   "Recovery_NeverChecked": "The fingerprint of this person was never checked on this computer, so Passwordkept cannot verify that the key to recover is theirs. The recovery must be done from the computer where this person was confirmed.",
   "Recovery_KeysDiffer": "The key the server gives for this person does not open the keys checked with the fingerprint: nothing was recovered. The server may be fake or tampered with. Tell whoever runs the server now.",
-  "Company_RoleNote": "The server says {0} is {1}: go on only if that is right."
+  "Company_RoleNote": "The server says {0} is {1}: go on only if that is right.",
+  "Server_OrgFingerprintNow": "Fingerprint of the organization key the server gives now: {0}. Your administrator sees it in the Company page. Use the new keys only if it is the same.",
+  "Server_ReservedKeyChanged": "The key of the reserved collections of {0} is not the one seen so far on this computer, or the server no longer gives it. Passwordkept does not open the archive: the server may be fake or tampered with. Tell your administrator now.",
+  "Server_ReservedAcceptAsk": "Go on only if your administrator told you they made that collection ordinary. Items already protected with the key of the reserved collections stay protected. If nobody knows about it, the server may be fake: do not continue.",
+  "Server_ReservedAccept": "I checked with the administrator: the collection is ordinary now",
+  "Server_ReservedKeyMade": "Passwordkept made the key of the reserved collections of {0}, because the server says nobody had one. If reserved collections existed already, tell your administrator now: they could end up split between two keys, or the server may be fake or tampered with.",
+  "Company_OrgFingerprint": "Fingerprint of the organization key: {0}. It is the same for everyone in the organization.",
+  "Recovery_PinnedIdentity": "On this computer the keys of this person were checked for the address {0}: the temporary password is for that address. Go on only if it is the right person."
 }

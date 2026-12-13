@@ -1196,6 +1196,43 @@ else
         RunTask(() => ClientUpdates(true));
         shell.Lock();
 
+        // Keys refused at the sign-in: a new organization key is offered with its fingerprint to compare with the
+        // Company page; a reserved collection made ordinary elsewhere is acknowledged alone, the keys stay remembered.
+        {
+            var pinPrefix = Vault.Core.Server.OrgKeyPins.Prefix(url, "marco@esempio.it");
+            var pinId = shell.Settings.OrgKeyPins.Keys.Single(k => k.StartsWith(pinPrefix, StringComparison.Ordinal));
+            var realParts = shell.Settings.OrgKeyPins[pinId].Split('|');
+            shell.Settings.OrgKeyPins[pinId] = "0000|" + realParts[1];
+            var sk1 = (UnlockViewModel)shell.CurrentPage;
+            sk1.ServerEmail = "marco@esempio.it"; sk1.Password = fresh;
+            sk1.UnlockCommand.Execute(null);
+            WaitFor(() => shell.CurrentPage is MainViewModel || (!sk1.IsBusy && sk1.Error is not null), 3000);
+            Check(shell.CurrentPage == sk1 && sk1.KeysRefused && sk1.KeysAcceptLabel == Loc.Instance["Server_KeysAccept"]
+                  && System.Text.RegularExpressions.Regex.IsMatch(sk1.Error ?? "", "[0-9A-F]{4}(-[0-9A-F]{4}){5}"),
+                "a changed organization key: refused, its fingerprint shown to compare: " + sk1.Error);
+            sk1.AcceptNewKeysCommand.Execute(null);
+            WaitFor(() => shell.CurrentPage is MainViewModel || (!sk1.IsBusy && sk1.Error is not null), 3000);
+            var km = shell.CurrentPage as MainViewModel;
+            Check(km is not null && shell.Settings.OrgKeyPins[pinId].Split('|')[0] == realParts[0], "accepted: signed in, the organization key pinned again");
+            var fpText = km?.Server is { } ks ? ks.Account.Orgs.Values.Single().KeyFingerprint : null;
+            var ordinary = km?.Server?.Account.Orgs.Values.Single().CollectionsReserved.First(c => !c.Value).Key ?? Guid.Empty;
+            shell.Lock();
+            var pinNow = shell.Settings.OrgKeyPins[pinId];
+            shell.Settings.OrgKeyPins[pinId] = pinNow.Split('|').Length > 2 ? pinNow + "," + ordinary : pinNow + "|" + ordinary;
+            var sk2 = (UnlockViewModel)shell.CurrentPage;
+            sk2.ServerEmail = "marco@esempio.it"; sk2.Password = fresh;
+            sk2.UnlockCommand.Execute(null);
+            WaitFor(() => shell.CurrentPage is MainViewModel || (!sk2.IsBusy && sk2.Error is not null), 3000);
+            Check(fpText is not null && realParts[1].Length > 0 && shell.CurrentPage == sk2 && sk2.KeysRefused
+                  && sk2.KeysAcceptLabel == Loc.Instance["Server_ReservedAccept"] && sk2.KeysAcceptAsk == Loc.Instance["Server_ReservedAcceptAsk"],
+                "a reserved collection turned ordinary: its own question and button: " + sk2.Error);
+            sk2.AcceptNewKeysCommand.Execute(null);
+            WaitFor(() => shell.CurrentPage is MainViewModel || (!sk2.IsBusy && sk2.Error is not null), 3000);
+            Check(shell.CurrentPage is MainViewModel && shell.Settings.OrgKeyPins[pinId] == pinNow,
+                "acknowledged: only that collection forgotten, the keys still pinned: " + shell.Settings.OrgKeyPins[pinId]);
+            shell.Lock();
+        }
+
         // Without the server: the administrator allows Marco the copy on his computer; with the server down he works
         // on it, and what he changed reaches the server when it is back.
         async Task<string> AllowOffline(string email)

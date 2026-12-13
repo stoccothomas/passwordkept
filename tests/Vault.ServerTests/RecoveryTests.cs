@@ -51,7 +51,8 @@ public sealed class RecoveryTests : IDisposable
         {
             await admin.InviteAsync(org, [email], type, cols.Select(c => new CollectionAccess(c.Id, false, false)));
             result[email] = await Account(email);
-            await admin.ConfirmAsync(org, (await admin.MembersAsync(org)).Single(x => x.Email == email));
+            // As the program asks: the question names the role of owners and administrators.
+            await admin.ConfirmAsync(org, (await admin.MembersAsync(org)).Single(x => x.Email == email), roleShown: type is 0 or 1);
         }
         return (owner, org, result);
     }

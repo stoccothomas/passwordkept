@@ -52,6 +52,13 @@ public sealed class OrgInfo
     /// server (see ServerVault.KeyCheck).
     /// </summary>
     public IReadOnlySet<Guid> UnreservedHere { get; set; } = new HashSet<Guid>();
+    /// <summary>
+    /// Collections this user made reserved from this computer since the keys were last checked: remembered as reserved at
+    /// once, whatever the server says of them afterwards (see ServerVault.KeyCheck).
+    /// </summary>
+    public IReadOnlySet<Guid> ReservedHere { get; set; } = new HashSet<Guid>();
+    /// <summary>The fingerprint of the organization key, read to each other by members and administrators (see <see cref="ServerAccount.OrgFingerprint"/>).</summary>
+    public string? KeyFingerprint => Key is { } k ? ServerAccount.OrgFingerprint(k) : null;
 }
 
 /// <summary>
@@ -427,6 +434,36 @@ public sealed class ServerAccount : IDisposable
         var made = MadeNewKeys;
         MadeNewKeys = false;
         return made;
+    }
+
+    /// <summary>
+    /// Collections made reserved from this computer since the keys were last checked (see <see cref="OrgInfo.ReservedHere"/>).
+    /// </summary>
+    internal HashSet<Guid> ReservedHere { get; } = [];
+
+    private readonly List<string> _madeReservedKeys = [];
+
+    /// <summary>
+    /// Passwordkept made the reserved key of an organization at this sign-in (the server said nobody had one): the names
+    /// of those organizations, given once. If someone did have one, the reserved collections are now split in two.
+    /// </summary>
+    public IReadOnlyList<string> TakeReservedKeyNotice()
+    {
+        var names = _madeReservedKeys.ToList();
+        _madeReservedKeys.Clear();
+        return names;
+    }
+
+    internal void MadeReservedKey(OrgInfo org) => _madeReservedKeys.Add(org.Name);
+
+    /// <summary>
+    /// The fingerprint of an organization key as people read it to each other (six groups of four characters): a member
+    /// refused because the key changed compares it with the one an administrator sees in the Company page.
+    /// </summary>
+    public static string OrgFingerprint(SymmetricKey key)
+    {
+        var h = Convert.ToHexString(SHA256.HashData([.. "passwordkept organization key v1"u8, .. key.Bytes]))[..24];
+        return string.Join("-", Enumerable.Range(0, 6).Select(i => h.Substring(i * 4, 4)));
     }
 
     private static bool SameKey(string base64, byte[] key)

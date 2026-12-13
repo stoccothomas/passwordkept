@@ -128,6 +128,7 @@ public sealed class ServerVault : IVaultStore
         NoteCollections(sync);
         if (KeyCheck?.Invoke(Account) is { } problem) throw new KeysChangedException(problem);
         _unreservedHere.Clear();
+        Account.ReservedHere.Clear();
         await BootstrapReservedKeyAsync(sync);
         _revision = await RevisionAsync();
         _lastSync = sync.ToJsonString();
@@ -166,6 +167,7 @@ public sealed class ServerVault : IVaultStore
             foreach (var c in collections.Where(c => c.Org == org.Id)) mine[c.Id] = c.Reserved;
             org.CollectionsReserved = mine;
             org.UnreservedHere = _unreservedHere.ToHashSet();
+            org.ReservedHere = Account.ReservedHere.ToHashSet();
         }
     }
 
@@ -192,6 +194,8 @@ public sealed class ServerVault : IVaultStore
             await Account.Api.PutAsync($"api/pk/organizations/{org.Id}/users/{org.MemberId}/pq-key",
                 new { pqKey = ServerAccount.SealOrgKeys(org, Account.PqPublicKey!) });
             org.HasPqKeys = true;
+            // Said once to the person: if someone did hold a reserved key, the reserved collections are now split.
+            Account.MadeReservedKey(org);
         }
     }
 
@@ -300,12 +304,16 @@ public sealed class ServerVault : IVaultStore
     /// <summary>Opens one item of the server: which key seals it, every sealed value in clear.</summary>
     private ItemInfo? Open(JsonObject c)
     {
+        // An item without an id or a name (altered, or not an item at all) is counted as unreadable, never the end of the reading.
+        if (!Guid.TryParse(c["id"]?.ToString(), out var itemId) || c["name"] is not JsonValue nameNode || !nameNode.TryGetValue<string>(out var sealedName))
+            return null;
         var info = new ItemInfo
         {
-            Id = Guid.Parse(c["id"]!.ToString()),
+            Id = itemId,
             OrgId = Guid.TryParse(c["organizationId"]?.ToString(), out var o) ? o : null,
             FolderId = Guid.TryParse(c["folderId"]?.ToString(), out var f) ? f : null,
-            Collections = (c["collectionIds"]?.AsArray() ?? []).Select(x => Guid.Parse(x!.ToString())).ToList(),
+            Collections = (c["collectionIds"] as JsonArray ?? []).Select(x => Guid.TryParse(x?.ToString(), out var g) ? g : Guid.Empty)
+                .Where(g => g != Guid.Empty).ToList(),
             Favorite = (bool?)c["favorite"] ?? false,
             Deleted = c["deletedDate"] is JsonValue,
             Edit = (bool?)c["edit"] ?? true,
@@ -331,7 +339,7 @@ public sealed class ServerVault : IVaultStore
             {
                 SymmetricKey? itemKey = c["key"]?.ToString() is { Length: > 0 } ik ? new SymmetricKey(BwCrypto.Decrypt(ik, k)) : null;
                 var plainKey = itemKey ?? k;
-                BwCrypto.Decrypt(c["name"]!.ToString(), plainKey);
+                BwCrypto.Decrypt(sealedName, plainKey);
                 info.OwnerKey = k;
                 info.ItemKey = itemKey;
                 info.Plain = (JsonObject)Unseal(Content(c), plainKey, "", info.SealedPaths)!;
@@ -1370,8 +1378,10 @@ public sealed class ServerVault : IVaultStore
             var now = Open(await Account.Api.GetAsync($"api/pk/ciphers/{old.Id}") ?? []);
             if (now is not null) old.Revision = now.Revision;
         }
-        // An item key, if it has one, stays; sealed again when the owner key changes.
-        var itemKey = old.ItemKey;
+        // An item key, if it has one, stays while the owner key stays. With another owner key (into or out of the reserved
+        // key) the item is sealed with the owner key itself: the old item key is known to whoever held the old owner key
+        // (wrapped with it on the server, in the Bitwarden apps), and what is written from now on must not open with it.
+        var itemKey = old.OwnerKey is { } before && CryptographicOperations.FixedTimeEquals(before.Bytes, ownerKey.Bytes) ? old.ItemKey : null;
         var body = BuildContent(e, old, itemKey ?? ownerKey);
         body["organizationId"] = old.OrgId?.ToString();
         body["folderId"] = folder?.ToString();
@@ -1441,15 +1451,24 @@ public sealed class ServerVault : IVaultStore
                     await UpdateAsync(e, full, org.ReservedKey!, full.Content, full.Personal, null);
                 }
             await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = true });
+            // Made reserved here: remembered as reserved at once, also if the server says otherwise from now on.
+            _unreservedHere.Remove(collectionId);
+            Account.ReservedHere.Add(collectionId);
             await LoadCoreAsync();
         }
         else
         {
+            // What the collection holds and which collections are reserved, as known here before the change: after it the
+            // server could list in this collection items that are only in another reserved one, to have them unsealed.
+            var itemsBefore = _items.Values.Where(i => i.OrgId == orgId && i.Collections.Contains(collectionId)).Select(i => i.Id).ToHashSet();
+            var reservedBefore = _groups.Values.Where(g => g is { Kind: GroupKind.Collection, Virtual: false, Reserved: true } && g.Id != collectionId)
+                .Select(g => g.Id).ToHashSet();
             await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = false });
             // Made ordinary here: the next check of the keys does not take it for a change made by the server.
             _unreservedHere.Add(collectionId);
+            Account.ReservedHere.Remove(collectionId);
             await LoadCoreAsync();
-            await RekeyCoreAsync(collectionId);
+            await RekeyCoreAsync(new Unreserved(collectionId, itemsBefore, reservedBefore));
             await LoadCoreAsync();
         }
     }
@@ -1462,8 +1481,17 @@ public sealed class ServerVault : IVaultStore
         finally { _gate.Release(); }
     }
 
-    /// <summary>Items leave the reserved key only when in <paramref name="unreserved"/>, the collection made ordinary here.</summary>
-    private async Task<int> RekeyCoreAsync(Guid? unreserved)
+    /// <summary>
+    /// A collection made ordinary here: the items it held before the change (<paramref name="Items"/>) and the other
+    /// collections reserved then (<paramref name="StillReserved"/>).
+    /// </summary>
+    private sealed record Unreserved(Guid Collection, IReadOnlySet<Guid> Items, IReadOnlySet<Guid> StillReserved);
+
+    /// <summary>
+    /// Items leave the reserved key only when in <paramref name="unreserved"/>, the collection made ordinary here: only
+    /// the items it held before the change, and only when none of their other collections is reserved.
+    /// </summary>
+    private async Task<int> RekeyCoreAsync(Unreserved? unreserved)
     {
         var n = 0;
         foreach (var (uuid, info) in _items.ToList())
@@ -1471,7 +1499,9 @@ public sealed class ServerVault : IVaultStore
             if (info.OrgId is not { } org || !info.Edit || info.Deleted || !Known(info.Type)) continue;
             var reserved = ReservedAll(info.Collections);
             if (reserved && Account.Orgs[org].ReservedKey is null) continue;
-            var want = KeepReserved(org, info, KeyFor(org, reserved), unreserved is { } u && info.Collections.Contains(u));
+            var left = unreserved is { } u && info.Collections.Contains(u.Collection) && u.Items.Contains(info.Id)
+                       && !info.Collections.Any(c => c != u.Collection && (u.StillReserved.Contains(c) || IsReservedCollection(c)));
+            var want = KeepReserved(org, info, KeyFor(org, reserved), left);
             if (ReferenceEquals(info.OwnerKey, want) || Database.FindEntry(uuid) is not { } e) continue;
             await EnsureFullCoreAsync(e);
             var full = _items[uuid];
