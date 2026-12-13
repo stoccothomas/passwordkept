@@ -322,16 +322,20 @@ public sealed class Round7TrustTests : IDisposable
         await ownerVault.Retagging;
         var tags = _server.Db(db => db.Collections.ToDictionary(c => c.Id, c => c.KindTag));
         Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, banche, "Banche", tags[banche])!.Value.Reserved);
-        Assert.All(tags.Where(t => t.Key != banche), t => Assert.Null(CollectionKind.Read(org.ReservedKey!, org.Id, t.Key, "Varie", t.Value)));
-        Assert.All(tags.Where(t => t.Key != banche), t => Assert.Null(CollectionKind.Read(org.ReservedKey!, org.Id, t.Key, "Clienti", t.Value)));
-        // The Company page lists Varie and Clienti to confirm, by name.
+        // Varie lists Marco's new item, sealed with the reserved key: that says reserved (round 9), tagged so by itself.
+        Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, varie, "Varie", tags[varie])!.Value.Reserved);
+        var clienti = tags.Keys.Single(k => k != banche && k != varie);
+        Assert.Null(CollectionKind.Read(org.ReservedKey!, org.Id, clienti, "Clienti", tags[clienti]));
+        // The Company page lists Clienti to confirm, by name.
         var ownerOrg = ownerVault.Account.Orgs[org.Id];
         var shown = await new ServerAdmin(ownerVault.Account).CollectionsAsync(ownerOrg);
-        Assert.Equal(["Clienti", "Varie"], shown.Where(c => c.ToConfirm).Select(c => c.Name).Order().ToArray());
+        Assert.Equal(["Clienti"], shown.Where(c => c.ToConfirm).Select(c => c.Name).Order().ToArray());
         Assert.False(shown.Single(c => c.Id == banche).ToConfirm);
+        Assert.True(shown.Single(c => c.Id == varie).Reserved);
 
-        // The owner confirms Varie: tagged ordinary, and Marco's new item there leaves the reserved key.
-        Assert.Equal(1, await ownerVault.ConfirmOrdinaryAsync(org.Id, [varie]));
+        // The owner makes Varie ordinary: tagged ordinary, and Marco's new item there leaves the reserved key.
+        Assert.Equal(0, await ownerVault.ConfirmOrdinaryAsync(org.Id, [varie]));
+        await ownerVault.SetCollectionReservedAsync(org.Id, varie, false);
         Assert.False(CollectionKind.Read(org.ReservedKey!, org.Id, varie, "Varie", _server.Db(db => db.Collections.Single(c => c.Id == varie).KindTag))!.Value.Reserved);
         var marcoItem = _server.Db(db => db.Ciphers.ToList()).Single(c => c.Id != old && c.OrganizationId == org.Id);
         Assert.Equal("pw-NUOVA-SEGRETA", Try(JsonNode.Parse(marcoItem.Data)!["login"]!["password"]!.ToString(), org.Key!));

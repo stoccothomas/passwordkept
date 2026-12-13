@@ -160,10 +160,12 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         // Our own public key, derived from the private one: the server is never asked for it.
         if (account.BitwardenApps && account.RsaPublicKey is { } pub) rsa = BwCrypto.EncryptRsa(org.Key.Bytes, pub);
         // The first collection is ordinary, tagged so by the holder of the reserved key (see CollectionKind) in the same
-        // request: the ids are chosen here, so that the tag can name them.
+        // request: the ids are chosen here, so that the tag can name them. A server that answers with ids of its own (an
+        // earlier version, or one that lies) gets no tag for them: never a tag for an id this computer did not choose (it
+        // could be the id of a reserved collection). That collection waits for a confirmation on the Company page.
         var orgId = Guid.NewGuid();
         var first = Guid.NewGuid();
-        var made = await Api.PostAsync("api/organizations", new
+        await Api.PostAsync("api/organizations", new
         {
             id = orgId, name = name.Trim(), key = rsa,
             pqKey = ServerAccount.SealOrgKeys(org, account.PqPublicKey ?? throw new InvalidOperationException("No post-quantum key")),
@@ -171,18 +173,6 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             collectionId = first,
             collectionKindTag = CollectionKind.Make(org.ReservedKey, orgId, first, firstCollection.Trim(), reserved: false, seq: 1),
         });
-        // A server that chose other ids (an earlier version): tagged right after. Not tagged (the server not answering), the
-        // collection is made all the same and waits for a confirmation on the Company page.
-        if (Guid.TryParse(made?["id"]?.ToString(), out var madeOrg) && Guid.TryParse(made?["collectionId"]?.ToString(), out var madeFirst)
-            && (madeOrg != orgId || madeFirst != first))
-        {
-            try
-            {
-                await Api.PutAsync($"api/organizations/{madeOrg}/collections/{madeFirst}",
-                    new { kindTag = CollectionKind.Make(org.ReservedKey, madeOrg, madeFirst, firstCollection.Trim(), reserved: false, seq: 1) });
-            }
-            catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException) { }
-        }
     }
 
     public async Task<IReadOnlyList<OrgMember>> MembersAsync(OrgInfo org)
@@ -514,8 +504,10 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
     /// <summary>
     /// Makes a collection, tagged with its kind by the holder of the reserved key (see CollectionKind) in the same request:
     /// its id is chosen here, so that the tag can name it. Without the reserved key, no tag: the members holding that key
-    /// take it as reserved until an administrator confirms it. A server that chose another id (an earlier version) gets the
-    /// tag right after; if that fails the collection is made all the same, and waits for a confirmation.
+    /// take it as reserved until an administrator confirms it. A server that answers with another id (an earlier version,
+    /// or one that lies) gets no tag for it: the id could be the one of a reserved collection, and a tag signed for it here
+    /// would be an ordinary decision the server chose. That collection waits for a confirmation (or is tagged reserved by
+    /// itself, when made reserved).
     /// </summary>
     internal static async Task<Guid> PostCollectionAsync(ServerAccount account, OrgInfo org, string name, bool reserved)
     {
@@ -526,13 +518,7 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             tag is null ? new { name = sealedName, reserved } : new { id = wanted, name = sealedName, reserved, kindTag = tag });
         var id = Guid.Parse(r!["id"]!.ToString());
         if (reserved) account.ReservedHere.Add(id);
-        if (tag is not null && id != wanted)
-        {
-            tag = CollectionKind.Make(org.ReservedKey!, org.Id, id, name, reserved, seq: 1);
-            try { await account.Api.PutAsync($"api/organizations/{org.Id}/collections/{id}", new { kindTag = tag }); }
-            catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException) { tag = null; }
-        }
-        if (reserved && tag is not null) account.ReservedTagsHere[id] = 1;
+        if (reserved && tag is not null && id == wanted) account.ReservedTagsHere[id] = 1;
         return id;
     }
 
