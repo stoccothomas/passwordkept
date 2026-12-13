@@ -260,6 +260,9 @@ public sealed partial class MainViewModel : ViewModelBase
     private bool _pendingPush;
 
     /// <summary>Now, not at the next tick: the Company page opening must show what an administrator just changed.</summary>
+    /// <summary>An item changed on the server without the archive's date telling it: read again at the next check.</summary>
+    private bool _readAgain;
+
     public Task CatchUpWithServerAsync() => Server is { } s ? CheckServerAsync(s, now: true) : Task.CompletedTask;
 
     /// <summary>Every 30 seconds: whether someone changed something on the server.</summary>
@@ -325,8 +328,9 @@ public sealed partial class MainViewModel : ViewModelBase
             // Not under an open panel or dialog: they hold groups and entries of the copy shown now.
             // The Company page holds none (only what it read from the server), so the list behind it stays current.
             var busy = Editing is not null || SettingsPanel is not null || CompanyPanel is { Busy: true } || FolderDialogOpen || ConfirmDialogOpen || LinkDialogOpen;
-            if (!busy && await server.ChangedOnServerAsync())
+            if (!busy && (_readAgain || await server.ChangedOnServerAsync()))
             {
+                _readAgain = false;
                 await server.LoadAsync();
                 ReplaceDatabase(server.Database);
             }
@@ -334,9 +338,10 @@ public sealed partial class MainViewModel : ViewModelBase
         }
         catch (HttpRequestException) { ServerOffline = true; }
         catch (TaskCanceledException) { ServerOffline = true; }
-        catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Unauthorized)
+        catch (ServerRefusedException e) when (UnlockViewModel.IsAuthRefusal(e))
         {
-            // The session ended (password changed elsewhere, account disabled): sign in again.
+            // The session ended (password changed elsewhere, account disabled): sign in again. A proxy asking for a
+            // password of its own is not that, and is let pass below as any other refusal.
             _shell.Lock();
         }
         catch (ServerVault.KeysChangedException) { _shell.Lock(); } // signing in again says why
@@ -783,14 +788,15 @@ public sealed partial class MainViewModel : ViewModelBase
             if (SelectedRow == row && Editing is null) Detail = new EntryDetailViewModel(this, row.Entry, _checks.GetValueOrDefault(row.Entry.Uuid));
         }
         // Changed on the server meanwhile: the archive is read again, where the keys are checked as a whole.
-        catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Conflict)
-        {
-            FetchError = Loc.Instance.Format("Server_FetchFailed", e.Message);
-            _ = CatchUpWithServerAsync();
-        }
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException)
         {
             FetchError = Loc.Instance.Format("Server_FetchFailed", e.Message);
+            // Changed on the server meanwhile: the archive is read again, where the keys are checked as a whole.
+            if (e is ServerRefusedException { Status: System.Net.HttpStatusCode.Conflict })
+            {
+                _readAgain = true;
+                _ = CatchUpWithServerAsync();
+            }
         }
         catch (ObjectDisposedException) { } // locked meanwhile
     }

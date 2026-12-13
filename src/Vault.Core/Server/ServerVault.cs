@@ -924,11 +924,15 @@ public sealed class ServerVault : IVaultStore
             for (var i = 0; i < body.Binaries.Count; i++) file.Binaries.Add(new KdbxBinary(Convert.FromBase64String(body.Binaries[i]), body.Protected.ElementAtOrDefault(i)));
             var db = new VaultDatabase(file) { Store = vault };
             vault.Database = db;
-            // The groups of the organizations are the ones of the copy now: each one the only group at the top with its id.
+            // The groups of the organizations are the ones of the copy now: the group at the top with its id. A copy written
+            // by an older version may hold a personal folder with the same id too: the organization is the one that holds
+            // its collections (a personal folder never does); with no way to tell, none.
             foreach (var (uuid, gi) in vault._groups.Where(kv => kv.Value.Kind == GroupKind.Org).ToList())
             {
-                var same = db.Root.Groups.Where(x => x.Uuid == uuid).Take(2).ToList();
-                vault._groups[uuid] = gi with { Element = same.Count == 1 ? same[0].Element : null };
+                var same = db.Root.Groups.Where(x => x.Uuid == uuid).ToList();
+                var holding = same.Where(x => x.Groups.Any(c => vault._groups.TryGetValue(c.Uuid, out var ci) && ci.Kind == GroupKind.Collection)).ToList();
+                var chosen = same.Count == 1 ? same[0] : holding.Count == 1 ? holding[0] : null;
+                vault._groups[uuid] = gi with { Element = chosen?.Element };
             }
             vault._localData = LocalDataOf(db);
             vault._syncedAt = body.SyncedAt;

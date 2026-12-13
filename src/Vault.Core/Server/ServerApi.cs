@@ -138,7 +138,8 @@ public sealed class ServerApi : IDisposable
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _access);
         using var res = await _http.SendAsync(req);
         var text = await res.Content.ReadAsStringAsync();
-        if (!res.IsSuccessStatusCode) throw new ServerRefusedException($"{(int)res.StatusCode} {res.ReasonPhrase}", res.StatusCode);
+        if (!res.IsSuccessStatusCode)
+            throw new ServerRefusedException($"{(int)res.StatusCode} {res.ReasonPhrase}", res.StatusCode, SessionEnded(res) ? SessionEndedCode : null);
         return text;
     }
 

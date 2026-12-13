@@ -947,9 +947,10 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:MemberRow">
                         <StackPanel Spacing="6">
-                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <StackPanel Spacing="1" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
+                          <!-- Name and state on their own lines, the buttons below: a long fingerprint or a warning is never squeezed by them. -->
+                          <StackPanel Spacing="6">
+                            <StackPanel Spacing="1">
+                              <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
                               <TextBlock Text="{Binding Email}" IsVisible="{Binding HasName}" FontSize="12" Foreground="{StaticResource Muted2}"/>
                               <TextBlock FontSize="12" Foreground="{StaticResource Muted2}">
                                 <Run Text="{Binding RoleText}"/><Run Text=" · "/><Run Text="{Binding StatusText}"/>
@@ -958,15 +959,15 @@
                               <TextBlock Text="{Binding RecoveryText}" IsVisible="{Binding ShowRecovery}" FontSize="12" Foreground="{StaticResource Muted2}"/>
                               <TextBlock Text="{l:T Company_AwaitsCheck}" IsVisible="{Binding AwaitsCheck}" FontSize="12" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
                               <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ConfirmCommand}" IsVisible="{Binding CanConfirm}" Content="{l:T Company_Confirm}"/>
                               <Button Theme="{StaticResource PrimaryButton}" Command="{Binding HandOverCommand}" IsVisible="{Binding AwaitsCheck}" Content="{l:T Company_HandOver}"/>
                               <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleRecoverCommand}" IsVisible="{Binding CanRecover}" Content="{l:T Recovery_Recover}" FontSize="13"/>
                               <Button Theme="{StaticResource LinkButton}" Command="{Binding ExitListCommand}" IsVisible="{Binding CanExitList}" Content="{l:T Exit_Action}" FontSize="13"
                                       AutomationProperties.Name="{Binding ExitListName}"/>
                               <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleExpandedCommand}" IsVisible="{Binding CanChange}" Content="{l:T Company_Rights}" FontSize="13"/>
-                            </StackPanel>
-                          </Grid>
+                            </WrapPanel>
+                          </StackPanel>
                           <Border IsVisible="{Binding RecoverExpanded}" Padding="12" CornerRadius="4" Background="{StaticResource SurfaceSunken}">
                             <StackPanel Spacing="8">
                               <TextBlock Text="{l:T Recovery_TempHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>

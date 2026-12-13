@@ -42,13 +42,7 @@ public static class Recovery
                 if (c.User.LockedUntil > DateTime.UtcNow) return Json.Error("Too many failed attempts: try again later.", 429);
                 if (!Secrets.VerifyLogin(body.Str("masterPasswordHash") ?? "", c.User.MasterPasswordHash))
                 {
-                    Audit.Log(db, EventTypes.UserFailedLogIn, c, userId: c.User.Id, detail: "cambio password");
-                    if (++c.User.FailedLogins >= settings.MaxFailedLogins)
-                    {
-                        c.User.LockedUntil = DateTime.UtcNow.AddMinutes(15);
-                        c.User.FailedLogins = 0;
-                        Audit.Log(db, EventTypes.AccountLocked, c, userId: c.User.Id, detail: "cambio password");
-                    }
+                    Identity.CountFailure(db, c.User, settings, c, "cambio password");
                     await db.SaveChangesAsync();
                     return Json.Error("The current master password is wrong.");
                 }

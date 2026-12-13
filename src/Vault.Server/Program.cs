@@ -123,7 +123,9 @@ app.Use(async (ctx, next) =>
                               && !ctx.Response.HasStarted)
     {
         // The headers set above (security, CORS) stay: only the answer changes. A body too large keeps its 413.
-        await Json.Error("The request is not valid.", e is BadHttpRequestException b ? b.StatusCode : 400).ExecuteAsync(ctx);
+        await (e is BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge }
+            ? Json.Error("Request too large.", StatusCodes.Status413PayloadTooLarge)
+            : Json.Error("The request is not valid.", e is BadHttpRequestException b ? b.StatusCode : 400)).ExecuteAsync(ctx);
     }
 });
 app.UseCors();
