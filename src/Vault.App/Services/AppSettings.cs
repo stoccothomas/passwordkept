@@ -102,6 +102,37 @@ public sealed class AppSettings
     /// </summary>
     public string? ForgetServer(string url, string email)
     {
+        try { return ForgetServerCore(url, email); }
+        finally { lock (_forgetting) _forgetting.Remove(ForgetKey(url, email)); }
+    }
+
+    /// <summary>
+    /// The removal of this server and e-mail begins (the archive is being closed, a save under way may still end): from now
+    /// on what an account signed in before would pin is ignored, and signing in to it again waits until
+    /// <see cref="ForgetServer"/> is done (see <see cref="Forgetting"/>).
+    /// </summary>
+    public void BeginForget(string url, string email)
+    {
+        Interlocked.Increment(ref _forgetGeneration);
+        lock (_forgetting) _forgetting.Add(ForgetKey(url, email));
+    }
+
+    /// <summary>Whether this server and e-mail are being removed from this computer right now (see <see cref="BeginForget"/>).</summary>
+    public bool Forgetting(string url, string email)
+    {
+        lock (_forgetting) return _forgetting.Contains(ForgetKey(url, email));
+    }
+
+    private readonly HashSet<string> _forgetting = [];
+
+    private static string ForgetKey(string url, string email)
+    {
+        try { return Vault.Core.Server.OrgKeyPins.Prefix(url, email); }
+        catch (Exception e) when (e is ArgumentException or FormatException) { return url.Trim().TrimEnd('/').ToLowerInvariant() + "|" + email.Trim().ToLowerInvariant() + "|"; }
+    }
+
+    private string? ForgetServerCore(string url, string email)
+    {
         Interlocked.Increment(ref _forgetGeneration);
         var prefixes = Vault.Core.Server.OrgKeyPins.Prefixes(url, email);
         new Vault.Core.Server.OrgKeyPins(OrgKeyPins).Forget(url, email);

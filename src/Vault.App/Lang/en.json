@@ -589,5 +589,12 @@
   "Server_RemoveConfirm": "Remove from this computer",
   "Server_Removed": "Server removed from this computer. At the next sign-in, check the fingerprints in the Company page with your administrator.",
   "Settings_RemoveServerTitle": "This server on this computer",
-  "Settings_RemoveServerHelp": "Removes from this computer everything Passwordkept remembers of this server: the keys seen so far, the list of collections, the copy for working without the server. Needed only if your administrator made the organization again. Nothing changes on the server."
+  "Settings_RemoveServerHelp": "Removes from this computer everything Passwordkept remembers of this server: the keys seen so far, the list of collections, the copy for working without the server. Needed only if your administrator made the organization again. Nothing changes on the server.",
+  "Server_RemovingWait": "This server is being removed from this computer: wait a moment and try again.",
+  "Company_NotCompleted": "Could not complete: {0}. Some items cannot be changed from here, or were changed meanwhile. Reload the page and try again; if it stays so, ask someone who has access to those items to open and save them.",
+  "Company_ManifestUnreadableTitle": "List of collections unreadable",
+  "Company_ManifestUnreadableWarning": "The server gives a list of collections that does not open with the reserved key: it may have been written by someone without that key, or damaged. While it stays so, the kinds of the collections cannot be changed. You can write a new one in its place, made from the list kept on this computer: the collections that list does not name stay reserved, to confirm. Tell whoever runs the server too.",
+  "Company_ManifestReplace": "Write a new list",
+  "Company_ManifestReplaceAsk": "Write a new list of collections in place of the one that does not open? It is made from the list kept on this computer: the collections it does not name stay reserved and are to be confirmed. Do it only if you know that nobody holding the reserved key wrote that list with another key.",
+  "Company_ManifestReplaced": "New list of collections written."
 }

@@ -78,10 +78,14 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 .Select(k => Guid.Parse(k[prefix.Length..])).ToHashSet();
     }
 
-    /// <summary>The number of the list of collections kept here for the organization (0: none), see ServerAccount.KeptManifestVersion.</summary>
+    /// <summary>
+    /// The number of the list of collections kept here for the organization (0: none), see ServerAccount.KeptManifestVersion;
+    /// also from a pin an earlier version wrote under the address as typed (moved at the next check of the keys).
+    /// </summary>
     public long KeptManifestVersion(string url, string email, Guid org)
     {
-        lock (store) return store.TryGetValue(Prefix(url, email) + org, out var pin) ? Pin.Parse(pin).ManifestVersion : 0;
+        lock (store)
+            return Prefixes(url, email).Select(p => store.TryGetValue(p + org, out var pin) ? Pin.Parse(pin).ManifestVersion : 0).Max();
     }
 
     /// <summary>
@@ -166,7 +170,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             // otherwise the list gone by is kept here sealed by this computer, with that collection held reserved.
             OrgManifest? list = null;
             string? listSealed = null, link = null;
-            var forked = false;
+            var reservedSeen = new Dictionary<Guid, long>();
             if (info.ReservedKey is { } rk)
             {
                 if (p.ManifestVersion > 0 && OrgManifest.Open(rk, org, p.Sealed) is { } kept && kept.Version == p.ManifestVersion)
@@ -193,9 +197,9 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                     }
                     else if (server.Version >= list.Version)
                     {
+                        foreach (var (c, e) in list.Collections) if (e.Reserved) reservedSeen[c] = list.Version;
                         var holds = server.Version > list.Version && OrgManifest.ChainHolds(rk, org, link!, list.Version, info.ManifestChain, s);
-                        var now = OrgManifest.Advance(list, link!, server, s, holds, out var nowLink, out var f);
-                        forked |= f;
+                        var now = OrgManifest.Advance(list, link!, server, s, holds, out var nowLink, out _);
                         if (!ReferenceEquals(now, list))
                         {
                             listSealed = ReferenceEquals(now, server) ? s : now.Seal(rk);
@@ -212,7 +216,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             }.Format(), ref dirty);
             info.Manifest = list;
             info.ManifestLink = link;
-            info.ManifestForked = forked;
+            info.ReservedSeenAt = reservedSeen;
+            // Said when a collection this user reaches is held (see OrgInfo.ManifestForked).
             info.Classify();
             info.PinnedRecovery = pinnedRecovery.Length > 0 ? pinnedRecovery : null;
             info.RecoveryCompared = pinnedRecovery.Length > 0 && compared;

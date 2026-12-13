@@ -519,10 +519,13 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         var r = await account.Api.PostAsync($"api/organizations/{org.Id}/collections", new { id = chosen, name = BwCrypto.Encrypt(name, org.Key!), reserved });
         var id = Guid.TryParse(r?["id"]?.ToString(), out var answered) ? answered
             : throw new ServerRefusedException("The server did not say which collection it made.", System.Net.HttpStatusCode.BadGateway);
-        if (!org.CanDecideKinds) return id;
-        if (id != chosen || org.CollectionsReserved.ContainsKey(id) || org.Manifest?.Collections.ContainsKey(id) == true
-            || org.ServerManifest?.Collections.ContainsKey(id) == true)
+        var known = org.CollectionsReserved.ContainsKey(id) || org.Manifest?.Collections.ContainsKey(id) == true
+                    || org.ServerManifest?.Collections.ContainsKey(id) == true;
+        if (known && (id != chosen || org.CanDecideKinds))
             throw new ServerRefusedException("The server answered with the id of a collection that exists already: it was not listed.", System.Net.HttpStatusCode.Conflict);
+        // Made under another id (a server that does not take the id chosen, as before 0.3.49): kept as made, never asked for
+        // again (that would make it twice), and never listed from here: reserved, waiting for an administrator to confirm it.
+        if (!org.CanDecideKinds || id != chosen) return id;
         for (var attempt = 1; ; attempt++)
         {
             try

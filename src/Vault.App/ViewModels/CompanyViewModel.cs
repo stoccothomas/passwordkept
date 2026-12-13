@@ -506,14 +506,36 @@ public sealed partial class CompanyViewModel : ObservableObject
         .Select(c => Collections.FirstOrDefault(r => r.Collection.Id == c)?.Name ?? o.CollectionNames.GetValueOrDefault(c) ?? "?")
         .Order(StringComparer.CurrentCultureIgnoreCase)) : "";
     public bool HasToComplete => Org is { } o && ToCompleteKinds(o).Count > 0;
-    private IReadOnlyDictionary<Guid, bool> ToCompleteKinds(OrgInfo o) => _server.KindsToComplete(o.Id);
+    /// <summary>Looked at once for each refresh of the page (see <see cref="Refresh"/>), not for each value shown.</summary>
+    private IReadOnlyDictionary<Guid, bool> ToCompleteKinds(OrgInfo o)
+    {
+        if (_toComplete is { } c && c.Org == o.Id) return c.Kinds;
+        var kinds = _server.KindsToComplete(o.Id);
+        _toComplete = (o.Id, kinds);
+        return kinds;
+    }
+    private (Guid Org, IReadOnlyDictionary<Guid, bool> Kinds)? _toComplete;
+
+    /// <summary>
+    /// The server gives a list of collections that does not open with the reserved key (see OrgInfo.ManifestUnreadable):
+    /// an administrator holding that key may write a new one over it, after a question.
+    /// </summary>
+    public bool ManifestUnreadable => Org is { CanDecideKinds: true, ManifestUnreadable: true };
+
+    [RelayCommand]
+    private async Task ReplaceUnreadableManifestAsync()
+    {
+        if (Org is not { CanDecideKinds: true, ManifestUnreadable: true } org) return;
+        if (!await Main.AskAsync(Loc.Instance["Company_ManifestReplaceAsk"], Loc.Instance["Company_ManifestReplace"])) return;
+        await RunAsync(_ => Main.RunOnServerAsync(s => s.ReplaceUnreadableManifestAsync(org.Id)), "Company_ManifestReplaced");
+    }
 
     /// <summary>Completes the kinds stopped half way: asked first, with the items that would leave the reserved key.</summary>
     [RelayCommand]
     private async Task CompleteKindsAsync()
     {
         if (Org is not { } org) return;
-        var kinds = ToCompleteKinds(org);
+        var kinds = _server.KindsToComplete(org.Id);
         if (kinds.Count == 0) return;
         var text = Loc.Instance.Format("Company_CompleteAsk", string.Join("\n", kinds.Select(k =>
             "• " + Loc.Instance.Format("Company_TypeOf", Collections.FirstOrDefault(r => r.Collection.Id == k.Key)?.Name ?? org.CollectionNames.GetValueOrDefault(k.Key) ?? "?",
@@ -579,7 +601,11 @@ public sealed partial class CompanyViewModel : ObservableObject
         finally { Busy = false; Refresh(); }
     }
 
-    private void Refresh() => OnPropertyChanged(string.Empty);
+    private void Refresh()
+    {
+        _toComplete = null;
+        OnPropertyChanged(string.Empty);
+    }
 
     /// <summary>Runs one administrator action, then reads members and collections again. True when it went through.</summary>
     internal async Task<bool> RunAsync(Func<ServerAdmin, Task> action, string doneText)
@@ -597,6 +623,7 @@ public sealed partial class CompanyViewModel : ObservableObject
         }
         catch (MemberKeysChangedException) { Message = Loc.Instance["Company_MemberKeysChanged"]; }
         catch (KindChangedMeanwhileException) { Message = Loc.Instance["Company_KindChangedMeanwhile"]; }
+        catch (KindsNotCompletedException e) { Message = Loc.Instance.Format("Company_NotCompleted", string.Join(", ", e.Names)); }
         catch (RecoveryCheckException e) { Message = Loc.Instance[e.NeverChecked ? "Recovery_NeverChecked" : "Recovery_KeysDiffer"]; }
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException or InvalidOperationException or ServerSaveException)
         {

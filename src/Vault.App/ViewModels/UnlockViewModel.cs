@@ -108,6 +108,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
         // Only the address itself is "not valid": an error of the same kind from deeper down is something else.
         try { Vault.Core.Server.ServerApi.Normalize(url); }
         catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; return; }
+        // Being removed from this computer (a save of the archive closed for it still ending): not signed in meanwhile.
+        if (_shell.Settings.Forgetting(url, email)) { Error = Loc.Instance["Server_RemovingWait"]; return; }
         try
         {
             if (CreatingAccount)

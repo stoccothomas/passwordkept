@@ -41,6 +41,17 @@ public sealed class KindChangedMeanwhileException()
     : ServerRefusedException("The kind of this collection was changed meanwhile elsewhere: nothing was changed here. Look at it again and try again.",
         System.Net.HttpStatusCode.Conflict);
 
+/// <summary>
+/// "Completa" did what it could, and the collections in <see cref="Names"/> are still not as the list of collections says:
+/// an item there cannot be changed from here (read-only, of a kind Passwordkept does not change, missing from the archive
+/// read), or was changed meanwhile. Said to the person with those names, never a button that silently does nothing.
+/// </summary>
+public sealed class KindsNotCompletedException(IReadOnlyList<string> names)
+    : ServerRefusedException("Some collections could not be completed: " + string.Join(", ", names) + ".", System.Net.HttpStatusCode.Conflict)
+{
+    public IReadOnlyList<string> Names { get; } = names;
+}
+
 /// <summary>What a save to the server could not do: the rest was done.</summary>
 public sealed class ServerSaveException(string message, bool refused, IReadOnlyList<string>? conflicts = null) : Exception(message)
 {
@@ -170,6 +181,7 @@ public sealed class ServerVault : IVaultStore
                 CheckKeys();
                 NoteHolding(sync);
             }
+            await UnlistDeletedAsync();
             _revision = await RevisionAsync();
             _lastSync = sync.ToJsonString();
             Build(sync);
@@ -179,6 +191,35 @@ public sealed class ServerVault : IVaultStore
             return Database;
         }
         finally { KindsChanged(); }
+    }
+
+    /// <summary>
+    /// Collections deleted from here whose removal from the list of collections failed (collection → organization): tried
+    /// again at each reading while the collection is still gone, so that the list does not name it for ever.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, Guid> _toUnlist = [];
+
+    /// <summary>
+    /// Takes out of the list of collections the ones deleted from here whose removal failed (see <see cref="_toUnlist"/>):
+    /// only while the reading does not show them (one shown again is left as it is); failed again, tried at the next one.
+    /// </summary>
+    private async Task UnlistDeletedAsync()
+    {
+        foreach (var (id, orgId) in _toUnlist.ToList())
+        {
+            if (!Account.Orgs.TryGetValue(orgId, out var org) || org.CollectionsReserved.ContainsKey(id) || org.Manifest?.Collections.ContainsKey(id) != true)
+            {
+                _toUnlist.TryRemove(id, out _);
+                continue;
+            }
+            if (!org.CanDecideKinds) continue;
+            try
+            {
+                await Account.EditManifestAsync(org, entries => entries.Remove(id));
+                _toUnlist.TryRemove(id, out _);
+            }
+            catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException) { }
+        }
     }
 
     /// <summary>The keys checked (<see cref="KeyCheck"/>): it replaces what is remembered of the collections, so the kinds are made again.</summary>
@@ -1323,7 +1364,8 @@ public sealed class ServerVault : IVaultStore
                     await Account.Api.DeleteAsync($"api/organizations/{gi.OrgId}/collections/{gi.Id}");
                     if (Account.Orgs.TryGetValue(gi.OrgId, out var o) && o.CanDecideKinds && o.Manifest?.Collections.ContainsKey(gi.Id) == true)
                         try { await Account.EditManifestAsync(o, entries => entries.Remove(gi.Id)); }
-                        catch (ServerRefusedException) { }
+                        // Tried again at the next readings, while the collection stays gone (see UnlistDeletedAsync).
+                        catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException) { _toUnlist[gi.Id] = gi.OrgId; }
                 }
                 _groups.TryRemove(uuid, out _);
                 KindsChanged();
@@ -1822,7 +1864,7 @@ public sealed class ServerVault : IVaultStore
                     : entries.TryGetValue(c, out var listed) ? listed.NameHash : OrgManifest.UnknownName;
                 var e = new OrgManifest.Entry(reserved, name);
                 // The same decision is no change, unless it was only held here (then it becomes a decision).
-                if (entries.TryGetValue(c, out var before) && before.SameAs(e) && seen?.IsHeld(c) != true) continue;
+                if (entries.TryGetValue(c, out var before) && before.SameAs(e) && !before.Held) continue;
                 entries[c] = e;
                 changed = true;
             }
@@ -1870,13 +1912,11 @@ public sealed class ServerVault : IVaultStore
         var nowReserved = kinds.Where(k => k.Value).Select(k => k.Key).ToHashSet();
         if (nowReserved.Count > 0 && org.ReservedKey is { } rk)
         {
-            // Made reserved: the items only in reserved collections, sealed with the reserved key.
-            var reservedNow = _groups.Values.Where(g => g is { Kind: GroupKind.Collection, Reserved: true }).Select(g => g.Id).ToHashSet();
-            reservedNow.UnionWith(nowReserved);
+            // Made reserved: the items only in reserved collections, sealed with the reserved key (the very ones
+            // KindsToComplete looks at, see ToSealReserved).
             var sealedAgain = 0;
-            foreach (var (uuid, info) in _items.ToList())
-                if (info.OrgId == orgId && !info.Deleted && info.Edit && Known(info.Type) && info.Collections.Any(nowReserved.Contains)
-                    && info.Collections.All(reservedNow.Contains) && !SameKey(info.OwnerKey, rk) && Database.FindEntry(uuid) is { } e)
+            foreach (var (uuid, _) in nowReserved.SelectMany(c => ToSealReserved(orgId, c, rk, nowReserved)).DistinctBy(kv => kv.Key).ToList())
+                if (Database.FindEntry(uuid) is { } e)
                 {
                     await EnsureFullCoreAsync(e);
                     var full = _items[uuid];
@@ -1909,14 +1949,28 @@ public sealed class ServerVault : IVaultStore
             if (org.KindUnconfirmed.Contains(c)) continue;
             var reserved = org.KindReserved.Contains(c);
             if (!reserved && !org.KindOrdinary.Contains(c)) continue;
+            // Made ordinary by a decision no newer than a list that named it reserved here: never completed (carried over
+            // from another branch, see OrgManifest.Advance), whatever it holds.
+            if (!reserved && org.Manifest.Collections.TryGetValue(c, out var entry) && org.ReservedSeenAt.TryGetValue(c, out var seenAt)
+                && entry.Since <= seenAt) continue;
             var wrong = flag != reserved
-                || (reserved && _items.Values.Any(i => i is { Deleted: false, Edit: true } && i.OrgId == orgId && Known(i.Type) && i.Collections.Contains(c)
-                                                 && i.Collections.All(IsReservedCollection) && !SameKey(i.OwnerKey, rk)))
+                || (reserved && ToSealReserved(orgId, c, rk).Any())
                 || (!reserved && ItemsLeavingReserved(orgId, c).Count > 0);
             if (wrong) result[c] = reserved;
         }
         return result;
     }
+
+    /// <summary>
+    /// The items of <paramref name="collection"/> to be sealed with the reserved key: changeable from here, in the archive
+    /// read, only in reserved collections (as <see cref="IsReservedCollection"/> says, or in <paramref name="alsoReserved"/>),
+    /// sealed with another key. The one rule of <see cref="KindsToComplete"/> and <see cref="ApplyKindsAsync"/>: what one
+    /// asks for, the other does.
+    /// </summary>
+    private IEnumerable<KeyValuePair<string, ItemInfo>> ToSealReserved(Guid orgId, Guid collection, SymmetricKey rk, IReadOnlySet<Guid>? alsoReserved = null) =>
+        _items.Where(kv => kv.Value is { Deleted: false, Edit: true } i && i.OrgId == orgId && Known(i.Type) && i.Collections.Contains(collection)
+                           && i.Collections.All(c => alsoReserved?.Contains(c) == true || IsReservedCollection(c)) && !SameKey(i.OwnerKey, rk)
+                           && Database.FindEntry(kv.Key) is not null);
 
     /// <summary>
     /// Completes the kinds <see cref="KindsToComplete"/> lists now: the server's flag set as the list says, the items sealed
@@ -1932,6 +1986,11 @@ public sealed class ServerVault : IVaultStore
             if (kinds.Count == 0) return 0;
             var (itemsBefore, reservedBefore) = BeforeOrdinary(orgId, kinds, unseal);
             await ApplyKindsAsync(orgId, kinds, itemsBefore, reservedBefore);
+            // Done, or said why not: what is still to complete among the ones asked for.
+            var left = KindsToComplete(orgId).Keys.Where(kinds.ContainsKey).ToList();
+            if (left.Count > 0 && Account.Orgs.TryGetValue(orgId, out var org))
+                throw new KindsNotCompletedException(left.Select(c => org.CollectionNames.GetValueOrDefault(c) ?? "?")
+                    .Order(StringComparer.CurrentCultureIgnoreCase).ToList());
             return kinds.Count;
         }
         finally { _gate.Release(); }
@@ -1958,6 +2017,22 @@ public sealed class ServerVault : IVaultStore
             var chosen = kinds.Where(k => org.KindUnconfirmed.Contains(k.Key) && (k.Value || org.CollectionNames.ContainsKey(k.Key))).ToDictionary();
             if (chosen.Count == 0) return 0;
             return await DecideKindsAsync(org, chosen, unseal);
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// The list of collections the server gives does not open with the reserved key (see OrgInfo.ManifestUnreadable): an
+    /// administrator holding that key writes a new one over it, made from the list kept here, after the question on the
+    /// Company page. Reads the archive again.
+    /// </summary>
+    public async Task ReplaceUnreadableManifestAsync(Guid orgId)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            await Account.ReplaceUnreadableManifestAsync(Account.Orgs[orgId]);
+            await LoadCoreAsync();
         }
         finally { _gate.Release(); }
     }

@@ -589,5 +589,12 @@
   "Server_RemoveConfirm": "Ukloni sa ovog računara",
   "Server_Removed": "Server je uklonjen sa ovog računara. Pri sledećoj prijavi proverite sa administratorom otiske na stranici Firma.",
   "Settings_RemoveServerTitle": "Ovaj server na ovom računaru",
-  "Settings_RemoveServerHelp": "Uklanja sa ovog računara sve što Passwordkept pamti o ovom serveru: do sada viđene ključeve, spisak zbirki, kopiju za rad bez servera. Potrebno je samo ako je administrator ponovo napravio organizaciju. Na serveru se ništa ne menja."
+  "Settings_RemoveServerHelp": "Uklanja sa ovog računara sve što Passwordkept pamti o ovom serveru: do sada viđene ključeve, spisak zbirki, kopiju za rad bez servera. Potrebno je samo ako je administrator ponovo napravio organizaciju. Na serveru se ništa ne menja.",
+  "Server_RemovingWait": "Ovaj server se uklanja sa ovog računara: sačekajte trenutak i pokušajte ponovo.",
+  "Company_NotCompleted": "Nije bilo moguće završiti: {0}. Neke stavke ne mogu da se menjaju odavde ili su u međuvremenu promenjene. Ponovo učitajte stranicu i pokušajte ponovo; ako problem ostane, zamolite nekoga ko ima pristup tim stavkama da ih otvori i sačuva.",
+  "Company_ManifestUnreadableTitle": "Spisak zbirki ne može da se pročita",
+  "Company_ManifestUnreadableWarning": "Server daje spisak zbirki koji ne može da se otvori rezervisanim ključem: možda ga je napisao neko bez tog ključa ili je oštećen. Dok je tako, vrste zbirki ne mogu da se menjaju. Možete da napišete novi umesto njega, napravljen od spiska koji se čuva na ovom računaru: zbirke koje taj spisak ne navodi ostaju rezervisane i treba ih potvrditi. Obavestite i onoga ko upravlja serverom.",
+  "Company_ManifestReplace": "Napišite novi spisak",
+  "Company_ManifestReplaceAsk": "Da li da se napiše novi spisak zbirki umesto onog koji ne može da se otvori? Biće napravljen od spiska koji se čuva na ovom računaru: zbirke koje ne navodi ostaju rezervisane i treba ih potvrditi. Uradite to samo ako znate da niko ko ima rezervisani ključ nije napisao taj spisak drugim ključem.",
+  "Company_ManifestReplaced": "Novi spisak zbirki je napisan."
 }

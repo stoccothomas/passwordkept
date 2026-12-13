@@ -284,9 +284,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!await _main.AskAsync(Loc.Instance.Format("Server_RemoveAsk", url, email), Loc.Instance["Server_RemoveConfirm"])) return;
         // Closed first, and forgotten only once a save under way ended: it would write again what is removed (a list of
         // collections pinned as made here). What it writes after this is ignored anyway (AppSettings.ForgetGeneration).
-        _shell.Lock();
-        await _main.Closed;
-        var aside = _shell.Settings.ForgetServer(url, email);
+        // Signing in to it again waits meanwhile (AppSettings.Forgetting).
+        _shell.Settings.BeginForget(url, email);
+        string? aside;
+        try
+        {
+            _shell.Lock();
+            await _main.Closed;
+        }
+        finally { aside = _shell.Settings.ForgetServer(url, email); }
         if (_shell.CurrentPage is UnlockViewModel unlock)
             unlock.Error = aside is null ? Loc.Instance["Server_Removed"] : Loc.Instance.Format("Server_RemovedKeptAside", aside);
     }
