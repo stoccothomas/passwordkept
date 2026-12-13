@@ -94,7 +94,7 @@ public sealed class Round4TrustTests : IDisposable
         var admin = new ServerAdmin(liar, pins);
         var target = (await admin.MembersAsync(o)).Single(x => x.Email == "marco@esempio.it");
         await admin.ConfirmAsync(o, target);   // the question did not name the role
-        Assert.EndsWith("||marco@esempio.it", Assert.Single(store.Values));
+        Assert.EndsWith("||marco@esempio.it|pq", Assert.Single(store.Values));
         lieHas = false;
         Assert.DoesNotContain(seen, s => s.Item1.EndsWith("/recovery/keys", StringComparison.Ordinal));
         // A hand-over whose question does not name the role does not hand the recovery key either.
@@ -106,7 +106,7 @@ public sealed class Round4TrustTests : IDisposable
         // Named in the question: pinned, and only then sent (the honest server still refuses a plain user).
         await admin.HandOverKeysAsync(o, target, roleShown: true);
         Assert.Contains(seen, s => s.Item1.EndsWith("/recovery/keys", StringComparison.Ordinal));
-        Assert.EndsWith("|1|marco@esempio.it", Assert.Single(store.Values));
+        Assert.EndsWith("|1|marco@esempio.it|pq", Assert.Single(store.Values));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public sealed class Round4TrustTests : IDisposable
         var admin = new ServerAdmin(owner, new MemberKeyPins(store));
         await admin.ConfirmAsync(org, (await admin.MembersAsync(org)).Single(x => x.Email == "anna@esempio.it"), roleShown: true);
         var id = store.Keys.Single();
-        Assert.EndsWith("|1|anna@esempio.it", store[id]);
+        Assert.EndsWith("|1|anna@esempio.it|pq", store[id]);
         // The pin as the earlier version wrote it: fingerprint and role (told by the server, maybe never shown).
         var legacy = store[id] = store[id].Split('|')[0] + "|1";
         await admin.SetRecoveryPolicyAsync(org, 1);
@@ -331,7 +331,9 @@ public sealed class Round4TrustTests : IDisposable
         Assert.Equal([r], refusal.Collections);
         // Acknowledged: only that collection is forgotten, the keys (the reserved one too) stay pinned.
         pins2.AcceptUnreserved(Url, second.Email, org.Id, refusal.Collections);
-        Assert.Equal(string.Join('|', pinBefore.Split('|').Take(2)), store2.Values.Single());
+        // The collection is remembered as ordinary (last part): the item sealed with the reserved key it still lists does not
+        // make it reserved again.
+        Assert.Equal(string.Join('|', pinBefore.Split('|').Take(2)) + "||||" + r, store2.Values.Single());
         var after = new ServerVault(second) { KeyCheck = Check(pins2) };
         await after.LoadAsync();
         // Banca keeps the reserved key: being in an ordinary collection now is not this computer's doing.

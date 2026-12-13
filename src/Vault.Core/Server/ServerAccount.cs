@@ -65,10 +65,28 @@ public sealed class OrgInfo
     /// stay reserved whatever the server says of them.
     /// </summary>
     public IReadOnlySet<Guid> PinnedReserved { get; set; } = new HashSet<Guid>();
+    /// <summary>
+    /// The collections of the last synchronization that list an item sealed with the reserved key: reserved for this
+    /// program whatever the server says of them (see ServerVault), unless in <see cref="OrdinaryAccepted"/>.
+    /// </summary>
+    public IReadOnlySet<Guid> CollectionsHoldingReserved { get; set; } = new HashSet<Guid>();
+    /// <summary>
+    /// Collections made ordinary from this computer, or made ordinary elsewhere and acknowledged here (see OrgKeyPins): the
+    /// items sealed with the reserved key that they still list (also in another reserved collection) do not make them reserved again.
+    /// </summary>
+    public IReadOnlySet<Guid> OrdinaryAccepted { get; set; } = new HashSet<Guid>();
     /// <summary>The recovery key remembered on this computer (a pin, see OrgKeyPins), when one was seen or made here.</summary>
     public string? PinnedRecovery { get; set; }
     /// <summary>The fingerprint of the organization key, read to each other by members and administrators (see <see cref="ServerAccount.OrgFingerprint"/>).</summary>
     public string? KeyFingerprint => Key is { } k ? ServerAccount.OrgFingerprint(k) : null;
+    /// <summary>The fingerprint of the reserved key, read to each other like the one of the organization key (see <see cref="ServerAccount.ReservedFingerprint"/>).</summary>
+    public string? ReservedKeyFingerprint => ReservedKey is { } r ? ServerAccount.ReservedFingerprint(r) : null;
+    /// <summary>
+    /// The recovery key was made on this computer, or its fingerprint was compared with whoever turned recovery on (see
+    /// OrgKeyPins.ConfirmRecoveryCompared). A recovery key first seen here is "received, not compared": until then, nobody
+    /// should take this computer's fingerprint as the one to check against.
+    /// </summary>
+    public bool RecoveryCompared { get; set; }
 }
 
 /// <summary>
@@ -455,6 +473,9 @@ public sealed class ServerAccount : IDisposable
     /// </summary>
     internal HashSet<Guid> ReservedHere { get; } = [];
 
+    /// <summary>The reserved keys this user made from this computer (organization → pin of the key): pinned at once, see OrgKeyPins.</summary>
+    internal Dictionary<Guid, string> ReservedMadeHere { get; } = [];
+
     /// <summary>The recovery public keys this user made from this computer (organization → key): pinned at once, see OrgKeyPins.</summary>
     internal Dictionary<Guid, byte[]> RecoveryMadeHere { get; } = [];
 
@@ -491,6 +512,16 @@ public sealed class ServerAccount : IDisposable
         return string.Join("-", Enumerable.Range(0, 6).Select(i => h.Substring(i * 4, 4)));
     }
 
+    /// <summary>
+    /// The fingerprint of the reserved key of an organization, as people read it (six groups of four characters): a member
+    /// asked to take a reserved key for the first time compares it with the one an administrator sees in the Company page.
+    /// </summary>
+    public static string ReservedFingerprint(SymmetricKey key)
+    {
+        var h = Convert.ToHexString(SHA256.HashData([.. "passwordkept reserved key v1"u8, .. key.Bytes]))[..24];
+        return string.Join("-", Enumerable.Range(0, 6).Select(i => h.Substring(i * 4, 4)));
+    }
+
     private static bool SameKey(string base64, byte[] key)
     {
         try { return CryptographicOperations.FixedTimeEquals(Convert.FromBase64String(base64), key); }
@@ -513,7 +544,7 @@ public sealed class ServerAccount : IDisposable
         Orgs.Values.Where(o => o.Key is not null).ToDictionary(o => o.Id,
             o => (KeyFingerprint(o.Key!.Bytes), o.ReservedKey is { } r ? KeyFingerprint(r.Bytes) : null));
 
-    private static string KeyFingerprint(byte[] key) =>
+    internal static string KeyFingerprint(byte[] key) =>
         Convert.ToHexStringLower(SHA256.HashData([.. "passwordkept org key pin v1"u8, .. key]))[..32];
 
     private static bool RecoveryKeyChecks(string publicKey, string check, SymmetricKey orgKey)

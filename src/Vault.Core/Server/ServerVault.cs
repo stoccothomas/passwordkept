@@ -52,8 +52,13 @@ public sealed class ServerVault : IVaultStore
 {
     private enum GroupKind { Folder, Org, Collection }
 
+    /// <summary>
+    /// What a group of the archive stands for on the server. For the group of an organization, <paramref name="Element"/> is
+    /// the very group made for it when the archive was built: only that group is the organization (see OrgOf), never
+    /// another one that happens to carry the same id.
+    /// </summary>
     private sealed record GroupInfo(GroupKind Kind, Guid Id, Guid OrgId, string Path, bool Virtual, bool Reserved = false,
-        bool ReadOnly = false, bool HidePasswords = false, bool Manage = false);
+        bool ReadOnly = false, bool HidePasswords = false, bool Manage = false, XElement? Element = null);
 
     private sealed class ItemInfo
     {
@@ -169,18 +174,57 @@ public sealed class ServerVault : IVaultStore
         // A collection listed twice is left out here and in the archive (see Build): one copy could be ordinary.
         var list = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
         var twice = Twice(list);
+        twice.UnionWith(Clashing(sync));
         var collections = list
             .Select(c => (Org: Guid.TryParse(c["organizationId"]?.ToString(), out var o) ? o : Guid.Empty,
                 Id: Guid.TryParse(c["id"]?.ToString(), out var i) ? i : Guid.Empty, Reserved: (bool?)c["reserved"] ?? false))
             .Where(c => c.Id != Guid.Empty && !twice.Contains(c.Id)).ToList();
+        var holdReserved = HoldReservedItems(sync, collections.Where(c => c.Reserved).Select(c => c.Id).ToHashSet());
         foreach (var org in Account.Orgs.Values)
         {
             var mine = new Dictionary<Guid, bool>();
             foreach (var c in collections.Where(c => c.Org == org.Id)) mine[c.Id] = c.Reserved;
+            // A collection that lists an item sealed with the reserved key is reserved, whatever the server says of it: a
+            // reserved collection made after this computer pinned the keys, told ordinary from its first reading, would
+            // otherwise get new items sealed with the organization key. Not one made ordinary from here a moment ago (its
+            // items are being unsealed), nor one made ordinary elsewhere and acknowledged here (see OrgKeyPins).
+            org.CollectionsHoldingReserved = mine.Keys.Where(c => holdReserved.Contains(c) && !_unreservedHere.Contains(c)).ToHashSet();
             org.CollectionsReserved = mine;
             org.UnreservedHere = _unreservedHere.ToHashSet();
             org.ReservedHere = Account.ReservedHere.ToHashSet();
         }
+    }
+
+    /// <summary>
+    /// Ids that the synchronization gives to more than one kind of group (a folder, an organization, a collection): such a
+    /// folder or collection is left out (its items go to the level above), the organization stays. Otherwise a folder with
+    /// the id of the organization would be taken for it, and what is made inside it sealed with the organization key.
+    /// </summary>
+    private HashSet<Guid> Clashing(JsonObject sync)
+    {
+        var folders = (sync["folders"]?.AsArray() ?? []).OfType<JsonObject>().Select(f => IdOf(f["id"])).OfType<Guid>().ToHashSet();
+        var collections = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>().Select(c => IdOf(c["id"])).OfType<Guid>().ToHashSet();
+        var orgs = Account.Orgs.Keys.ToHashSet();
+        var clash = folders.Where(f => collections.Contains(f) || orgs.Contains(f)).ToHashSet();
+        clash.UnionWith(collections.Where(orgs.Contains));
+        return clash;
+    }
+
+    /// <summary>
+    /// The collections that list at least one item opening with the reserved key of its organization (only an item of a
+    /// reserved collection is ever sealed with it). Items whose collections are all reserved already are not opened.
+    /// </summary>
+    private HashSet<Guid> HoldReservedItems(JsonObject sync, IReadOnlySet<Guid> reservedAlready)
+    {
+        var found = new HashSet<Guid>();
+        foreach (var c in (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>())
+        {
+            if (IdOf(c["organizationId"]) is not { } orgId || !Account.Orgs.TryGetValue(orgId, out var org) || org.ReservedKey is not { } rk) continue;
+            var cols = (c["collectionIds"] as JsonArray ?? []).Select(x => IdOf(x)).OfType<Guid>().ToList();
+            if (cols.All(x => reservedAlready.Contains(x) || found.Contains(x))) continue;
+            if (OpensWith(c, rk)) found.UnionWith(cols);
+        }
+        return found;
     }
 
     /// <summary>An organization made before Passwordkept had post-quantum keys: its owner creates the reserved key.</summary>
@@ -206,6 +250,9 @@ public sealed class ServerVault : IVaultStore
             await Account.Api.PutAsync($"api/pk/organizations/{org.Id}/users/{org.MemberId}/pq-key",
                 new { pqKey = ServerAccount.SealOrgKeys(org, Account.PqPublicKey!) });
             org.HasPqKeys = true;
+            // Made here: remembered on this computer at once (a reserved key first seen later would be asked about).
+            Account.ReservedMadeHere[org.Id] = ServerAccount.KeyFingerprint(org.ReservedKey.Bytes);
+            Account.NoteMadeHere();
             // Said once to the person: if someone did hold a reserved key, the reserved collections are now split.
             Account.MadeReservedKey(org);
         }
@@ -246,7 +293,9 @@ public sealed class ServerVault : IVaultStore
         // level above): never the end of the reading.
         var folderGroups = new Dictionary<Guid, VaultGroup>();
         var folders = (sync["folders"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
+        var clashing = Clashing(sync);
         var foldersTwice = Twice(folders);
+        foldersTwice.UnionWith(clashing);
         foreach (var f in folders
                      .Select(f => (Id: IdOf(f["id"]) ?? Guid.Empty, Name: TryOpen(f["name"], Account.UserKey)))
                      .Where(f => f.Id != Guid.Empty && !foldersTwice.Contains(f.Id) && f.Name is not null).OrderBy(f => f.Name, StringComparer.Ordinal))
@@ -264,11 +313,12 @@ public sealed class ServerVault : IVaultStore
             var g = db.Root.AddGroup(org.Name);
             SetUuid(g.Element, org.Id);
             VaultDatabase.SetChild(g.Element, "IconID", "1"); // a network icon, as in KeePass
-            groups[ToUuid(org.Id)] = new GroupInfo(GroupKind.Org, org.Id, org.Id, "", Virtual: false);
+            groups[ToUuid(org.Id)] = new GroupInfo(GroupKind.Org, org.Id, org.Id, "", Virtual: false, Element: g.Element);
             orgGroups[org.Id] = g;
         }
         var collections = (sync["collections"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
         var collectionsTwice = Twice(collections);
+        collectionsTwice.UnionWith(clashing);
         foreach (var c in collections
                      .Select(c => (Json: c, Id: IdOf(c["id"]) ?? Guid.Empty, Org: IdOf(c["organizationId"]) ?? Guid.Empty))
                      .Where(c => c.Id != Guid.Empty && !collectionsTwice.Contains(c.Id) && orgGroups.ContainsKey(c.Org))
@@ -280,7 +330,8 @@ public sealed class ServerVault : IVaultStore
             var g = RealGroup(orgGroups[org], c.Name!, id, groups, path => new GroupInfo(GroupKind.Collection, Guid.Empty, org, path, Virtual: true));
             // Reserved when the server says so, or when it is remembered as reserved on this computer.
             groups[ToUuid(id)] = new GroupInfo(GroupKind.Collection, id, org, c.Name!, Virtual: false,
-                Reserved: ((bool?)c.Json["reserved"] ?? false) || Account.Orgs[org].PinnedReserved.Contains(id), ReadOnly: (bool?)c.Json["readOnly"] ?? false,
+                Reserved: ((bool?)c.Json["reserved"] ?? false) || Account.Orgs[org].PinnedReserved.Contains(id)
+                          || (Account.Orgs[org].CollectionsHoldingReserved.Contains(id) && !Account.Orgs[org].OrdinaryAccepted.Contains(id)), ReadOnly: (bool?)c.Json["readOnly"] ?? false,
                 HidePasswords: (bool?)c.Json["hidePasswords"] ?? false, Manage: (bool?)c.Json["manage"] ?? false);
             collectionGroups[id] = g;
         }
@@ -873,6 +924,12 @@ public sealed class ServerVault : IVaultStore
             for (var i = 0; i < body.Binaries.Count; i++) file.Binaries.Add(new KdbxBinary(Convert.FromBase64String(body.Binaries[i]), body.Protected.ElementAtOrDefault(i)));
             var db = new VaultDatabase(file) { Store = vault };
             vault.Database = db;
+            // The groups of the organizations are the ones of the copy now: each one the only group at the top with its id.
+            foreach (var (uuid, gi) in vault._groups.Where(kv => kv.Value.Kind == GroupKind.Org).ToList())
+            {
+                var same = db.Root.Groups.Where(x => x.Uuid == uuid).Take(2).ToList();
+                vault._groups[uuid] = gi with { Element = same.Count == 1 ? same[0].Element : null };
+            }
             vault._localData = LocalDataOf(db);
             vault._syncedAt = body.SyncedAt;
             vault.OfflinePending = body.Pending;
@@ -917,7 +974,7 @@ public sealed class ServerVault : IVaultStore
             try
             {
                 await LoadCoreAsync();
-                if (pending) Merge.Into(Database, ChangesMadeHere(mine, baseline, Database));
+                if (pending) Merge.Into(Database, ChangesMadeHere(mine, baseline, groupsBefore, Database, _groups, _items));
             }
             catch
             {
@@ -940,9 +997,17 @@ public sealed class ServerVault : IVaultStore
     /// as an archive that joins into <paramref name="target"/> (the server's copy read again). An item counts as changed
     /// when its content, its place or its favourite star differ from the baseline, or when it is new: the clocks of this
     /// computer and of the server are never compared, so what someone deleted on the server meanwhile stays deleted.
-    /// Folders take the ids they have in <paramref name="target"/>, matched by name.
     /// </summary>
-    private static VaultDatabase ChangesMadeHere(VaultDatabase mine, ConcurrentDictionary<string, ItemInfo> baseline, VaultDatabase target)
+    /// <remarks>
+    /// Groups take the ids they have in <paramref name="target"/>: by id first, by name only for a group of the same kind
+    /// (a personal folder for a personal folder; a collection for a collection of the same organization, its path read from
+    /// the organization's group). A personal group (or one made inside a personal group) never becomes a group of an
+    /// organization, whatever names the server gives now: without a personal match it is made again as a personal folder.
+    /// A personal item the server now lists in an organization is sent as a new personal item.
+    /// </remarks>
+    private static VaultDatabase ChangesMadeHere(VaultDatabase mine, ConcurrentDictionary<string, ItemInfo> baseline,
+        IDictionary<string, GroupInfo> mineGroups, VaultDatabase target, IDictionary<string, GroupInfo> targetGroups,
+        IDictionary<string, ItemInfo> targetItems)
     {
         var file = new KdbxFile { Xml = new XDocument(mine.File.Xml) };
         foreach (var b in mine.File.Binaries) file.Binaries.Add(b);
@@ -953,32 +1018,77 @@ public sealed class ServerVault : IVaultStore
 
         // Which items changed, read on the archive as it is (before any id is changed below).
         var changed = new HashSet<string>(StringComparer.Ordinal);
+        var personal = new HashSet<string>(StringComparer.Ordinal);
         foreach (var e in mine.Entries(includeRecycleBin: true))
         {
-            if (!baseline.TryGetValue(e.Uuid, out var info)) { if (!e.IsInRecycleBin) changed.Add(e.Uuid); continue; }
+            if (!baseline.TryGetValue(e.Uuid, out var info))
+            {
+                if (!e.IsInRecycleBin) changed.Add(e.Uuid);
+                if (OrgOf(e.Group, mineGroups) is null) personal.Add(e.Uuid);
+                continue;
+            }
+            if (info.OrgId is null) personal.Add(e.Uuid);
             var where = info.OrgId is { } org ? ToUuid(info.Shown ?? org) : info.FolderId is { } f ? ToUuid(f) : myTop;
             if (info.Content != ContentOf(e) || info.Personal != PersonalOf(e) || e.IsInRecycleBin != info.Deleted
                 || (!e.IsInRecycleBin && e.Group.Uuid != where))
                 changed.Add(e.Uuid);
         }
 
+        // The kind of each group: personal (null), or the group of an organization, or a collection (made here or not) in it.
+        // Read on the archives themselves: only the very group made for an organization is one.
+        static (Guid Org, bool IsOrg, XElement OrgGroup)? KindOf(XElement g, IDictionary<string, GroupInfo> groups)
+        {
+            foreach (var x in g.AncestorsAndSelf("Group"))
+                if (IsOrgElement(x, groups) is { } org) return (org, x == g, x);
+            return null;
+        }
         static string PathOfGroup(XElement g, XElement top) =>
             string.Join("\u001f", g.AncestorsAndSelf("Group").TakeWhile(x => x != top).Reverse().Select(x => x.Element("Name")?.Value ?? ""));
-        var targetPaths = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var g in targetTop.Descendants("Group")) targetPaths.TryAdd(PathOfGroup(g, targetTop), g.Element("UUID")!.Value);
+        string Key((Guid Org, bool IsOrg, XElement OrgGroup)? kind, XElement g, XElement personalTop) => kind is { } k
+            ? $"{k.Org}|{(k.IsOrg ? "org" : "collection")}|{(k.IsOrg ? "" : PathOfGroup(g, k.OrgGroup))}"
+            : "personal||" + PathOfGroup(g, personalTop);
+
+        var targetBin = target.RecycleBin?.Element;
+        var targetById = new Dictionary<string, string>(StringComparer.Ordinal);   // uuid → key
+        var targetByKey = new Dictionary<string, string>(StringComparer.Ordinal);  // key → uuid
+        foreach (var g in targetTop.Descendants("Group"))
+        {
+            if (targetBin is not null && (g == targetBin || g.Ancestors("Group").Contains(targetBin))) continue;
+            var key = Key(KindOf(g, targetGroups), g, targetTop);
+            var uuid = g.Element("UUID")!.Value;
+            targetById.TryAdd(uuid, key);
+            targetByKey.TryAdd(key, uuid);
+        }
+
+        // The kinds in this archive, read on its own groups (the copy below has the same groups in the same order).
+        var mineKeys = mine.File.Xml.Root!.Element("Root")!.Element("Group")!.Descendants("Group")
+            .Select(g => (Uuid: g.Element("UUID")!.Value, Key: Key(KindOf(g, mineGroups), g, mine.Root.Element))).ToList();
         var meta = file.Xml.Root!.Element("Meta")!;
         var known = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var g in top.Descendants("Group").ToList())
+        var copies = top.Descendants("Group").ToList();
+        for (var i = 0; i < copies.Count; i++)
         {
-            var uuid = g.Element("UUID")!.Value;
-            string? id = uuid == myBin ? new VaultGroup(target, target.EnsureRecycleBin()).Uuid : targetPaths.GetValueOrDefault(PathOfGroup(g, top));
+            var g = copies[i];
+            var (uuid, key) = mineKeys[i];
+            string? id;
+            if (uuid == myBin) id = new VaultGroup(target, target.EnsureRecycleBin()).Uuid;
+            else if (targetById.TryGetValue(uuid, out var there) && there.Split('|')[0..2].SequenceEqual(key.Split('|')[0..2])) id = uuid;
+            else id = targetByKey.GetValueOrDefault(key);
             if (id is not null) known.Add(g.Element("UUID")!.Value = id);
+            // No group of the same kind on the server: made again, with an id of its own (never one the server uses).
+            else g.Element("UUID")!.Value = ToUuid(Guid.NewGuid());
             if (uuid == myBin && id is not null) VaultDatabase.SetChild(meta, "RecycleBinUUID", id);
         }
         top.Element("UUID")!.Value = targetTop.Element("UUID")!.Value;
 
         foreach (var e in top.Descendants("Entry").Where(e => e.Parent?.Name == "Group").ToList())
-            if (!changed.Contains(e.Element("UUID")?.Value ?? "")) e.Remove();
+        {
+            var uuid = e.Element("UUID")?.Value ?? "";
+            if (!changed.Contains(uuid)) { e.Remove(); continue; }
+            // Personal here, of an organization on the server now: sent as a new personal item, never into the organization.
+            if (personal.Contains(uuid) && targetItems.TryGetValue(uuid, out var now) && now.OrgId is not null)
+                e.Element("UUID")!.Value = ToUuid(Guid.NewGuid());
+        }
         // Folders that exist on the server and hold nothing changed are left out (a folder deleted there stays deleted);
         // folders made here are kept, also empty.
         foreach (var g in top.Descendants("Group").Reverse().ToList())
@@ -1064,7 +1174,7 @@ public sealed class ServerVault : IVaultStore
             else
             {
                 var org = Account.Orgs[orgId.Value];
-                var path = PathOf(g, db.FindGroup(ToUuid(orgId.Value))!);
+                var path = PathOf(g, OrgGroupOf(g, _groups)!.Value.Group);
                 if (known is { Virtual: false, Kind: GroupKind.Collection } && known.Path != path)
                     await Try(async () =>
                     {
@@ -1667,7 +1777,7 @@ public sealed class ServerVault : IVaultStore
             ? (gi.OrgId, gi.Id) : null;
 
     /// <summary>Whether a group is the group of an organization itself.</summary>
-    public bool IsOrganizationGroup(VaultGroup g) => _groups.TryGetValue(g.Uuid, out var gi) && gi.Kind == GroupKind.Org;
+    public bool IsOrganizationGroup(VaultGroup g) => IsOrgElement(g.Element, _groups) is not null;
 
     /// <summary>Whether a group is the group of an organization, or one of its collections.</summary>
     public bool IsOrgGroup(VaultGroup g) => OrgOf(g, _groups) is not null;
@@ -1806,10 +1916,21 @@ public sealed class ServerVault : IVaultStore
         return string.Join("/", names);
     }
 
-    private static Guid? OrgOf(VaultGroup g, IDictionary<string, GroupInfo> groups)
+    /// <summary>
+    /// The organization <paramref name="g"/> belongs to: only the group made for an organization when the archive was built
+    /// (or a group inside it) counts, never another group that carries its id.
+    /// </summary>
+    private static Guid? OrgOf(VaultGroup g, IDictionary<string, GroupInfo> groups) => OrgGroupOf(g, groups)?.Org;
+
+    private static (Guid Org, VaultGroup Group)? OrgGroupOf(VaultGroup g, IDictionary<string, GroupInfo> groups)
     {
         for (var x = g; x is not null; x = x.Parent)
-            if (groups.TryGetValue(x.Uuid, out var gi) && gi.Kind == GroupKind.Org) return gi.OrgId;
+            if (IsOrgElement(x.Element, groups) is { } org) return (org, x);
         return null;
     }
+
+    /// <summary>The organization whose very group <paramref name="e"/> is, or null.</summary>
+    private static Guid? IsOrgElement(XElement e, IDictionary<string, GroupInfo> groups) =>
+        e.Element("UUID")?.Value is { } uuid && groups.TryGetValue(uuid, out var gi) && gi.Kind == GroupKind.Org && ReferenceEquals(gi.Element, e)
+            ? gi.OrgId : null;
 }

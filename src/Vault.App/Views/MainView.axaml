@@ -932,6 +932,7 @@
                 <ComboBox ItemsSource="{Binding RecoveryChoices}" SelectedIndex="{Binding RecoveryPolicy}" MinWidth="260" AutomationProperties.Name="{l:T Recovery_Title}"/>
                 <TextBlock Text="{l:T Recovery_KeyMissing}" IsVisible="{Binding RecoveryKeyMissing}" FontSize="12.5" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding RecoveryFingerprintText}" IsVisible="{Binding RecoveryFingerprintText, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                <Button Theme="{StaticResource PlainButton}" Command="{Binding RecoveryComparedCommand}" Content="{l:T Recovery_ComparedButton}" IsVisible="{Binding RecoveryNotCompared}" HorizontalAlignment="Left"/>
               </StackPanel>
             </Border>
             <!-- Administrators -->
@@ -1492,7 +1493,10 @@
       <Border Background="#B307090D"/>
       <Border Classes="card" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22">
         <StackPanel Spacing="18">
-          <TextBlock Text="{Binding ConfirmText}" FontSize="15" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+          <!-- A long text (every item that leaves a reserved collection, for one) scrolls: nothing is cut. -->
+          <ScrollViewer MaxHeight="420">
+            <TextBlock Text="{Binding ConfirmText}" FontSize="15" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+          </ScrollViewer>
           <ScrollViewer MaxHeight="240" IsVisible="{Binding HasConfirmChoices}">
             <ItemsControl ItemsSource="{Binding ConfirmChoices}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

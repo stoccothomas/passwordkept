@@ -1234,7 +1234,10 @@ else
                 "a reserved collection turned ordinary: its own question and button: " + sk2.Error);
             sk2.AcceptNewKeysCommand.Execute(null);
             WaitFor(() => shell.CurrentPage is MainViewModel || (!sk2.IsBusy && sk2.Error is not null), 3000);
-            Check(shell.CurrentPage is MainViewModel && shell.Settings.OrgKeyPins[pinId] == pinNow,
+            // The collection acknowledged is remembered as ordinary (the last part), the rest as before.
+            var pinAfter = shell.Settings.OrgKeyPins[pinId].Split('|');
+            Check(shell.CurrentPage is MainViewModel && string.Join("|", pinAfter.Take(4)).TrimEnd('|') == string.Join("|", pinNow.Split('|').Take(4)).TrimEnd('|')
+                  && pinAfter.Length == 6 && pinAfter[5].Contains(ordinary.ToString(), StringComparison.Ordinal),
                 "acknowledged: only that collection forgotten, the keys still pinned: " + shell.Settings.OrgKeyPins[pinId]);
             shell.Lock();
         }

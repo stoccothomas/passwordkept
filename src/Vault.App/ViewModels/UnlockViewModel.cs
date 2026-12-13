@@ -224,8 +224,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     /// <summary>
     /// The keys of the server were refused and the person may accept the change after checking with the administrator:
-    /// a new organization (comparing its fingerprint), or reserved collections made ordinary. Never for the keys of the
-    /// account itself, nor for a reserved key or a recovery key changed while the organization key stays.
+    /// a new organization (comparing its fingerprint), reserved collections made ordinary, or a first reserved key (comparing
+    /// its fingerprint). Never for the keys of the account itself, nor for a reserved key or a recovery key changed while
+    /// the organization key stays.
     /// </summary>
     [ObservableProperty] public partial bool KeysRefused { get; private set; }
     /// <summary>What to check before accepting, and the button that accepts: they depend on what changed.</summary>
@@ -255,6 +256,10 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 KeysAcceptAsk = Loc.Instance["Server_ReservedAcceptAsk"];
                 KeysAcceptLabel = Loc.Instance["Server_ReservedAccept"];
                 break;
+            case Vault.Core.Server.KeysChange.NewReservedKey when last.Refusal.ReservedPin is not null:
+                KeysAcceptAsk = Loc.Instance["Server_NewReservedAcceptAsk"];
+                KeysAcceptLabel = Loc.Instance["Server_NewReservedAccept"];
+                break;
             default: return;
         }
         _refused = (url, email, last.Refusal);
@@ -278,6 +283,10 @@ public sealed partial class UnlockViewModel : ViewModelBase
             case Vault.Core.Server.KeysChange.ReservedCollection:
                 pins.AcceptUnreserved(refused.Url, refused.Email, refused.Refusal.OrgId, refused.Refusal.Collections);
                 break;
+            // Only the reserved key whose fingerprint was on screen: another one given meanwhile is refused again.
+            case Vault.Core.Server.KeysChange.NewReservedKey when refused.Refusal.ReservedPin is { } reservedPin:
+                pins.AcceptReservedKey(refused.Url, refused.Email, refused.Refusal.OrgId, reservedPin);
+                break;
             default: return;
         }
         _refused = null;
@@ -299,7 +308,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
     {
         Vault.Core.Server.KeysChange.OrgKey => Loc.Instance.Format("Server_KeysChanged", r.OrgName)
                                                + (r.OrgFingerprint is { } f ? "\n\n" + Loc.Instance.Format("Server_OrgFingerprintNow", f) : ""),
-        Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName),
+        Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName) + "\n\n" + Loc.Instance["Server_ReservedKeyWayBack"],
+        Vault.Core.Server.KeysChange.NewReservedKey => Loc.Instance.Format("Server_NewReservedKey", r.OrgName, r.ReservedFingerprint ?? "?"),
         Vault.Core.Server.KeysChange.RecoveryKey => Loc.Instance.Format("Server_RecoveryKeyChanged", r.OrgName),
         _ => Loc.Instance.Format("Server_ReservedChanged", r.OrgName),
     };

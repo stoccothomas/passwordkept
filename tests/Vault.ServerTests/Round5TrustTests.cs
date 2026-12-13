@@ -292,7 +292,7 @@ public sealed class Round5TrustTests : IDisposable
         await ov.LoadAsync();
         owner.MadeHere = a => ownerPins.PinMadeHere(a);
         await admin.SetRecoveryPolicyAsync(owner.Orgs.Values.Single(), 2);
-        Assert.Equal(4, Assert.Single(ownerStore.Values).Split('|').Length);
+        Assert.Equal(5, Assert.Single(ownerStore.Values).Split('|').Length);   // the recovery key, and "1": made here
         // Marco sees the real key once (and joins), then the server and an insider swap it.
         var marcoStore = new Dictionary<string, string>();
         var marco = await Account("marco@esempio.it", register: false);
