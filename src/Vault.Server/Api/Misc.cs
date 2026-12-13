@@ -139,14 +139,15 @@ public static class Misc
             if (!c.IsPasswordkept) return Results.NotFound();
             var a = await Access.One(db, c, id);
             if (a is null) return Results.NotFound();
-            // "decision=1": fetched whole by an owner or administrator to decide the kind of a collection, only for an item of
-            // the organization this caller may change. Counted apart (a limit of its own, see ServerSettings
-            // .MaxDecisionViewsPerMinute) and logged as opened with the reason: the exit list still sees it.
+            // "decision=1": fetched whole by an owner or administrator holding the reserved key to decide the kind of a
+            // collection, only for an item of a reserved collection of the organization this caller may change. Counted with
+            // every item opened, then over that limit against an allowance of decisions (see Audit.AllowDecisionView), and
+            // logged as opened with the reason and the limit: the exit list still sees it.
             if (ctx.Request.Query["decision"] == "1")
             {
-                if (a.Cipher.OrganizationId is not { } org || !a.Edit) return Json.Error("Not allowed.", 403);
-                var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == org);
-                if (m is null || !Access.IsAdmin(m)) return Json.Error("Not allowed.", 403);
+                if (a.Cipher.OrganizationId is not { } org || !a.Edit || !a.Reserved) return Json.Error("Not allowed.", 403);
+                var m = await db.OrgUsers.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == c.User.Id && x.OrganizationId == org && x.Status == OrgUserStatus.Confirmed);
+                if (m is null || !Access.IsAdmin(m) || m.PqKey is null) return Json.Error("Not allowed.", 403);
                 return await VaultApi.OpenOneAsync(db, audit, c, a, logEveryItem: true, decision: true);
             }
             return await VaultApi.OpenOneAsync(db, audit, c, a, logEveryItem: true);

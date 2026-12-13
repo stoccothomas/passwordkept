@@ -657,6 +657,15 @@
   "Leaving_TooMany": "Previše stavki otvoreno za kratko vreme: ovde ništa nije promenjeno. Pokušajte ponovo za minut: već pročitane stavke se ne čitaju ponovo.",
   "Leaving_Fields": "bez sopstvenog ključa, izlazi sa: {0}; stare lozinke: {1}; skrivena polja: {2}",
   "Leaving_NotRead": "bez sopstvenog ključa, nije moglo da se pročita u celosti: ostaje gde jeste",
-  "Bulk_KeylessAsk": "Ove stavke napuštaju svoj ključ i nemaju sopstveni ključ: sve što sadrže izlazi sa njima, onako kako ih je server dao.\n{0}\n\nNastavite samo ako prepoznajete ova polja.",
-  "Company_ChangedSinceDecision": "Promenjene posle odluke, ostaju rezervisane: {0}. Odlučite ponovo za ove stavke."
+  "Bulk_KeylessAsk": "Ove stavke napuštaju svoj ključ i ono što sadrže ne može da se proveri: nemaju sopstveni ključ ili su ga dobile tek nedavno na ovom računaru. Sve što sadrže izlazi sa njima, onako kako ih je server dao.\n{0}\n\nNastavite samo ako prepoznajete ova polja.",
+  "Company_ChangedSinceDecision": "Promenjene posle odluke, ostaju rezervisane: {0}. Odlučite ponovo za ove stavke.",
+  "Leaving_FieldsKeyGivenHere": "ima sopstveni ključ tek odnedavno, dat na ovom računaru: izlazi sa: {0}; stare lozinke: {1}; skrivena polja: {2}",
+  "Leaving_Otp": "jednokratni kod",
+  "Leaving_Card": "podaci kartice",
+  "Leaving_Identity": "podaci identiteta",
+  "Leaving_SshKey": "SSH ključ",
+  "Leaving_Unnamed": "polje bez imena",
+  "Leaving_Other": "drugi sadržaj",
+  "Company_RekeyFailed": "Nije bilo moguće završiti za: {0}. Pokušajte ponovo kasnije sa „Završi”.",
+  "Server_ItemKeyLost": "Server je dao ove stavke bez sopstvenog ključa koji su već imale: to je njihova stara kopija, u koju je server mogao da stavi vrednosti drugih stavki. Odavde se ne prikazuju niti menjaju. Obavestite onoga ko upravlja serverom: {0}"
 }

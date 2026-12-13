@@ -657,6 +657,15 @@
   "Leaving_TooMany": "Troppi elementi aperti in poco tempo: qui non è cambiato nulla. Riprova tra un minuto: gli elementi già letti non vengono letti di nuovo.",
   "Leaving_Fields": "senza una chiave propria, esce con: {0}; vecchie password: {1}; campi nascosti: {2}",
   "Leaving_NotRead": "senza una chiave propria, non è stato possibile leggerlo per intero: resta dov'è",
-  "Bulk_KeylessAsk": "Questi elementi escono dalla loro chiave e non hanno una chiave propria: tutto quello che contengono esce con loro, così come l'ha dato il server.\n{0}\n\nContinua solo se riconosci questi campi.",
-  "Company_ChangedSinceDecision": "Cambiati dopo la decisione, restano riservati: {0}. Decidi di nuovo per questi elementi."
+  "Bulk_KeylessAsk": "Questi elementi escono dalla loro chiave e quello che contengono non si può verificare: non hanno una chiave propria, o l'hanno ricevuta da poco su questo computer. Tutto quello che contengono esce con loro, così come l'ha dato il server.\n{0}\n\nContinua solo se riconosci questi campi.",
+  "Company_ChangedSinceDecision": "Cambiati dopo la decisione, restano riservati: {0}. Decidi di nuovo per questi elementi.",
+  "Leaving_FieldsKeyGivenHere": "ha una chiave propria solo da poco, data su questo computer: esce con: {0}; vecchie password: {1}; campi nascosti: {2}",
+  "Leaving_Otp": "codice monouso",
+  "Leaving_Card": "dati della carta",
+  "Leaving_Identity": "dati dell'identità",
+  "Leaving_SshKey": "chiave SSH",
+  "Leaving_Unnamed": "campo senza nome",
+  "Leaving_Other": "altro contenuto",
+  "Company_RekeyFailed": "Non è stato possibile completare per: {0}. Riprova più tardi con «Completa».",
+  "Server_ItemKeyLost": "Il server ha dato questi elementi senza la chiave propria che avevano già: è una loro copia vecchia, in cui il server può aver messo valori di altri elementi. Da qui non vengono mostrati né modificati. Avvisa chi gestisce il server: {0}"
 }

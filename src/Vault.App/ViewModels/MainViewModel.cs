@@ -254,6 +254,17 @@ public sealed partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(FileSubtitle));
         CompanyPanel?.ServerReloaded();
+        _ = ReportItemsWithoutTheirKeyAsync();
+    }
+
+    /// <summary>
+    /// Items the server gave without the key of their own they had (an old copy of them): left out, never written; said once
+    /// on this computer (see ServerVault.TakeItemsWithoutTheirKey).
+    /// </summary>
+    private async Task ReportItemsWithoutTheirKeyAsync()
+    {
+        if (Server is not { } server || server.TakeItemsWithoutTheirKey() is not { Count: > 0 } lost) return;
+        await AskAsync(Loc.Instance.Format("Server_ItemKeyLost", string.Join(", ", lost)), Loc.Instance["Recovery_Understood"]);
     }
 
     /// <summary>Changes that could not reach the server (no network): sent before anything is read again.</summary>
@@ -729,31 +740,40 @@ public sealed partial class MainViewModel : ViewModelBase
         RefreshList();
     }
 
+    /// <summary>
+    /// Items leaving their key (personal into the organization, out of the reserved key) without a key of their own, or with
+    /// one given on this computer to an item that had none: read whole, then asked with everything that leaves with them (see
+    /// ServerVault.KeylessLeaving). False when the person did not confirm, or they could not be read (said in
+    /// <see cref="BulkMessage"/>): what was shown is forgotten, nothing moves.
+    /// </summary>
+    internal async Task<bool> ConfirmLeavingAsync(IReadOnlyList<VaultEntry> chosen, VaultGroup target, string button)
+    {
+        if (Server is not { } sv || sv.KeylessLeaving(chosen, target) is not { Count: > 0 } keyless) return true;
+        IReadOnlyList<LeavingItem> details;
+        BulkBusy = true;
+        BulkMessage = null;
+        try
+        {
+            var fetching = new Progress<(int Done, int Total)>(p => BulkProgress = Loc.Instance.Format("Leaving_Fetching", p.Done, p.Total));
+            details = await sv.PrepareLeavingAsync(keyless, fetching);
+        }
+        catch (TooManyOpensException) { BulkMessage = Loc.Instance["Leaving_TooMany"]; return false; }
+        catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException)
+        {
+            BulkMessage = Loc.Instance.Format("Server_SaveFailed", e.Message);
+            return false;
+        }
+        catch (ObjectDisposedException) { return false; } // locked meanwhile
+        finally { BulkBusy = false; BulkProgress = null; }
+        if (await AskAsync(Loc.Instance.Format("Bulk_KeylessAsk", string.Join("\n", details.Select(CompanyViewModel.LeavingLine))), button,
+                new AskOptions(Danger: true))) return true;
+        sv.ForgetShownLeaving(keyless.Select(k => k.Id));
+        return false;
+    }
+
     internal async Task MoveEntriesAsync(IReadOnlyList<VaultEntry> chosen, VaultGroup target)
     {
-        // Items leaving their key (personal into the organization, out of the reserved key) without a key of their own: read
-        // whole, then asked with every field that leaves with them (see ServerVault.KeylessLeaving).
-        if (Server is { } sv && sv.KeylessLeaving(chosen, target) is { Count: > 0 } keyless)
-        {
-            IReadOnlyList<LeavingItem> details;
-            BulkBusy = true;
-            BulkMessage = null;
-            try
-            {
-                var fetching = new Progress<(int Done, int Total)>(p => BulkProgress = Loc.Instance.Format("Leaving_Fetching", p.Done, p.Total));
-                details = await sv.PrepareLeavingAsync(keyless, fetching);
-            }
-            catch (TooManyOpensException) { BulkMessage = Loc.Instance["Leaving_TooMany"]; return; }
-            catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException)
-            {
-                BulkMessage = Loc.Instance.Format("Server_SaveFailed", e.Message);
-                return;
-            }
-            catch (ObjectDisposedException) { return; } // locked meanwhile
-            finally { BulkBusy = false; BulkProgress = null; }
-            if (!await AskAsync(Loc.Instance.Format("Bulk_KeylessAsk", string.Join("\n", details.Select(CompanyViewModel.LeavingLine))), Loc.Instance["Bulk_Move"],
-                    new AskOptions(Danger: true))) return;
-        }
+        if (!await ConfirmLeavingAsync(chosen, target, Loc.Instance["Bulk_Move"])) return;
         BulkBusy = true;
         BulkMessage = null;
         BulkProgress = Loc.Instance.Format("Bulk_Moving", 0, chosen.Count);
@@ -1421,6 +1441,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (Server is not { } server || server.Account.IsOffline) return;
         var account = server.Account;
+        await ReportItemsWithoutTheirKeyAsync();
         // A new key pair made at this sign-in (the server had none for the account): said once.
         if (account.TakeNewKeysNotice()) await AskAsync(Loc.Instance["Server_NewKeysMade"], Loc.Instance["Recovery_Understood"]);
         // More than one organization listed and none of them the one of this computer: only the personal items are open.
@@ -1638,7 +1659,8 @@ public sealed partial class MainViewModel : ViewModelBase
             try { await action(s); }
             // Changed meanwhile elsewhere: read again already, shown as it is now, and said.
             catch (KindChangedMeanwhileException) { ReplaceDatabase(s.Database); throw; }
-            await s.LoadAsync();
+            // Not a reading of its own: no key given to items in the background after it (see ServerVault.LoadAsync).
+            await s.LoadAsync(addItemKeys: false);
             ReplaceDatabase(s.Database);
         }
         finally { _saving.Release(); }

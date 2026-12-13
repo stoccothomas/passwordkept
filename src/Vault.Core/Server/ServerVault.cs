@@ -36,8 +36,10 @@ public sealed class TooManyOpensException()
 /// with it and cannot come from another item. Without one (written by an older Passwordkept or by another app), the person
 /// sees everything that leaves: the names of its fields (<paramref name="Fields"/>), how many old passwords
 /// (<paramref name="History"/>) and how many hidden fields (<paramref name="Hidden"/>) it holds. Null fields: not fetched.
+/// <paramref name="KeyGivenHere"/>: it has a key of its own, given on this computer to an item that had none (see
+/// ItemKeyRecord.WasKeyless): what it held then could not be checked, so it is shown like one without.
 /// </summary>
-public sealed record LeavingItem(Guid Id, string Title, bool OwnKey, IReadOnlyList<string>? Fields, int History, int Hidden);
+public sealed record LeavingItem(Guid Id, string Title, bool OwnKey, IReadOnlyList<string>? Fields, int History, int Hidden, bool KeyGivenHere = false);
 
 public sealed record ServerItemRights(bool CanEdit, bool CanViewPassword, bool IsReserved, bool IsShared, string? OrganizationName, bool NeedsFetch,
     bool OtherType = false);
@@ -163,19 +165,38 @@ public sealed class ServerVault : IVaultStore
 
     public string Title => $"{Account.Email} · {Account.Api.BaseAddress.Host}";
 
-    public ServerVault(ServerAccount account) => Account = account;
+    public ServerVault(ServerAccount account)
+    {
+        Account = account;
+        account.Disposing += ForgetDerivedKeys;
+    }
+
+    /// <summary>The archive locked: the keys derived here from the keys of the account (fingerprints, record) are wiped.</summary>
+    private void ForgetDerivedKeys()
+    {
+        foreach (var k in _printKeys.Values) CryptographicOperations.ZeroMemory(k.Key);
+        _printKeys.Clear();
+        lock (_recordLock)
+        {
+            if (_recordKey is { } rk) CryptographicOperations.ZeroMemory(rk);
+            _recordKey = null;
+        }
+    }
 
     // ================================================================ reading
 
-    /// <summary>Downloads everything and builds the archive anew.</summary>
-    public async Task<VaultDatabase> LoadAsync()
+    /// <summary>
+    /// Downloads everything and builds the archive anew. <paramref name="addItemKeys"/>: a reading of its own (not the one
+    /// after an operation of an administrator), after which a few items without a key of their own may get one.
+    /// </summary>
+    public async Task<VaultDatabase> LoadAsync(bool addItemKeys = true)
     {
         await _gate.WaitAsync();
         VaultDatabase db;
         try { db = await LoadCoreAsync(); }
         finally { _gate.Release(); }
-        // A few items without a key of their own get one, in the background (see AddItemKeysAsync).
-        if (AddItemKeysAfterReading)
+        // A few items without a key of their own get one, in the background, at most once every few minutes (see AddItemKeysAsync).
+        if (AddItemKeysAfterReading && addItemKeys && DateTime.UtcNow - _itemKeysLast >= ItemKeysEvery)
             _ = Task.Run(async () =>
             {
                 try { await AddItemKeysAsync(); }
@@ -366,8 +387,10 @@ public sealed class ServerVault : IVaultStore
         var keyPin = ServerAccount.KeyFingerprint(rk.Bytes);
         // An item a decision made here recorded, as long as it is still what was recorded (see PrintOf): another content
         // given under its id is not of the decision, and keeps the collection waiting like any other reserved item.
+        // An item that got its key of its own here (having none) is still the item recorded without it (see MatchesPrint).
         bool Decided(Guid collection, Guid id, JsonObject c) => decided.TryGetValue(collection, out var d) && d.Items.Contains(id)
-                                                                && (d.Prints?.GetValueOrDefault(id) is not { } p || ListedPrint(c) == p);
+                                                                && (d.Prints?.GetValueOrDefault(id) is not { } p || ListedPrint(c) == p
+                                                                    || (ConvertedHere(id) is not null && PrintOfListed(c, org, rk, keyless: true) == p));
         // Its fingerprint as listed, made once per item and reading (kept with the trials, see Trial).
         string? ListedPrint(JsonObject c)
         {
@@ -565,13 +588,21 @@ public sealed class ServerVault : IVaultStore
         // The items. One listed twice is left out with every copy, counted unreadable, never written.
         var ciphers = (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
         var ciphersTwice = Twice(ciphers);
+        var opened = new List<(JsonObject C, ItemInfo? Info)>();
         foreach (var c in ciphers)
         {
             if (IdOf(c["id"]) is { } listedTwice && ciphersTwice.Contains(listedTwice)) { Unreadable++; continue; }
             // An item of an organization left out (one per server, see ServerAccount.PinnedOrganizations): never opened.
             if (IdOf(c["organizationId"]) is { } ofOrg && Account.IgnoredOrgs.Contains(ofOrg)) continue;
-            var info = Open(c);
-            if (info is null) { Unreadable++; continue; }
+            opened.Add((c, Open(c)));
+        }
+        // One item key under two ids (an item given again under the id of another, with its values): which one is the real
+        // one cannot be told, every copy is left out, never written.
+        var sharedKeys = opened.Where(x => x.Info?.ItemKey is not null).GroupBy(x => KeyHash(x.Info!.ItemKey!))
+            .Where(g => g.Count() > 1).SelectMany(g => g.Select(x => x.Info!.Id)).ToHashSet();
+        foreach (var (c, info) in opened)
+        {
+            if (info is null || sharedKeys.Contains(info.Id)) { Unreadable++; continue; }
             VaultGroup target;
             if (info.OrgId is { } o)
             {
@@ -606,6 +637,7 @@ public sealed class ServerVault : IVaultStore
         _groups = groups;
         KindsChanged();
         _items = items;
+        AfterReading();
     }
 
     private static string? TryOpen(JsonNode? sealedValue, SymmetricKey key)
@@ -637,6 +669,9 @@ public sealed class ServerVault : IVaultStore
             Revision = DateTime.TryParse(c["revisionDate"]?.ToString(), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var r) ? r : DateTime.UtcNow,
         };
         info.Partial = info.Reserved;
+        // Its sealed name is none of its other values (one of its fields given as its name, with its key): never taken.
+        if (SealedStrings(Content(c), "").Any(x => x.Path != "name" && !x.Path.StartsWith("data.", StringComparison.Ordinal) && x.Value == sealedName))
+            return null;
         // The keys that may seal it: the user key, or the organization key (the reserved key for reserved collections).
         List<SymmetricKey> candidates = [];
         if (info.OrgId is { } org)
@@ -653,6 +688,15 @@ public sealed class ServerVault : IVaultStore
                 SymmetricKey? itemKey = c["key"]?.ToString() is { Length: > 0 } ik ? new SymmetricKey(BwCrypto.Decrypt(ik, k)) : null;
                 var plainKey = itemKey ?? k;
                 BwCrypto.Decrypt(sealedName, plainKey);
+                // Seen here with a key of its own once, given now without one: an old copy, into which the server can put the
+                // values of any other item sealed with the same owner key. Never opened nor written; said once (see
+                // TakeItemsWithoutTheirKey).
+                if (itemKey is null && SeenKeyed(itemId))
+                {
+                    _keyLost[itemId] = TryOpen(nameNode, plainKey) ?? "?";
+                    return null;
+                }
+                if (itemKey is not null) NoteKeyed(itemId);
                 info.OwnerKey = k;
                 info.ItemKey = itemKey;
                 info.Plain = (JsonObject)Unseal(Content(c), plainKey, "", info.SealedPaths)!;
@@ -677,6 +721,25 @@ public sealed class ServerVault : IVaultStore
         var o = new JsonObject();
         foreach (var (k, v) in c) if (!ServerParts.Contains(k)) o[k] = v?.DeepClone();
         return o;
+    }
+
+    /// <summary>Every sealed string of <paramref name="node"/> (as the server keeps it) with its path.</summary>
+    private static IEnumerable<(string Path, string Value)> SealedStrings(JsonNode? node, string path)
+    {
+        switch (node)
+        {
+            case JsonObject o:
+                foreach (var (k, v) in o)
+                    foreach (var x in SealedStrings(v, path.Length == 0 ? k : path + "." + k)) yield return x;
+                break;
+            case JsonArray a:
+                foreach (var v in a)
+                    foreach (var x in SealedStrings(v, path + "[]")) yield return x;
+                break;
+            case JsonValue v when v.TryGetValue<string>(out var s) && s.StartsWith("2.", StringComparison.Ordinal):
+                yield return (path, s);
+                break;
+        }
     }
 
     /// <summary>Every sealed string opened, its path remembered ("login.uris[].uri") to seal it again the same way.</summary>
@@ -1681,7 +1744,7 @@ public sealed class ServerVault : IVaultStore
         if (old.OrgId is null && org is { } target)
         {
             var key = KeyFor(target, ReservedAll(cols));
-            old = await LeavingAsync(e, old);
+            old = await LeavingAsync(e, old, requireShown: true);
             var itemKey = old.ItemKey!;
             var body = BuildContent(e, old, itemKey);
             var sent = PlainOf(body, itemKey);
@@ -1690,7 +1753,7 @@ public sealed class ServerVault : IVaultStore
             body["favorite"] = e.IsFavorite;
             var r = await Account.Api.PutAsync($"api/ciphers/{id}/share", new { cipher = body, collectionIds = cols });
             Refresh(e, r!, content, personal, id, target, key, itemKey, sent);
-            _shownLeaving.TryRemove(id, out _);
+            Left(id);
             _items[e.Uuid].Shown = shown;
             return;
         }
@@ -1790,19 +1853,21 @@ public sealed class ServerVault : IVaultStore
         {
             var shares = todo.Where(t => _items.TryGetValue(t.Entry.Uuid, out var i) && i.OrgId is null && Known(i.Type)).ToList();
             single.AddRange(todo.Except(shares));
-            // An item without a key of its own gets one first, still sealed with the user key (see LeavingAsync); one that
-            // cannot (refused, changed since shown) goes the single way, where the reason is said.
-            foreach (var t in shares.ToList())
+            foreach (var chunk in shares.Chunk(ShareBatch))
             {
-                try { await LeavingAsync(t.Entry, _items[t.Entry.Uuid]); }
-                catch (Exception ex) when (ex is ServerRefusedException or HttpRequestException or TaskCanceledException)
+                // An item without a key of its own gets one first, still sealed with the user key (see LeavingAsync), batch by
+                // batch: one that cannot (refused, not shown, changed since shown) goes the single way, where the reason is said.
+                var batch = new List<(VaultEntry Entry, VaultGroup From)>();
+                foreach (var t in chunk)
                 {
-                    shares.Remove(t);
-                    single.Add(t);
+                    try
+                    {
+                        await LeavingAsync(t.Entry, _items[t.Entry.Uuid], requireShown: true);
+                        batch.Add(t);
+                    }
+                    catch (Exception ex) when (ex is ServerRefusedException or HttpRequestException or TaskCanceledException) { single.Add(t); }
                 }
-            }
-            foreach (var batch in shares.Chunk(ShareBatch))
-            {
+                if (batch.Count == 0) continue;
                 try
                 {
                     var key = KeyFor(toOrg, gi.Reserved);
@@ -1833,7 +1898,7 @@ public sealed class ServerVault : IVaultStore
                         var itemKey = _items[e.Uuid].ItemKey!;
                         try { Refresh(e, answer, ContentOf(e), PersonalOf(e), _items[e.Uuid].Id, toOrg, key, itemKey, sentPlain[e.Uuid]); }
                         catch (ServerRefusedException) { single.Add((e, from)); continue; }
-                        _shownLeaving.TryRemove(_items[e.Uuid].Id, out _);
+                        Left(_items[e.Uuid].Id);
                         _items[e.Uuid].Shown = gi.Id;
                         moved.Add(e);
                         Step();
@@ -1867,7 +1932,11 @@ public sealed class ServerVault : IVaultStore
         return new MoveOutcome(moved, notMoved);
     }
 
-    private async Task UpdateAsync(VaultEntry e, ItemInfo old, SymmetricKey ownerKey, string content, string personal, Guid? folder)
+    /// <remarks>
+    /// <paramref name="decided"/>: sealed again for a decision on a collection (see RekeyCoreAsync), which recorded what each
+    /// item held: an item leaving its key need not have been shown by a question just before (see LeavingAsync).
+    /// </remarks>
+    private async Task UpdateAsync(VaultEntry e, ItemInfo old, SymmetricKey ownerKey, string content, string personal, Guid? folder, bool decided = false)
     {
         if (old.Revision == DateTime.MinValue)
         {
@@ -1891,7 +1960,7 @@ public sealed class ServerVault : IVaultStore
         else if (!leaving) itemKey = old.ItemKey ?? NewItemKey();
         else
         {
-            old = await LeavingAsync(e, old);
+            old = await LeavingAsync(e, old, requireShown: !decided);
             itemKey = old.ItemKey!;
         }
         var body = BuildContent(e, old, itemKey);
@@ -1909,7 +1978,7 @@ public sealed class ServerVault : IVaultStore
             throw new ServerConflictException(e.Title);
         }
         Refresh(e, r!, content, personal, old.Id, old.OrgId, ownerKey, itemKey, sent);
-        if (sent is not null) _shownLeaving.TryRemove(old.Id, out _);
+        if (sent is not null) Left(old.Id);
         // Out of the reserved key by this user's choice: from now on it is an ordinary item.
         if (old.OrgId is { } org && !SameKey(ownerKey, Account.Orgs[org].ReservedKey)) _sealedReserved.TryRemove(old.Id, out _);
     }
@@ -1977,28 +2046,67 @@ public sealed class ServerVault : IVaultStore
     private static string LeaveHash(ItemInfo i) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{i.Type}|{i.Reprompt}|{Canonical(i.Plain)}")));
 
+    /// <summary>What identifies an item key (to tell two items with the same one, see Build): never kept.</summary>
+    private static string KeyHash(SymmetricKey k) => Convert.ToHexStringLower(SHA256.HashData(k.Bytes));
+
     /// <summary>The items shown to the person as leaving their key (see <see cref="PrepareLeavingAsync"/>): id → <see cref="LeaveHash"/>.</summary>
     private readonly ConcurrentDictionary<Guid, string> _shownLeaving = [];
 
     /// <summary>
-    /// An item about to leave its key (out of the reserved key, or personal into the organization): still what was shown to the
-    /// person, when it was (see <see cref="PrepareLeavingAsync"/>), and with an item key of its own, one without getting it first
-    /// within the key it has now (see <see cref="AddItemKeyAsync"/>). The item as it is then.
+    /// The question on items leaving their key was not confirmed (or the move did not happen): what was shown is forgotten, a
+    /// later move asks again.
     /// </summary>
-    private async Task<ItemInfo> LeavingAsync(VaultEntry e, ItemInfo old)
+    public void ForgetShownLeaving(IEnumerable<Guid> ids)
+    {
+        foreach (var id in ids) _shownLeaving.TryRemove(id, out _);
+    }
+
+    /// <summary>
+    /// Whether the person must see everything <paramref name="i"/> holds before it leaves its key: it has no key of its own,
+    /// or it got one here when it had none (see ItemKeyRecord.WasKeyless): what it held then could not be checked.
+    /// </summary>
+    private bool ShownBeforeLeaving(ItemInfo i) => i.ItemKey is null || ConvertedHere(i.Id) is not null;
+
+    /// <summary>
+    /// An item about to leave its key (out of the reserved key, or personal into the organization): one that must be shown
+    /// first (see <see cref="ShownBeforeLeaving"/>) leaves only when it was (see <see cref="PrepareLeavingAsync"/>, unless
+    /// <paramref name="requireShown"/> is false: a decision on a collection, which recorded what each item held) and only while
+    /// it still holds what was shown; one without an item key gets it first within the key it has now (see
+    /// <see cref="AddItemKeyAsync"/>). The item as it is then.
+    /// </summary>
+    private async Task<ItemInfo> LeavingAsync(VaultEntry e, ItemInfo old, bool requireShown)
     {
         if (old.Partial) throw new ServerRefusedException($"\"{e.Title}\" must be opened before it is changed.", System.Net.HttpStatusCode.BadRequest);
-        if (_shownLeaving.TryGetValue(old.Id, out var shown) && shown != LeaveHash(old))
-            throw new ServerRefusedException($"\"{e.Title}\" is not what was shown any more: look at it again.", System.Net.HttpStatusCode.Conflict);
-        return old.ItemKey is not null ? old : await AddItemKeyAsync(e.Uuid, old, e.Title);
+        if (ShownBeforeLeaving(old))
+        {
+            if (_shownLeaving.TryGetValue(old.Id, out var shown))
+            {
+                if (shown != LeaveHash(old))
+                    throw new ServerRefusedException($"\"{e.Title}\" is not what was shown any more: look at it again.", System.Net.HttpStatusCode.Conflict);
+            }
+            else if (requireShown)
+                throw new ServerRefusedException($"\"{e.Title}\" leaves only after what it holds was shown: move it again.", System.Net.HttpStatusCode.Conflict);
+        }
+        // An item with a key of its own given elsewhere: what was shown of it before does not matter (a snapshot of an
+        // earlier question would only stop it).
+        else _shownLeaving.TryRemove(old.Id, out _);
+        return old.ItemKey is not null ? old : (await AddItemKeyAsync(e.Uuid, old, e.Title)).Info;
+    }
+
+    /// <summary>An item that left its key for one more people hold, after being shown: nothing of its past to show any more.</summary>
+    private void Left(Guid id)
+    {
+        _shownLeaving.TryRemove(id, out _);
+        NoteLeft(id);
     }
 
     /// <summary>
     /// Gives an item without a key of its own one, within the key it has now: exactly what the server gave (every value as read,
     /// sealed again with the new item key), its item key sealed with the same owner key. Through the update of the item, never
-    /// a fetch: nothing is counted or logged as opened. The server must give back exactly that. The item as it is then.
+    /// a fetch: nothing is counted or logged as opened. The server must give back exactly that. Remembered on this computer as
+    /// given here (see ItemKeyRecord.WasKeyless), with what it held. The item as it is then, and the server's answer.
     /// </summary>
-    private async Task<ItemInfo> AddItemKeyAsync(string uuid, ItemInfo old, string title)
+    private async Task<(ItemInfo Info, JsonObject Answer)> AddItemKeyAsync(string uuid, ItemInfo old, string title)
     {
         if (old.Partial || old.OwnerKey is not { } owner) throw new ServerRefusedException($"\"{title}\" must be opened before it is changed.", System.Net.HttpStatusCode.BadRequest);
         if (old.Revision == DateTime.MinValue && Open(await Account.Api.GetAsync($"api/pk/ciphers/{old.Id}") ?? []) is { } now) old.Revision = now.Revision;
@@ -2011,9 +2119,12 @@ public sealed class ServerVault : IVaultStore
         body["favorite"] = old.Favorite;
         body["key"] = Wrap(itemKey, owner);
         body["lastKnownRevisionDate"] = old.Revision.ToString("O");
+        // Remembered before it is sent: an answer lost on the way still leaves an item with a key given here.
+        NoteConverted(old.Id, ContentHere(old));
         JsonObject? r;
         try { r = await Account.Api.PutAsync($"api/ciphers/{old.Id}", body); }
         catch (ServerRefusedException ex) when (ex.Message.Contains("changed by someone else", StringComparison.Ordinal)) { throw new ServerConflictException(title); }
+        finally { SaveRecord(); }
         var info = Open(r ?? []);
         if (info is null || info.Id != old.Id || info.OrgId != old.OrgId || !SameKey(info.OwnerKey, owner) || !SameKey(info.ItemKey, itemKey)
             || Canonical(info.Plain) != Canonical(old.Plain))
@@ -2024,54 +2135,164 @@ public sealed class ServerVault : IVaultStore
         info.Shown = old.Shown;
         info.FieldNames = old.FieldNames;
         _items[uuid] = info;
-        return info;
+        return (info, r!);
     }
 
-    /// <summary>How many items without a key of their own get one after each reading (see <see cref="AddItemKeysAsync"/>).</summary>
+    /// <summary>How many items without a key of their own get one after a reading (see <see cref="AddItemKeysAsync"/>).</summary>
     public const int ItemKeysPerReading = 20;
 
-    /// <summary>After each reading (<see cref="LoadAsync"/>), <see cref="AddItemKeysAsync"/> in the background (the program sets it).</summary>
+    /// <summary>At most this often after a reading (see <see cref="LoadAsync"/>).</summary>
+    public static TimeSpan ItemKeysEvery { get; set; } = TimeSpan.FromMinutes(5);
+    private DateTime _itemKeysLast = DateTime.MinValue;
+
+    /// <summary>After a reading (<see cref="LoadAsync"/>), <see cref="AddItemKeysAsync"/> in the background (the program sets it).</summary>
     public bool AddItemKeysAfterReading { get; set; }
 
     /// <summary>
+    /// Each item without a key of its own read whole, with what it held (see <see cref="LeaveHash"/>) and the reading where it
+    /// was first seen holding that (see <see cref="_readings"/>): in memory only.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, (string Hash, long Reading)> _keylessSeen = [];
+    /// <summary>The readings made in this session (see Build).</summary>
+    private long _readings;
+    /// <summary>Items whose key could not be given at this reading (refused, changed meanwhile): not tried again until the next one.</summary>
+    private readonly ConcurrentDictionary<Guid, byte> _keyRefused = [];
+
+    /// <summary>An item without a key of its own read whole: what it holds, and since which reading.</summary>
+    private void SeenKeyless(ItemInfo i)
+    {
+        if (i.ItemKey is not null || i.Partial) return;
+        var hash = LeaveHash(i);
+        _keylessSeen.AddOrUpdate(i.Id, _ => (hash, _readings), (_, was) => was.Hash == hash ? was : (hash, _readings));
+    }
+
+    /// <summary>After each reading: what was shown and no longer holds is forgotten, items without a key noted, the record written.</summary>
+    private void AfterReading()
+    {
+        Interlocked.Increment(ref _readings);
+        _keyRefused.Clear();
+        var byId = ById();
+        foreach (var (id, hash) in _shownLeaving.ToList())
+            if (!byId.TryGetValue(id, out var x) || x.Info.Partial || LeaveHash(x.Info) != hash) _shownLeaving.TryRemove(id, out _);
+        foreach (var i in _items.Values) SeenKeyless(i);
+        SaveRecord();
+    }
+
+    /// <summary>
+    /// The collections of <paramref name="org"/> where a decision on the kinds is under way or waits, here or anywhere: a
+    /// decision made here (recorded, see KindDecision), a list held or not confirmed, reserved items nobody decided on, a chain
+    /// of lists not read. Their items keep their fingerprints as they are (a decision recorded them): no key given in the
+    /// background. Null: the whole organization (the decisions made here not known yet, the chain of lists not read).
+    /// </summary>
+    private HashSet<Guid>? PendingDecisions(OrgInfo org)
+    {
+        if (org.ManifestChainUnknown || (org.ReservedKey is not null && Account.KindDecisions(org.Id) is null)) return null;
+        var pending = (Account.KindDecisions(org.Id) ?? []).Select(d => d.Collection).ToHashSet();
+        pending.UnionWith(org.KindUnconfirmed);
+        pending.UnionWith(org.HoldsUnexpectedReserved);
+        if (org.Manifest is { } m) pending.UnionWith(m.Collections.Where(c => c.Value.Held).Select(c => c.Key));
+        if (org.ServerManifest is { } s) pending.UnionWith(s.Collections.Where(c => c.Value.Held).Select(c => c.Key));
+        return pending;
+    }
+
+    /// <summary>
+    /// The next item to give a key of its own in the background, or null: one this user may change, read whole (a reserved one
+    /// only once opened), of a kind Passwordkept knows, seen holding the same at an earlier reading (never one first seen
+    /// now: what a server puts into it at once is not laundered), not in a collection with a decision under way (see
+    /// <see cref="PendingDecisions"/>), nor shown as leaving its key.
+    /// </summary>
+    private (string Uuid, ItemInfo Info)? NextToKey()
+    {
+        var decided = Account.Orgs.Keys.SelectMany(o => Account.KindDecisions(o) ?? []).SelectMany(d => d.Items).ToHashSet();
+        var pending = new Dictionary<Guid, HashSet<Guid>?>();
+        foreach (var (uuid, info) in _items)
+        {
+            // Its date known (never fetched to learn it: nothing opened), see AddItemKeyAsync.
+            if (info is not { ItemKey: null, Partial: false, Deleted: false, Edit: true } || info.OwnerKey is null || !Known(info.Type)
+                || info.Revision == DateTime.MinValue || _keyRefused.ContainsKey(info.Id)
+                || decided.Contains(info.Id) || _shownPrints.ContainsKey(info.Id) || _shownLeaving.ContainsKey(info.Id)) continue;
+            if (!_keylessSeen.TryGetValue(info.Id, out var seen) || seen.Hash != LeaveHash(info) || seen.Reading >= _readings) continue;
+            if (info.OrgId is { } o)
+            {
+                if (!Account.Orgs.TryGetValue(o, out var org)) continue;
+                if (!pending.TryGetValue(o, out var p)) pending[o] = p = PendingDecisions(org);
+                if (p is null || info.Collections.Any(p.Contains)) continue;
+            }
+            return (uuid, info);
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Gives up to <paramref name="max"/> items without a key of their own one, within the key they have (see
-    /// <see cref="AddItemKeyAsync"/>): the ones this user may change, read whole (a reserved item only once opened), of a kind
-    /// Passwordkept knows, not part of a decision on the kinds waiting to be completed, nor shown as leaving their key. Through
-    /// the update of the items: nothing is counted or logged as opened. An item changed meanwhile elsewhere is left for the
-    /// next time. The number of items that got one.
+    /// <see cref="AddItemKeyAsync"/> and <see cref="NextToKey"/>), one at a time, the server free for anything else in
+    /// between. Through the update of the items: nothing is counted or logged as opened. Only while nothing changed on the
+    /// server since the reading but these writes: otherwise it stops, and the next reading comes first. The copy on the
+    /// computer is written again with the items as they are now. The number of items that got one.
     /// </summary>
     public async Task<int> AddItemKeysAsync(int max = ItemKeysPerReading)
     {
-        await _gate.WaitAsync();
+        _itemKeysLast = DateTime.UtcNow;
+        var n = 0;
+        var answers = new List<JsonObject>();
+        var reading = Interlocked.Read(ref _readings);
         try
         {
-            if (Account.IsOffline || Account.Disposed) return 0;
-            var decided = Account.Orgs.Keys.SelectMany(o => Account.KindDecisions(o) ?? []).SelectMany(d => d.Items).ToHashSet();
-            var n = 0;
-            foreach (var (uuid, info) in _items.ToList())
+            while (n < max)
             {
-                if (n >= max) break;
-                // Its date known (never fetched to learn it: nothing opened), see AddItemKeyAsync.
-                if (info is not { ItemKey: null, Partial: false, Deleted: false, Edit: true } || info.OwnerKey is null || !Known(info.Type)
-                    || info.Revision == DateTime.MinValue
-                    || decided.Contains(info.Id) || _shownPrints.ContainsKey(info.Id) || _shownLeaving.ContainsKey(info.Id)) continue;
+                await _gate.WaitAsync();
                 try
                 {
-                    await AddItemKeyAsync(uuid, info, "?");
-                    n++;
+                    if (Account.IsOffline || Account.Disposed || NextToKey() is not { } next) break;
+                    // Something else changed on the server since the reading (or since the last key given here): read first.
+                    if (await RevisionAsync() != _revision) break;
+                    try
+                    {
+                        var (info, answer) = await AddItemKeyAsync(next.Uuid, next.Info, "?");
+                        if (!info.Reserved) answers.Add(answer);
+                        n++;
+                    }
+                    catch (ServerRefusedException) { _keyRefused[next.Info.Id] = 0; } // changed meanwhile, or refused: tried again after a next reading
+                    // Only this write since the reading: the date of the server moves with it.
+                    _revision = await RevisionAsync();
                 }
-                catch (ServerRefusedException) { } // changed meanwhile, or refused: tried again at a next reading
+                finally { _gate.Release(); }
             }
-            if (n > 0) _revision = await SafeRevisionAsync();
-            return n;
         }
-        finally { _gate.Release(); }
+        finally
+        {
+            if (answers.Count > 0)
+            {
+                await _gate.WaitAsync();
+                try
+                {
+                    // Read again meanwhile: that reading holds them already, as they are now.
+                    if (Interlocked.Read(ref _readings) == reading)
+                    {
+                        KeepInLastSync(answers);
+                        ScheduleOfflineCopy();
+                    }
+                }
+                finally { _gate.Release(); }
+            }
+        }
+        return n;
+    }
+
+    /// <summary>The copy of the last reading (kept for working without the server) with <paramref name="answers"/> in place of the items they are.</summary>
+    private void KeepInLastSync(IReadOnlyList<JsonObject> answers)
+    {
+        if (_lastSync is null || JsonNode.Parse(_lastSync) is not JsonObject sync || sync["ciphers"] is not JsonArray list) return;
+        var byId = answers.Where(a => IdOf(a["id"]) is not null).GroupBy(a => IdOf(a["id"])!.Value).ToDictionary(g => g.Key, g => g.Last());
+        for (var i = 0; i < list.Count; i++)
+            if (list[i] is JsonObject c && IdOf(c["id"]) is { } id && byId.TryGetValue(id, out var a)) list[i] = a.DeepClone();
+        _lastSync = sync.ToJsonString();
     }
 
     /// <summary>
     /// The items of <paramref name="entries"/> that moving them into <paramref name="target"/> takes out of their key (personal
-    /// into the organization, or out of the reserved key) and that have no key of their own: shown to the person first, with
-    /// every field that leaves (see <see cref="PrepareLeavingAsync"/>).
+    /// into the organization, or out of the reserved key) and that must be shown first (see <see cref="ShownBeforeLeaving"/>):
+    /// shown to the person with everything that leaves (see <see cref="PrepareLeavingAsync"/>).
     /// </summary>
     public IReadOnlyList<(Guid Id, string Title)> KeylessLeaving(IReadOnlyList<VaultEntry> entries, VaultGroup target)
     {
@@ -2079,7 +2300,7 @@ public sealed class ServerVault : IVaultStore
         if (targetOrg is not { } org) return [];
         var reservedTarget = _groups.TryGetValue(target.Uuid, out var gi) && gi.Reserved;
         var rk = Account.Orgs.TryGetValue(org, out var oi) ? oi.ReservedKey : null;
-        return entries.Where(e => e.Group.Uuid != target.Uuid && _items.TryGetValue(e.Uuid, out var i) && i is { ItemKey: null, Deleted: false }
+        return entries.Where(e => e.Group.Uuid != target.Uuid && _items.TryGetValue(e.Uuid, out var i) && !i.Deleted && ShownBeforeLeaving(i)
                                   && (i.OrgId is null || (i.OrgId == org && !reservedTarget && rk is not null && (SameKey(i.OwnerKey, rk) || _sealedReserved.ContainsKey(i.Id)))))
             .Select(e => (_items[e.Uuid].Id, e.Title)).ToList();
     }
@@ -2087,9 +2308,9 @@ public sealed class ServerVault : IVaultStore
     /// <summary>
     /// Before the person is asked about items leaving their key (a collection made ordinary, a move): the ones not read whole yet
     /// are fetched (one at a time, with <paramref name="progress"/>; by an owner or administrator as fetched to decide, see
-    /// ServerSettings.MaxDecisionViewsPerMinute), then each is described (see <see cref="LeavingItem"/>) and remembered as shown:
-    /// it leaves only while it still holds that. Too many fetched in little time: <see cref="TooManyOpensException"/>, what was
-    /// fetched stays (asked again, only the rest is fetched).
+    /// ServerSettings.MaxDecisionViewsPerMinute), then each is described (see <see cref="LeavingItem"/> and
+    /// <see cref="Describe"/>) and remembered as shown: it leaves only while it still holds that. Too many fetched in little
+    /// time: <see cref="TooManyOpensException"/>, what was fetched stays (asked again, only the rest is fetched).
     /// </summary>
     public async Task<IReadOnlyList<LeavingItem>> PrepareLeavingAsync(IReadOnlyList<(Guid Id, string Title)> items, IProgress<(int Done, int Total)>? progress = null)
     {
@@ -2104,7 +2325,7 @@ public sealed class ServerVault : IVaultStore
             {
                 var (uuid, info) = byId[id];
                 if (Database.FindEntry(uuid) is { } e)
-                    try { await EnsureFullCoreAsync(e, decision: info.Edit && info.OrgId is { } o && Account.Orgs.TryGetValue(o, out var org) && org.IsAdmin); }
+                    try { await EnsureFullCoreAsync(e, decision: info.Edit && info.Reserved && info.OrgId is { } o && Account.Orgs.TryGetValue(o, out var org) && org.IsAdmin && org.ReservedKey is not null); }
                     // Not given as listed: left as it is, said when the item does not leave (see NotUnsealedChanged).
                     catch (ServerRefusedException ex) when (ex is not TooManyOpensException) { }
                 progress?.Report((++done, todo.Count));
@@ -2116,20 +2337,168 @@ public sealed class ServerVault : IVaultStore
                 if (!byId.TryGetValue(id, out var x)) continue;
                 var i = x.Info;
                 if (!i.Partial) _shownLeaving[id] = LeaveHash(i);
-                if (i.ItemKey is not null) { result.Add(new LeavingItem(id, title, true, null, 0, 0)); continue; }
-                if (i.Partial || Database.FindEntry(x.Uuid) is not { } e) { result.Add(new LeavingItem(id, title, false, null, 0, 0)); continue; }
-                var fields = new List<string>();
-                if (e.UserName.Length > 0) fields.Add("UserName");
-                if (e.Password.Length > 0) fields.Add("Password");
-                if (e.Url.Length > 0) fields.Add("URL");
-                if (e.Notes.Length > 0) fields.Add("Notes");
-                fields.AddRange(e.CustomFields.Where(f => f.Value.Length > 0).Select(f => f.Name));
-                result.Add(new LeavingItem(id, title, false, fields, (i.Plain["passwordHistory"] as JsonArray)?.Count ?? 0,
-                    e.CustomFields.Count(f => f.Protected && f.Value.Length > 0)));
+                if (!ShownBeforeLeaving(i)) { result.Add(new LeavingItem(id, title, true, null, 0, 0)); continue; }
+                var givenHere = i.ItemKey is not null;
+                if (i.Partial) { result.Add(new LeavingItem(id, title, false, null, 0, 0, givenHere)); continue; }
+                var (fields, history, hidden) = Describe(i.Plain);
+                result.Add(new LeavingItem(id, title, false, fields, history, hidden, givenHere));
             }
             return result;
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// Everything an item holds (its whole content as opened, see ItemInfo.Plain), for the person to see before it leaves its
+    /// key: the parts of a login (user name, password, sites, one-time code, passkeys), the notes, card, identity and SSH key
+    /// data, every extra field by its name (empty, hidden or linked ones too: "Unnamed" for one without a name), and "Other"
+    /// for anything else it holds that Passwordkept does not show. Also how many old passwords and hidden fields.
+    /// </summary>
+    internal static (List<string> Fields, int History, int Hidden) Describe(JsonObject plain)
+    {
+        var fields = new List<string>();
+        var other = false;
+        static bool Has(JsonNode? n) => n switch
+        {
+            null => false,
+            JsonValue v => !(v.TryGetValue<string>(out var s) && s.Length == 0),
+            JsonArray a => a.Any(Has),
+            JsonObject o => o.Any(kv => Has(kv.Value)),
+            _ => true,
+        };
+        void Add(string f) { if (!fields.Contains(f)) fields.Add(f); }
+        if (plain["login"] is JsonObject login)
+        {
+            if (Has(login["username"])) Add("UserName");
+            if (Has(login["password"])) Add("Password");
+            if (Has(login["uris"]) || Has(login["uri"])) Add("URL");
+            if (Has(login["totp"])) Add("OTP");
+            if (Has(login["fido2Credentials"])) Add("Passkey");
+            string[] known = ["username", "password", "uris", "uri", "totp", "fido2Credentials", "passwordRevisionDate", "autofillOnPageLoad"];
+            other |= login.Any(kv => !known.Contains(kv.Key) && Has(kv.Value));
+        }
+        else if (Has(plain["login"])) other = true;
+        if (Has(plain["notes"])) Add("Notes");
+        if (Has(plain["card"])) Add("Card");
+        if (Has(plain["identity"])) Add("Identity");
+        if (Has(plain["sshKey"])) Add("SshKey");
+        if (plain["secureNote"] is JsonObject note) other |= note.Any(kv => kv.Key != "type" && Has(kv.Value));
+        else if (Has(plain["secureNote"])) other = true;
+        var hidden = 0;
+        if (plain["fields"] is JsonArray list)
+            foreach (var f in list)
+            {
+                if (f is not JsonObject field) { other |= Has(f); continue; }
+                Add(Str(field["name"]) is { Length: > 0 } name ? name : "Unnamed");
+                if ((int?)(field["type"] as JsonValue) == 1) hidden++;
+            }
+        else if (Has(plain["fields"])) other = true;
+        var history = plain["passwordHistory"] is JsonArray h ? h.Count : Has(plain["passwordHistory"]) ? 1 : 0;
+        string[] top = ["name", "notes", "login", "card", "identity", "secureNote", "sshKey", "fields", "passwordHistory"];
+        other |= plain.Any(kv => !top.Contains(kv.Key) && Has(kv.Value));
+        if (other) fields.Add("Other");
+        return (fields, history, hidden);
+    }
+
+    // ---------------------------------------------------------------- the record of the item keys on this computer
+
+    private readonly Lock _recordLock = new();
+    private ItemKeyRecord _record = new();
+    private bool _recordRead, _recordDirty;
+    private byte[]? _recordKey;
+
+    /// <summary>The record (see ItemKeyRecord), read from the computer the first time the program gives it (under <see cref="_recordLock"/>).</summary>
+    private ItemKeyRecord RecordCore()
+    {
+        if (!_recordRead && Account.ReadItemRecord is { } read)
+        {
+            var kept = ItemKeyRecord.Parse(read(), RecordKeyCore());
+            _recordDirty |= _record.Keyed.Count + _record.WasKeyless.Count + _record.Reported.Count > 0;
+            kept.Add(_record);
+            _record = kept;
+            _recordRead = true;
+        }
+        return _record;
+    }
+
+    private byte[] RecordKeyCore() => _recordKey ??= ItemKeyRecord.KeyOf(Account.UserKey);
+
+    private bool SeenKeyed(Guid id) { lock (_recordLock) return RecordCore().Keyed.Contains(id); }
+
+    private void NoteKeyed(Guid id)
+    {
+        lock (_recordLock) if (RecordCore().Keyed.Add(id)) _recordDirty = true;
+    }
+
+    /// <summary>What the item held when it got its key here (see ItemKeyRecord.WasKeyless); null when it did not get it here.</summary>
+    private string? ConvertedHere(Guid id) { lock (_recordLock) return RecordCore().WasKeyless.GetValueOrDefault(id); }
+
+    private void NoteConverted(Guid id, string content)
+    {
+        lock (_recordLock)
+        {
+            var r = RecordCore();
+            r.Keyed.Add(id);
+            r.WasKeyless[id] = content;
+            _recordDirty = true;
+        }
+    }
+
+    private void NoteLeft(Guid id)
+    {
+        lock (_recordLock) if (RecordCore().WasKeyless.Remove(id)) _recordDirty = true;
+        SaveRecord();
+    }
+
+    /// <summary>What an item holds (whatever its key), under the key of the record: to tell it unchanged since it got its key here.</summary>
+    private string ContentHere(ItemInfo i)
+    {
+        byte[] k;
+        lock (_recordLock) k = RecordKeyCore();
+        return Convert.ToHexStringLower(HMACSHA256.HashData(k, Encoding.UTF8.GetBytes($"{i.Type}|{i.Reprompt}|{Canonical(i.Plain)}")))[..32];
+    }
+
+    /// <summary>Whether the item got its key here and holds now exactly what it held then (see <see cref="ConvertedHere"/>).</summary>
+    private bool UnchangedSinceKeyGivenHere(ItemInfo i) => !i.Partial && ConvertedHere(i.Id) is { } then && then == ContentHere(i);
+
+    private void SaveRecord()
+    {
+        string? text = null;
+        lock (_recordLock)
+        {
+            RecordCore();
+            if (_recordDirty && Account.WriteItemRecord is not null && !Account.Disposed)
+            {
+                text = _record.Format(RecordKeyCore());
+                _recordDirty = false;
+            }
+        }
+        if (text is not null) Account.WriteItemRecord!(text);
+    }
+
+    /// <summary>Items given without their key at a reading (see Open): id → title.</summary>
+    private readonly ConcurrentDictionary<Guid, string> _keyLost = [];
+
+    /// <summary>
+    /// The items the server gave, since the last call, without the key of their own they had (see Open): left out, never
+    /// written. Each said once on this computer (remembered in the record), by title.
+    /// </summary>
+    public IReadOnlyList<string> TakeItemsWithoutTheirKey()
+    {
+        var titles = new List<string>();
+        lock (_recordLock)
+        {
+            var r = RecordCore();
+            foreach (var (id, title) in _keyLost)
+                if (r.Reported.Add(id))
+                {
+                    titles.Add(title);
+                    _recordDirty = true;
+                }
+        }
+        _keyLost.Clear();
+        SaveRecord();
+        return titles.Order(StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
     /// <summary>The items read, by their id on the server (an id listed twice is left out), with their id in the archive: made once for each use.</summary>
@@ -2348,11 +2717,11 @@ public sealed class ServerVault : IVaultStore
             if (recordedContents?.GetValueOrDefault(id) is { } known) { contents[id] = known; continue; }
             var uuid = listed.Uuid;
             ItemInfo? whole = null;
-            if (uuid is not null && p is { } print && PrintOf(_items[uuid]) == print && Database.FindEntry(uuid) is { } e)
+            if (uuid is not null && p is { } print && MatchesPrint(_items[uuid], print) && Database.FindEntry(uuid) is { } e)
                 try
                 {
                     await EnsureFullCoreAsync(e, decision: true);
-                    whole = _items[uuid] is { Partial: false } w && PrintOf(w) == print ? w : null;
+                    whole = _items[uuid] is { Partial: false } w && MatchesPrint(w, print) ? w : null;
                 }
                 catch (ServerRefusedException ex) when (ex is not TooManyOpensException) { }
             if (whole is not null && ContentPrintOf(whole) is { } c) contents[id] = c;
@@ -2375,7 +2744,23 @@ public sealed class ServerVault : IVaultStore
     /// where an item that holds something else is taken out of the decision for good.
     /// </remarks>
     private bool StillRecorded(KindDecision d, Guid id, Dictionary<Guid, (string Uuid, ItemInfo Info)> byId) =>
-        d.Prints?.GetValueOrDefault(id) is not { } p || (byId.TryGetValue(id, out var now) && PrintOf(now.Info) == p);
+        d.Prints?.GetValueOrDefault(id) is not { } p || (byId.TryGetValue(id, out var now) && MatchesPrint(now.Info, p));
+
+    /// <summary>
+    /// Whether <paramref name="i"/> is the item <paramref name="print"/> was taken of (see PrintOf): the same, or the same
+    /// without its item key when it got that key on this computer, having none (see ItemKeyRecord.WasKeyless): a decision
+    /// taken on it before, or the first of the two writes of an item leaving its key done and the second not.
+    /// </summary>
+    private bool MatchesPrint(ItemInfo i, string print) =>
+        PrintOf(i) == print || (i.ItemKey is not null && ConvertedHere(i.Id) is not null && PrintOf(i, keyless: true) == print);
+
+    /// <summary>
+    /// Whether <paramref name="i"/> (read whole) holds what <paramref name="content"/> was taken of (see ContentPrintOf): the
+    /// same, or, for an item that got its key of its own here and holds exactly what it held then (see
+    /// UnchangedSinceKeyGivenHere), the same without its item key.
+    /// </summary>
+    private bool MatchesContent(ItemInfo i, string content) =>
+        ContentPrintOf(i) == content || (i.ItemKey is not null && UnchangedSinceKeyGivenHere(i) && ContentPrintOf(i, keyless: true) == content);
 
     /// <summary>An item left in the reserved key because it is not (any more) what was shown or recorded: said to the person.</summary>
     private void NoteNotUnsealed(Guid id, string uuid) =>
@@ -2406,12 +2791,15 @@ public sealed class ServerVault : IVaultStore
             var sealedAgain = 0;
             foreach (var (uuid, _) in nowReserved.SelectMany(c => ToSealReserved(orgId, c, rk, nowReserved)).DistinctBy(kv => kv.Key).ToList())
                 if (Database.FindEntry(uuid) is { } e)
-                {
-                    await EnsureFullCoreAsync(e);
-                    var full = _items[uuid];
-                    await UpdateAsync(e, full, rk, full.Content, full.Personal, null);
-                    sealedAgain++;
-                }
+                    try
+                    {
+                        await EnsureFullCoreAsync(e);
+                        var full = _items[uuid];
+                        await UpdateAsync(e, full, rk, full.Content, full.Personal, null);
+                        sealedAgain++;
+                    }
+                    // One item refused: said, the others go on ("Completa" does it later).
+                    catch (ServerRefusedException ex) when (ex is not TooManyOpensException) { _rekeyFailed.Add(e.Title); }
             if (sealedAgain > 0) await LoadCoreAsync();
         }
         // Made ordinary: only while the list kept here says so (never by what the server says alone), also when other
@@ -2629,7 +3017,12 @@ public sealed class ServerVault : IVaultStore
     public async Task<int> RekeyAsync()
     {
         await _gate.WaitAsync();
-        try { return await RekeyCoreAsync(null); }
+        try
+        {
+            _rekeyFailed.Clear();
+            try { return await RekeyCoreAsync(null); }
+            finally { RekeyFailed = _rekeyFailed.Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList(); }
+        }
         finally { _gate.Release(); }
     }
 
@@ -2666,7 +3059,7 @@ public sealed class ServerVault : IVaultStore
             var rk = Account.Orgs[org].ReservedKey;
             var unsealing = rk is not null && !SameKey(want, rk) && (SameKey(info.OwnerKey, rk) || _sealedReserved.ContainsKey(info.Id));
             string? print = null;
-            if (unsealing && (unreserved?.Prints.TryGetValue(info.Id, out print) != true || PrintOf(info) != print))
+            if (unsealing && (unreserved?.Prints.TryGetValue(info.Id, out print) != true || !MatchesPrint(info, print!)))
             {
                 NoteNotUnsealed(info.Id, uuid);
                 continue;
@@ -2679,9 +3072,14 @@ public sealed class ServerVault : IVaultStore
                 NoteNotUnsealed(info.Id, uuid);
                 continue;
             }
+            catch (ServerRefusedException ex) when (ex is not TooManyOpensException)
+            {
+                _rekeyFailed.Add(e.Title);
+                continue;
+            }
             var full = _items[uuid];
             var content = unsealing ? unreserved?.Contents.GetValueOrDefault(info.Id) : null;
-            if (unsealing && (PrintOf(full) != print || content is null))
+            if (unsealing && (!MatchesPrint(full, print!) || content is null))
             {
                 NoteNotUnsealed(info.Id, uuid);
                 continue;
@@ -2689,14 +3087,21 @@ public sealed class ServerVault : IVaultStore
             // As given whole now: the very content fetched when the decision was taken (see ContentPrintOf). The same item
             // holding something else (changed since, by someone or by the server): out of the decision for good, said once; it
             // waits for a decision of its own (never tried again by "Completa" for ever).
-            if (unsealing && ContentPrintOf(full) != content)
+            if (unsealing && !MatchesContent(full, content!))
             {
                 _dropped.Add(info.Id);
                 _changedSinceDecision.Add(Database.FindEntry(uuid)?.Title ?? "?");
                 continue;
             }
-            await UpdateAsync(e, full, want, full.Content, full.Personal, null);
-            n++;
+            // One item refused (changed meanwhile, the server's answer not the item sent): said, the others go on. An item that
+            // got its key of its own here and was not sealed again still holds what was decided (see MatchesContent):
+            // "Completa" does it later.
+            try
+            {
+                await UpdateAsync(e, full, want, full.Content, full.Personal, null, decided: true);
+                n++;
+            }
+            catch (ServerRefusedException ex) when (ex is not TooManyOpensException) { _rekeyFailed.Add(e.Title); }
         }
         return n;
     }
@@ -2814,13 +3219,13 @@ public sealed class ServerVault : IVaultStore
     }
 
     /// <summary>The fingerprint (see <see cref="PrintOf"/>) of an item as the synchronization lists it, opened with the reserved key; null when it does not open with it.</summary>
-    private string? PrintOfListed(JsonObject c, OrgInfo org, SymmetricKey rk)
+    private string? PrintOfListed(JsonObject c, OrgInfo org, SymmetricKey rk, bool keyless = false)
     {
         try
         {
             var itemKey = c["key"]?.ToString() is { Length: > 0 } k ? new SymmetricKey(BwCrypto.Decrypt(k, rk)) : null;
             if (TryOpen(c["name"], itemKey ?? rk) is not { } name) return null;
-            return PrintOf(new ItemInfo { OrgId = org.Id, ItemKey = itemKey, Type = (int?)c["type"] ?? 1, Plain = new JsonObject { ["name"] = name } });
+            return PrintOf(new ItemInfo { OrgId = org.Id, ItemKey = itemKey, Type = (int?)c["type"] ?? 1, Plain = new JsonObject { ["name"] = name } }, keyless);
         }
         catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException or InvalidOperationException) { return null; }
     }
@@ -2833,7 +3238,8 @@ public sealed class ServerVault : IVaultStore
     private static bool SameItem(ItemInfo a, ItemInfo b) => Identity(a) == Identity(b);
 
     /// <summary>What <see cref="PrintOf"/> covers, in clear: never kept, only compared or keyed.</summary>
-    private static string Identity(ItemInfo i) => $"{(i.ItemKey is { } ik ? Convert.ToHexStringLower(SHA256.HashData(ik.Bytes)) : "-")}|{i.Type}|{Str(i.Plain["name"])}";
+    private static string Identity(ItemInfo i, bool keyless = false) =>
+        $"{(i.ItemKey is { } ik && !keyless ? Convert.ToHexStringLower(SHA256.HashData(ik.Bytes)) : "-")}|{i.Type}|{Str(i.Plain["name"])}";
 
     /// <summary>
     /// What identifies an item sealed with the reserved key as shown to the person (or recorded by a decision): its item key,
@@ -2845,7 +3251,7 @@ public sealed class ServerVault : IVaultStore
     /// This one covers what the list shows (its secrets are not in it); the whole content is covered by
     /// <see cref="ContentPrintOf"/>, taken from the item fetched whole when the decision is taken.
     /// </remarks>
-    private string? PrintOf(ItemInfo i) => Keyed(i, Identity(i));
+    private string? PrintOf(ItemInfo i, bool keyless = false) => Keyed(i, Identity(i, keyless));
 
     /// <summary>
     /// What identifies the whole content of an item (fetched whole, see EnsureFullCoreAsync), under the same derived key as
@@ -2861,8 +3267,8 @@ public sealed class ServerVault : IVaultStore
     /// cannot be checked against anything. An item with one cannot hold a value of another item (it would not open). The server
     /// keeps no attachment of an item (none in the content), so none is covered.
     /// </remarks>
-    private string? ContentPrintOf(ItemInfo i) =>
-        Keyed(i, $"content|{(i.ItemKey is { } ik ? Convert.ToHexStringLower(SHA256.HashData(ik.Bytes)) : "-")}|{i.Type}|{i.Reprompt}|{Canonical(i.Plain)}");
+    private string? ContentPrintOf(ItemInfo i, bool keyless = false) =>
+        Keyed(i, $"content|{(i.ItemKey is { } ik && !keyless ? Convert.ToHexStringLower(SHA256.HashData(ik.Bytes)) : "-")}|{i.Type}|{i.Reprompt}|{Canonical(i.Plain)}");
 
     /// <summary>A value in one form whatever the order of its members (objects by name, ordinal); arrays keep their order.</summary>
     private static string Canonical(JsonNode? node) => node switch
@@ -2913,6 +3319,13 @@ public sealed class ServerVault : IVaultStore
     /// </summary>
     public IReadOnlyList<string> ChangedSinceDecision { get; private set; } = [];
     private readonly List<string> _changedSinceDecision = [];
+    /// <summary>
+    /// Items the last decision or "Completa" could not seal again (refused by the server, changed meanwhile): the others were
+    /// done; said by title, "Completa" tries them again.
+    /// </summary>
+    public IReadOnlyList<string> RekeyFailed { get; private set; } = [];
+    private readonly List<string> _rekeyFailed = [];
+
     /// <summary>The ids of those items, taken out of their decision by <see cref="SettleDecisions"/>.</summary>
     private readonly HashSet<Guid> _dropped = [];
 
@@ -2923,6 +3336,8 @@ public sealed class ServerVault : IVaultStore
         NotUnsealedChanged = [];
         _changedSinceDecision.Clear();
         ChangedSinceDecision = [];
+        _rekeyFailed.Clear();
+        RekeyFailed = [];
         _dropped.Clear();
     }
 
@@ -2931,6 +3346,7 @@ public sealed class ServerVault : IVaultStore
     {
         NotUnsealedChanged = _notUnsealed.Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         ChangedSinceDecision = _changedSinceDecision.Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        RekeyFailed = _rekeyFailed.Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         _fetchedWhole.Clear();
     }
 
@@ -2990,6 +3406,7 @@ public sealed class ServerVault : IVaultStore
         info.Content = ContentOf(fresh);
         info.Personal = PersonalOf(fresh);
         _items[e.Uuid] = info;
+        SeenKeyless(info);
     }
 
     // ================================================================ exit list

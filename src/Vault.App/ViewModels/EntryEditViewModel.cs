@@ -169,6 +169,10 @@ public sealed partial class EntryEditViewModel : ObservableObject
     private async Task SaveAsync()
     {
         if (!CheckParts()) return;
+        // Into another folder or collection that takes it out of its key (personal into the organization, out of the
+        // reserved key): the same question as a move, with everything that leaves with it, before anything is changed.
+        if (_entry is not null && _entry.Group.Uuid != SelectedGroup.Group.Uuid
+            && !await _main.ConfirmLeavingAsync([_entry], SelectedGroup.Group, Loc.Instance["Common_Save"])) return;
         var entry = _entry ?? SelectedGroup.Group.AddEntry(Title);
         var oldExtra = entry.ExtraFields;
         entry.Edit(e =>

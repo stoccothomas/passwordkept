@@ -49,8 +49,14 @@ public sealed record KeysRefusal(KeysChange Kind, Guid OrgId, string OrgName, st
 /// the copy kept here is the one gone by. No list at all is an empty list: every collection is reserved for whoever holds
 /// the reserved key, waiting for an administrator (see <see cref="OrgInfo.Classify"/>).
 /// </remarks>
-public sealed class OrgKeyPins(IDictionary<string, string> store, Action? changed = null)
+/// <remarks>
+/// Next to the pins, in a store of its own (<paramref name="items"/>, "server|e-mail|" → record; without one, in memory with
+/// this object), the record of the item keys of each account (see <see cref="ItemKeyRecord"/>): forgotten with the pins.
+/// </remarks>
+public sealed class OrgKeyPins(IDictionary<string, string> store, Action? changed = null, IDictionary<string, string>? items = null)
 {
+    private readonly IDictionary<string, string> _items = items ?? new Dictionary<string, string>();
+
     /// <summary>The address as the program uses it: written another way it is still the same server, never a fresh start.</summary>
     public static string Prefix(string url, string email) =>
         $"{ServerApi.Normalize(url).ToString().TrimEnd('/').ToLowerInvariant()}|{email.Trim().ToLowerInvariant()}|";
@@ -120,6 +126,24 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         return m;
     }
 
+    /// <summary>The record of the item keys of this account on this computer (see <see cref="ItemKeyRecord"/>), as written; null when none.</summary>
+    public string? ItemRecord(string url, string email)
+    {
+        lock (store) return _items.TryGetValue(Prefix(url, email), out var r) ? r : null;
+    }
+
+    /// <summary>Writes the record of the item keys of this account (see <see cref="ItemRecord"/>).</summary>
+    public void KeepItemRecord(string url, string email, string record)
+    {
+        lock (store)
+        {
+            var id = Prefix(url, email);
+            if (_items.TryGetValue(id, out var now) && now == record) return;
+            _items[id] = record;
+            changed?.Invoke();
+        }
+    }
+
     /// <summary>The beginnings an earlier version wrote for this server and e-mail (the address as typed, the e-mail as typed or in lower case).</summary>
     private static IEnumerable<string> LegacyPrefixes(string url, string email) =>
         new[] { $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{email}|", Prefixes(url, email)[1] }.Distinct();
@@ -137,6 +161,11 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         {
             var gone = store.Keys.Where(k => prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal))).ToList();
             foreach (var k in gone) store.Remove(k);
+            foreach (var k in _items.Keys.Where(k => prefixes.Contains(k)).ToList())
+            {
+                _items.Remove(k);
+                gone.Add(k);
+            }
             if (gone.Count > 0) changed?.Invoke();
             return gone.Count > 0;
         }
@@ -166,7 +195,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         // A Passwordkept server has one organization: once one is pinned for this account, another one in its place (with
         // keys of the server's own) is refused like changed keys. One listed next to it never got here: the account uses
         // only the pinned one (see ServerAccount.PinnedOrganizations).
-        var pinned = store.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToHashSet();
+        var pinned = store.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && Guid.TryParse(k[prefix.Length..], out _)).ToHashSet();
         if (pinned.Count > 0 && fingerprints.Keys.FirstOrDefault(o => !pinned.Contains(prefix + o)) is var other && other != Guid.Empty)
             return OrgKeyRefusal(account.Orgs[other]);
         // The organization pinned here missing while others are listed (none of them read, see ServerAccount.IgnoredOrgs):

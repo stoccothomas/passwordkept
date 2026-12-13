@@ -657,6 +657,15 @@
   "Leaving_TooMany": "Too many items opened in little time: nothing was changed here. Try again in a minute: the items already read are not read again.",
   "Leaving_Fields": "without a key of its own, leaves with: {0}; old passwords: {1}; hidden fields: {2}",
   "Leaving_NotRead": "without a key of its own, it could not be read whole: it stays where it is",
-  "Bulk_KeylessAsk": "These items leave their key and have no key of their own: everything they hold leaves with them, as the server gave it.\n{0}\n\nGo on only if you recognise these fields.",
-  "Company_ChangedSinceDecision": "Changed after the decision, they stay reserved: {0}. Decide again for these items."
+  "Bulk_KeylessAsk": "These items leave their key and what they hold cannot be checked: they have no key of their own, or got one only recently on this computer. Everything they hold leaves with them, as the server gave it.\n{0}\n\nGo on only if you recognise these fields.",
+  "Company_ChangedSinceDecision": "Changed after the decision, they stay reserved: {0}. Decide again for these items.",
+  "Leaving_FieldsKeyGivenHere": "has a key of its own only since recently, given on this computer: leaves with: {0}; old passwords: {1}; hidden fields: {2}",
+  "Leaving_Otp": "one-time code",
+  "Leaving_Card": "card details",
+  "Leaving_Identity": "identity details",
+  "Leaving_SshKey": "SSH key",
+  "Leaving_Unnamed": "field without a name",
+  "Leaving_Other": "other content",
+  "Company_RekeyFailed": "These could not be done: {0}. Try again later with \"Complete\".",
+  "Server_ItemKeyLost": "The server gave these items without the key of their own they already had: an old copy of them, into which the server may have put values of other items. They are not shown nor changed from here. Tell whoever runs the server: {0}"
 }

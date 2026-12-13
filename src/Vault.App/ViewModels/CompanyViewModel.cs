@@ -599,7 +599,11 @@ public sealed partial class CompanyViewModel : ObservableObject
         if (await PrepareLeavingAsync(leaving) is not { } details) return;
         if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", details.Select(LeavingLine)));
         // It seals again or unseals: Enter never says yes by itself (the focus on "Annulla").
-        if (!await Main.AskAsync(text, Loc.Instance["Company_Complete"], new AskOptions(Danger: true))) return;
+        if (!await Main.AskAsync(text, Loc.Instance["Company_Complete"], new AskOptions(Danger: true)))
+        {
+            _server.ForgetShownLeaving(leaving.Select(i => i.Id));
+            return;
+        }
         var unseal = leaving.Select(i => i.Id).ToList();
         if (await RunAsync(_ => Main.RunOnServerAsync(s => s.CompleteKindsAsync(org.Id, unseal)), "Company_Completed"))
         {
@@ -610,6 +614,7 @@ public sealed partial class CompanyViewModel : ObservableObject
             if (_server.CompleteNeedsOwnConfirmation is { Count: > 0 } own) notes.Add(Loc.Instance.Format("Company_CompletedOwnConfirmation", string.Join(", ", own)));
             if (NotUnsealedNote() is { } changed) notes.Add(changed);
             if (ChangedSinceDecisionNote() is { } since) notes.Add(since);
+            if (RekeyFailedNote() is { } failed) notes.Add(failed);
             if (notes.Count > 0) Message = Loc.Instance["Company_Completed"] + " " + string.Join(" ", notes);
         }
     }
@@ -627,6 +632,10 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// </summary>
     private string? ChangedSinceDecisionNote() => _server.ChangedSinceDecision is { Count: > 0 } changed
         ? Loc.Instance.Format("Company_ChangedSinceDecision", string.Join(", ", changed)) : null;
+
+    /// <summary>Items the last decision or "Completa" could not seal again (see ServerVault.RekeyFailed): said by title, null when none.</summary>
+    private string? RekeyFailedNote() => _server.RekeyFailed is { Count: > 0 } failed
+        ? Loc.Instance.Format("Company_RekeyFailed", string.Join(", ", failed)) : null;
 
     /// <summary>
     /// Before the question on items leaving the reserved key: the ones not read whole yet are fetched (the progress in the
@@ -667,12 +676,20 @@ public sealed partial class CompanyViewModel : ObservableObject
             "Password" => Plain(Loc.Instance["Field_Password"]),
             "URL" => Plain(Loc.Instance["Field_Url"]),
             "Notes" => Plain(Loc.Instance["Field_Notes"]),
+            "OTP" => Loc.Instance["Leaving_Otp"],
+            "Passkey" => Loc.Instance["Field_Passkey"],
+            "Card" => Loc.Instance["Leaving_Card"],
+            "Identity" => Loc.Instance["Leaving_Identity"],
+            "SshKey" => Loc.Instance["Leaving_SshKey"],
+            "Unnamed" => Loc.Instance["Leaving_Unnamed"],
+            "Other" => Loc.Instance["Leaving_Other"],
             _ => name,
         };
         // The labels of the detail are written in capitals: here in a sentence.
         static string Plain(string label) => label.Length == 0 ? label
             : char.ToUpper(label[0], System.Globalization.CultureInfo.CurrentCulture) + label[1..].ToLower(System.Globalization.CultureInfo.CurrentCulture);
-        return "• " + i.Title + " — " + Loc.Instance.Format("Leaving_Fields", fields.Count == 0 ? "—" : string.Join(", ", fields.Select(Label)), i.History, i.Hidden);
+        return "• " + i.Title + " — " + Loc.Instance.Format(i.KeyGivenHere ? "Leaving_FieldsKeyGivenHere" : "Leaving_Fields",
+            fields.Count == 0 ? "—" : string.Join(", ", fields.Select(Label)), i.History, i.Hidden);
     }
 
     /// <summary>
@@ -853,11 +870,15 @@ public sealed partial class CompanyViewModel : ObservableObject
             text += "\n\n" + (leaving.Count == 0 ? Loc.Instance["Company_UnreserveNoItems"] : Loc.Instance.Format("Company_UnreserveItems", titles));
         }
         if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"],
-                new AskOptions(Loc.Instance.Format(reserved ? "Company_ReserveTitle" : "Company_UnreserveTitle", row.Name), Danger: true))) return;
+                new AskOptions(Loc.Instance.Format(reserved ? "Company_ReserveTitle" : "Company_UnreserveTitle", row.Name), Danger: true)))
+        {
+            if (unseal is not null) _server.ForgetShownLeaving(unseal);
+            return;
+        }
         if (await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved, unseal)), reserved ? "Company_Reserved" : "Company_Unreserved"))
         {
             row.Reset(reserved);
-            var notes = new[] { NotUnsealedNote(), ChangedSinceDecisionNote() }.OfType<string>().ToList();
+            var notes = new[] { NotUnsealedNote(), ChangedSinceDecisionNote(), RekeyFailedNote() }.OfType<string>().ToList();
             if (notes.Count > 0) Message = Loc.Instance["Company_Unreserved"] + " " + string.Join(" ", notes);
         }
     }
@@ -884,7 +905,11 @@ public sealed partial class CompanyViewModel : ObservableObject
         if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", details.Select(LeavingLine)));
         // Items leaving the reserved key: Enter never says yes by itself (the focus on "Annulla").
         if (!await Main.AskAsync(text, Loc.Instance[rows.Count > 1 ? "Company_ConfirmAllSuggested" : rows[0].Reserved ? "Company_ConfirmReserved" : "Company_ConfirmOrdinary"],
-                new AskOptions(Danger: leaving.Count > 0))) return;
+                new AskOptions(Danger: leaving.Count > 0)))
+        {
+            _server.ForgetShownLeaving(leaving.Select(i => i.Id));
+            return;
+        }
         var unseal = leaving.Select(i => i.Id).ToList();
         var confirmed = 0;
         if (await RunAsync(_ => Main.RunOnServerAsync(async s => confirmed = await s.ConfirmKindsAsync(org.Id, kinds, unseal)), "Company_ConfirmedKinds"))
@@ -894,6 +919,7 @@ public sealed partial class CompanyViewModel : ObservableObject
                 Message = confirmed == 0 ? Loc.Instance["Company_ConfirmedKindsNone"] : Loc.Instance.Format("Company_ConfirmedKindsPartly", confirmed, kinds.Count);
             if (NotUnsealedNote() is { } changed) Message += " " + changed;
             if (ChangedSinceDecisionNote() is { } since) Message += " " + since;
+            if (RekeyFailedNote() is { } failed) Message += " " + failed;
         }
     }
 
