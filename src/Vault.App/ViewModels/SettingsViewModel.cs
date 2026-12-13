@@ -270,6 +270,23 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// "Rimuovi questo server da questo computer": after a question that says what goes, the archive is closed and everything
+    /// this computer remembers of this server and e-mail is removed (see AppSettings.ForgetServer). The next sign-in is a
+    /// first one, its fingerprints to be compared with whoever administers.
+    /// </summary>
+    [RelayCommand]
+    private async Task RemoveServerAsync()
+    {
+        if (_main.Server is not { } server) return;
+        var url = _shell.Settings.ServerUrl;
+        var email = server.Account.Email;
+        if (!await _main.AskAsync(Loc.Instance.Format("Server_RemoveAsk", url, email), Loc.Instance["Server_RemoveConfirm"])) return;
+        _shell.Lock();
+        _shell.Settings.ForgetServer(url, email);
+        if (_shell.CurrentPage is UnlockViewModel unlock) unlock.Error = Loc.Instance["Server_Removed"];
+    }
+
     // Account recovery (server accounts whose organization has it on): enrolled or not.
     private Vault.Core.Server.OrgInfo? RecoveryOrg =>
         _main.Server?.Account.Orgs.Values.FirstOrDefault(o => o.IsConfirmed && o.RecoveryPolicy != 0 && o.RecoveryPublicKey is not null);

@@ -277,25 +277,28 @@ public sealed class Round3TrustTests : IDisposable
     }
 
     [Fact]
-    public async Task A_reserved_collection_turned_ordinary_by_the_server_stops_the_archive_but_not_when_changed_here()
+    public async Task A_reserved_collection_turned_ordinary_by_the_server_stays_reserved_but_not_when_changed_here()
     {
         var (owner, org, reserved, _) = await ReservedItem();
-        var pins = new Dictionary<string, string>();
-        var v = new ServerVault(owner) { KeyCheck = a => AppKeyPins(pins, a) };
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        string? Check(ServerAccount a) => pins.Check("http://localhost", a)?.Kind.ToString();
+        var v = new ServerVault(owner) { KeyCheck = Check };
         await v.LoadAsync();
-        Assert.Contains(reserved.ToString(), Assert.Single(pins).Value, StringComparison.Ordinal);
         var liar = await Account("titolare@esempio.it", register: false, lie: (path, json) =>
         {
             if (path != "/api/sync") return false;
             foreach (var c in json["collections"]!.AsArray().OfType<JsonObject>()) c["reserved"] = false;
             return true;
         });
-        var e = await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => new ServerVault(liar) { KeyCheck = a => AppKeyPins(pins, a) }.LoadAsync());
-        Assert.StartsWith("reserved changed", e.Message, StringComparison.Ordinal);
-        // Made ordinary from this computer: no alarm, and the collection is no longer pinned as reserved.
+        // The list of collections names it reserved: the server saying ordinary changes nothing, no alarm either.
+        var lv = new ServerVault(liar) { KeyCheck = Check };
+        await lv.LoadAsync();
+        Assert.True(lv.IsReservedGroup(lv.Database.Groups().Single(g => g.Name == "Banche")));
+        // Made ordinary from this computer: ordinary from the next reading on.
         await v.SetCollectionReservedAsync(org.Id, reserved, false);
-        Assert.DoesNotContain(reserved.ToString(), pins.Values.Single(), StringComparison.Ordinal);
-        await new ServerVault(owner) { KeyCheck = a => AppKeyPins(pins, a) }.LoadAsync();
+        var again = new ServerVault(owner) { KeyCheck = Check };
+        await again.LoadAsync();
+        Assert.False(again.IsReservedGroup(again.Database.Groups().Single(g => g.Name == "Banche")));
     }
 
     // ------------------------------------------------------------------ P3: a hidden reserved key
@@ -384,9 +387,9 @@ public sealed class Round3TrustTests : IDisposable
                     .Select(c => Guid.TryParse(c, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
                 if (parts[0] != key || (pinnedReserved.Length > 0 && pinnedReserved != reserved) || (reserved is null && pinnedCollections.Count > 0))
                     return "changed " + org;
-                if (pinnedCollections.Any(c => info.CollectionsReserved.TryGetValue(c, out var r) && !r && !info.UnreservedHere.Contains(c)))
+                if (pinnedCollections.Any(c => info.CollectionsReserved.TryGetValue(c, out var r) && !r && true))
                     return "reserved changed " + org;
-                var value = OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Where(c => !info.UnreservedHere.Contains(c)).Concat(reservedNow));
+                var value = OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Concat(reservedNow));
                 if (value != pin) pinsStore[id] = value;
             }
             else pinsStore[id] = OrgPin(key, reserved ?? "", reservedNow);

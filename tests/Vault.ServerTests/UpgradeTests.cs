@@ -51,7 +51,8 @@ public sealed class UpgradeTests
         await admin.CreateOrganizationAsync("Azienda", "Condivise");
         var ov = await Open(owner);
         var org = owner.Orgs.Values.Single();
-        await admin.CreateCollectionAsync(org, "Banche", reserved: true);
+        // As the previous version would (it keeps no list of collections).
+        await owner.Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = Vault.Core.Bitwarden.BwCrypto.Encrypt("Banche", org.Key!), reserved = true });
         var cols = await admin.CollectionsAsync(org);
         var codes = await admin.InviteAsync(org, ["marco@esempio.it"], 2, cols.Select(c => new CollectionAccess(c.Id, false, false)));
         await ServerAccount.RegisterAsync(Url, "marco@esempio.it", Pw, "Marco", codes.FirstOrDefault()?.Code);

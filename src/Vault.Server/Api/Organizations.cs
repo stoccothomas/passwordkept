@@ -47,43 +47,23 @@ public static partial class Organizations
                 return Json.Error("A key or name is too large.");
             var org = new Organization { Name = body.Str("name") ?? "Organization", BillingEmail = body.Str("billingEmail") ?? c.User.Email,
                 PublicKey = keys?.Str("publicKey"), PrivateKey = keys?.Str("encryptedPrivateKey") };
-            // Passwordkept chooses the ids of the organization and of its first collection, so that the tag of the kind of
-            // that collection (which names both, see Vault.Core.Server.CollectionKind) comes in this same request.
-            var firstTag = body.Str("collectionKindTag");
-            if (firstTag is not null && !IsKindTag(firstTag)) return Json.Error("Invalid kind tag.");
-            Guid chosenFirst = Guid.Empty;
-            if (firstTag is not null && Guid.TryParse(body.Str("id"), out var chosenOrg) && chosenOrg != Guid.Empty
-                && Guid.TryParse(body.Str("collectionId"), out chosenFirst) && chosenFirst != Guid.Empty && chosenFirst != chosenOrg
-                && !await IdTaken(db, chosenOrg) && !await IdTaken(db, chosenFirst))
-                org.Id = chosenOrg;
-            else
-            {
-                firstTag = null;
-                chosenFirst = Guid.Empty;
-            }
             db.Organizations.Add(org);
             var owner = new OrgUser { OrganizationId = org.Id, UserId = c.User.Id, Email = c.User.Email, Key = key, PqKey = pqKey, Status = OrgUserStatus.Confirmed, Type = OrgUserType.Owner };
             db.OrgUsers.Add(owner);
             Collection? first = null;
             if (body.Str("collectionName") is { } colName && BwCrypto.IsEncString(colName))
             {
-                first = new Collection { OrganizationId = org.Id, Name = colName, KindTag = firstTag };
-                if (chosenFirst != Guid.Empty) first.Id = chosenFirst;
+                first = new Collection { OrganizationId = org.Id, Name = colName };
                 db.Collections.Add(first);
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = first.Id, OrgUserId = owner.Id, Manage = true });
             }
             c.User.AccountRevisionDate = DateTime.UtcNow;
-            // A chosen id taken meanwhile (by another server process, or a collection made at the same moment): refused,
-            // never a failure of the server. Said so only when that is what happened (an id chosen by the client, now
-            // taken): any other row found there already is a change made meanwhile, asked again (as for a collection).
+            // A row found there already (two requests at once): a change made meanwhile, asked again, never a failure of the server.
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException e) when (IsDuplicateKey(e))
             {
                 db.ChangeTracker.Clear();
-                var chosen = firstTag is not null && chosenFirst != Guid.Empty;
-                return chosen && (await IdTaken(db, org.Id) || await IdTaken(db, chosenFirst))
-                    ? Json.Error("This id is taken.", 409)
-                    : Json.Error("The organization was changed meanwhile: try again.", 409);
+                return Json.Error("The organization was changed meanwhile: try again.", 409);
             }
             return Results.Json(new { id = org.Id, name = org.Name, collectionId = first?.Id, @object = "organization" }, Json.Options);
         }
@@ -342,19 +322,6 @@ public static partial class Organizations
             if (reserved && !Access.IsAdmin(m)) return Json.Error("Only owners and administrators make reserved collections.", 403);
             if (body.Str("externalId") is { Length: > 300 }) return Json.Error("The external id is too long.");
             var col = new Collection { OrganizationId = orgId, Name = body.Str("name")!, ExternalId = body.Str("externalId"), Reserved = reserved };
-            // The tag of its kind (see Vault.Core.Server.CollectionKind) comes from its maker in this request, with the id
-            // it names, chosen by Passwordkept. Only here may someone who is not an administrator give a tag: afterwards
-            // the kind is the administrators' to decide (see the PUT).
-            var chosenId = false;
-            if (body.Str("kindTag") is { } tag)
-            {
-                if (!IsKindTag(tag)) return Json.Error("Invalid kind tag.");
-                if (!Guid.TryParse(body.Str("id"), out var chosen) || chosen == Guid.Empty) return Json.Error("A tagged collection comes with its id.");
-                if (await IdTaken(db, chosen)) return Json.Error("This id is taken.", 409);
-                col.Id = chosen;
-                col.KindTag = tag;
-                chosenId = true;
-            }
             db.Collections.Add(col);
             await SetCollectionUsers(db, orgId, col.Id, body);
             // Whoever makes a collection manages it, administrators too: the access stays if the rules change.
@@ -362,16 +329,12 @@ public static partial class Organizations
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = col.Id, OrgUserId = m.Id, Manage = true });
             Audit.Log(db, EventTypes.CollectionCreated, c, orgId, collectionId: col.Id, detail: col.Reserved ? "raccolta riservata" : null);
             await TouchOrg(db, orgId);
-            // The same chosen id in two requests at once: the second finds it taken only here (the key of the table). Said
-            // so only when that is what happened (an id chosen by the client, now taken): any other row found there already
-            // is a change made meanwhile, asked again.
+            // A row found there already (two requests at once): a change made meanwhile, asked again.
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException e) when (IsDuplicateKey(e))
             {
                 db.ChangeTracker.Clear();
-                return chosenId && await IdTaken(db, col.Id)
-                    ? Json.Error("This id is taken.", 409)
-                    : Json.Error("The collection was changed meanwhile: try again.", 409);
+                return Json.Error("The collection was changed meanwhile: try again.", 409);
             }
             return Results.Json(CollectionJson(col, true), Json.Options);
         }, adminOnly: false));
@@ -391,44 +354,26 @@ public static partial class Organizations
                 col.Name = name;
             }
             string? detail = null;
-            var tag = body.Str("kindTag");
-            if (tag is not null && !IsKindTag(tag)) return Json.Error("Invalid kind tag.");
-            if (!ReadPrevious(body, out var checkedPrevious, out var previous)) return Json.Error("Invalid kind tag.");
-            var flagChange = bool.TryParse(body.Str("reserved"), out var r) && r != col.Reserved;
-            // Two decisions on the kind taken at once on what was there before: only one is taken, the other is refused and
-            // its maker reads again (see KindTaken). A rename that changes nothing else keeps its number.
-            if (tag is not null && tag != col.KindTag && !KindTaken(col.KindTag, tag, checkedPrevious, previous, renamed && !flagChange))
-                return Json.Error("The kind of this collection was changed meanwhile: read it again and try again.", 409);
-            if (flagChange)
+            if (bool.TryParse(body.Str("reserved"), out var r) && r != col.Reserved)
             {
                 // Reserved or not decides who receives the items whole: the rules of the organization, not of one collection.
+                // For whoever holds the reserved key, the list of collections decides (see the manifest below).
                 if (!Access.IsAdmin(m)) return Json.Error("Only owners and administrators make a collection reserved or ordinary.", 403);
                 col.Reserved = r;
                 detail = r ? "resa riservata" : "non più riservata";
-                // The tag of the old kind no longer holds: the new one, or none (a client without the reserved key).
-                col.KindTag = tag;
             }
-            else if (tag is not null)
-            {
-                // The kind of a collection is the administrators' to decide (its maker tags it only when making it, in the
-                // POST). A change without the field (a Bitwarden app renaming it) keeps the tag.
-                if (!Access.IsAdmin(m)) return Json.Error("Only owners and administrators change the kind of a collection.", 403);
-                col.KindTag = tag;
-            }
+            if (renamed) detail = detail is null ? "rinominata" : detail + ", rinominata";
             // Only a list replaces the people of the collection: anything else (a mistake) would empty it.
             if (body.Get("users") is { } users && users is not JsonArray) return Json.Error("users must be a list.");
             if (body.Get("users") is JsonArray) await SetCollectionUsers(db, orgId, id, body);
             col.RevisionDate = DateTime.UtcNow;
             Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: id, detail: detail);
             await TouchOrg(db, orgId);
-            // Two changes of its people at once: the second finds the rows changed meanwhile, and is asked again. Two changes of
-            // its kind at once: the row is written only while its tag is still the one read here (see VaultDb), the second
-            // finds it changed meanwhile.
+            // Two changes at once (of its people, or the collection deleted meanwhile): the second is asked again.
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || IsDuplicateKey(e))
             {
-                return Json.Error(e is DbUpdateConcurrencyException ? "The kind of this collection was changed meanwhile: read it again and try again."
-                    : "The collection was changed meanwhile: try again.", 409);
+                return Json.Error("The collection was changed meanwhile: try again.", 409);
             }
             return Results.Json(CollectionJson(col, true), Json.Options);
         }, adminOnly: false));
@@ -446,56 +391,46 @@ public static partial class Organizations
             db.Collections.Remove(col);
             Audit.Log(db, EventTypes.CollectionDeleted, c, orgId, collectionId: id);
             await TouchOrg(db, orgId);
-            // Its kind changed meanwhile (see VaultDb): asked again.
+            // Deleted meanwhile by another request: asked again.
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException) { return Json.Error("The collection was changed meanwhile: try again.", 409); }
             return Results.Ok();
         }, adminOnly: false));
 
-        // -------------------------------------------------- log
-        // The kinds of several collections at once, tagged by an administrator's Passwordkept (see
-        // Vault.Core.Server.CollectionKind): reserved ones it finds without a valid tag, or the ones an administrator confirms
-        // as ordinary. Only the server's checks of shape here: what a tag says only its maker can check.
-        app.MapPost("/api/pk/organizations/{orgId:guid}/collection-kinds", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        // -------------------------------------------------- the list of collections (Passwordkept)
+        // One sealed list of the collections and of their kinds per organization (see Vault.Core.Server.OrgManifest), made
+        // and read only by whoever holds the reserved key. The server keeps it with its number and hands it back as it came:
+        // it checks only its shape, its size, and that a new one replaces the one its writer read (compare-and-set).
+        app.MapGet("/api/pk/organizations/{orgId:guid}/manifest", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
         {
-            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-            if (body.Get("tags") is not JsonArray list || list.Count > 10_000) return Json.Error("tags must be a list.");
-            // "previous": the tag the administrator's Passwordkept saw (null for none). Given, the tag is replaced only while
-            // it is still that one: a decision taken meanwhile elsewhere is never overwritten by one made on what was before.
-            // Not given: only a tag numbered above the one kept (see KindTaken), as for the PUT.
-            // "kind": what the administrator's Passwordkept says the tag is, only for the log ("reserved" when it tags by itself
-            // a collection it finds reserved, "ordinary" when an administrator confirms one); the server cannot read the tag.
-            var wanted = new Dictionary<Guid, (string Tag, bool Checked, string? Previous, string Detail)>();
-            foreach (var o in list.OfType<JsonObject>())
-            {
-                if (!Guid.TryParse(o.Str("id"), out var id) || o.Str("kindTag") is not { } tag || !IsKindTag(tag)) return Json.Error("Invalid kind tag.");
-                if (o.Get("previous") is { } p && (p is not JsonValue pv || !pv.TryGetValue<string>(out _))) return Json.Error("Invalid kind tag.");
-                if (o.Get("kind") is { } k && (k is not JsonValue kv || !kv.TryGetValue<string>(out _))) return Json.Error("Invalid kind tag.");
-                var detail = o.Str("kind") switch { "reserved" => "tipo riservato", "ordinary" => "confermata come normale", _ => "tipo confermato" };
-                wanted[id] = (tag, o.ContainsKey("previous"), o.Str("previous"), detail);
-            }
-            var ids = wanted.Keys.ToList();
-            var cols = ids.Count == 0 ? [] : await db.Collections.Where(x => x.OrganizationId == orgId && ids.Contains(x.Id)).ToListAsync();
-            var done = new List<Guid>();
-            foreach (var col in cols)
-            {
-                var w = wanted[col.Id];
-                if (col.KindTag == w.Tag) { done.Add(col.Id); continue; }
-                if (!KindTaken(col.KindTag, w.Tag, w.Checked, w.Previous, sameNumber: false)) continue;
-                col.KindTag = w.Tag;
-                col.RevisionDate = DateTime.UtcNow;
-                Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: col.Id, detail: w.Detail);
-                done.Add(col.Id);
-            }
-            if (db.ChangeTracker.HasChanges())
-            {
-                await TouchOrg(db, orgId);
-                // A tag changed meanwhile by another request (see VaultDb): nothing of this one is written, asked again.
-                try { await db.SaveChangesAsync(); }
-                catch (DbUpdateConcurrencyException) { return Json.Error("The kind of a collection was changed meanwhile: read it again and try again.", 409); }
-            }
-            // The collections that carry the tag sent now: the others were changed meanwhile, or are not of this organization.
-            return Results.Json(new { tagged = done.Count, ids = done }, Json.Options);
+            var org = (await db.Organizations.FindAsync(orgId))!;
+            return Results.Json(new { version = org.ManifestVersion, manifest = org.Manifest }, Json.Options);
+        }, adminOnly: false)).RequireAuthorization();
+
+        app.MapPut("/api/pk/organizations/{orgId:guid}/manifest", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
+        {
+            // Only owners and administrators who hold the reserved key (a post-quantum copy of the keys): nobody else can
+            // make a list that opens, and nobody else may replace one with junk.
+            if (m.PqKey is null) return Json.Error("Only an administrator holding the reserved key writes the list of collections.", 403);
+            JsonObject body;
+            try { body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? []; }
+            catch (System.Text.Json.JsonException) { return Json.Error("The list of collections must be JSON."); }
+            if (!ReadNumber(body, "expectedVersion", out var expected) || !ReadNumber(body, "version", out var version) || version < 1 || version > MaxManifestVersion)
+                return Json.Error("The numbers of the list are not valid.");
+            if (body.Get("manifest") is not JsonValue mv || !mv.TryGetValue<string>(out var manifest) || manifest.Length > MaxManifestLength
+                || !BwCrypto.IsEncString(manifest))
+                return Json.Error("The list of collections must be sealed.");
+            if (version <= expected) return Json.Error("A new list has a higher number than the one it replaces.");
+            // Written only while the list kept is still the one its writer read: two administrators at once, the second is
+            // told to read again (on SQLite and PostgreSQL alike, one statement).
+            var rows = await db.Organizations.Where(o => o.Id == orgId && o.ManifestVersion == expected)
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.Manifest, manifest).SetProperty(o => o.ManifestVersion, version)
+                    .SetProperty(o => o.RevisionDate, DateTime.UtcNow));
+            if (rows == 0) return Json.Error("The list of collections was changed meanwhile: read it again and try again.", 409);
+            Audit.Log(db, EventTypes.OrganizationUpdated, c, orgId, detail: $"elenco delle raccolte, versione {version}");
+            await TouchOrg(db, orgId);
+            await db.SaveChangesAsync();
+            return Results.Json(new { version }, Json.Options);
         })).RequireAuthorization();
 
         api.MapGet("/{orgId:guid}/events", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
@@ -559,44 +494,20 @@ public static partial class Organizations
                     Manage = bool.TryParse(o.Str("manage"), out var mg) && mg });
     }
 
-    private static object CollectionJson(Collection c, bool manage = false, int? people = null) => new { id = c.Id, organizationId = c.OrganizationId, name = c.Name, externalId = c.ExternalId, reserved = c.Reserved, kindTag = c.KindTag, manage, peopleCount = people, @object = "collection" };
+    private static object CollectionJson(Collection c, bool manage = false, int? people = null) => new { id = c.Id, organizationId = c.OrganizationId, name = c.Name, externalId = c.ExternalId, reserved = c.Reserved, manage, peopleCount = people, @object = "collection" };
 
-    /// <summary>
-    /// Whether a tag of the kind replaces the one kept: with <paramref name="checkedPrevious"/> (the administrator's
-    /// Passwordkept says which tag it saw), only while the tag kept is still that one, whatever its number (a number made up
-    /// by someone else, near the top, never blocks a decision); otherwise only a tag numbered above the one kept, or at the
-    /// same number with <paramref name="sameNumber"/> (a rename that changes nothing else keeps its number). Only the number
-    /// written in the tag is read: what it says only its maker can check.
-    /// </summary>
-    internal static bool KindTaken(string? kept, string tag, bool checkedPrevious, string? previous, bool sameNumber)
+    /// <summary>The longest sealed list of collections kept: far above a list of thousands of collections.</summary>
+    internal const int MaxManifestLength = 4_000_000;
+
+    /// <summary>The highest number of a list (as Vault.Core.Server.OrgManifest.MaxVersion).</summary>
+    internal const long MaxManifestVersion = 1_000_000_000_000;
+
+    /// <summary>A whole number of a request, 0 or more; false when it is missing or is not one.</summary>
+    private static bool ReadNumber(JsonObject body, string name, out long value)
     {
-        if (checkedPrevious) return kept == previous;
-        var before = SaneNumber(kept);
-        var now = SaneNumber(tag);
-        return now > before || (sameNumber && now == before);
+        value = 0;
+        return body.Get(name) is JsonValue v && v.TryGetValue<long>(out value) && value >= 0;
     }
-
-    /// <summary>
-    /// The number written in a tag; 0 for none (no tag, one of version 1), and for one above <see cref="SaneKindNumber"/>:
-    /// far more decisions than any collection gets, so such a number is made up, and never holds back a decision.
-    /// </summary>
-    private static long SaneNumber(string? tag) => Vault.Core.Server.CollectionKind.Seq(tag) is { } n && n <= SaneKindNumber ? n : 0;
-
-    internal const long SaneKindNumber = 1_000_000_000;
-
-    /// <summary>"previous" of a request: given (null for none) or not; false when it is not text.</summary>
-    private static bool ReadPrevious(JsonObject body, out bool given, out string? previous)
-    {
-        given = body.Get("previous") is not null || body.Any(p => string.Equals(p.Key, "previous", StringComparison.OrdinalIgnoreCase));
-        previous = null;
-        if (body.Get("previous") is not { } p) return true;
-        if (p is not JsonValue v || !v.TryGetValue<string>(out var text)) return false;
-        previous = text;
-        return true;
-    }
-
-    /// <summary>The shape of a tag of the kind of a collection (see Vault.Core.Server.CollectionKind); only its maker can check it.</summary>
-    internal static bool IsKindTag(string tag) => tag.Length <= 100 && KindTagShape().IsMatch(tag);
 
     /// <summary>A write refused because a row with the same key is there already (two requests at once), on either database.</summary>
     private static bool IsDuplicateKey(DbUpdateException e) => e.InnerException switch
@@ -605,14 +516,6 @@ public static partial class Organizations
         Microsoft.Data.Sqlite.SqliteException s => s.SqliteErrorCode == 19 && s.SqliteExtendedErrorCode is 1555 or 2067,
         _ => false,
     };
-
-    /// <summary>An id a collection or organization chosen by Passwordkept may not take: one any organization, collection or folder has.</summary>
-    private static async Task<bool> IdTaken(VaultDb db, Guid id) =>
-        await db.Collections.AnyAsync(x => x.Id == id) || await db.Organizations.AnyAsync(x => x.Id == id) || await db.Folders.AnyAsync(x => x.Id == id);
-
-    // Version 2 (numbered); version 1 (timed) still kept as it comes from an earlier Passwordkept, read as no tag.
-    [System.Text.RegularExpressions.GeneratedRegex(@"^v(1\.[0-9]{1,19}|2\.[0-9]{1,15})\.[A-Za-z0-9+/]{43}=$")]
-    private static partial System.Text.RegularExpressions.Regex KindTagShape();
 
     /// <summary>The two collection rules as the console shows them.</summary>
     internal static string RulesText(bool limit, bool adminsSeeAll) =>

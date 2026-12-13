@@ -129,13 +129,16 @@ public sealed class RecoveryCheckException(string message, bool neverChecked) : 
 public sealed record CollectionAccess(Guid CollectionId, bool ReadOnly, bool HidePasswords, bool Manage = false);
 
 /// <summary>A collection of the organization, its name opened; Manage when this user may change its people.</summary>
-/// <summary>A collection as the Company page shows it. <paramref name="ToConfirm"/>: reserved only for lack of a valid tag, waiting for an administrator (see OrgInfo.KindUnconfirmed).</summary>
-/// <param name="ServerSaysReserved">
-/// For one to confirm: the server says it is reserved (made reserved by an administrator without the reserved key, or by
-/// another program). Confirmed one at a time, as normal or as reserved; never with the others at once.
+/// <summary>
+/// A collection as the Company page shows it. <paramref name="ToConfirm"/>: reserved only because the list of collections
+/// does not say what it is, waiting for an administrator (see OrgInfo.KindUnconfirmed).
+/// </summary>
+/// <param name="SuggestedReserved">
+/// For one to confirm: the kind it has now as far as this computer can tell (the server says it is reserved, or it holds
+/// an item sealed with the reserved key), offered to the administrator, who decides.
 /// </param>
 public sealed record OrgCollection(Guid Id, string Name, bool Reserved, bool Manage = false, int PeopleCount = 0, bool ToConfirm = false,
-    bool ServerSaysReserved = false);
+    bool SuggestedReserved = false);
 
 /// <summary>A member as anyone who manages a collection sees it: no keys, no rights.</summary>
 public sealed record OrgPerson(Guid Id, string Email, int Status, int Type, string? Name = null);
@@ -164,20 +167,19 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         string? rsa = null;
         // Our own public key, derived from the private one: the server is never asked for it.
         if (account.BitwardenApps && account.RsaPublicKey is { } pub) rsa = BwCrypto.EncryptRsa(org.Key.Bytes, pub);
-        // The first collection is ordinary, tagged so by the holder of the reserved key (see CollectionKind) in the same
-        // request: the ids are chosen here, so that the tag can name them. A server that answers with ids of its own (an
-        // earlier version, or one that lies) gets no tag for them: never a tag for an id this computer did not choose (it
-        // could be the id of a reserved collection). That collection waits for a confirmation on the Company page.
-        var orgId = Guid.NewGuid();
-        var first = Guid.NewGuid();
-        await Api.PostAsync("api/organizations", new
+        var r = await Api.PostAsync("api/organizations", new
         {
-            id = orgId, name = name.Trim(), key = rsa,
+            name = name.Trim(), key = rsa,
             pqKey = ServerAccount.SealOrgKeys(org, account.PqPublicKey ?? throw new InvalidOperationException("No post-quantum key")),
             collectionName = BwCrypto.Encrypt(firstCollection.Trim(), org.Key),
-            collectionId = first,
-            collectionKindTag = CollectionKind.Make(org.ReservedKey, orgId, first, firstCollection.Trim(), reserved: false, seq: 1),
         });
+        // The list of collections from the start (see OrgManifest): its first collection ordinary. A server that answers
+        // with ids that do not read gets no list: every collection then waits for a confirmation on the Company page.
+        if (!Guid.TryParse(r?["id"]?.ToString(), out var orgId) || !Guid.TryParse(r?["collectionId"]?.ToString(), out var first) || orgId == first) return;
+        var list = new OrgManifest(orgId, 1, new Dictionary<Guid, OrgManifest.Entry> { [first] = new(false, OrgManifest.NameHash(firstCollection), 1) });
+        try { await Api.PutAsync($"api/pk/organizations/{orgId}/manifest", new { expectedVersion = 0, version = 1, manifest = list.Seal(org.ReservedKey) }); }
+        // Not written: the collection is not listed, and waits for a confirmation like any other.
+        catch (ServerRefusedException) { }
     }
 
     public async Task<IReadOnlyList<OrgMember>> MembersAsync(OrgInfo org)
@@ -264,10 +266,10 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             try { name = BwCrypto.DecryptString(c["name"]!.ToString(), org.Key!); }
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or FormatException) { name = "?"; }
             var id = Guid.Parse(c["id"]!.ToString());
-            var tag = c["kindTag"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null;
-            var toConfirm = org.IsAdmin && org.KindUnconfirmed.Contains(id);
-            return new OrgCollection(id, name, org.ReservedAsSeen(id, (bool?)c["reserved"] ?? false, tag, name), (bool?)c["manage"] ?? false,
-                (int?)c["peopleCount"] ?? 0, toConfirm, toConfirm && org.CollectionsReserved.GetValueOrDefault(id));
+            var flag = (bool?)c["reserved"] ?? false;
+            var toConfirm = org.CanDecideKinds && org.KindUnconfirmed.Contains(id);
+            return new OrgCollection(id, name, org.ReservedAsSeen(id, flag, name), (bool?)c["manage"] ?? false,
+                (int?)c["peopleCount"] ?? 0, toConfirm, toConfirm && (flag || org.CollectionsHoldingReserved.Contains(id)));
         }).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
@@ -499,34 +501,39 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         }
     }
 
-    /// <summary>Makes a collection, tagged with its kind (see <see cref="PostCollectionAsync"/>).</summary>
-    public async Task<Guid> CreateCollectionAsync(OrgInfo org, string name, bool reserved)
-    {
-        // Made here: its kind remembered on this computer at once (reserved: whatever the server says of it from now on).
-        try { return await PostCollectionAsync(account, org, name.Trim(), reserved); }
-        finally { account.NoteMadeHere(); }
-    }
+    /// <summary>Makes a collection, listed with its kind (see <see cref="PostCollectionAsync"/>).</summary>
+    public Task<Guid> CreateCollectionAsync(OrgInfo org, string name, bool reserved) => PostCollectionAsync(account, org, name.Trim(), reserved);
 
     /// <summary>
-    /// Makes a collection, tagged with its kind by the holder of the reserved key (see CollectionKind) in the same request:
-    /// its id is chosen here, so that the tag can name it. Without the reserved key, no tag: the members holding that key
-    /// take it as reserved until an administrator confirms it. A server that answers with another id (an earlier version,
-    /// or one that lies) gets no tag for it: the id could be the one of a reserved collection, and a tag signed for it here
-    /// would be an ordinary decision the server chose. That collection waits for a confirmation (or is tagged reserved by
-    /// itself, when made reserved).
+    /// Makes a collection and, when this user writes the list of collections (<see cref="OrgInfo.CanDecideKinds"/>), lists it
+    /// with its kind right after (another administrator writing the list meanwhile: read again and tried again, a few times).
+    /// Until it is listed (not written, or made by someone who cannot write the list) it is reserved for every member holding
+    /// the reserved key, waiting for an administrator. An id the server answers with that this computer knows already (a
+    /// collection seen, or one the list names) is never listed: it could be the id of a reserved collection.
     /// </summary>
     internal static async Task<Guid> PostCollectionAsync(ServerAccount account, OrgInfo org, string name, bool reserved)
     {
-        var sealedName = BwCrypto.Encrypt(name, org.Key!);
-        var wanted = Guid.NewGuid();
-        var tag = org.ReservedKey is { } rk ? CollectionKind.Make(rk, org.Id, wanted, name, reserved, seq: 1) : null;
-        var r = await account.Api.PostAsync($"api/organizations/{org.Id}/collections",
-            tag is null ? new { name = sealedName, reserved } : new { id = wanted, name = sealedName, reserved, kindTag = tag });
+        var r = await account.Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = BwCrypto.Encrypt(name, org.Key!), reserved });
         var id = Guid.Parse(r!["id"]!.ToString());
-        CollectionKind.Tag? made = tag is not null && id == wanted ? new CollectionKind.Tag(reserved, 1) : null;
-        if (reserved) account.NoteReservedHere(org.Id, id, made);
-        else if (made is { } m) account.NoteOrdinaryHere(org.Id, id, m);
-        return id;
+        if (!org.CanDecideKinds) return id;
+        if (org.CollectionsReserved.ContainsKey(id) || org.Manifest?.Collections.ContainsKey(id) == true || org.ServerManifest?.Collections.ContainsKey(id) == true)
+            throw new ServerRefusedException("The server answered with the id of a collection that exists already: it was not listed.", System.Net.HttpStatusCode.Conflict);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await account.EditManifestAsync(org, entries =>
+                {
+                    // Named in the list read now (another computer listed that id already): left as it is.
+                    if (!entries.TryAdd(id, new OrgManifest.Entry(reserved, OrgManifest.NameHash(name))))
+                        throw new ServerRefusedException("The server answered with the id of a collection that exists already: it was not listed.",
+                            System.Net.HttpStatusCode.Conflict);
+                    return true;
+                });
+                return id;
+            }
+            catch (KindChangedMeanwhileException) when (attempt < 3) { }
+        }
     }
 
     /// <summary>The e-mail this member's keys were checked for on this computer: said in the recovery question.</summary>

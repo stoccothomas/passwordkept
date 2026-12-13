@@ -458,7 +458,7 @@ public sealed class Round6TrustTests : IDisposable
         await mv.LoadAsync();
         var banche = mv.Database.Groups().Single(g => g.Name == "Banche");
         Assert.True(mv.IsReservedGroup(banche));
-        Assert.Contains(r.ToString(), marcoStore.Values.Single(), StringComparison.Ordinal);   // and pinned
+        Assert.True(marco.Orgs.Values.Single().Manifest!.IsListedReserved(r));   // by the list kept here
         banche.AddEntry("Banca nuova", "marco", "pw-NUOVA-SEGRETA", "https://n.example.com", "");
         mv.Database.Save();
         var made = _server.Db(db => db.Ciphers.ToList()).Where(c => _server.Db(db => db.CollectionCiphers.Any(cc => cc.CollectionId == r && cc.CipherId == c.Id))).ToList();
