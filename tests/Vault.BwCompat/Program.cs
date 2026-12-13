@@ -69,6 +69,11 @@ if (cmd is "pk-add" or "pk-get")
         Console.WriteLine(e.Password);
         return 0;
     }
+    // "Clienti" was made outside Passwordkept (no kind signed with the reserved key): as after an update, whoever
+    // administers confirms it as ordinary first, so the Bitwarden apps read what goes in it.
+    var org = acc.Orgs.Values.Single();
+    await vault.ConfirmOrdinaryAsync(org.Id, org.KindUnconfirmed.ToList());
+    db = vault.Database;
     var mine = db.Root.AddEntry("Da Passwordkept", "pk-utente", "pk ☃ 🔑", "https://pk.esempio.it", "nota da Passwordkept");
     mine.Edit(ed =>
     {

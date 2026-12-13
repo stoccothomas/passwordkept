@@ -148,7 +148,13 @@ public sealed class ServerVault : IVaultStore
         _unreservedHere.Clear();
         Account.ReservedHere.Clear();
         Account.ReservedTagsHere.Clear();
-        await BootstrapReservedKeyAsync(sync);
+        if (await BootstrapReservedKeyAsync(sync))
+        {
+            // A reserved key made just now: the kind of each collection is decided again with it (until now it was
+            // decided as for whoever has none), and the keys are checked again, the new one pinned as made here.
+            NoteCollections(sync);
+            if (KeyCheck?.Invoke(Account) is { } again) throw new KeysChangedException(again);
+        }
         _revision = await RevisionAsync();
         _lastSync = sync.ToJsonString();
         Build(sync);
@@ -264,14 +270,15 @@ public sealed class ServerVault : IVaultStore
     }
 
     /// <summary>An organization made before Passwordkept had post-quantum keys: its owner creates the reserved key.</summary>
-    private async Task BootstrapReservedKeyAsync(JsonObject sync)
+    /// <summary>True when a reserved key was made now.</summary>
+    private async Task<bool> BootstrapReservedKeyAsync(JsonObject sync)
     {
         // A reserved item that the organization key does not open was sealed with a reserved key: one exists, and the
         // server is hiding it. A new one would leave those items unreadable and could be a key the server sets up.
         // Reserved collections or items made before any reserved key (sealed with the organization key) are no sign.
         var candidates = Account.Orgs.Values.Where(o => o.IsConfirmed && o.Key is not null && o.ReservedKey is null && !o.ReservedKeyExists
                                                          && o.Type == 0 && Account.PqPublicKey is not null).ToList();
-        if (candidates.Count == 0) return; // the usual case: nothing to make, nothing to open
+        if (candidates.Count == 0) return false; // the usual case: nothing to make, nothing to open
         var candidateIds = candidates.Select(o => o.Id).ToHashSet();
         var reservedOrgs = (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>().Where(c => (bool?)c["reserved"] == true)
             .Select(c => (Item: c, Org: c["organizationId"]?.ToString() is { } o && Guid.TryParse(o, out var g) ? g : Guid.Empty))
@@ -279,6 +286,7 @@ public sealed class ServerVault : IVaultStore
             .Where(x => !Account.Orgs.TryGetValue(x.Org, out var org) || org.Key is null || !OpensWith(x.Item, org.Key))
             .Select(x => x.Org).ToHashSet();
         // Only when nobody in the organization has one yet: a second key would split the reserved collections.
+        var made = false;
         foreach (var org in Account.Orgs.Values.Where(o => o.IsConfirmed && o.Key is not null && o.ReservedKey is null && !o.ReservedKeyExists
                                                            && o.Type == 0 && Account.PqPublicKey is not null && !reservedOrgs.Contains(o.Id)))
         {
@@ -291,7 +299,9 @@ public sealed class ServerVault : IVaultStore
             Account.NoteMadeHere();
             // Said once to the person: if someone did hold a reserved key, the reserved collections are now split.
             Account.MadeReservedKey(org);
+            made = true;
         }
+        return made;
     }
 
     /// <summary>
