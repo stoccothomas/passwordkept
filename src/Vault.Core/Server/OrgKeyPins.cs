@@ -207,7 +207,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             // never a lower one, whatever the server gives now (see OrgManifest). A newer list turns ordinary a collection
             // kept here as reserved only through an unbroken chain of lists from the one kept (OrgManifest.Advance):
             // otherwise the list gone by is kept here sealed by this computer, with that collection held reserved.
-            OrgManifest? list = null;
+            OrgManifest? list = null, inMemory = null;
             string? listSealed = null, link = null;
             var everReserved = p.EverReserved.ToHashSet();
             if (info.ReservedKey is { } rk)
@@ -234,9 +234,13 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                         listSealed = s;
                         link = OrgManifest.Link(s);
                     }
-                    // A newer list whose chain could not be asked for (the connection failed): the list kept is gone by
-                    // unchanged, nothing held because of it (see OrgInfo.ManifestChainUnknown).
-                    else if (server.Version == list.Version || (server.Version > list.Version && !info.ManifestChainUnknown))
+                    // A newer list whose chain could not be asked for (the connection failed, or the copy kept for working
+                    // without the server): the list kept is gone by and pinned unchanged, nothing held because of it (see
+                    // OrgInfo.ManifestChainUnknown). What the newer list names reserved is taken all the same, in memory
+                    // only (see OrgManifest.TightenedBy).
+                    else if (server.Version > list.Version && info.ManifestChainUnknown)
+                        inMemory = OrgManifest.TightenedBy(list, server, everReserved.Concat(list.Collections.Where(e => e.Value.Reserved).Select(e => e.Key)).ToHashSet());
+                    else if (server.Version >= list.Version)
                     {
                         foreach (var (c, e) in list.Collections) if (e.Reserved) everReserved.Add(c);
                         var holds = server.Version > list.Version && OrgManifest.ChainHolds(rk, org, link!, list.Version, info.ManifestChain, s);
@@ -264,7 +268,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 ManifestVersion = list?.Version ?? 0, Sealed = listSealed ?? "", Link = link ?? "",
                 Decisions = decisions, EverReserved = [.. everReserved.Order()],
             }.Format(), ref dirty);
-            info.Manifest = list;
+            info.Manifest = inMemory ?? list;
             info.ManifestLink = link;
             info.EverReserved = everReserved;
             // Said when a collection this user reaches is held (see OrgInfo.ManifestForked).
@@ -303,6 +307,13 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             var madeList = info.ReservedKey is null ? null : account.ManifestMadeHere(org);
             var decisions = account.KindDecisions(org);
             if (made is null && madeReserved is null && madeList is null && decisions is null) continue;
+            // Nothing made here changed for this organization since it was last pinned, and its pin is the one written then:
+            // not parsed and written again (the pin holds the whole list of collections).
+            var signature = string.Join("|", made, madeReserved, madeList?.Version, madeList?.Sealed.Length,
+                madeList is { } ml ? OrgManifest.Link(ml.Sealed) : null, decisions is null ? "-" : Pin.FormatDecisions(decisions),
+                info.ReservedKey is null ? "" : "R", fingerprints.TryGetValue(org, out var fpNow) ? fpNow.Key + "/" + fpNow.Reserved : "");
+            if (_pinnedMade.TryGetValue(id, out var last) && last.Signature == signature && store.TryGetValue(id, out var current)
+                && string.Equals(current, last.Stored, StringComparison.Ordinal)) continue;
             Pin p;
             if (store.TryGetValue(id, out var pin)) p = Pin.Parse(pin);
             // Not pinned yet: only the keys checked at the last reading.
@@ -323,12 +334,16 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             // The decisions made here, as they are now (added, or finished and taken away).
             if (decisions is not null) p.Decisions = [.. decisions];
             var value = p.Format();
+            _pinnedMade[id] = (signature, value);
             if (value == pin) continue;
             store[id] = value;
             dirty = true;
         }
         if (dirty) changed?.Invoke();
     }
+
+    /// <summary>For each pin, what was made here when it was last written by <see cref="PinMadeHere"/> and the value written (under the lock of the store).</summary>
+    private readonly Dictionary<string, (string Signature, string Stored)> _pinnedMade = [];
 
     /// <summary>What is remembered of one organization (see the class).</summary>
     private sealed class Pin
@@ -385,15 +400,22 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                     || !long.TryParse(f[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)
                     || v is < 1 or > OrgManifest.MaxVersion || f[2] is not ("R" or "O") || list.Any(x => x.Collection == c)) continue;
                 var items = new List<Guid>();
+                var prints = new Dictionary<Guid, string>();
+                // "item" or "item~fingerprint" (32 hex digits, see KindDecision.Prints).
                 foreach (var i in f[3].Split('.', StringSplitOptions.RemoveEmptyEntries))
-                    if (Guid.TryParseExact(i, "N", out var g) && g != Guid.Empty) items.Add(g);
-                list.Add(new KindDecision(c, v, f[2] == "R", items));
+                {
+                    var (idText, print) = i.Split('~') is [var a, var b] ? (a, b) : (i, null);
+                    if (!Guid.TryParseExact(idText, "N", out var g) || g == Guid.Empty || items.Contains(g)) continue;
+                    items.Add(g);
+                    if (print is { Length: 32 } && print.All(char.IsAsciiHexDigitLower)) prints[g] = print;
+                }
+                list.Add(new KindDecision(c, v, f[2] == "R", items, prints.Count > 0 ? prints : null));
             }
             return list;
         }
 
-        private static string FormatDecisions(IEnumerable<KindDecision> decisions) => string.Join(";", decisions.Select(d =>
-            $"{d.Collection:N}:{d.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{(d.Reserved ? "R" : "O")}:{string.Join(".", d.Items.Select(i => i.ToString("N")))}"));
+        internal static string FormatDecisions(IEnumerable<KindDecision> decisions) => string.Join(";", decisions.Select(d =>
+            $"{d.Collection:N}:{d.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{(d.Reserved ? "R" : "O")}:{string.Join(".", d.Items.Select(i => d.Prints?.GetValueOrDefault(i) is { } p ? i.ToString("N") + "~" + p : i.ToString("N")))}"));
 
         public string Format()
         {

@@ -647,6 +647,8 @@
   "Offline_RetryNow": "Try again now",
   "Recovery_CheckFingerprintFirst": "Before enrolling, read the fingerprint below with whoever turned recovery on: it must be the same.",
   "Company_CompletedNewLater": "Some items appeared in {0} after the question: they were not touched, and the collection waits for a new confirmation.",
+  "Company_CompletedOwnConfirmation": "{0} still holds reserved items that were there before and that no decision made on this computer covers: confirm that collection on its own to decide on them.",
+  "Company_NotUnsealedChanged": "Still reserved, because the server gave something different from what was shown: {0}. They wait for a confirmation of their own.",
   "Company_ManifestChainUnavailable": "The list of collections could not be read from the server: nothing was changed here. Try again in a moment.",
   "Company_ReadAgain": "The organization changed meanwhile: nothing was changed here. Reload the page and try again.",
   "Company_UnexpectedTitle": "Reserved items in normal collections",
