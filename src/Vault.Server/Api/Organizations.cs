@@ -107,15 +107,17 @@ public static class Organizations
                 // again does not get a code that would let them sign up in that person's place.
                 // An expired or code-less invitation counts as none.
                 var pending = user is null ? await db.Invitations.FirstOrDefaultAsync(i => i.Email == email && i.ExpirationDate > DateTime.UtcNow && i.CodeHash != null) : null;
-                // An invitation made in the console stays the console's: no code for it from here, owners included.
-                if (user is null && (pending is null || pending.InvitedBy == c.User.Email)
-                    && (existing is null || existing.Type != OrgUserType.Owner || m.Type == OrgUserType.Owner))
-                    codes.Add(new { email, code = await InviteCodes.InviteAsync(db, email, c.User.Email) });
+                // An owner making an owner of someone still pending as a member takes the invitation over (a new code, only
+                // for this owner), unless it was made in the console, which stays the console's for everybody.
+                var ownerTakesOver = existing is { Status: OrgUserStatus.Invited } && type == OrgUserType.Owner && m.Type == OrgUserType.Owner
+                                     && pending?.InvitedBy != "admin";
+                var newCode = user is null && (pending is null || pending.InvitedBy == c.User.Email || ownerTakesOver)
+                              && (existing is null || existing.Type != OrgUserType.Owner || m.Type == OrgUserType.Owner);
+                if (newCode) codes.Add(new { email, code = await InviteCodes.InviteAsync(db, email, c.User.Email) });
                 // No new code: told, so the administrator knows the code is with whoever invited first.
                 else if (user is null) codes.Add(new { email, code = (string?)null });
-                // An owner inviting as owner someone still pending as a member: the place becomes an owner's (with the new
-                // code above, which only this owner has).
-                if (existing is { Status: OrgUserStatus.Invited } && type == OrgUserType.Owner && m.Type == OrgUserType.Owner) existing.Type = OrgUserType.Owner;
+                // The place becomes an owner's only together with a code only this owner has.
+                if (ownerTakesOver && newCode) existing!.Type = OrgUserType.Owner;
                 if (existing is not null) continue;
                 // "Access to every collection" only from an owner: an administrator could otherwise get round the rules.
                 var ou = new OrgUser { OrganizationId = orgId, Email = email, Type = type,

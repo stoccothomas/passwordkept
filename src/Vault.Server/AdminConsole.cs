@@ -92,20 +92,12 @@ public static class AdminConsole
             var ip = Api.Identity.AddressGroup(ctx.Connection.RemoteIpAddress) ?? "";
             var now = DateTime.UtcNow;
             Purge(now);
-            // All the wrong tries of the last minute together, from anywhere: guessing from many networks has a ceiling too.
-            // One count per server (a process can hold more than one, as the tests do).
-            var allWrong = AllWrong.GetOrAdd(s.DataDirectory, _ => new Queue<DateTime>());
-            int recentWrong;
-            lock (allWrong) recentWrong = allWrong.Count(t => now - t < TimeSpan.FromMinutes(1));
-            if (recentWrong >= MaxWrongPerMinute)
-                return Page("Accesso", "<p class='err'>Troppi tentativi: riprova fra un minuto.</p>");
             // The try is counted before the token is looked at, in one step: tries sent together cannot all pass as the first.
             var a = Attempts.AddOrUpdate(ip, _ => (1, now), (_, v) => now - v.Since > AttemptWindow ? (1, now) : (v.Count + 1, v.Since));
             if (a.Count > MaxAttempts) return Page("Accesso", "<p class='err'>Troppi tentativi: riprova fra 15 minuti.</p>");
             var form = await ctx.Request.ReadFormAsync();
             if (s.AdminToken is null || !Secrets.SameText(form["token"].ToString(), s.AdminToken))
             {
-                lock (allWrong) { allWrong.Enqueue(now); while (allWrong.Count > MaxWrongPerMinute * 4) allWrong.Dequeue(); }
                 // In the log once a minute per network: a flood must not push the real events out of view.
                 var logKey = s.DataDirectory + "|" + ip;
                 if (!WrongLogged.TryGetValue(logKey, out var logged) || now - logged > TimeSpan.FromMinutes(1))
@@ -251,9 +243,8 @@ public static class AdminConsole
           "<p><a href='/admin/users'>Annulla</a></p>";
 
     private const int MaxAttempts = 5;
-    /// <summary>Wrong console tokens accepted in one minute from all networks together.</summary>
-    private const int MaxWrongPerMinute = 30;
-    private static readonly ConcurrentDictionary<string, Queue<DateTime>> AllWrong = new();
+    // No ceiling for all networks together: it would let anyone lock the real administrator out. Guessing from many
+    // networks is held back by the length of the token (a warning at start when it is short).
     private static readonly ConcurrentDictionary<string, DateTime> WrongLogged = new();
     private static readonly TimeSpan AttemptWindow = TimeSpan.FromMinutes(15);
 

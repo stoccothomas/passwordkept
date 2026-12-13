@@ -24,14 +24,18 @@ public static class Json
     /// <summary>A value as text; null when missing, or when it is an object or a list.</summary>
     public static string? Str(this JsonObject o, string name)
     {
-        if (o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value is not JsonValue v) return null;
+        if (Get(o, name) is not JsonValue v) return null;
         // Text that is not valid UTF-16 (half a surrogate pair) is a broken request: 400, never a 500.
         try { return v.GetValue<object>()?.ToString(); }
         catch (InvalidOperationException e) { throw new JsonException("Invalid text", e); }
     }
 
-    public static JsonNode? Get(this JsonObject o, string name) =>
-        o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
+    public static JsonNode? Get(this JsonObject o, string name)
+    {
+        // The same key twice in a request shows only when the object is first read: a broken request, 400.
+        try { return o.FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase)).Value; }
+        catch (ArgumentException e) { throw new JsonException("The same key twice", e); }
+    }
 
     // Values that are not secret and stay in clear inside an item.
     private static readonly HashSet<string> PlainKeys = new(StringComparer.OrdinalIgnoreCase)

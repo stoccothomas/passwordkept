@@ -536,5 +536,6 @@
   "Server_NewKeysMade": "Passwordkept made new keys for this account. If you already used this account with Passwordkept, tell your administrator: the server did not give the earlier keys, and the fingerprint must be checked with you again.",
   "Company_RecoveryKeyNote": "The account recovery key goes too: it opens the accounts of the people enrolled in recovery. The server gives {0} the role {1}: go on only if that is right.",
   "Recovery_NeverChecked": "The fingerprint of this person was never checked on this computer, so Passwordkept cannot verify that the key to recover is theirs. The recovery must be done from the computer where this person was confirmed.",
-  "Recovery_KeysDiffer": "The key the server gives for this person does not open the keys checked with the fingerprint: nothing was recovered. The server may be fake or tampered with. Tell whoever runs the server now."
+  "Recovery_KeysDiffer": "The key the server gives for this person does not open the keys checked with the fingerprint: nothing was recovered. The server may be fake or tampered with. Tell whoever runs the server now.",
+  "Company_RoleNote": "The server says {0} is {1}: go on only if that is right."
 }

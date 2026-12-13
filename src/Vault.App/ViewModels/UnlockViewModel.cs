@@ -102,6 +102,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
     {
         var url = ServerUrl.Trim();
         var email = ServerEmail.Trim().ToLowerInvariant();
+        KeysRefused = false;
         try
         {
             Vault.Core.Server.ServerApi.Normalize(url);
@@ -168,11 +169,11 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 keptAside = true;
             }
+            // Remembered for this account until it opens (also through later tries if this reading fails), with its reason.
+            if (keptAside) _keptAside = (url, email, _quietDamaged ? "Offline_KeptAsideDamaged" : "Offline_KeptAside");
+            _quietDamaged = false;
             try { await vault.LoadAsync(); }
             catch { account.Dispose(); throw; }
-            // Said only once the account opened, and with its reason.
-            _keptAside = keptAside ? (_quietDamaged ? "Offline_KeptAsideDamaged" : "Offline_KeptAside") : null;
-            _quietDamaged = false;
             Opened(vault, url, email);
         }
         catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; }
@@ -184,7 +185,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         catch (HttpRequestException e) { Error = Loc.Instance.Format("Server_Unreachable", e.Message); }
         catch (TaskCanceledException) { Error = Loc.Instance.Format("Server_Unreachable", "timeout"); }
         catch (System.Security.Cryptography.CryptographicException) { Error = Loc.Instance["Server_KeysDamaged"]; }
-        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; KeysRefused = true; }
+        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; Refused(url, email); }
         // Anything else (a page that is not the server's answer, a copy on the computer that cannot be read): said, and
         // written in the error log, never a button that silently does nothing.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException
@@ -196,7 +197,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
     }
 
     /// <summary>The message about a copy put aside, to be shown once the account is open; null when none was.</summary>
-    private string? _keptAside;
+    private (string Url, string Email, string Text)? _keptAside;
     private bool _quietDamaged;
 
     /// <summary>
@@ -209,6 +210,13 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     /// <summary>The keys of the server were refused: the person may accept the new ones after checking with the administrator.</summary>
     [ObservableProperty] public partial bool KeysRefused { get; private set; }
+    private (string Url, string Email)? _refused;
+
+    private void Refused(string url, string email)
+    {
+        _refused = (url, email);
+        KeysRefused = true;
+    }
 
     /// <summary>
     /// "Ho verificato con chi amministra": the keys remembered for this server and account are forgotten (an organization
@@ -217,7 +225,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
     [RelayCommand]
     private async Task AcceptNewKeysAsync()
     {
-        var prefix = PinPrefix(ServerUrl, ServerEmail);
+        // The server and account that were refused, not what the fields hold now.
+        if (_refused is not { } refused) return;
+        var prefix = PinPrefix(refused.Url, refused.Email);
         foreach (var k in _shell.Settings.OrgKeyPins.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList()) _shell.Settings.OrgKeyPins.Remove(k);
         _shell.Settings.Save();
         KeysRefused = false;
@@ -283,8 +293,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     private void Opened(Vault.Core.Server.ServerVault vault, string url, string email)
     {
-        var keptAside = _keptAside;
-        _keptAside = null;
+        // Said only for the account the copy was of.
+        var keptAside = _keptAside is { } k && k.Url == url && k.Email == email ? k.Text : null;
+        if (keptAside is not null) _keptAside = null;
         Password = "";
         _shell.Settings.UseServer = true;
         _shell.Settings.ServerUrl = url;
@@ -317,7 +328,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
             Error = Loc.Instance["Server_WrongPassword"];
             return true;
         }
-        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; KeysRefused = true; return true; }
+        catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; Refused(url, email); return true; }
         catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or FormatException
                                   or System.Xml.XmlException or InvalidOperationException or NullReferenceException or KeyNotFoundException)
         {

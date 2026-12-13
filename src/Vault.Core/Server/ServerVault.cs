@@ -175,8 +175,13 @@ public sealed class ServerVault : IVaultStore
         // A reserved item that the organization key does not open was sealed with a reserved key: one exists, and the
         // server is hiding it. A new one would leave those items unreadable and could be a key the server sets up.
         // Reserved collections or items made before any reserved key (sealed with the organization key) are no sign.
+        var candidates = Account.Orgs.Values.Where(o => o.IsConfirmed && o.Key is not null && o.ReservedKey is null && !o.ReservedKeyExists
+                                                         && o.Type == 0 && Account.PqPublicKey is not null).ToList();
+        if (candidates.Count == 0) return; // the usual case: nothing to make, nothing to open
+        var candidateIds = candidates.Select(o => o.Id).ToHashSet();
         var reservedOrgs = (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>().Where(c => (bool?)c["reserved"] == true)
             .Select(c => (Item: c, Org: c["organizationId"]?.ToString() is { } o && Guid.TryParse(o, out var g) ? g : Guid.Empty))
+            .Where(x => candidateIds.Contains(x.Org))
             .Where(x => !Account.Orgs.TryGetValue(x.Org, out var org) || org.Key is null || !OpensWith(x.Item, org.Key))
             .Select(x => x.Org).ToHashSet();
         // Only when nobody in the organization has one yet: a second key would split the reserved collections.
@@ -708,7 +713,12 @@ public sealed class ServerVault : IVaultStore
         if (Account.Disposed) return;
         // The permission not read yet (the server did not answer): the copy is left as it is.
         if (!Account.OfflineKnown && !OfflinePending) return;
-        if (!Account.OfflineAllowed && !OfflinePending) { write(null); return; }
+        if (!Account.OfflineAllowed && !OfflinePending)
+        {
+            // A copy that is no longer allowed and cannot be deleted now (held by another program) is tried again later.
+            try { write(null); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return;
+        }
         try { write(OfflineCopy()); }
         catch (Exception e) when (e is CryptographicException or JsonException or InvalidOperationException) { }
         // The copy cannot be written (a full disk, a file held by another program). When it holds the only copy of

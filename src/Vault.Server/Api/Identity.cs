@@ -247,18 +247,22 @@ public static class Identity
         // Wrong codes are limited per address of the caller (a code has 59 bits: guessing is hopeless, but no flood).
         // The invitation itself stays: cancelling it would let anybody stop the arrival of a colleague.
         var from = AddressGroup(req.HttpContext.Connection.RemoteIpAddress) ?? "";
-        if (WrongCodes.TryGetValue(from, out var w) && DateTime.UtcNow - w.Since <= TimeSpan.FromMinutes(15) && w.Count >= settings.MaxWrongInviteCodesPerAddress)
+        // The try is taken before the code is looked at, in one step, and given back when the code is right.
+        var now = DateTime.UtcNow;
+        if (WrongCodes.Count > 10_000)
+            foreach (var old in WrongCodes.Where(p => now - p.Value.Since > TimeSpan.FromMinutes(15)).Select(p => p.Key).ToList()) WrongCodes.TryRemove(old, out _);
+        var tries = WrongCodes.AddOrUpdate(from, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(15) ? (1, now) : (u.Count + 1, u.Since));
+        if (tries.Count > settings.MaxWrongInviteCodesPerAddress)
             return Json.Error("Too many sign-in attempts from this address: try again later.", 429);
         if (invitation?.CodeHash is null || !InviteCodes.Matches(body.Str("pkInviteCode"), invitation.CodeHash))
         {
-            var now = DateTime.UtcNow;
-            WrongCodes.AddOrUpdate(from, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(15) ? (1, now) : (u.Count + 1, u.Since));
             // Told to the administrator once, when the wrong codes for an invitation reach the threshold.
             if (invitation?.CodeHash is not null && ++invitation.FailedCodes == MaxWrongInviteCodes)
                 Audit.Log(db, EventTypes.InvitationCodesWrong, null, detail: invitation.Email, ip: from);
             await db.SaveChangesAsync();
             return Json.Error(refused);
         }
+        WrongCodes.AddOrUpdate(from, _ => (0, now), (_, u) => (Math.Max(0, u.Count - 1), u.Since));
         if (await db.Users.AnyAsync(u => u.Email == email)) return Json.Error("An account with this address exists already.");
 
         var hash = body.Str("masterPasswordHash");

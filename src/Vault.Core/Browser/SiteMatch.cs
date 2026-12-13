@@ -43,13 +43,18 @@ public static class SiteMatch
         return page.Host.EndsWith("." + entry.Host, StringComparison.Ordinal);
     }
 
-    /// <summary>Names used inside home and office networks, never on the internet (or, ".box", only by home routers in practice).</summary>
-    private static readonly string[] LocalEndings = [".local", ".lan", ".home", ".home.arpa", ".internal", ".intranet", ".localdomain", ".corp", ".fritz.box", ".box"];
-
+    /// <summary>
+    /// A name of a home or office network: no dots, an ending no one can register on the internet (".lan", ".home",
+    /// ".internal", ".corp" and any other not in the Public Suffix List), the reserved ".local" and ".home.arpa", or the
+    /// router names of FRITZ!Box (on a ".box" domain its maker holds; other ".box" names are public).
+    /// </summary>
     private static bool IsLocal(string host) =>
-        !host.Contains('.') || host == "localhost" || host == "fritz.box"
-        || LocalEndings.Any(e => host.EndsWith(e, StringComparison.Ordinal))
-        || System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var ip) && IsPrivate(ip);
+        // An address is judged by its numbers first: a public IPv6 address has no dots but is not local.
+        System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var ip) ? IsPrivate(ip) :
+        !host.Contains('.') || host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal)
+        || host.EndsWith(".local", StringComparison.Ordinal) || host == "home.arpa" || host.EndsWith(".home.arpa", StringComparison.Ordinal)
+        || host == "fritz.box" || host.EndsWith(".fritz.box", StringComparison.Ordinal)
+        || !PublicSuffix.IsKnownTopLevel(host[(host.LastIndexOf('.') + 1)..]);
 
     /// <summary>Addresses of a home or office network (loopback, 10/8, 172.16/12, 192.168/16, link-local, 100.64/10, fc00::/7): a public IP is not.</summary>
     private static bool IsPrivate(System.Net.IPAddress ip)

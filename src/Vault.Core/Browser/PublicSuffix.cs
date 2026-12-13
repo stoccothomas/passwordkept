@@ -60,6 +60,10 @@ public static class PublicSuffix
     }
 
     /// <summary>True for a name anyone can register under: "it", "co.uk", "github.io".</summary>
+    /// <summary>Whether a top-level name ("it", "com", "box") is in the list: one that is not cannot be registered on the internet.</summary>
+    public static bool IsKnownTopLevel(string tld) =>
+        Current.Plain.Contains(tld) || Current.Wildcards.Contains(tld) || EmbeddedRules.Plain.Contains(tld);
+
     public static bool IsPublicSuffix(string name)
     {
         var list = Current;

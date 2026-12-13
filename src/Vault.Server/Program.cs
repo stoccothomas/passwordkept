@@ -109,8 +109,10 @@ app.Use(async (ctx, next) =>
     // mistake: 400, not 500.
     try { await next(); }
     catch (Exception e) when ((e is System.Text.Json.JsonException or BadHttpRequestException or FormatException
-                               || e is ArgumentException or InvalidOperationException && e.StackTrace?.Contains("System.Text.Json", StringComparison.Ordinal) == true
-                               || e is InvalidOperationException && e.StackTrace?.Contains("HttpRequestJsonExtensions", StringComparison.Ordinal) == true)
+                               // Only while the body is read (the same key twice, not JSON): a bug of the server stays a 500.
+                               || e is InvalidOperationException && (e.StackTrace?.Contains("HttpRequestJsonExtensions", StringComparison.Ordinal) == true
+                                   // half a surrogate pair anywhere in the request, met when a value is read
+                                   || e.Message.Contains("UTF-16", StringComparison.Ordinal)))
                               && !ctx.Response.HasStarted)
     {
         // The headers set above (security, CORS) stay: only the answer changes. A body too large keeps its 413.

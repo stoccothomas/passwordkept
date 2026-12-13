@@ -235,6 +235,10 @@ public sealed class SecurityTests : IDisposable
         var item = System.Text.Json.JsonSerializer.SerializeToNode(Client.LoginItem(co.Key, "x", "u", "p"))!.AsObject();
         item["organizationId"] = "zz";
         Assert.Equal(HttpStatusCode.BadRequest, (await co.Owner.Http.PostAsJsonAsync("/api/ciphers", item)).StatusCode);
+        // Half a surrogate pair inside a list: 400 too, never a 500.
+        var broken = await co.Owner.Http.PostAsync($"/api/organizations/{co.OrgId}/users/invite",
+            new StringContent("{\"emails\":[\"\\ud800@esempio.it\"],\"type\":2}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, broken.StatusCode);
         Assert.Equal("2001:db8:1:2::/64", Identity.AddressGroup(System.Net.IPAddress.Parse("2001:db8:1:2:aaaa:bbbb:cccc:dddd")));
         Assert.Equal("203.0.113.9", Identity.AddressGroup(System.Net.IPAddress.Parse("203.0.113.9")));
     }

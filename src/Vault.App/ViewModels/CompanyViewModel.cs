@@ -82,7 +82,10 @@ public sealed partial class MemberRow : ObservableObject
     /// role: the role the server tells is said in the question.
     /// </summary>
     private string RecoveryKeyNote => _owner.Org is { } org && _owner.Admin.GetsRecoveryKey(org, Member)
-        ? "\n\n" + Loc.Instance.Format("Company_RecoveryKeyNote", Title, RoleText) : "";
+        ? "\n\n" + Loc.Instance.Format("Company_RecoveryKeyNote", Title, RoleText)
+        // An owner or administrator is remembered as such with the keys (the recovery key may follow by itself later):
+        // the role is said in the question anyway.
+        : Member.Type is 0 or 1 ? "\n\n" + Loc.Instance.Format("Company_RoleNote", Title, RoleText) : "";
 
     /// <summary>Confirmed, has keys to receive, but their keys were never checked with this administrator (or changed since).</summary>
     public bool AwaitsCheck => _owner.Org is { } org && _owner.Admin.AwaitsCheck(org, Member);
