@@ -73,7 +73,10 @@ public static partial class Organizations
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = first.Id, OrgUserId = owner.Id, Manage = true });
             }
             c.User.AccountRevisionDate = DateTime.UtcNow;
-            await db.SaveChangesAsync();
+            // A chosen id taken meanwhile (by another server process, or a collection made at the same moment): refused,
+            // never a failure of the server.
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException e) when (IsDuplicateKey(e)) { return Json.Error("This id is taken.", 409); }
             return Results.Json(new { id = org.Id, name = org.Name, collectionId = first?.Id, @object = "organization" }, Json.Options);
         }
 
@@ -351,7 +354,7 @@ public static partial class Organizations
             await TouchOrg(db, orgId);
             // The same chosen id in two requests at once: the second finds it taken only here (the key of the table).
             try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException) when (col.KindTag is not null) { return Json.Error("This id is taken.", 409); }
+            catch (DbUpdateException e) when (IsDuplicateKey(e)) { return Json.Error("This id is taken.", 409); }
             return Results.Json(CollectionJson(col, true), Json.Options);
         }, adminOnly: false));
 
@@ -392,7 +395,12 @@ public static partial class Organizations
             col.RevisionDate = DateTime.UtcNow;
             Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: id, detail: detail);
             await TouchOrg(db, orgId);
-            await db.SaveChangesAsync();
+            // Two changes of its people at once: the second finds the rows changed meanwhile, and is asked again.
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || IsDuplicateKey(e))
+            {
+                return Json.Error("The collection was changed meanwhile: try again.", 409);
+            }
             return Results.Json(CollectionJson(col, true), Json.Options);
         }, adminOnly: false));
 
@@ -519,6 +527,14 @@ public static partial class Organizations
     internal static bool IsKindTag(string tag) => tag.Length <= 100 && KindTagShape().IsMatch(tag);
 
     /// <summary>An id a collection or organization chosen by Passwordkept may not take: one any organization, collection or folder has.</summary>
+    /// <summary>A write refused because a row with the same key is there already (two requests at once), on either database.</summary>
+    private static bool IsDuplicateKey(DbUpdateException e) => e.InnerException switch
+    {
+        Npgsql.PostgresException p => p.SqlState == Npgsql.PostgresErrorCodes.UniqueViolation,
+        Microsoft.Data.Sqlite.SqliteException s => s.SqliteErrorCode == 19 && s.SqliteExtendedErrorCode is 1555 or 2067,
+        _ => false,
+    };
+
     private static async Task<bool> IdTaken(VaultDb db, Guid id) =>
         await db.Collections.AnyAsync(x => x.Id == id) || await db.Organizations.AnyAsync(x => x.Id == id) || await db.Folders.AnyAsync(x => x.Id == id);
 

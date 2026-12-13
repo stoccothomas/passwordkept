@@ -12,7 +12,7 @@ namespace Vault.ServerTests;
 /// <summary>
 /// The tags of the kinds of the collections (version 2), round 9: no tag signed for an id the server chose, reserved items
 /// as evidence, numbers taken only from tags that open, a reserved collection remembered here keeping its protection after
-/// an update, a collection deleted for good forgotten, and what the administrator reads and does on the Company page.
+/// an update, and what the administrator reads and does on the Company page (adapted to the rules of round 10).
 /// </summary>
 public sealed class Round9TrustTests : IDisposable
 {
@@ -320,12 +320,12 @@ public sealed class Round9TrustTests : IDisposable
     // ================================================================== CR1
 
     /// <summary>
-    /// CR1: a collection made ordinary from this computer still lists an item sealed with the reserved key (it is in Banche
-    /// too). Its tag disappears: it waits for a confirmation, it is not tagged reserved by itself; what was acknowledged
-    /// here counts in the same reading.
+    /// CR1 (round 10): a collection made ordinary from this computer still lists an item sealed with the reserved key (it is
+    /// in Banche too). Its tag disappears: an item sealed with the reserved key is a sign of reserved, so it is tagged
+    /// reserved by itself (never ordinary by itself); an administrator makes it ordinary again, and then it is.
     /// </summary>
     [Fact]
-    public async Task CR1_what_was_acknowledged_ordinary_here_counts_in_the_same_reading()
+    public async Task CR1_a_collection_that_loses_its_tag_while_listing_reserved_items_is_tagged_reserved_and_can_be_made_ordinary_again()
     {
         var (_, _, org, r, d) = await OrgWithBanche();
         Link(ItemId("Banca esistente", org), d);
@@ -339,29 +339,40 @@ public sealed class Round9TrustTests : IDisposable
         await v.LoadAsync();
         var oi = again.Orgs[org.Id];
         Assert.Contains(d, oi.CollectionsHoldingReserved);
-        Assert.Contains(d, oi.KindUnconfirmed);
-        Assert.DoesNotContain(d, oi.KindToRetag);
+        Assert.Contains(d, oi.KindToRetag);
+        Assert.DoesNotContain(d, oi.KindUnconfirmed);
         await v.Retagging;
-        Assert.Null(TagOf(d));
+        Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, d, "Clienti", TagOf(d))!.Value.Reserved);
         Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, r, "Banche", TagOf(r))!.Value.Reserved);
+        v = new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(pins) };
+        await v.LoadAsync();
+        await v.SetCollectionReservedAsync(org.Id, d, false, []);
+        Assert.False(v.IsReservedGroup(v.Database.Groups().Single(g => g.Name == "Clienti")));
+        Assert.False(CollectionKind.Read(org.ReservedKey!, org.Id, d, "Clienti", TagOf(d))!.Value.Reserved);
     }
 
     // ================================================================== CR2
 
-    /// <summary>CR2: a reserved collection deleted elsewhere, nothing suspect left: forgotten after a few readings.</summary>
+    /// <summary>
+    /// CR2 (round 10): a reserved collection deleted elsewhere stays remembered as reserved (a server hiding it looks the
+    /// same): nothing else waits on it.
+    /// </summary>
     [Fact]
-    public async Task CR2_a_reserved_collection_deleted_elsewhere_is_forgotten_after_a_few_readings()
+    public async Task CR2_a_reserved_collection_deleted_elsewhere_stays_remembered()
     {
-        var (_, _, org, r, _) = await OrgWithBanche();
+        var (_, _, org, r, d) = await OrgWithBanche();
         var store = new Dictionary<string, string>();
         var pins = new OrgKeyPins(store);
         await new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(pins) }.LoadAsync();
         Assert.Contains(r.ToString(), PinnedIn(store));
         DeleteCollection(r);
-        for (var i = 1; i <= OrgKeyPinsReadings; i++)
+        for (var i = 1; i <= OrgKeyPinsReadings + 1; i++)
         {
-            await new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(pins) }.LoadAsync();
-            Assert.Equal(i < OrgKeyPinsReadings, PinnedIn(store).Contains(r.ToString()));
+            var mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(pins) };
+            await mv.LoadAsync();
+            Assert.Contains(r.ToString(), PinnedIn(store));
+            Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
+            Assert.Empty(mv.Account.Orgs[org.Id].KindUnconfirmed);
         }
     }
 
@@ -387,15 +398,16 @@ public sealed class Round9TrustTests : IDisposable
     }
 
     /// <summary>
-    /// CR2: Banche deleted elsewhere while its item is also in ordinary Clienti. Clienti is a suspect: reserved, listed on
-    /// the Company page to confirm (never silently reserved with no way back). Confirmed by the owner, it is ordinary on
-    /// Marco's computer too, and then Banche is forgotten there.
+    /// CR2 (round 10): Banche deleted elsewhere while its item is also in ordinary Clienti. Clienti keeps its valid ordinary
+    /// tag: ordinary on both computers, nothing to confirm; the item keeps the reserved key; Banche stays remembered on
+    /// Marco's computer.
     /// </summary>
     [Fact]
-    public async Task CR2_a_suspect_waits_on_the_company_page_and_a_confirmation_settles_it_everywhere()
+    public async Task CR2_an_ordinary_collection_listing_items_of_a_deleted_reserved_one_stays_ordinary_and_the_items_keep_the_reserved_key()
     {
         var (_, _, org, r, d) = await OrgWithBanche();
-        Link(ItemId("Banca esistente", org), d);
+        var item = ItemId("Banca esistente", org);
+        Link(item, d);
         var ownerPins = new OrgKeyPins(new Dictionary<string, string>());
         var marcoStore = new Dictionary<string, string>();
         var marcoPins = new OrgKeyPins(marcoStore);
@@ -405,50 +417,45 @@ public sealed class Round9TrustTests : IDisposable
         DeleteCollection(r);
 
         await ownerVault.LoadAsync();
-        var oi = ownerVault.Account.Orgs[org.Id];
-        Assert.True(ownerVault.IsReservedGroup(ownerVault.Database.Groups().Single(g => g.Name == "Clienti")));
-        Assert.Contains(d, oi.KindUnconfirmed);
+        await ownerVault.Retagging;
+        Assert.False(ownerVault.IsReservedGroup(ownerVault.Database.Groups().Single(g => g.Name == "Clienti")));
+        Assert.Empty(ownerVault.Account.Orgs[org.Id].KindUnconfirmed);
         var mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) };
         await mv.LoadAsync();
-        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
-
-        Assert.Equal(1, await ownerVault.ConfirmOrdinaryAsync(org.Id, [d]));
-        for (var i = 1; i <= OrgKeyPinsReadings; i++)
-        {
-            mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) };
-            await mv.LoadAsync();
-            Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
-        }
-        Assert.DoesNotContain(r.ToString(), PinnedIn(marcoStore));
+        Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
+        var e = mv.Database.Groups().Single(g => g.Name == "Clienti").Entries.Single(x => x.Title == "Banca esistente");
+        await mv.EnsureFullAsync(e);
+        e.Edit(ed => ed.Password = "pw-cambiata");
+        mv.Database.Save();
+        Assert.Null(PasswordWithOrgKey(item, org));
+        Assert.Contains(r.ToString(), PinnedIn(marcoStore));
     }
 
     // ================================================================== CR3
 
-    /// <summary>CR3: "confirm all" on two collections that both list one item: it leaves the reserved key too.</summary>
+    /// <summary>
+    /// CR3 (round 10): "confirm all" on two collections waiting for a confirmation, one holding an item added meanwhile with
+    /// the reserved key: listed before, and it leaves the reserved key.
+    /// </summary>
     [Fact]
-    public async Task CR3_an_item_in_two_collections_confirmed_together_leaves_the_reserved_key()
+    public async Task CR3_an_item_added_meanwhile_to_collections_confirmed_together_leaves_the_reserved_key()
     {
-        var (_, a, org, r, d) = await OrgWithBanche();
-        var x = await a.CreateCollectionAsync(org, "Fornitori", reserved: false);
-        var item = ItemId("Banca esistente", org);
-        Link(item, d);
-        Link(item, x);
-        Link(item, r, on: false);
+        var (owner, _, org, _, _) = await OrgWithBanche();
+        var d = Guid.Parse((await owner.Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = BwCrypto.Encrypt("Uno", org.Key!) }))!["id"]!.ToString());
+        var x = Guid.Parse((await owner.Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = BwCrypto.Encrypt("Due", org.Key!) }))!["id"]!.ToString());
         var pins = new OrgKeyPins(new Dictionary<string, string>());
         var ov = new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(pins) };
-        await ov.LoadAsync();
-        await ov.SetCollectionReservedAsync(org.Id, d, false, []);
-        await ov.SetCollectionReservedAsync(org.Id, x, false, []);
-        Assert.Null(PasswordWithOrgKey(item, org));
-        DropTag(d, x);
         await ov.LoadAsync();
         var oi = ov.Account.Orgs[org.Id];
         Assert.Contains(d, oi.KindUnconfirmed);
         Assert.Contains(x, oi.KindUnconfirmed);
-        Assert.Empty(ov.ItemsLeavingReserved(org.Id, d));
+        ov.Database.Groups().Single(g => g.Name == "Uno").AddEntry("Nuova", "tt", "pw-nuova", "https://n.example.com", "");
+        ov.Database.Save();
+        var item = ItemId("Nuova", org);
+        Assert.Null(PasswordWithOrgKey(item, org));
         Assert.Equal(item, ov.ItemsLeavingReserved(org.Id, [d, x]).Single().Id);
         Assert.Equal(2, await ov.ConfirmOrdinaryAsync(org.Id, [d, x]));
-        Assert.Equal("pw-old", PasswordWithOrgKey(item, org));
+        Assert.Equal("pw-nuova", PasswordWithOrgKey(item, org));
     }
 
     // ================================================================== CR4
@@ -575,7 +582,7 @@ public sealed class Round9TrustTests : IDisposable
         var sent = _last!;
         var ov = new ServerVault(hidden);
         await ov.LoadAsync();
-        Assert.False(ov.Account.Orgs[org.Id].CanTagKind(z));
+        Assert.False(ov.Account.Orgs[org.Id].CanTagKind(z, requireAdmin: true));
         await Assert.ThrowsAsync<ServerRefusedException>(() => ov.SetCollectionReservedAsync(org.Id, z, false, []));
         Assert.DoesNotContain(sent.Sent, s => s.Method == "PUT" && s.Path.Contains(z.ToString()));
         Assert.Equal(tag, TagOf(z));

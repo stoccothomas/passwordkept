@@ -518,7 +518,7 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             tag is null ? new { name = sealedName, reserved } : new { id = wanted, name = sealedName, reserved, kindTag = tag });
         var id = Guid.Parse(r!["id"]!.ToString());
         if (reserved) account.ReservedHere.Add(id);
-        if (reserved && tag is not null && id == wanted) account.ReservedTagsHere[id] = 1;
+        if (tag is not null && id == wanted) account.KindTagsHere[id] = new CollectionKind.Tag(reserved, 1);
         return id;
     }
 

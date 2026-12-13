@@ -224,14 +224,17 @@ public sealed class Round8TrustTests : IDisposable
     }
 
     /// <summary>
-    /// R8F (second form): no rename. Pinned Banche disappears and its items are listed only in ordinary-tagged Clienti:
-    /// Clienti is reserved for this reading (fail safe, without locking the archive).
+    /// R8F (second form): no rename. Pinned Banche disappears and its items are listed only in ordinary-tagged Clienti.
+    /// Clienti keeps the kind its valid tag gives it (ordinary: round 10, no suspicion from what the server lists), but the
+    /// items of Banche keep the reserved key when changed there, and Banche stays remembered as reserved: shown again with
+    /// an ordinary flag, it is reserved and a new item there never gets the organization key.
     /// </summary>
     [Fact]
-    public async Task R8F_reserved_items_moved_into_an_ordinary_collection_while_the_pinned_one_disappears_make_it_reserved()
+    public async Task R8F_reserved_items_moved_into_an_ordinary_collection_while_the_pinned_one_disappears_keep_the_reserved_key()
     {
         var (_, _, org, r, d) = await OrgWithBanche();
-        var marcoPins = new OrgKeyPins(new Dictionary<string, string>());
+        var store = new Dictionary<string, string>();
+        var marcoPins = new OrgKeyPins(store);
         await new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) }.LoadAsync();
         var refusals = new List<KeysRefusal>();
         var marco = await Account("marco@esempio.it", register: false, lie: OnSync(json =>
@@ -246,12 +249,22 @@ public sealed class Round8TrustTests : IDisposable
         var mv = new ServerVault(marco) { KeyCheck = Check(marcoPins, refusals) };
         await mv.LoadAsync();
         Assert.Empty(refusals);
-        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
-        Assert.Null(AddAndReadWithOrgKey(mv, "Clienti", "Nuovo", org));
-        // Read honestly again: Clienti is ordinary again by its tag.
-        var again = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins, refusals) };
-        await again.LoadAsync();
-        Assert.False(again.IsReservedGroup(again.Database.Groups().Single(g => g.Name == "Clienti")));
+        Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
+        var moved = mv.Database.Groups().Single(g => g.Name == "Clienti").Entries.Single(e => e.Title == "Banca esistente");
+        await mv.EnsureFullAsync(moved);
+        moved.Edit(ed => ed.Password = "pw-cambiata");
+        mv.Database.Save();
+        var item = _server.Db(db => db.Ciphers.ToList()).Single(c => Try(JsonNode.Parse(c.Data)!["name"]!.ToString(), org.ReservedKey!) == "Banca esistente");
+        Assert.Null(Try(JsonNode.Parse(item.Data)!["login"]!["password"]!.ToString(), org.Key!));
+        Assert.Contains(r.ToString(), store.Values.Single().Split('|')[2]);
+        // Banche shown again, told ordinary without a tag of it: reserved.
+        var back = new ServerVault(await Account("marco@esempio.it", register: false, lie: OnSync(json =>
+        {
+            foreach (var c in Collections(json, r)) { c["reserved"] = false; c["kindTag"] = null; }
+        }))) { KeyCheck = Check(marcoPins, refusals) };
+        await back.LoadAsync();
+        Assert.True(back.IsReservedGroup(back.Database.Groups().Single(g => g.Name == "Banche")));
+        Assert.Null(AddAndReadWithOrgKey(back, "Banche", "Nuovo", org));
     }
 
     /// <summary>Renamed by an administrator from Passwordkept: tagged again for the new name. Renamed without the reserved key: reserved (fail safe).</summary>
