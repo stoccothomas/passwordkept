@@ -150,71 +150,20 @@ public sealed partial class MainViewModel : ViewModelBase
     public partial string? UpdateStatus { get; private set; }
 
     /// <summary>
-    /// "Aggiorna". On Windows the program replaces itself where it is (also a shared folder) and opens again;
-    /// when it cannot (a download error, a folder that cannot be written) it offers the download page.
-    /// Elsewhere the download page in the browser, as before.
+    /// "Aggiorna": the program replaces itself where it can (see UpdateFlow), asking first; elsewhere the download page.
     /// </summary>
     [RelayCommand]
     private async Task OpenNewReleaseAsync()
     {
         if (_shell.NewRelease is not { } r || UpdateStatus is not null) return;
-        var version = r.Version.ToString(3);
-        if (!SelfUpdate.Supported || Environment.ProcessPath is not { } exe)
-        {
-            if (await AskAsync(Loc.Instance.Format("Update_Confirm", version, AppInfo.Version), Loc.Instance["Update_Download"])) _shell.OpenNewRelease();
-            return;
-        }
-        if (!await AskAsync(Loc.Instance.Format("Update_ConfirmInPlace", version, AppInfo.Version), Loc.Instance["Update_Install"])) return;
-        string fresh;
-        try
-        {
-            UpdateStatus = Loc.Instance.Format("Update_Downloading", version, 0);
-            var progress = new Progress<double>(f => UpdateStatus = Loc.Instance.Format("Update_Downloading", version, (int)(f * 100)));
-            fresh = await SelfUpdate.DownloadAsync(r, exe, AppInfo.Version, progress);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            UpdateStatus = null;
-            if (await AskAsync(Loc.Instance["Update_NoWrite"], Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
-            return;
-        }
-        catch (SelfUpdate.UnsignedException)
-        {
-            // Not signed with the maintainer's key: never installed by itself.
-            UpdateStatus = null;
-            if (await AskAsync(Loc.Instance["Update_Unsigned"], Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
-            return;
-        }
-        catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException)
-        {
-            UpdateStatus = null;
-            if (await AskAsync(Loc.Instance.Format("Update_DownloadFailed", e.Message), Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
-            return;
-        }
-        UpdateStatus = Loc.Instance["Update_Swapping"];
-        while (true)
-        {
-            try
-            {
-                SelfUpdate.Swap(fresh, exe);
-                break;
-            }
-            catch (SelfUpdate.InUseException)
-            {
-                if (await AskAsync(Loc.Instance["Update_InUse"], Loc.Instance["Update_Retry"])) continue;
-                SelfUpdate.Discard(fresh);
-                UpdateStatus = null;
-                return;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                SelfUpdate.Discard(fresh);
-                UpdateStatus = null;
-                if (await AskAsync(Loc.Instance.Format("Update_DownloadFailed", e.Message), Loc.Instance["Update_Manual"])) _shell.OpenNewRelease();
-                return;
-            }
-        }
-        _shell.RestartUpdated(exe);
+        await UpdateFlow.RunAsync(r, new UpdateHost(this), confirm: true, _shell.OpenNewRelease, _shell.RestartUpdated);
+    }
+
+    /// <summary>The questions in the dialogs of this page, the progress under the "Aggiorna" button.</summary>
+    private sealed class UpdateHost(MainViewModel main) : UpdateFlow.IHost
+    {
+        public Task<bool> AskAsync(string text, string button) => main.AskAsync(text, button);
+        public void Status(string? text) => main.UpdateStatus = text;
     }
 
     /// <summary>"Scarica dal sito": the download page in the browser, whatever the update setting.</summary>
@@ -254,17 +203,6 @@ public sealed partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(FileSubtitle));
         CompanyPanel?.ServerReloaded();
-        _ = ReportItemsWithoutTheirKeyAsync();
-    }
-
-    /// <summary>
-    /// Items the server gave without the key of their own they had (an old copy of them): left out, never written; said once
-    /// on this computer (see ServerVault.TakeItemsWithoutTheirKey).
-    /// </summary>
-    private async Task ReportItemsWithoutTheirKeyAsync()
-    {
-        if (Server is not { } server || server.TakeItemsWithoutTheirKey() is not { Count: > 0 } lost) return;
-        await AskAsync(Loc.Instance.Format("Server_ItemKeyLost", string.Join(", ", lost)), Loc.Instance["Recovery_Understood"]);
     }
 
     /// <summary>Changes that could not reach the server (no network): sent before anything is read again.</summary>
@@ -741,33 +679,35 @@ public sealed partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Items leaving their key (personal into the organization, out of the reserved key) without a key of their own, or with
-    /// one given on this computer to an item that had none: read whole, then asked with everything that leaves with them (see
-    /// ServerVault.KeylessLeaving). False when the person did not confirm, or they could not be read (said in
-    /// <see cref="BulkMessage"/>): what was shown is forgotten, nothing moves.
+    /// Items leaving their key (personal into the organization, out of the reserved key): the ones to look at (see
+    /// ServerVault.LeavingToCheck) read whole, then the person is asked when one of them needs it (see LeavingItem.NeedsLook):
+    /// everything that leaves with the ones whose content could not be checked, and every secret also found in an item that
+    /// stays, by name. False when the person did not confirm, or they could not be read (said through
+    /// <paramref name="problem"/>, by default in <see cref="BulkMessage"/>): what was shown is forgotten, nothing moves.
     /// </summary>
-    internal async Task<bool> ConfirmLeavingAsync(IReadOnlyList<VaultEntry> chosen, VaultGroup target, string button)
+    internal async Task<bool> ConfirmLeavingAsync(IReadOnlyList<VaultEntry> chosen, VaultGroup target, string button, Action<string>? problem = null)
     {
-        if (Server is not { } sv || sv.KeylessLeaving(chosen, target) is not { Count: > 0 } keyless) return true;
+        if (Server is not { } sv || sv.LeavingToCheck(chosen, target) is not { Count: > 0 } toCheck) return true;
+        problem ??= text => BulkMessage = text;
         IReadOnlyList<LeavingItem> details;
         BulkBusy = true;
         BulkMessage = null;
         try
         {
             var fetching = new Progress<(int Done, int Total)>(p => BulkProgress = Loc.Instance.Format("Leaving_Fetching", p.Done, p.Total));
-            details = await sv.PrepareLeavingAsync(keyless, fetching);
+            details = await sv.PrepareLeavingAsync(toCheck, fetching);
         }
-        catch (TooManyOpensException) { BulkMessage = Loc.Instance["Leaving_TooMany"]; return false; }
+        catch (TooManyOpensException) { problem(Loc.Instance["Leaving_TooMany"]); return false; }
         catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException)
         {
-            BulkMessage = Loc.Instance.Format("Server_SaveFailed", e.Message);
+            problem(Loc.Instance.Format("Server_SaveFailed", e.Message));
             return false;
         }
         catch (ObjectDisposedException) { return false; } // locked meanwhile
         finally { BulkBusy = false; BulkProgress = null; }
-        if (await AskAsync(Loc.Instance.Format("Bulk_KeylessAsk", string.Join("\n", details.Select(CompanyViewModel.LeavingLine))), button,
-                new AskOptions(Danger: true))) return true;
-        sv.ForgetShownLeaving(keyless.Select(k => k.Id));
+        if (LeavingQuestion.Text(details, move: true) is not { } text) return true;
+        if (await AskAsync(text, button, new AskOptions(Danger: true))) return true;
+        sv.ForgetShownLeaving(toCheck.Select(k => k.Id));
         return false;
     }
 
@@ -1053,7 +993,12 @@ public sealed partial class MainViewModel : ViewModelBase
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException) { return; }
         if (Server != server) return;
         if (acc.LeakDatabase != leak || acc.LeakDatabaseDate != date) Leaks.UseServer(acc);
-        if (acc.ClientUpdateNotices != notices) { OnPropertyChanged(nameof(UpdatesManaged)); OnPropertyChanged(nameof(HasNewRelease)); }
+        if (acc.ClientUpdateNotices != notices)
+        {
+            OnPropertyChanged(nameof(UpdatesManaged));
+            OnPropertyChanged(nameof(HasNewRelease));
+            _shell.Settings.NoteUpdatesManaged(acc.Api.BaseAddress.ToString(), acc.Email, !acc.ClientUpdateNotices);
+        }
         if (!acc.TenantDomains.SequenceEqual(tenants))
         {
             ApplyTenantDomains();
@@ -1441,7 +1386,6 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (Server is not { } server || server.Account.IsOffline) return;
         var account = server.Account;
-        await ReportItemsWithoutTheirKeyAsync();
         // A new key pair made at this sign-in (the server had none for the account): said once.
         if (account.TakeNewKeysNotice()) await AskAsync(Loc.Instance["Server_NewKeysMade"], Loc.Instance["Recovery_Understood"]);
         // More than one organization listed and none of them the one of this computer: only the personal items are open.

@@ -153,6 +153,24 @@ public static class BwCrypto
 
     private static bool IsBase64(string s) => s.Length > 0 && Convert.TryFromBase64String(s, new byte[s.Length], out _);
 
+    /// <summary>
+    /// An AES-CBC-HMAC value (type 2) written in its one form: "2.", then three parts in strict base64 that encode again to the
+    /// very same text (no spaces, line breaks or other padding a lenient reader takes). Two such texts are equal exactly when
+    /// the sealed values are.
+    /// </summary>
+    public static bool IsCanonical(string? value)
+    {
+        if (value is null || !value.StartsWith("2.", StringComparison.Ordinal)) return false;
+        var parts = value[2..].Split('|');
+        if (parts.Length != 3) return false;
+        foreach (var p in parts)
+        {
+            var bytes = new byte[p.Length];
+            if (p.Length == 0 || !Convert.TryFromBase64String(p, bytes, out var n) || Convert.ToBase64String(bytes, 0, n) != p) return false;
+        }
+        return true;
+    }
+
     private static (int Type, string[] Parts) Parse(string encString)
     {
         var dot = encString.IndexOf('.');

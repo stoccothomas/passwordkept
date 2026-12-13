@@ -211,6 +211,17 @@
     </StackPanel>
     </ScrollViewer>
     <Button Theme="{StaticResource LinkButton}" Command="{Binding NewCommand}" Content="{l:T Unlock_New}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" FontSize="13" MinHeight="36" IsVisible="{Binding FileMode}"/>
+    <!-- A newer version: updated from here, without signing in -->
+    <StackPanel HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="20,0,0,22" Spacing="2" MaxWidth="330" IsVisible="{Binding ShowUpdate}">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Text="{Binding UpdateText}" FontSize="12.5" Foreground="{StaticResource Text2}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding UpdateNowCommand}" Content="{Binding UpdateButtonText}" FontSize="12.5" MinHeight="30"
+                IsVisible="{Binding UpdateStatus, Converter={x:Static ObjectConverters.IsNull}}" AutomationProperties.Name="{Binding UpdateButtonText}"/>
+      </StackPanel>
+      <TextBlock Text="{Binding UpdateProblem}" IsVisible="{Binding UpdateProblem, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
+      <Button Theme="{StaticResource LinkButton}" Command="{Binding OpenReleasePageCommand}" Content="{l:T Update_Manual}" FontSize="12" MinHeight="30"
+              IsVisible="{Binding UpdateProblem, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+    </StackPanel>
     <TextBlock Text="{x:Static l:AppInfo.NameAndVersion}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,30" FontSize="12" Foreground="{StaticResource Muted}"/>
   </Panel>
 </UserControl>

@@ -21,6 +21,56 @@ public sealed partial class UnlockViewModel : ViewModelBase
         ServerMode = server ?? shell.Settings.UseServer;
         ServerUrl = shell.Settings.ServerUrl;
         ServerEmail = shell.Settings.ServerEmail;
+        shell.PropertyChanged += OnShellChanged;
+    }
+
+    // ------------------------------------------------------------ update without signing in
+
+    private void OnShellChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ShellViewModel.CurrentPage) && _shell.CurrentPage != this) _shell.PropertyChanged -= OnShellChanged;
+        if (e.PropertyName != nameof(ShellViewModel.NewRelease)) return;
+        OnPropertyChanged(nameof(ShowUpdate));
+        OnPropertyChanged(nameof(UpdateText));
+    }
+
+    /// <summary>
+    /// A newer Passwordkept is known: said here too, before signing in, unless the last account used on this computer has its
+    /// updates managed by the administrator (as last known, see AppSettings.UpdatesManagedAccounts).
+    /// </summary>
+    public bool ShowUpdate => _shell.NewRelease is not null && !_shell.Settings.LastAccountUpdatesManaged;
+    public string UpdateText => UpdateStatus ?? (_shell.NewRelease is { } r ? Loc.Instance.Format("Update_Available", r.Version.ToString(3)) : "");
+    /// <summary>"Aggiorna ora" where the program replaces itself, "Scarica" (the download page) elsewhere.</summary>
+    public string UpdateButtonText => Loc.Instance[Vault.Core.Updates.SelfUpdate.Supported ? "Update_Button" : "Update_Download"];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateText))]
+    public partial string? UpdateStatus { get; private set; }
+
+    /// <summary>What stopped the update (it could not be downloaded or put in place): said under the line, with the download page.</summary>
+    [ObservableProperty] public partial string? UpdateProblem { get; private set; }
+
+    /// <summary>The same update as from the sidebar (see UpdateFlow): the button is the question.</summary>
+    [RelayCommand]
+    private async Task UpdateNowAsync()
+    {
+        if (_shell.NewRelease is not { } r || UpdateStatus is not null) return;
+        UpdateProblem = null;
+        await UpdateFlow.RunAsync(r, new UpdateHost(this), confirm: false, _shell.OpenNewRelease, _shell.RestartUpdated);
+    }
+
+    [RelayCommand] private void OpenReleasePage() => _shell.OpenNewRelease();
+
+    /// <summary>On this screen a question of the update is said under the line, with the download page next to it.</summary>
+    private sealed class UpdateHost(UnlockViewModel page) : UpdateFlow.IHost
+    {
+        public Task<bool> AskAsync(string text, string button)
+        {
+            page.UpdateProblem = text;
+            return Task.FromResult(false);
+        }
+
+        public void Status(string? text) => page.UpdateStatus = text;
     }
 
     // ------------------------------------------------------------ company server
@@ -432,6 +482,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         _shell.Settings.ServerUrl = url;
         _shell.Settings.ServerEmail = email;
         _shell.Settings.Save();
+        _shell.Settings.NoteUpdatesManaged(url, email, !vault.Account.ClientUpdateNotices);
         _shell.ShowMain(vault.Database);
         if (_shell.CurrentPage is not MainViewModel main) return;
         // Changes made without the server that this password could not open: the file is kept aside, the person told.
@@ -452,7 +503,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         {
             vault = await Vault.Core.Server.ServerVault.OpenOfflineAsync(text, url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName,
                 File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null, keyCheck: KeyPins(_shell.Settings, url),
-                pinnedOrganizations: PinnedOrganizations(_shell.Settings, url, email));
+                pinnedOrganizations: PinnedOrganizations(_shell.Settings, url, email), configure: MadeHereWrittenAtOnce);
             vault.AddItemKeysAfterReading = true;
         }
         catch (System.Security.Cryptography.CryptographicException)
@@ -472,7 +523,6 @@ public sealed partial class UnlockViewModel : ViewModelBase
         vault.LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob);
         vault.OfflineCopyChanged = t => AppSettings.WriteLocalOrThrow(offlineFile, t);
         vault.ErrorLogged = Services.ErrorLog.Write;
-        MadeHereWrittenAtOnce(vault.Account);
         if (tryServer)
         {
             try { await vault.SyncAfterOfflineAsync(); }

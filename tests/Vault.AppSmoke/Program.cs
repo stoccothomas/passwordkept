@@ -65,6 +65,29 @@ unlock.UnlockCommand.Execute(null);
 WaitFor(() => !unlock.IsBusy);
 Check(unlock.Error is not null && shell.CurrentPage == unlock, $"wrong password refused: {unlock.Error}");
 Shot("1b-sbagliata");
+
+// A newer version known before signing in: said on the unlock screen too, "Aggiorna ora" where the program replaces itself,
+// "Scarica" (the download page) elsewhere. Never pressed here: no network.
+var unlockUpdate = () => win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Command == unlock.UpdateNowCommand);
+Check(!unlock.ShowUpdate && unlockUpdate() is null, "no update line on the unlock screen while the program is the newest");
+var fakeRelease = new Vault.Core.Updates.AppRelease(new Version(9, 9, 9), "v9.9.9-test", "https://github.com/stoccothomas/passwordkept/releases", "https://github.com/stoccothomas/passwordkept/releases");
+shell.NewRelease = fakeRelease; Pump();
+Check(unlock.ShowUpdate && unlockUpdate() is { } ub && (string?)ub.Content == Loc.Instance[Vault.Core.Updates.SelfUpdate.Supported ? "Update_Button" : "Update_Download"]
+      && unlock.UpdateText == Loc.Instance.Format("Update_Available", "9.9.9"), $"update line on the unlock screen: {unlock.UpdateText} [{unlockUpdate()?.Content}]");
+Shot("1c-sblocco-aggiorna");
+{
+    // The last account used here has its updates managed by the administrator: nothing said before signing in.
+    var (useServer, serverUrl, serverEmail) = (shell.Settings.UseServer, shell.Settings.ServerUrl, shell.Settings.ServerEmail);
+    shell.Settings.UseServer = true; shell.Settings.ServerUrl = "https://vault.example.com"; shell.Settings.ServerEmail = "anna@esempio.it";
+    shell.Settings.NoteUpdatesManaged("https://vault.example.com", "anna@esempio.it", true);
+    shell.NewRelease = null; shell.NewRelease = fakeRelease; Pump();
+    Check(!unlock.ShowUpdate && unlockUpdate() is null, "no update line before signing in when the last account has its updates managed");
+    shell.Settings.NoteUpdatesManaged("https://vault.example.com", "anna@esempio.it", false);
+    (shell.Settings.UseServer, shell.Settings.ServerUrl, shell.Settings.ServerEmail) = (useServer, serverUrl, serverEmail);
+    shell.Settings.Save();
+}
+shell.NewRelease = null; Pump();
+Check(!unlock.ShowUpdate && unlockUpdate() is null, "update line gone with the release");
 unlock.Password = "prova-principale";
 unlock.UnlockCommand.Execute(null);
 WaitFor(() => shell.CurrentPage is MainViewModel);
@@ -336,6 +359,30 @@ Shot("5-dopo");
     fromHost.Position = 0;
     var reply = Vault.Core.Browser.NativeMessaging.Read(fromHost) is { } r ? System.Text.Encoding.UTF8.GetString(r) : "";
     Check(reply.Contains("\"publicKey\"") && reply.Contains("\"success\":\"true\""), $"native host answers through the pipe: {reply[..Math.Min(60, reply.Length)]}");
+}
+
+// Items leaving their key: the question in plain words (Italian), the secrets found in another item by name, the error log
+// without titles.
+{
+    var langBefore = Loc.Instance.CurrentCode;
+    Loc.Instance.SetLanguage("it");
+    var id = Guid.NewGuid();
+    var plain = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["UserName", "Password"], 0, 0));
+    Check(plain == "• Posta B: nome utente e password (nessuna password precedente, nessun campo nascosto)", "leaving line: " + plain);
+    var full = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["Password", "OTP", "Other"], 3, 1, KeyGivenHere: true, CustomFields: ["Password", ""]));
+    Check(full == "• Posta B: password, codice monouso, campo «Password», campo senza nome e altro contenuto (3 password precedenti, 1 campo nascosto, chiave aggiunta da poco su questo computer)",
+        "leaving line, extra fields apart: " + full);
+    var notRead = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, null, 0, 0, KeyGivenHere: true));
+    Check(notRead == "• Posta B: non è stato possibile leggerlo per intero", "leaving line, not read: " + notRead);
+    var same = LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Posta B", true, null, 0, 0, Same: [new Vault.Core.Server.SameSecret("Password", "Home banking", true)])], move: true);
+    Check(same == "La password di «Posta B» è uguale a quella di «Home banking», che resta riservata.\nSe non l'hai riusata tu, il server potrebbe averla copiata: non spostare.",
+        "same password named: " + same);
+    Check(LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Posta B", true, null, 0, 0)], move: true) is null, "an item with its own key and nothing in common: no question");
+    var keyless = LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["UserName", "Password"], 0, 0)], move: true)!;
+    Check(keyless.StartsWith("Non posso verificare il contenuto di questi elementi, perché sono stati salvati senza una chiave propria.", StringComparison.Ordinal)
+          && keyless.EndsWith("Sposta solo se riconosci questi campi.", StringComparison.Ordinal), "keyless question: " + keyless);
+    Check(Vault.App.Services.ErrorLog.Redact("\"Banca\" must be opened before it is changed.") == "\"…\" must be opened before it is changed.", "titles left out of the error log");
+    Loc.Instance.SetLanguage(langBefore);
 }
 
 // A newer version: the "Aggiorna" button in the sidebar, the version and the switch in the settings.
@@ -1191,6 +1238,21 @@ else
         WaitFor(() => !bm.BulkBusy && bm.BulkMessage is not null, 5000);
         Check(bm.BulkMessage == Loc.Instance.Format("Bulk_Moved", 3), "three moved together: " + bm.BulkMessage);
         Check(bm.CheckedCount == 0 && bm.SaveError is null, "selection cleared, nothing left to save: " + bm.SaveError);
+        // A personal item whose password is also in another personal item, moved into the organization: asked first, the other
+        // one named, nothing moved when not confirmed.
+        bm.Database.Root.AddEntry("Posta B", "anna", "pw-riusata-2026", "https://posta.example.com", "");
+        bm.Database.Root.AddEntry("Home banking", "anna", "pw-riusata-2026", "https://banca.example.com", "");
+        RunTask(() => bm.CommitAsync(null));
+        var postaB = bm.Database.Entries().Single(x => x.Title == "Posta B");
+        var clientiGroup = bm.Database.Groups().Single(g => g.Name == "Clienti");
+        var reuseMove = bm.DropOnAsync(bm.Nav.First(n => n.Group?.Uuid == clientiGroup.Uuid), [postaB]);
+        WaitFor(() => bm.ConfirmDialogOpen, 3000);
+        Check(bm.ConfirmDialogOpen && bm.ConfirmText.Contains(Loc.Instance.Format("Leaving_SamePasswordPersonal", "Posta B", "Home banking"), StringComparison.Ordinal),
+            "the password also in another item is named before the move: " + bm.ConfirmText);
+        Shot("30b-password-anche-altrove");
+        bm.ConfirmNoCommand.Execute(null);
+        WaitFor(() => reuseMove.IsCompleted, 3000);
+        Check(postaB.Group.Uuid != clientiGroup.Uuid, "not confirmed: nothing moved");
         bm.CloseBulkCommand.Execute(null);
         Check(!bm.ShowBulkBar, "the bar closes");
         // Select mode: check boxes on the rows, a click toggles.

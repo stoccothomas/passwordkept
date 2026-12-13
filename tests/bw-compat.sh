@@ -7,7 +7,8 @@
 # Starts the server on https://localhost:8743 with a throw-away certificate, then:
 # personal vault (folder, item, edit with history, trash, restore, delete) and company sharing
 # (confirmation of a member done by bw, item moved into a collection, read by the member with bw,
-# reserved collection never sent to bw). Needs bw and openssl. Exit code 0 when everything passed.
+# reserved collection never sent to bw), and item keys kept by bw for what it makes or changes.
+# Needs bw and openssl. Exit code 0 when everything passed.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 command -v bw >/dev/null || { echo "bw not installed (brew install bitwarden-cli)"; exit 2; }
@@ -93,6 +94,19 @@ check "colleague's bw reads its password" "$(M list items | J "[i['login']['pass
 check "colleague's bw reads the personal item Passwordkept moved into the collection" "$(M list items | J "[i['login']['password'] for i in d if i['name']=='Da condividere'][0]")" "pk spostata ☃"
 A sync >/dev/null
 check "bw reads the moved item with its key" "$(A list items | J "[i['login']['username'] for i in d if i['name']=='Da condividere'][0]")" "pk-condiviso"
+
+# The server tells the Bitwarden apps to keep item keys (featureStates): an item bw makes, and one with a key that bw changes,
+# keep a key of their own, and Passwordkept still reads them.
+check "server asks the apps to keep item keys" "$(curl -sk "$URL/api/config" | J "d['featureStates'].get('cipher-key-encryption')")" "True"
+A get template item | python3 -c "
+import json,sys
+t=json.load(sys.stdin); t['name']='Fatto da bw'; t['login']={'username':'bw','password':'fatta da bw ☃','uris':[],'totp':None}
+print(json.dumps(t))" | A encode | A create item >/dev/null
+EDK=$(A get item "$PK" | python3 -c "import json,sys; i=json.load(sys.stdin); i['notes']='cambiata da bw'; print(json.dumps(i))" | A encode | A edit item "$PK" | J "d['notes']")
+check "bw changes an item Passwordkept wrote" "$EDK" "cambiata da bw"
+check "bw keeps item keys (made and changed by bw)" "$(HELP pk-keys "$URL" anna@esempio.it "$PWA" "Fatto da bw,Da Passwordkept")" "all keyed"
+check "Passwordkept reads the item bw made" "$(HELP pk-get "$URL" anna@esempio.it "$PWA" "Fatto da bw")" "fatta da bw ☃"
+check "Passwordkept reads the item bw changed" "$(HELP pk-get "$URL" anna@esempio.it "$PWA" "Da Passwordkept")" "pk ☃ 🔑"
 
 if grep -q "UNKNOWN" "$T/server.log"; then echo "Calls the server does not know:"; grep "UNKNOWN" "$T/server.log"; fi
 [ $FAILS -eq 0 ] && echo "ALL OK" || echo "$FAILS FAILED"
