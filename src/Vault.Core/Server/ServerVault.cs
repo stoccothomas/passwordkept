@@ -50,16 +50,60 @@ public sealed record SameSecret(string What, string Other, bool OtherReserved);
 /// the first conversion (see ItemKeyRecord.WasKeyless): what it held then could not be checked, so it is shown like one without.
 /// <paramref name="Same"/>: its secret values that other items under the same owner key hold too and that stay where they
 /// are (see <see cref="SameSecret"/>): legitimately reused, or copied there by the server. The person decides.
+/// <paramref name="Suspect"/>: why what it holds looks odd (see <see cref="SuspectReason"/>): shown like one without a key of
+/// its own, with the reason.
 /// </summary>
 public sealed record LeavingItem(Guid Id, string Title, bool OwnKey, IReadOnlyList<string>? Fields, int History, int Hidden, bool KeyGivenHere = false,
-    IReadOnlyList<string>? CustomFields = null, IReadOnlyList<SameSecret>? Same = null)
+    IReadOnlyList<string>? CustomFields = null, IReadOnlyList<SameSecret>? Same = null, string? Suspect = null)
 {
-    /// <summary>Whether the person must look at it before it leaves: what it holds could not be checked, or a secret is in another item too.</summary>
-    public bool NeedsLook => !OwnKey || KeyGivenHere || Same is { Count: > 0 };
+    /// <summary>
+    /// Whether the person must look at it before it leaves: what it holds could not be checked, it looks odd, or a secret is
+    /// in another item too.
+    /// </summary>
+    public bool NeedsLook => !OwnKey || KeyGivenHere || Suspect is not null || Same is { Count: > 0 };
 }
 
+/// <summary>
+/// Why an item that opens looks odd (see ServerVault.Open): shown like any other, it never leaves its key without the person
+/// looking at it first. A server could write an item so on purpose (a secret moved to where it shows or is opened); real
+/// data is often written so too.
+/// </summary>
+public static class SuspectReason
+{
+    /// <summary>Its title is one of its secrets (password, hidden field, licence key, card number...).</summary>
+    public const string NameIsSecret = "NameIsSecret";
+    /// <summary>One of its site addresses is its password or its user name.</summary>
+    public const string AddressIsSecret = "AddressIsSecret";
+    /// <summary>Its sealed title is the very sealed value of another of its fields.</summary>
+    public const string SealedName = "SealedName";
+    /// <summary>A sealed value written in another form than the one Passwordkept writes.</summary>
+    public const string NotCanonical = "NotCanonical";
+    /// <summary>Another item has the same item key (a copy made by a Bitwarden app keeps the key of the original).</summary>
+    public const string SharedKey = "SharedKey";
+}
+
+/// <summary>Why an item of the server could not be opened at all (see ServerVault.UnreadableItems).</summary>
+public static class UnreadableReason
+{
+    /// <summary>The server lists it more than once: which copy is the real one cannot be told.</summary>
+    public const string ListedTwice = "ListedTwice";
+    /// <summary>Without an id or a name: altered, or not an item at all.</summary>
+    public const string NoIdOrName = "NoIdOrName";
+    /// <summary>No key of this account opens it.</summary>
+    public const string CannotOpen = "CannotOpen";
+    /// <summary>Of an organization this account does not see (yet).</summary>
+    public const string NoOrganization = "NoOrganization";
+}
+
+/// <summary>An item of the server that could not be opened (see ServerVault.UnreadableItems): its id (null when it has none) and why.</summary>
+public sealed record UnreadableItem(Guid? Id, string Reason);
+
+/// <summary>
+/// What the organization lets this user do with an item, and <paramref name="Suspect"/>: why what it holds looks odd (see
+/// <see cref="SuspectReason"/>), or null.
+/// </summary>
 public sealed record ServerItemRights(bool CanEdit, bool CanViewPassword, bool IsReserved, bool IsShared, string? OrganizationName, bool NeedsFetch,
-    bool OtherType = false);
+    bool OtherType = false, string? Suspect = null);
 
 /// <summary>Someone else changed the item since it was read: the change made here was not saved.</summary>
 public sealed class ServerConflictException(string title)
@@ -147,6 +191,11 @@ public sealed class ServerVault : IVaultStore
         public Guid? Shown;
         /// <summary>Fields shown under another name (a duplicate, or a name Passwordkept gives a meaning) → their name on the server.</summary>
         public Dictionary<string, string> FieldNames = [];
+        /// <summary>
+        /// Why what it holds looks odd (see <see cref="SuspectReason"/>), from its content as read: shown like any other, it
+        /// never leaves its key without the person looking at it first (see MustBeShown). Null when nothing looks odd.
+        /// </summary>
+        public string? Suspect;
     }
 
     public ServerAccount Account { get; }
@@ -169,7 +218,23 @@ public sealed class ServerVault : IVaultStore
         a is not null && b is not null && CryptographicOperations.FixedTimeEquals(a.Bytes, b.Bytes);
 
     /// <summary>Items that could not be opened (a key missing, or altered data): left out, never overwritten.</summary>
-    public int Unreadable { get; private set; }
+    public int Unreadable => UnreadableItems.Count;
+
+    /// <summary>
+    /// The items of the last reading that could not be opened, with why (see <see cref="UnreadableReason"/>): said to the
+    /// person, never left out in silence.
+    /// </summary>
+    public IReadOnlyList<UnreadableItem> UnreadableItems { get; private set; } = [];
+
+    /// <summary>
+    /// The item keys found on more than one item at the last reading (see Build): an item still holding one of them is suspect
+    /// (see <see cref="SuspectReason.SharedKey"/>), and gets a key of its own at its next change.
+    /// </summary>
+    private HashSet<string> _sharedKeys = [];
+
+    /// <summary>Why <paramref name="i"/> looks odd (see <see cref="SuspectReason"/>), or null.</summary>
+    private string? SuspectOf(ItemInfo i) =>
+        i.Suspect ?? (i.ItemKey is { } k && _sharedKeys.Count > 0 && _sharedKeys.Contains(KeyHash(k)) ? SuspectReason.SharedKey : null);
 
     /// <summary>Organizations that accepted this user but where no administrator has confirmed them yet.</summary>
     public IReadOnlyList<OrgInfo> WaitingOrgs => Account.Orgs.Values.Where(o => !o.IsConfirmed || o.Key is null).ToList();
@@ -538,6 +603,14 @@ public sealed class ServerVault : IVaultStore
         catch (Exception) { } // the log itself failing is never the end of the work
     }
 
+    /// <summary>What was said in the error log in this session by <see cref="LoggedOnce"/>: every reading would say it again.</summary>
+    private readonly ConcurrentDictionary<string, byte> _loggedOnce = [];
+
+    private void LoggedOnce(string message)
+    {
+        if (_loggedOnce.TryAdd(message, 0)) Logged(new InvalidDataException(message));
+    }
+
     /// <summary>Whether an item of the server opens with <paramref name="key"/> (directly, or through its own item key).</summary>
     private static bool OpensWith(JsonObject c, SymmetricKey key)
     {
@@ -566,7 +639,7 @@ public sealed class ServerVault : IVaultStore
         db.Store = this;
         var groups = new ConcurrentDictionary<string, GroupInfo>();
         var items = new ConcurrentDictionary<string, ItemInfo>();
-        Unreadable = 0;
+        var unreadable = new List<UnreadableItem>();
 
         // Personal folders: "Lavoro/Banche" is the group Banche inside Lavoro, as in the Bitwarden apps.
         // A folder or collection with an id that does not read as one, or listed twice, is left out (its items go to the
@@ -620,25 +693,35 @@ public sealed class ServerVault : IVaultStore
         // The items. One listed twice is left out with every copy, counted unreadable, never written.
         var ciphers = (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>().ToList();
         var ciphersTwice = Twice(ciphers);
-        var opened = new List<(JsonObject C, ItemInfo? Info)>();
+        var opened = new List<(JsonObject C, ItemInfo Info)>();
         foreach (var c in ciphers)
         {
-            if (IdOf(c["id"]) is { } listedTwice && ciphersTwice.Contains(listedTwice)) { Unreadable++; continue; }
+            if (IdOf(c["id"]) is { } listedTwice && ciphersTwice.Contains(listedTwice))
+            {
+                unreadable.Add(new UnreadableItem(listedTwice, UnreadableReason.ListedTwice));
+                continue;
+            }
             // An item of an organization left out (one per server, see ServerAccount.PinnedOrganizations): never opened.
             if (IdOf(c["organizationId"]) is { } ofOrg && Account.IgnoredOrgs.Contains(ofOrg)) continue;
-            opened.Add((c, Open(c)));
+            var info = Open(c, out var whyNot);
+            if (info is null) unreadable.Add(new UnreadableItem(IdOf(c["id"]), whyNot ?? UnreadableReason.CannotOpen));
+            else opened.Add((c, info));
         }
-        // One item key under two ids (an item given again under the id of another, with its values): which one is the real
-        // one cannot be told, every copy is left out, never written.
-        var sharedKeys = opened.Where(x => x.Info?.ItemKey is not null).GroupBy(x => KeyHash(x.Info!.ItemKey!))
-            .Where(g => g.Count() > 1).SelectMany(g => g.Select(x => x.Info!.Id)).ToHashSet();
+        // One item key on two items (an item copied by a Bitwarden app keeps the key of the original; or an item given again
+        // under the id of another, with its values): both shown, both suspect (see SuspectOf). The one changed here gets a key
+        // of its own (see UpdateAsync); neither leaves its key without the person looking at it first.
+        var sharedKeys = opened.Where(x => x.Info.ItemKey is not null).GroupBy(x => KeyHash(x.Info.ItemKey!))
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         foreach (var (c, info) in opened)
         {
-            if (info is null || sharedKeys.Contains(info.Id)) { Unreadable++; continue; }
             VaultGroup target;
             if (info.OrgId is { } o)
             {
-                if (!orgGroups.TryGetValue(o, out var og)) { Unreadable++; continue; }
+                if (!orgGroups.TryGetValue(o, out var og))
+                {
+                    unreadable.Add(new UnreadableItem(info.Id, UnreadableReason.NoOrganization));
+                    continue;
+                }
                 info.Shown = info.Collections.FirstOrDefault(collectionGroups.ContainsKey);
                 target = info.Shown is { } shown && collectionGroups.TryGetValue(shown, out var cg) ? cg : og;
                 if (info.Shown == Guid.Empty) info.Shown = null;
@@ -668,7 +751,13 @@ public sealed class ServerVault : IVaultStore
         Database = db;
         _groups = groups;
         KindsChanged();
+        _sharedKeys = sharedKeys;
         _items = items;
+        UnreadableItems = unreadable;
+        // Said in the error log too, once per session: ids and reasons only, never a title or a value.
+        foreach (var u in unreadable) LoggedOnce($"Item {u.Id?.ToString() ?? "without id"} not opened ({u.Reason})");
+        foreach (var i in items.Values)
+            if (SuspectOf(i) is { } why) LoggedOnce($"Item {i.Id} shown as suspect ({why})");
         AfterReading();
     }
 
@@ -679,11 +768,20 @@ public sealed class ServerVault : IVaultStore
     }
 
     /// <summary>Opens one item of the server: which key seals it, every sealed value in clear.</summary>
-    private ItemInfo? Open(JsonObject c)
+    private ItemInfo? Open(JsonObject c) => Open(c, out _);
+
+    /// <summary>
+    /// Opens one item of the server: which key seals it, every sealed value in clear. Null only when it cannot be opened at all
+    /// (<paramref name="whyNot"/>, see <see cref="UnreadableReason"/>); one that opens but looks odd is opened and marked
+    /// suspect (see ItemInfo.Suspect): a genuine item of the person is never left out for looking odd.
+    /// </summary>
+    private ItemInfo? Open(JsonObject c, out string? whyNot)
     {
+        whyNot = UnreadableReason.NoIdOrName;
         // An item without an id or a name (altered, or not an item at all) is counted as unreadable, never the end of the reading.
         if (!Guid.TryParse(c["id"]?.ToString(), out var itemId) || c["name"] is not JsonValue nameNode || !nameNode.TryGetValue<string>(out var sealedName))
             return null;
+        whyNot = UnreadableReason.CannotOpen;
         var info = new ItemInfo
         {
             Id = itemId,
@@ -702,19 +800,19 @@ public sealed class ServerVault : IVaultStore
         };
         info.Partial = info.Reserved;
         // Every sealed value in its one form (see BwCrypto.IsCanonical): the same sealed value written another way (a space in
-        // its base64, for one) would pass a comparison of the texts.
+        // its base64, for one) would pass a comparison of the texts. Another app may write an equivalent form: suspect, shown.
         var content = Content(c);
         var sealedValues = SealedStrings(content, "").ToList();
         if (sealedValues.Any(x => !BwCrypto.IsCanonical(x.Value)) || (c["key"]?.ToString() is { Length: > 0 } wrapped && !BwCrypto.IsCanonical(wrapped)))
-            return null;
-        // Its sealed name is none of its other values (one of its fields given as its name, with its key): never taken.
+            info.Suspect = SuspectReason.NotCanonical;
+        // Its sealed name is none of its other values (one of its fields given as its name, with its key): suspect, shown.
         if (sealedValues.Any(x => x.Path != "name" && !x.Path.StartsWith("data.", StringComparison.Ordinal) && x.Value == sealedName))
-            return null;
+            info.Suspect = SuspectReason.SealedName;
         // The keys that may seal it: the user key, or the organization key (the reserved key for reserved collections).
         List<SymmetricKey> candidates = [];
         if (info.OrgId is { } org)
         {
-            if (!Account.Orgs.TryGetValue(org, out var oi)) return null;
+            if (!Account.Orgs.TryGetValue(org, out var oi)) { whyNot = UnreadableReason.NoOrganization; return null; }
             if (oi.ReservedKey is not null) candidates.Add(oi.ReservedKey);
             if (oi.Key is not null) candidates.Add(oi.Key);
         }
@@ -729,8 +827,10 @@ public sealed class ServerVault : IVaultStore
                 info.OwnerKey = k;
                 info.ItemKey = itemKey;
                 info.Plain = (JsonObject)Unseal(content, plainKey, "", info.SealedPaths)!;
-                if (!Consistent(info.Plain)) return null;
+                // What it holds says more than how it is written: that reason first.
+                info.Suspect = Inconsistency(info.Plain) ?? info.Suspect;
                 if (info.OrgId is { } inOrg && Account.Orgs[inOrg].ReservedKey is { } rk && ReferenceEquals(k, rk)) _sealedReserved[itemId] = 0;
+                whyNot = null;
                 return info;
             }
             catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { }
@@ -742,21 +842,24 @@ public sealed class ServerVault : IVaultStore
     /// What an item holds in clear makes sense as one item: its name is none of its secrets (see <see cref="Secrets"/>), and no
     /// site address is its password or its user name. A server that moves sealed values from one field to another inside the
     /// same item (all sealed with its key) could otherwise show a secret as its title, or have it opened as an address.
+    /// Genuine items can be written so (a licence key as the title, an address as the user name): such an item is shown,
+    /// marked suspect (see <see cref="SuspectReason"/>): it never leaves its key without the person looking at it, and an
+    /// address equal to one of its secrets is never opened by the program. Null when it makes sense.
     /// </summary>
     /// <remarks>
     /// A user name and a password swapped with each other cannot be told from an item written that way: the password then
     /// shows where the user name goes, to this user only, in the very item that holds it.
     /// </remarks>
-    private static bool Consistent(JsonObject plain)
+    private static string? Inconsistency(JsonObject plain)
     {
         var name = Str(plain["name"]);
-        if (name.Length > 0 && Secrets(plain, notes: false).Any(x => x.Value == name)) return false;
-        if (plain["login"] is not JsonObject login) return true;
+        if (name.Length > 0 && Secrets(plain, notes: false).Any(x => x.Value == name)) return SuspectReason.NameIsSecret;
+        if (plain["login"] is not JsonObject login) return null;
         var user = Str(login["username"]);
         var password = Str(login["password"]);
         foreach (var u in login["uris"] as JsonArray ?? [])
-            if (Str((u as JsonObject)?["uri"]) is { Length: > 0 } uri && (uri == password || uri == user)) return false;
-        return true;
+            if (Str((u as JsonObject)?["uri"]) is { Length: > 0 } uri && (uri == password || uri == user)) return SuspectReason.AddressIsSecret;
+        return null;
     }
 
     /// <summary>
@@ -2036,7 +2139,8 @@ public sealed class ServerVault : IVaultStore
         var intoReserved = old.OrgId is { } inOrg && Account.Orgs.TryGetValue(inOrg, out var oi) && SameKey(oi.ReservedKey, ownerKey);
         var leaving = !SameKey(old.OwnerKey, ownerKey) && !intoReserved;
         if (!SameKey(old.OwnerKey, ownerKey) && intoReserved) itemKey = NewItemKey();
-        else if (!leaving) itemKey = old.ItemKey ?? NewItemKey();
+        // A key another item holds too (see SuspectReason.SharedKey): a new one, so the two are apart from now on.
+        else if (!leaving) itemKey = old.ItemKey is { } own && SuspectOf(old) != SuspectReason.SharedKey ? own : NewItemKey();
         else
         {
             old = await LeavingAsync(e, old, requireShown: !decided);
@@ -2153,10 +2257,11 @@ public sealed class ServerVault : IVaultStore
 
     /// <summary>
     /// Whether the person must be asked before <paramref name="i"/> leaves its key: what it holds could not be checked (see
-    /// <see cref="Unchecked"/>), or one of its secrets is in another item under the same owner key (see
+    /// <see cref="Unchecked"/>), it looks odd (see <see cref="SuspectOf"/>), or one of its secrets is in another item under the same owner key (see
     /// <see cref="SameSecrets"/>), whatever its key and whatever this computer remembers.
     /// </summary>
-    private bool MustBeShown(ItemInfo i, SecretIndex? index = null) => Unchecked(i) || (!i.Partial && SameSecrets(i, NoneTogether, index).Count > 0);
+    private bool MustBeShown(ItemInfo i, SecretIndex? index = null) =>
+        Unchecked(i) || SuspectOf(i) is not null || (!i.Partial && SameSecrets(i, NoneTogether, index).Count > 0);
 
     /// <summary>Every secret value of the items read whole (see <see cref="Secrets"/>) → the items holding it: made once per question.</summary>
     private sealed class SecretIndex(Dictionary<string, List<ItemInfo>> byValue)
@@ -2226,7 +2331,8 @@ public sealed class ServerVault : IVaultStore
         // An item with a key of its own given elsewhere and no secret in another item: what was shown of it before does not
         // matter (a snapshot of an earlier question would only stop it).
         else _shownLeaving.TryRemove(old.Id, out _);
-        return old.ItemKey is not null ? old : (await AddItemKeyAsync(e.Uuid, old, e.Title)).Info;
+        // A key another item holds too gets a new one first: what leaves never opens with the key of an item that stays.
+        return old.ItemKey is not null && SuspectOf(old) != SuspectReason.SharedKey ? old : (await AddItemKeyAsync(e.Uuid, old, e.Title)).Info;
     }
 
     /// <summary>An item that left its key for one more people hold, after being shown: nothing of its past to show any more.</summary>
@@ -2446,11 +2552,13 @@ public sealed class ServerVault : IVaultStore
                 var i = x.Info;
                 if (!i.Partial) _shownLeaving[id] = LeaveHash(i);
                 var same = SameSecrets(i, together, index);
-                if (!Unchecked(i)) { result.Add(new LeavingItem(id, title, true, null, 0, 0, Same: same)); continue; }
-                var givenHere = i.ItemKey is not null;
-                if (i.Partial) { result.Add(new LeavingItem(id, title, false, null, 0, 0, givenHere)); continue; }
+                var suspect = SuspectOf(i);
+                if (!Unchecked(i) && suspect is null) { result.Add(new LeavingItem(id, title, true, null, 0, 0, Same: same)); continue; }
+                var ownKey = !Unchecked(i);
+                var givenHere = i.ItemKey is not null && !ownKey;
+                if (i.Partial) { result.Add(new LeavingItem(id, title, ownKey, null, 0, 0, givenHere, Suspect: suspect)); continue; }
                 var (fields, custom, history, hidden) = Describe(i.Plain);
-                result.Add(new LeavingItem(id, title, false, fields, history, hidden, givenHere, custom, same));
+                result.Add(new LeavingItem(id, title, ownKey, fields, history, hidden, givenHere, custom, same, suspect));
             }
             return result;
         }
@@ -3224,7 +3332,7 @@ public sealed class ServerVault : IVaultStore
         var org = i.OrgId is { } o && Account.Orgs.TryGetValue(o, out var oi) ? oi.Name : null;
         // A kind of item newer than this Passwordkept (Bitwarden adds some): shown, changed only in the Bitwarden apps.
         var other = !Known(i.Type);
-        return new ServerItemRights(i.Edit && !other, i.ViewPassword, i.Reserved, i.OrgId is not null, org, i.Partial, other);
+        return new ServerItemRights(i.Edit && !other, i.ViewPassword, i.Reserved, i.OrgId is not null, org, i.Partial, other, SuspectOf(i));
     }
 
     /// <summary>Where an item taken out of the recycle bin goes back: its folder or collection.</summary>

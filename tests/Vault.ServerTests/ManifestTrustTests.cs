@@ -2758,9 +2758,12 @@ public sealed class ManifestTrustTests : IDisposable
         Assert.Equal("Fornitore A", NameOfCipher(i1, org.ReservedKey!));
         Assert.Null(NameOfCipher(i1, org.Key!));
         Assert.Null(NameOfCipher(twin, org.Key!));
-        // (F2, round 21) Given under its id with the other one's item key: two items with one key, both left out, never written.
-        Assert.DoesNotContain(ov.Database.Entries(), e => e.Title == "Fornitore A");
-        Assert.True(ov.Unreadable >= 2);
+        // (F2, round 21; 0.4.1) Given under its id with the other one's item key: two items with one key, both shown as suspect
+        // (a copy made by a Bitwarden app is the same), neither leaves its key without the person looking at it.
+        var twins = ov.Database.Entries().Where(e => e.Title == "Fornitore A").ToList();
+        Assert.Equal(2, twins.Count);
+        Assert.All(twins, e => Assert.Equal(SuspectReason.SharedKey, ov.Rights(e)!.Suspect));
+        Assert.Equal(0, ov.Unreadable);
     }
 
     /// <summary>
@@ -3762,8 +3765,9 @@ public sealed class ManifestTrustTests : IDisposable
     }
 
     /// <summary>
-    /// (F2, audit 21) The record of "Banca" given under the id of "Wi-Fi" too (one item key under two ids): both left out,
-    /// nothing shared. And the name of an item given as one of its own sealed values (its user name): left out.
+    /// (F2, audit 21; 0.4.1) The record of "Banca" given under the id of "Wi-Fi" too (one item key under two ids): both shown
+    /// as suspect, nothing shared without a look. And the name of an item given as one of its own sealed values (its user
+    /// name): shown as suspect, it never leaves its key without a look.
     /// </summary>
     [Fact]
     public async Task AUDIT21_item_key_substitution_and_reuse()
@@ -3782,17 +3786,26 @@ public sealed class ManifestTrustTests : IDisposable
         var bd = JsonNode.Parse(DataOf(bank))!.AsObject();
         SetData(wifi, bd.ToJsonString());
         ov = await Read("titolare@esempio.it", pins);
-        Assert.DoesNotContain(ov.Database.Entries(), x => x.Title is "Banca" or "Wi-Fi");
-        Assert.Equal(2, ov.Unreadable);
-        // Its name given as its user name (the same item key): left out, the others read.
+        var clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
+        var both = ov.Database.Entries().Where(x => x.Title == "Banca").ToList();
+        Assert.Equal(2, both.Count);
+        Assert.All(both, e => Assert.Equal(SuspectReason.SharedKey, ov.Rights(e)!.Suspect));
+        Assert.Equal(0, ov.Unreadable);
+        Assert.Equal(2, ov.LeavingToCheck(both, clienti).Count);
+        Assert.Empty((await ov.MoveAsync(both, clienti)).Moved);
+        // Its name given as its user name (the same item key): shown as suspect, the others read.
         SetData(wifi, wd);
         var sw = (JsonObject)bd.DeepClone();
         sw["name"] = bd["login"]!["username"]!.DeepClone();
         SetData(bank, sw.ToJsonString());
         ov = await Read("titolare@esempio.it", pins);
-        Assert.Equal(1, ov.Unreadable);
+        Assert.Equal(0, ov.Unreadable);
         Assert.Contains(ov.Database.Entries(), x => x.Title == "Wi-Fi");
-        Assert.DoesNotContain(ov.Database.Entries(), x => x.Title is "me" or "Banca");
+        var me = ov.Database.Entries().Single(x => x.Title == "me");
+        Assert.Equal(SuspectReason.SealedName, ov.Rights(me)!.Suspect);
+        clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
+        Assert.Single(ov.LeavingToCheck([me], clienti));
+        Assert.Empty((await ov.MoveAsync([me], clienti)).Moved);
         Assert.Null(PasswordOfCipher(wifi, org.Key!));
         Assert.Null(PasswordOfCipher(bank, org.Key!));
     }
@@ -4104,9 +4117,10 @@ public sealed class ManifestTrustTests : IDisposable
     }
 
     /// <summary>
-    /// (F2, audit 22) Its name given as its password: written another way (a space in the base64, which a lenient reader
-    /// takes), or in the list of a reserved collection (no secrets there to compare with). The first is never taken; the
-    /// second is refused when fetched whole, and never sealed again nor moved.
+    /// (F2, audit 22; 0.4.1) Its name given as its password: written another way (a space in the base64, which a lenient
+    /// reader takes), or in the list of a reserved collection (no secrets there to compare with). Real items are written so too
+    /// (a licence key as the title): shown, marked suspect once its secrets are known, and never moved out of its key without
+    /// the person looking at it.
     /// </summary>
     [Theory]
     [InlineData("space")]
@@ -4130,24 +4144,24 @@ public sealed class ManifestTrustTests : IDisposable
             return true;
         }
         var ov = await Read("titolare@esempio.it", pins, Lie);
-        if (mode == "space")
-        {
-            Assert.DoesNotContain(ov.Database.Entries(), x => x.Title is "pw-SEGRETA" or "Banca");
-            Assert.Equal(1, ov.Unreadable);
-            return;
-        }
+        Assert.Equal(0, ov.Unreadable);
         var e = ov.Database.Entries().Single(x => x.Title == "pw-SEGRETA");
-        await Assert.ThrowsAsync<ServerRefusedException>(() => ov.EnsureFullAsync(e));
-        Assert.True(ov.Rights(e)!.NeedsFetch);
-        Assert.Equal("", e.Password);
+        if (mode == "partial")
+        {
+            Assert.True(ov.Rights(e)!.NeedsFetch);
+            await ov.EnsureFullAsync(e);
+            e = ov.Database.Entries().Single(x => x.Title == "pw-SEGRETA");
+        }
+        Assert.Equal(SuspectReason.NameIsSecret, ov.Rights(e)!.Suspect);
         Assert.Empty((await ov.MoveAsync([e], ov.Database.Groups().Single(g => g.Name == "Clienti"))).Moved);
         Assert.Null(PasswordOfCipher(id, org.Key!));
     }
 
     /// <summary>
-    /// (F3, audit 22) Inside an item with a key of its own the server swaps the user name and the password and gives the old
-    /// password as the site address too (or the password itself as the address): an address that is the password or the
-    /// user name is never taken, the item is left out. A swap alone cannot be told from an item written that way.
+    /// (F3, audit 22; 0.4.1) Inside an item with a key of its own the server swaps the user name and the password and gives
+    /// the old password as the site address too (or the password itself as the address): shown as suspect (real items have an
+    /// address as their user name too), never moved out of its key without a look. A swap alone cannot be told from an item
+    /// written that way.
     /// </summary>
     [Theory]
     [InlineData("swap")]
@@ -4171,8 +4185,11 @@ public sealed class ManifestTrustTests : IDisposable
             }
             ((JsonObject)l["uris"]![0]!)["uri"] = (mode == "swap" ? l["username"] : l["password"])!.DeepClone();
         }));
-        Assert.DoesNotContain(ov.Database.Entries(), x => x.Title == "Banca");
-        Assert.Equal(1, ov.Unreadable);
+        Assert.Equal(0, ov.Unreadable);
+        var e = ov.Database.Entries().Single(x => x.Title == "Banca");
+        Assert.Equal(SuspectReason.AddressIsSecret, ov.Rights(e)!.Suspect);
+        Assert.Empty((await ov.MoveAsync([e], ov.Database.Groups().Single(g => g.Name == "Clienti"))).Moved);
+        Assert.DoesNotContain(_server.Db(db => db.Ciphers.ToList()), c => c.OrganizationId != null && c.Id == id);
     }
 
     /// <summary>
@@ -4315,5 +4332,149 @@ public sealed class ManifestTrustTests : IDisposable
         Assert.Equal("pw-POSTA", off.Database.Entries().Single(x => x.Title == "Posta").Password);
         var bare = await ServerVault.OpenOfflineAsync(copy!, Url, "solo@esempio.it", Pw, "device-solo@esempio.it", "Test", handler: _server.Server.CreateHandler());
         Assert.False(bare.FirstConversionDone);
+    }
+
+    // ================================================================== 0.4.1: items that look odd are shown, never hidden
+
+    /// <summary>An item posted as another app (or an older Passwordkept) writes it, as given.</summary>
+    private async Task<Guid> Posted(ServerAccount a, JsonObject cipher)
+    {
+        var r = await As(a).PostAsync("/api/ciphers", new StringContent(cipher.ToJsonString(), Encoding.UTF8, "application/json"));
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+        return Guid.Parse(JsonNode.Parse(await r.Content.ReadAsStringAsync())!["id"]!.ToString());
+    }
+
+    /// <summary>A copy as the Bitwarden apps make it ("Clona"): the same item key and the same sealed values, under a new id.</summary>
+    private async Task<Guid> BitwardenClone(ServerAccount a, Guid id)
+    {
+        var copy = JsonNode.Parse(DataOf(id))!.AsObject();
+        Assert.True(copy["key"]?.ToString() is { Length: > 0 });
+        copy.Remove("id");
+        return await Posted(a, copy);
+    }
+
+    /// <summary>
+    /// Items as real archives hold them (imported from KeePass or 1Password by an older Passwordkept, without a key of their
+    /// own): the title is also the notes, the title is the licence key kept as the password, the address is the user name
+    /// ("192.168.0.1"); and two items with one item key, as a copy made in Bitwarden. Every one is shown after a reading and
+    /// after the one-time conversion, nothing counted as unreadable; the ones that look odd are marked with why, and none of
+    /// them leaves its key without the person looking at it first.
+    /// </summary>
+    [Fact]
+    public async Task Genuine_items_that_look_odd_are_shown_and_never_leave_their_key_without_a_look()
+    {
+        var (_, _, org, _, _) = await OrgWithBanche();
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        var ov = await Read("titolare@esempio.it", pins);
+        var acc = ov.Account;
+        string E(string v) => BwCrypto.Encrypt(v, acc.UserKey);
+        JsonObject Login(string title, string user, string password, string? uri = null, string? notes = null) => new()
+        {
+            ["type"] = 1, ["name"] = E(title), ["notes"] = notes is null ? null : E(notes), ["favorite"] = false, ["reprompt"] = 0,
+            ["login"] = new JsonObject
+            {
+                ["username"] = user.Length > 0 ? E(user) : null, ["password"] = E(password),
+                ["uris"] = uri is null ? null : new JsonArray(new JsonObject { ["uri"] = E(uri), ["match"] = null }),
+            },
+        };
+        var router = await Posted(acc, Login("Router ufficio", "admin", "pw-router", "https://192.168.1.1", notes: "Router ufficio"));
+        var licence = await Posted(acc, Login("ABCD-EFGH-1234-5678", "", "ABCD-EFGH-1234-5678", notes: "Licenza Office 2019"));
+        var sw = await Posted(acc, Login("Switch piano terra", "192.168.0.1", "pw-switch", "192.168.0.1"));
+        ov.Database.Root.AddEntry("Posta", "p", "pw-POSTA", "https://posta.example.com", "");
+        ov.Database.Save();
+        var posta = _server.Db(db => db.Ciphers.ToList()).Single(c => ItemKeys.Name(c.Data, acc.UserKey) == "Posta").Id;
+        var clone = await BitwardenClone(acc, posta);
+
+        string? Why(ServerVault v, string title) => v.Rights(v.Database.Entries().Single(x => x.Title == title))!.Suspect;
+        void Shown(ServerVault v)
+        {
+            Assert.Equal(0, v.Unreadable);
+            Assert.Empty(v.UnreadableItems);
+            Assert.Null(Why(v, "Router ufficio"));
+            Assert.Equal(SuspectReason.NameIsSecret, Why(v, "ABCD-EFGH-1234-5678"));
+            Assert.Equal(SuspectReason.AddressIsSecret, Why(v, "Switch piano terra"));
+            var copies = v.Database.Entries().Where(x => x.Title == "Posta").ToList();
+            Assert.Equal(2, copies.Count);
+            Assert.All(copies, e => Assert.Equal(SuspectReason.SharedKey, v.Rights(e)!.Suspect));
+        }
+        ov = await Read("titolare@esempio.it", pins);
+        Shown(ov);
+        // The one-time conversion gives the three without a key one: still all shown, the same reasons.
+        Assert.Equal(3, await ov.ConvertKeylessAsync());
+        Assert.True(ItemKeys.HasKey(DataOf(licence)) && ItemKeys.HasKey(DataOf(sw)) && ItemKeys.HasKey(DataOf(router)));
+        ov = await Read("titolare@esempio.it", pins);
+        Shown(ov);
+
+        // Never into the organization without a look, whatever their key now.
+        var clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
+        List<Vault.Core.Model.VaultEntry> odd = [.. ov.Database.Entries().Where(x => x.Title is "ABCD-EFGH-1234-5678" or "Switch piano terra"), ov.Database.Entries().First(x => x.Title == "Posta")];
+        Assert.Equal(3, ov.LeavingToCheck(odd, clienti).Count);
+        Assert.Empty((await ov.MoveAsync(odd, clienti)).Moved);
+        Assert.DoesNotContain(_server.Db(db => db.Ciphers.ToList()), c => c.OrganizationId != null && (c.Id == licence || c.Id == sw || c.Id == posta || c.Id == clone));
+        // Looked at: each is asked about with why, then moves.
+        var details = await ov.PrepareLeavingAsync(ov.LeavingToCheck(odd, clienti));
+        Assert.All(details, d => Assert.True(d.NeedsLook && d.Suspect is not null && d.Fields is not null));
+        Assert.Equal(3, (await ov.MoveAsync(odd, clienti)).Moved.Count);
+        Assert.Equal("ABCD-EFGH-1234-5678", PasswordOfCipher(licence, org.Key!));
+        // The copy that moved got a key of its own first: the one that stays personal does not open with what reached the organization.
+        var moved = _server.Db(db => db.Ciphers.ToList()).Single(c => c.OrganizationId != null && (c.Id == posta || c.Id == clone));
+        var stayed = moved.Id == posta ? clone : posta;
+        Assert.Equal("pw-POSTA", PasswordOfCipher(moved.Id, org.Key!));
+        Assert.Null(PasswordOfCipher(stayed, org.Key!));
+        Assert.Equal("pw-POSTA", PasswordOfCipher(stayed, acc.UserKey));
+        Assert.NotEqual(ItemKeys.ValuesKey(DataOf(stayed), acc.UserKey)!.Bytes, ItemKeys.ValuesKey(moved.Data, org.Key!)!.Bytes);
+    }
+
+    /// <summary>
+    /// Two items with one item key (a copy made in Bitwarden): the one changed here gets a key of its own with the change,
+    /// and from the next reading neither looks odd any more.
+    /// </summary>
+    [Fact]
+    public async Task A_copy_with_the_key_of_another_gets_its_own_when_changed()
+    {
+        await OrgWithBanche();
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        var ov = await Read("titolare@esempio.it", pins);
+        ov.Database.Root.AddEntry("Posta", "p", "pw-POSTA", "https://posta.example.com", "");
+        ov.Database.Save();
+        var uk = ov.Account.UserKey;
+        var posta = _server.Db(db => db.Ciphers.ToList()).Single(c => ItemKeys.Name(c.Data, uk) == "Posta").Id;
+        var clone = await BitwardenClone(ov.Account, posta);
+        ov = await Read("titolare@esempio.it", pins);
+        var one = ov.Database.Entries().First(x => x.Title == "Posta");
+        Assert.Equal(SuspectReason.SharedKey, ov.Rights(one)!.Suspect);
+        one.Edit(x => x.Notes = "copia");
+        ov.Database.Save();
+        Assert.NotEqual(ItemKeys.ValuesKey(DataOf(posta), uk)!.Bytes, ItemKeys.ValuesKey(DataOf(clone), uk)!.Bytes);
+        ov = await Read("titolare@esempio.it", pins);
+        var both = ov.Database.Entries().Where(x => x.Title == "Posta").ToList();
+        Assert.Equal(2, both.Count);
+        Assert.All(both, e => Assert.Null(ov.Rights(e)!.Suspect));
+        Assert.Contains(both, e => e.Notes == "copia");
+    }
+
+    /// <summary>
+    /// An item that truly does not open (sealed with a key this account does not have) is the only one left out: listed with
+    /// its id and why, the rest read; said once in the error log, without any title.
+    /// </summary>
+    [Fact]
+    public async Task Items_that_do_not_open_are_listed_with_why_and_logged_once()
+    {
+        var acc = await Account("solo@esempio.it");
+        var stranger = SymmetricKey.New();
+        var lost = await Posted(acc, new JsonObject
+        {
+            ["type"] = 1, ["name"] = BwCrypto.Encrypt("Di qualcun altro", stranger), ["favorite"] = false, ["reprompt"] = 0,
+            ["login"] = new JsonObject { ["password"] = BwCrypto.Encrypt("pw-altrui", stranger) },
+        });
+        await Keyless(acc, acc.UserKey, "Posta", "pw-POSTA");
+        var log = new List<string>();
+        var v = new ServerVault(acc) { ErrorLogged = e => log.Add(e.Message) };
+        await v.LoadAsync();
+        await v.LoadAsync();
+        Assert.Equal([new UnreadableItem(lost, UnreadableReason.CannotOpen)], v.UnreadableItems);
+        Assert.Equal(1, v.Unreadable);
+        Assert.Single(v.Database.Entries(), e => e.Title == "Posta");
+        Assert.Equal([$"Item {lost} not opened (CannotOpen)"], log);
     }
 }

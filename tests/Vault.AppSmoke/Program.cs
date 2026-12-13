@@ -381,6 +381,10 @@ Shot("5-dopo");
     var keyless = LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["UserName", "Password"], 0, 0)], move: true)!;
     Check(keyless.StartsWith("Non posso verificare il contenuto di questi elementi, perché sono stati salvati senza una chiave propria.", StringComparison.Ordinal)
           && keyless.EndsWith("Sposta solo se riconosci questi campi.", StringComparison.Ordinal), "keyless question: " + keyless);
+    // An item that looks odd (its title is its licence key): asked like one without a key, with the reason on its own line.
+    var suspect = LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Licenza", true, ["Password"], 0, 0, Suspect: Vault.Core.Server.SuspectReason.NameIsSecret)], move: true)!;
+    Check(suspect.Contains("• Licenza: password (nessuna password precedente, nessun campo nascosto)\n  il titolo è uguale a uno dei suoi valori segreti", StringComparison.Ordinal),
+        "suspect item: asked, with the reason: " + suspect);
     Check(Vault.App.Services.ErrorLog.Redact("\"Banca\" must be opened before it is changed.") == "\"…\" must be opened before it is changed.", "titles left out of the error log");
     Loc.Instance.SetLanguage(langBefore);
 }
@@ -779,6 +783,26 @@ else
               && SecurityCheck.CheckOne("Juventus2024!!", serverLeaks, out _) == PasswordIssue.SimpleFormLeaked
               && SecurityCheck.CheckOne("tigre-lampada-fiume-nuvola-ago", serverLeaks, out _) == PasswordIssue.None,
             "leaked, simple form and good passwords told apart with the server's ranges");
+        // An item of the server that does not open (sealed with a key this account does not have): said in the sidebar, with
+        // the list to copy, never left out in silence.
+        Check(sm.UnreadableText is null, "nothing said while every item opens");
+        var stranger = Vault.Core.Bitwarden.SymmetricKey.New();
+        var unopened = RunTaskOf(() => sm.Server!.Account.Api.PostAsync("api/ciphers", new System.Text.Json.Nodes.JsonObject
+        {
+            ["type"] = 1, ["name"] = Vault.Core.Bitwarden.BwCrypto.Encrypt("Altrui", stranger), ["favorite"] = false, ["reprompt"] = 0,
+            ["login"] = new System.Text.Json.Nodes.JsonObject(),
+        }))!["id"]!.ToString();
+        RunTask(() => sm.CatchUpWithServerAsync()); Pump();
+        Check(sm.UnreadableText == "1 elemento non si apre", "the sidebar says the item that does not open: " + sm.UnreadableText);
+        Check(win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Any(b => b.IsEffectivelyVisible && b.Command == sm.ShowUnreadableCommand), "the link is shown");
+        sm.ShowUnreadableCommand.Execute(null); Pump();
+        WaitFor(() => sm.ConfirmDialogOpen);
+        Check(sm.ConfirmDialogOpen && sm.ConfirmText.Contains(unopened + ": nessuna delle tue chiavi lo apre", StringComparison.Ordinal), "the list with the id and why: " + sm.ConfirmText);
+        Shot("44a-elementi-non-si-aprono");
+        sm.ConfirmNoCommand.Execute(null); Pump();
+        RunTask(() => sm.Server!.Account.Api.DeleteAsync($"api/ciphers/{unopened}"));
+        RunTask(() => sm.CatchUpWithServerAsync()); Pump();
+        Check(sm.UnreadableText is null, "gone with the item");
         sm.SelectNavCommand.Execute(sm.Nav.First(n => n.Kind == NavKind.Security));
         WaitFor(() => sm.ShowLeakHint);
         Check(sm.ShowLeakHint && !sm.ShowLeakButtons, "security view: the source of the check, no buttons");

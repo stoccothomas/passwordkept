@@ -355,9 +355,25 @@ public sealed partial class MainViewModel : ViewModelBase
     public ObservableCollection<NavItem> Nav { get; } = [];
     [ObservableProperty] public partial NavItem? CurrentNav { get; private set; }
 
+    /// <summary>"3 elementi non si aprono" when the last reading of the server left items out (see ServerVault.UnreadableItems); null otherwise.</summary>
+    [ObservableProperty] public partial string? UnreadableText { get; private set; }
+
+    /// <summary>The items of the server that could not be opened, each with why: said, never left out in silence; the list can be copied for support.</summary>
+    [RelayCommand]
+    private async Task ShowUnreadableAsync()
+    {
+        if (Server is not { UnreadableItems: { Count: > 0 } list }) return;
+        var loc = Loc.Instance;
+        var lines = string.Join("\n", list.Select(u => $"{u.Id?.ToString() ?? "?"}: {loc["Unreadable_" + u.Reason]}"));
+        if (await AskAsync(loc["Unreadable_Help"] + "\n\n" + lines, loc["Unreadable_Copy"],
+                new AskOptions(loc.Count("Unreadable_Title", list.Count), NoButton: loc["Common_Close"])))
+            await CopyAsync(string.Join("\n", list.Select(u => $"{u.Id?.ToString() ?? "?"} {u.Reason}")), secret: false);
+    }
+
     private void BuildNav()
     {
         var selected = CurrentNav;
+        UnreadableText = Server is { Unreadable: > 0 and var n } ? Loc.Instance.Count("Unreadable_Title", n) : null;
         Nav.Clear();
         Nav.Add(new NavItem(NavKind.All, Loc.Instance["Nav_All"], Icons.Grid) { Owner = this });
         Nav.Add(new NavItem(NavKind.Favorites, Loc.Instance["Nav_Favorites"], Icons.Star) { Owner = this });
