@@ -198,7 +198,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (OpVaultPath is not { } path || OpVaultPassword.Length == 0) return;
         var password = OpVaultPassword;
-        if (await RunImportAsync(() => OnePasswordOpVault.Read(path, password, Loc.Instance["Import_GeneratedFolder"]), "Import_DoneVault"))
+        if (await RunImportAsync(() => OnePasswordOpVault.Read(path, password, Loc.Instance["Import_GeneratedFolder"]), exportedFile: false))
         {
             OpVaultPath = null;
             OpVaultPassword = "";
@@ -412,7 +412,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var password = KeePassPassword;
         var keyFile = KeePassKeyFile;
         if (await RunImportAsync(() => KeePassArchive.Read(path,
-                new Vault.Core.Kdbx.CompositeKey(password.Length > 0 ? password : null, keyFile is null ? null : File.ReadAllBytes(keyFile))), "Import_DoneVault"))
+                new Vault.Core.Kdbx.CompositeKey(password.Length > 0 ? password : null, keyFile is null ? null : File.ReadAllBytes(keyFile))), exportedFile: false))
         {
             KeePassPath = null;
             KeePassPassword = "";
@@ -438,8 +438,26 @@ public sealed partial class SettingsViewModel : ObservableObject
         await RunImportAsync(() => BrowserCsv.Read(path, Loc.Instance["Import_BrowserFolder"]));
     }
 
-    /// <summary>Reads and imports; true when the import went through.</summary>
-    private async Task<bool> RunImportAsync(Func<List<ImportedItem>> read, string doneText = "Import_Done")
+    /// <summary>
+    /// "Importati: 3 account e 1 nota." with what was skipped and the attachments left behind (a server keeps none), each said
+    /// in the singular or the plural; first the exported file to delete.
+    /// </summary>
+    private string ImportDoneText(ImportResult result, bool exportedFile)
+    {
+        var loc = Loc.Instance;
+        var parts = new List<string>();
+        if (exportedFile) parts.Add(loc["Import_DeleteExported"]);
+        parts.Add(loc.Format("Import_Summary", loc.Count("Import_Accounts", result.Accounts), loc.Count("Import_Notes", result.Notes)));
+        if (result.Skipped > 0) parts.Add(loc.Count("Import_Skipped", result.Skipped));
+        if (_main.IsServer && result.Attachments > 0) parts.Add(loc.Count("Import_AttachmentsLeft", result.Attachments));
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// Reads and imports; true when the import went through. <paramref name="exportedFile"/>: a file exported in clear (1PUX,
+    /// CSV), to be deleted now, said first.
+    /// </summary>
+    private async Task<bool> RunImportAsync(Func<List<ImportedItem>> read, bool exportedFile = true)
     {
         Importing = true;
         ImportMessage = Loc.Instance["Import_Running"];
@@ -468,8 +486,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var result = Importer.Apply(_main.Database, items, into, withAttachments: !_main.IsServer);
             _main.Reload();
             await _main.SaveAsync();   // its errors go to the bar of the window, as for any change
-            ImportMessage = _main.SaveError ?? Loc.Instance.Format(doneText, result.Accounts, result.Notes, result.Skipped)
-                + (_main.IsServer && result.Attachments > 0 ? " " + Loc.Instance.Format("Import_AttachmentsLeft", result.Attachments) : "");
+            ImportMessage = _main.SaveError ?? ImportDoneText(result, exportedFile);
             return _main.SaveError is null;
         }
         finally
