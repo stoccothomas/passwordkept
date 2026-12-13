@@ -47,19 +47,33 @@ public static partial class Organizations
                 return Json.Error("A key or name is too large.");
             var org = new Organization { Name = body.Str("name") ?? "Organization", BillingEmail = body.Str("billingEmail") ?? c.User.Email,
                 PublicKey = keys?.Str("publicKey"), PrivateKey = keys?.Str("encryptedPrivateKey") };
+            // Passwordkept chooses the ids of the organization and of its first collection, so that the tag of the kind of
+            // that collection (which names both, see Vault.Core.Server.CollectionKind) comes in this same request.
+            var firstTag = body.Str("collectionKindTag");
+            if (firstTag is not null && !IsKindTag(firstTag)) return Json.Error("Invalid kind tag.");
+            Guid chosenFirst = Guid.Empty;
+            if (firstTag is not null && Guid.TryParse(body.Str("id"), out var chosenOrg) && chosenOrg != Guid.Empty
+                && Guid.TryParse(body.Str("collectionId"), out chosenFirst) && chosenFirst != Guid.Empty && chosenFirst != chosenOrg
+                && !await IdTaken(db, chosenOrg) && !await IdTaken(db, chosenFirst))
+                org.Id = chosenOrg;
+            else
+            {
+                firstTag = null;
+                chosenFirst = Guid.Empty;
+            }
             db.Organizations.Add(org);
             var owner = new OrgUser { OrganizationId = org.Id, UserId = c.User.Id, Email = c.User.Email, Key = key, PqKey = pqKey, Status = OrgUserStatus.Confirmed, Type = OrgUserType.Owner };
             db.OrgUsers.Add(owner);
             Collection? first = null;
             if (body.Str("collectionName") is { } colName && BwCrypto.IsEncString(colName))
             {
-                first = new Collection { OrganizationId = org.Id, Name = colName };
+                first = new Collection { OrganizationId = org.Id, Name = colName, KindTag = firstTag };
+                if (chosenFirst != Guid.Empty) first.Id = chosenFirst;
                 db.Collections.Add(first);
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = first.Id, OrgUserId = owner.Id, Manage = true });
             }
             c.User.AccountRevisionDate = DateTime.UtcNow;
             await db.SaveChangesAsync();
-            // The first collection: its owner's Passwordkept tags it as ordinary (see CollectionKind) right after.
             return Results.Json(new { id = org.Id, name = org.Name, collectionId = first?.Id, @object = "organization" }, Json.Options);
         }
 
@@ -317,7 +331,17 @@ public static partial class Organizations
             if (reserved && !Access.IsAdmin(m)) return Json.Error("Only owners and administrators make reserved collections.", 403);
             if (body.Str("externalId") is { Length: > 300 }) return Json.Error("The external id is too long.");
             var col = new Collection { OrganizationId = orgId, Name = body.Str("name")!, ExternalId = body.Str("externalId"), Reserved = reserved };
-            // The id is made here: the tag of its kind (which names the id) comes with a change right after (see the PUT).
+            // The tag of its kind (see Vault.Core.Server.CollectionKind) comes from its maker in this request, with the id
+            // it names, chosen by Passwordkept. Only here may someone who is not an administrator give a tag: afterwards
+            // the kind is the administrators' to decide (see the PUT).
+            if (body.Str("kindTag") is { } tag)
+            {
+                if (!IsKindTag(tag)) return Json.Error("Invalid kind tag.");
+                if (!Guid.TryParse(body.Str("id"), out var chosen) || chosen == Guid.Empty) return Json.Error("A tagged collection comes with its id.");
+                if (await IdTaken(db, chosen)) return Json.Error("This id is taken.", 409);
+                col.Id = chosen;
+                col.KindTag = tag;
+            }
             db.Collections.Add(col);
             await SetCollectionUsers(db, col.Id, body);
             // Whoever makes a collection manages it, administrators too: the access stays if the rules change.
@@ -355,8 +379,9 @@ public static partial class Organizations
             }
             else if (tag is not null)
             {
-                // The kind of a collection is the administrators' to decide; its maker tags the one it was made with.
-                if (!Access.IsAdmin(m) && col.KindTag is not null) return Json.Error("Only owners and administrators change the kind of a collection.", 403);
+                // The kind of a collection is the administrators' to decide (its maker tags it only when making it, in the
+                // POST). A change without the field (a Bitwarden app renaming it) keeps the tag.
+                if (!Access.IsAdmin(m)) return Json.Error("Only owners and administrators change the kind of a collection.", 403);
                 col.KindTag = tag;
             }
             // Only a list replaces the people of the collection: anything else (a mistake) would empty it.
@@ -387,28 +412,42 @@ public static partial class Organizations
         }, adminOnly: false));
 
         // -------------------------------------------------- log
-        // Collections made before the kinds were tagged: an administrator's Passwordkept tags them once, as it sees them.
-        // Only the ones without a tag: a tag given before is changed only with the collection itself (the PUT above).
+        // The kinds of several collections at once, tagged by an administrator's Passwordkept (see
+        // Vault.Core.Server.CollectionKind): reserved ones it finds without a valid tag, or the ones an administrator confirms
+        // as ordinary. Only the server's checks of shape here: what a tag says only its maker can check.
         app.MapPost("/api/pk/organizations/{orgId:guid}/collection-kinds", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
             if (body.Get("tags") is not JsonArray list || list.Count > 10_000) return Json.Error("tags must be a list.");
-            var n = 0;
+            // "previous": the tag the administrator's Passwordkept saw (null for none). Given, the tag is replaced only while
+            // it is still that one: a decision taken meanwhile elsewhere is never overwritten by one made on what was before.
+            var wanted = new Dictionary<Guid, (string Tag, bool Checked, string? Previous)>();
             foreach (var o in list.OfType<JsonObject>())
             {
                 if (!Guid.TryParse(o.Str("id"), out var id) || o.Str("kindTag") is not { } tag || !IsKindTag(tag)) return Json.Error("Invalid kind tag.");
-                var col = await db.Collections.FirstOrDefaultAsync(x => x.Id == id && x.OrganizationId == orgId);
-                if (col is null || col.KindTag is not null) continue;
-                col.KindTag = tag;
-                col.RevisionDate = DateTime.UtcNow;
-                n++;
+                if (o.Get("previous") is { } p && (p is not JsonValue pv || !pv.TryGetValue<string>(out _))) return Json.Error("Invalid kind tag.");
+                wanted[id] = (tag, o.ContainsKey("previous"), o.Str("previous"));
             }
-            if (n > 0)
+            var ids = wanted.Keys.ToList();
+            var cols = ids.Count == 0 ? [] : await db.Collections.Where(x => x.OrganizationId == orgId && ids.Contains(x.Id)).ToListAsync();
+            var done = new List<Guid>();
+            foreach (var col in cols)
+            {
+                var w = wanted[col.Id];
+                if (col.KindTag == w.Tag) { done.Add(col.Id); continue; }
+                if (w.Checked && col.KindTag != w.Previous) continue;
+                col.KindTag = w.Tag;
+                col.RevisionDate = DateTime.UtcNow;
+                Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: col.Id, detail: "tipo confermato");
+                done.Add(col.Id);
+            }
+            if (db.ChangeTracker.HasChanges())
             {
                 await TouchOrg(db, orgId);
                 await db.SaveChangesAsync();
             }
-            return Results.Json(new { tagged = n }, Json.Options);
+            // The collections that carry the tag sent now: the others were changed meanwhile, or are not of this organization.
+            return Results.Json(new { tagged = done.Count, ids = done }, Json.Options);
         })).RequireAuthorization();
 
         api.MapGet("/{orgId:guid}/events", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
@@ -473,7 +512,12 @@ public static partial class Organizations
     /// <summary>The shape of a tag of the kind of a collection (see Vault.Core.Server.CollectionKind); only its maker can check it.</summary>
     internal static bool IsKindTag(string tag) => tag.Length <= 100 && KindTagShape().IsMatch(tag);
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^v1\.[0-9]{1,19}\.[A-Za-z0-9+/]{43}=$")]
+    /// <summary>An id a collection or organization chosen by Passwordkept may not take: one any organization, collection or folder has.</summary>
+    private static async Task<bool> IdTaken(VaultDb db, Guid id) =>
+        await db.Collections.AnyAsync(x => x.Id == id) || await db.Organizations.AnyAsync(x => x.Id == id) || await db.Folders.AnyAsync(x => x.Id == id);
+
+    // Version 2 (numbered); version 1 (timed) still kept as it comes from an earlier Passwordkept, read as no tag.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^v(1\.[0-9]{1,19}|2\.[0-9]{1,15})\.[A-Za-z0-9+/]{43}=$")]
     private static partial System.Text.RegularExpressions.Regex KindTagShape();
 
     /// <summary>The two collection rules as the console shows them.</summary>

@@ -1080,6 +1080,29 @@
                     <TextBlock Grid.Row="3" Grid.Column="2" Text="{l:T Company_CmpLogReserved}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                   </Grid>
                 </Border>
+                <!-- Collections reserved only for lack of a valid tag: named, each confirmed as normal only by an administrator -->
+                <Border IsVisible="{Binding HasToConfirm}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource Orange}" StrokeThickness="1.8" Width="15" Height="15"/>
+                      <TextBlock Text="{l:T Company_ToConfirmTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                    </StackPanel>
+                    <TextBlock Text="{l:T Company_ToConfirmWarning}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                    <ItemsControl ItemsSource="{Binding ToConfirm}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CollectionRow">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding ConfirmOrdinaryCommand}" Content="{l:T Company_ConfirmOrdinary}" FontSize="13"
+                                    AutomationProperties.Name="{Binding ConfirmOrdinaryName}"/>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ConfirmAllOrdinaryCommand}" Content="{l:T Company_ConfirmAllOrdinary}" HorizontalAlignment="Left"/>
+                  </StackPanel>
+                </Border>
                 <ItemsControl ItemsSource="{Binding Collections}">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>

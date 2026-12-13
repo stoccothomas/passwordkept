@@ -554,5 +554,14 @@
   "Recovery_ComparedButton": "L'ho confrontata: è uguale",
   "Recovery_RequiredAskOrigin": "{0} chiede a ogni persona di attivare il recupero dell'account. Se perdi la password principale, chi è titolare o amministra potrà dartene una provvisoria, e in quel momento potrà leggere anche i tuoi elementi personali.\n\nPrima di attivarlo, controlla con chi ha attivato il recupero che l'impronta della chiave di recupero sia questa:\n{1}",
   "Recovery_CheckFingerprintOrigin": "Prima di iscriverti, controlla con chi ha attivato il recupero che l'impronta della chiave di recupero sia questa:\n{0}",
-  "Company_ReservedFingerprintMember": "Impronta della chiave delle raccolte riservate: {0}. Confrontala con chi amministra: se è diversa, non usare le raccolte riservate e avvisa subito, il server potrebbe averti dato una chiave non vera."
+  "Company_ReservedFingerprintMember": "Impronta della chiave delle raccolte riservate: {0}. Confrontala con chi amministra: se è diversa, non usare le raccolte riservate e avvisa subito, il server potrebbe averti dato una chiave non vera.",
+  "Company_ToConfirmTitle": "Raccolte da confermare come normali",
+  "Company_ToConfirmWarning": "Queste raccolte non hanno ancora un tipo confermato da chi amministra: esistevano prima dell'aggiornamento, oppure sono state create o rinominate fuori da Passwordkept. Finché non vengono confermate, per chi ha la chiave riservata valgono come riservate: gli elementi già presenti restano leggibili come prima, quelli nuovi li vede solo chi ha la chiave riservata. Conferma solo le raccolte che sai essere normali: una raccolta riservata confermata qui diventa normale per tutti.",
+  "Company_ConfirmOrdinary": "Conferma come normale",
+  "Company_ConfirmAllOrdinary": "Conferma tutte come normali",
+  "Company_ConfirmOrdinaryOf": "Conferma {0} come normale",
+  "Company_ConfirmOrdinaryAsk": "Confermare come normali queste raccolte?\n{0}\n\nDiventano normali per ogni persona dell'azienda: visibili anche nelle app Bitwarden, con aperture non registrate.",
+  "Company_ConfirmOrdinaryItems": "Questi elementi, aggiunti nel frattempo con la chiave riservata, saranno sigillati con la chiave dell'organizzazione:\n{0}\n\nQuali elementi stanno in una raccolta lo dice il server: continua solo se sono proprio elementi di queste raccolte.",
+  "Company_ConfirmedOrdinary": "Raccolte confermate come normali.",
+  "Company_TypeToConfirm": "Da confermare"
 }

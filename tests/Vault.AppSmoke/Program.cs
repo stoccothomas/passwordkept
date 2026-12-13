@@ -760,6 +760,8 @@ else
         var clientiRow = co.Collections.First(c => c.Name == "Clienti");
         Check(banche.TypeText == Loc.Instance["Company_TypeReserved"] && clientiRow.TypeText == Loc.Instance["Company_TypeNormal"],
             "each collection shows its kind: " + banche.TypeText + ", " + clientiRow.TypeText);
+        // Both tagged with their kind when made: nothing waits for a confirmation as normal.
+        Check(!co.HasToConfirm, "collections made from Passwordkept need no confirmation: " + string.Join(", ", co.ToConfirm.Select(r => r.Name)));
         Check(clientiRow.PeopleText == Loc.Instance.Format("Company_PeopleOne", 1) && clientiRow.PeopleName.Contains("Clienti"),
             "the people button says how many and what it opens: " + clientiRow.PeopleText);
         // Changing the kind says what changes, and nothing happens when cancelled.

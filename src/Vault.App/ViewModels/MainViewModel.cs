@@ -259,10 +259,10 @@ public sealed partial class MainViewModel : ViewModelBase
     /// <summary>Changes that could not reach the server (no network): sent before anything is read again.</summary>
     private bool _pendingPush;
 
-    /// <summary>Now, not at the next tick: the Company page opening must show what an administrator just changed.</summary>
     /// <summary>An item changed on the server without the archive's date telling it: read again at the next check.</summary>
     private bool _readAgain;
 
+    /// <summary>Now, not at the next tick: the Company page opening must show what an administrator just changed.</summary>
     public Task CatchUpWithServerAsync() => Server is { } s ? CheckServerAsync(s, now: true) : Task.CompletedTask;
 
     /// <summary>Every 30 seconds: whether someone changed something on the server.</summary>
