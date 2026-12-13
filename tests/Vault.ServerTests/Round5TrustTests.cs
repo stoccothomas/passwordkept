@@ -292,7 +292,7 @@ public sealed class Round5TrustTests : IDisposable
         await ov.LoadAsync();
         owner.MadeHere = a => ownerPins.PinMadeHere(a);
         await admin.SetRecoveryPolicyAsync(owner.Orgs.Values.Single(), 2);
-        Assert.Equal(5, Assert.Single(ownerStore.Values).Split('|').Length);   // the recovery key, and "1": made here
+        Assert.Equal("1", Assert.Single(ownerStore.Values).Split('|')[4]);   // the recovery key, and "1": made here
         // Marco sees the real key once (and joins), then the server and an insider swap it.
         var marcoStore = new Dictionary<string, string>();
         var marco = await Account("marco@esempio.it", register: false);
@@ -508,11 +508,11 @@ public sealed class Round5TrustTests : IDisposable
         Assert.Contains(r.ToString(), Assert.Single(store.Values));
         owner.Dispose();   // locked before any new reading
 
-        // The server says it is ordinary at the next sign-in: refused, not taken as the first sight.
-        _server.Db(db => { db.Collections.Single(c => c.Id == r).Reserved = false; return db.SaveChanges(); });
-        var refusals = new List<KeysRefusal>();
+        // The server says it is ordinary at the next sign-in, and drops its tag: still reserved, not taken as the first sight.
+        _server.Db(db => { var c = db.Collections.Single(c => c.Id == r); c.Reserved = false; c.KindTag = null; return db.SaveChanges(); });
         var again = await Account("titolare@esempio.it", register: false);
-        await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => new ServerVault(again) { KeyCheck = Check(pins, refusals) }.LoadAsync());
-        Assert.Equal(KeysChange.ReservedCollection, Assert.Single(refusals).Kind);
+        var v = new ServerVault(again) { KeyCheck = Check(pins) };
+        await v.LoadAsync();
+        Assert.True(v.IsReservedGroup(v.Database.Groups().Single(g => g.Name == "Banche")));
     }
 }

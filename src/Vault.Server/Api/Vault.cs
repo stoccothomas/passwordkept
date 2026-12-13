@@ -321,7 +321,8 @@ public static class VaultApi
                 var col = await db.Collections.FindAsync(id);
                 if (col is null || (col.Reserved && !c.IsPasswordkept)) continue;
                 collections.Add(new { id = col.Id, organizationId = col.OrganizationId, name = col.Name, externalId = col.ExternalId,
-                    readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage, reserved = col.Reserved, @object = "collectionDetails" });
+                    readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage, reserved = col.Reserved,
+                    kindTag = c.IsPasswordkept ? col.KindTag : null, @object = "collectionDetails" });
             }
         }
         await db.SaveChangesAsync();

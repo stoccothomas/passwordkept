@@ -158,12 +158,16 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         string? rsa = null;
         // Our own public key, derived from the private one: the server is never asked for it.
         if (account.BitwardenApps && account.RsaPublicKey is { } pub) rsa = BwCrypto.EncryptRsa(org.Key.Bytes, pub);
-        await Api.PostAsync("api/organizations", new
+        var made = await Api.PostAsync("api/organizations", new
         {
             name = name.Trim(), key = rsa,
             pqKey = ServerAccount.SealOrgKeys(org, account.PqPublicKey ?? throw new InvalidOperationException("No post-quantum key")),
             collectionName = BwCrypto.Encrypt(firstCollection.Trim(), org.Key),
         });
+        // The first collection is ordinary: tagged so by the holder of the reserved key (see CollectionKind).
+        if (Guid.TryParse(made?["id"]?.ToString(), out var orgId) && Guid.TryParse(made?["collectionId"]?.ToString(), out var first))
+            await Api.PutAsync($"api/organizations/{orgId}/collections/{first}",
+                new { kindTag = CollectionKind.Make(org.ReservedKey, orgId, first, reserved: false) });
     }
 
     public async Task<IReadOnlyList<OrgMember>> MembersAsync(OrgInfo org)
@@ -249,7 +253,8 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             string name;
             try { name = BwCrypto.DecryptString(c["name"]!.ToString(), org.Key!); }
             catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or FormatException) { name = "?"; }
-            return new OrgCollection(Guid.Parse(c["id"]!.ToString()), name, (bool?)c["reserved"] ?? false, (bool?)c["manage"] ?? false, (int?)c["peopleCount"] ?? 0);
+            var id = Guid.Parse(c["id"]!.ToString());
+            return new OrgCollection(id, name, ReservedAsSeen(org, id, c), (bool?)c["manage"] ?? false, (int?)c["peopleCount"] ?? 0);
         }).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
@@ -481,16 +486,37 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         }
     }
 
+    /// <summary>
+    /// Whether a collection is reserved as this computer sees it: as its tag says (see CollectionKind) for who holds the
+    /// reserved key, as it was read with the archive otherwise (pins included), as the server says only for one never read here.
+    /// </summary>
+    private static bool ReservedAsSeen(OrgInfo org, Guid id, JsonObject c)
+    {
+        var flag = (bool?)c["reserved"] ?? false;
+        if (org.KindOf(id) is { } kind) return kind;
+        if (org.ReservedKey is { } rk && c["kindTag"] is JsonValue v && v.TryGetValue<string>(out var tag))
+            return CollectionKind.Read(rk, org.Id, id, tag) is not { Reserved: false } || flag;
+        return flag || org.PinnedReserved.Contains(id);
+    }
+
     public async Task<Guid> CreateCollectionAsync(OrgInfo org, string name, bool reserved)
     {
         var r = await Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = BwCrypto.Encrypt(name.Trim(), org.Key!), reserved });
         var id = Guid.Parse(r!["id"]!.ToString());
         // Made reserved here: remembered as reserved at once, whatever the server says of it from now on.
-        if (reserved)
+        if (reserved) account.ReservedHere.Add(id);
+        try
         {
-            account.ReservedHere.Add(id);
-            account.NoteMadeHere();
+            // Its kind tagged by the holder of the reserved key (see CollectionKind): the members holding it go by the tag.
+            // Without the tag (the server refusing it) the members holding that key take it as reserved.
+            if (org.ReservedKey is { } rk)
+            {
+                var tag = CollectionKind.Make(rk, org.Id, id, reserved);
+                if (reserved && CollectionKind.Read(rk, org.Id, id, tag) is { } t) account.ReservedTagsHere[id] = t.Time;
+                await Api.PutAsync($"api/organizations/{org.Id}/collections/{id}", new { kindTag = tag });
+            }
         }
+        finally { if (reserved) account.NoteMadeHere(); }
         return id;
     }
 

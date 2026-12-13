@@ -1199,7 +1199,7 @@ else
         shell.Lock();
 
         // Keys refused at the sign-in: a new organization key is offered with its fingerprint to compare with the
-        // Company page; a reserved collection made ordinary elsewhere is acknowledged alone, the keys stay remembered.
+        // Company page; the kind of a collection is never a question (its tag decides).
         {
             var pinPrefix = Vault.Core.Server.OrgKeyPins.Prefix(url, "marco@esempio.it");
             var pinId = shell.Settings.OrgKeyPins.Keys.Single(k => k.StartsWith(pinPrefix, StringComparison.Ordinal));
@@ -1220,7 +1220,8 @@ else
             var ordinary = km?.Server?.Account.Orgs.Values.Single().CollectionsReserved.First(c => !c.Value).Key ?? Guid.Empty;
             shell.Lock();
             var pinNow = shell.Settings.OrgKeyPins[pinId];
-            // "key|reserved|collections|recovery key": the ordinary collection added to the collections.
+            // "key|reserved|collections|...": an ordinary collection (tagged so by the administrator's Passwordkept) added to
+            // the reserved ones, as a server would like it remembered after telling it reserved once.
             var pinParts = pinNow.Split('|').ToList();
             while (pinParts.Count < 3) pinParts.Add("");
             pinParts[2] = pinParts[2].Length > 0 ? pinParts[2] + "," + ordinary : ordinary.ToString();
@@ -1229,16 +1230,12 @@ else
             sk2.ServerEmail = "marco@esempio.it"; sk2.Password = fresh;
             sk2.UnlockCommand.Execute(null);
             WaitFor(() => shell.CurrentPage is MainViewModel || (!sk2.IsBusy && sk2.Error is not null), 3000);
-            Check(fpText is not null && realParts[1].Length > 0 && shell.CurrentPage == sk2 && sk2.KeysRefused
-                  && sk2.KeysAcceptLabel == Loc.Instance["Server_ReservedAccept"] && sk2.KeysAcceptAsk == Loc.Instance["Server_ReservedAcceptAsk"],
-                "a reserved collection turned ordinary: its own question and button: " + sk2.Error);
-            sk2.AcceptNewKeysCommand.Execute(null);
-            WaitFor(() => shell.CurrentPage is MainViewModel || (!sk2.IsBusy && sk2.Error is not null), 3000);
-            // The collection acknowledged is remembered as ordinary (the last part), the rest as before.
-            var pinAfter = shell.Settings.OrgKeyPins[pinId].Split('|');
-            Check(shell.CurrentPage is MainViewModel && string.Join("|", pinAfter.Take(4)).TrimEnd('|') == string.Join("|", pinNow.Split('|').Take(4)).TrimEnd('|')
-                  && pinAfter.Length == 6 && pinAfter[5].Contains(ordinary.ToString(), StringComparison.Ordinal),
-                "acknowledged: only that collection forgotten, the keys still pinned: " + shell.Settings.OrgKeyPins[pinId]);
+            // Its tag says ordinary: no question to accept, and it is ordinary again (the kind comes from the tag, never from a click).
+            var km2 = shell.CurrentPage as MainViewModel;
+            Check(fpText is not null && realParts[1].Length > 0 && km2 is not null && !sk2.KeysRefused
+                  && km2.Server!.Account.Orgs.Values.Single().KindOf(ordinary) == false
+                  && !shell.Settings.OrgKeyPins[pinId].Split('|')[2].Contains(ordinary.ToString(), StringComparison.Ordinal),
+                "an ordinary collection pinned as reserved: its tag decides, no question: " + sk2.Error + " " + shell.Settings.OrgKeyPins[pinId]);
             shell.Lock();
         }
 

@@ -529,7 +529,6 @@
   "Company_HandedOver": "Keys handed over.",
   "Company_MemberKeysChanged": "The keys of this member changed after the fingerprint was shown: nothing was handed over. Check the fingerprint with the person again.",
   "Recovery_AdminFingerprint": "Fingerprint of the recovery key: {0}. Colleagues check it with you before enrolling.",
-  "Server_ReservedChanged": "A reserved collection of {0} now shows as ordinary, but nobody changed it from this computer. Passwordkept does not open the archive: the server may be fake or tampered with. Tell your administrator now.",
   "Server_NewKeysMade": "Passwordkept made new keys for this account. If you already used this account with Passwordkept, tell your administrator: the server did not give the earlier keys, and the fingerprint must be checked with you again.",
   "Company_RecoveryKeyNote": "The account recovery key goes too: it opens the accounts of the people enrolled in recovery. The server gives {0} the role {1}: go on only if that is right.",
   "Recovery_NeverChecked": "The fingerprint of this person was never checked on this computer, so Passwordkept cannot verify that the key to recover is theirs. The recovery must be done from the computer where this person was confirmed.",
@@ -537,8 +536,6 @@
   "Company_RoleNote": "The server says {0} is {1}: go on only if that is right.",
   "Server_OrgFingerprintNow": "Fingerprint of the organization key the server gives now: {0}. Your administrator sees it in the Company page. Use the new keys only if it is the same.",
   "Server_ReservedKeyChanged": "The key of the reserved collections of {0} is not the one seen so far on this computer, or the server no longer gives it. Passwordkept does not open the archive: the server may be fake or tampered with. Tell your administrator now.",
-  "Server_ReservedAcceptAsk": "Go on only if your administrator told you they made that collection ordinary. Items already protected with the key of the reserved collections stay protected. If nobody knows about it, the server may be fake: do not continue.",
-  "Server_ReservedAccept": "I checked with the administrator: the collection is ordinary now",
   "Server_ReservedKeyMade": "Passwordkept made the key of the reserved collections of {0}, because the server says nobody had one. If reserved collections existed already, tell your administrator now: they could end up split between two keys, or the server may be fake or tampered with.",
   "Company_OrgFingerprint": "Fingerprint of the organization key: {0}. It is the same for everyone in the organization.",
   "Recovery_PinnedIdentity": "On this computer the keys of this person were checked for the address {0}: the temporary password is for that address. Go on only if it is the right person.",
@@ -556,5 +553,6 @@
   "Recovery_AdminFingerprintUnchecked": "Fingerprint of the recovery key you received: {0}. You have not compared it yet: read it with whoever turned recovery on before colleagues check it with you.",
   "Recovery_ComparedButton": "I compared it: it is the same",
   "Recovery_RequiredAskOrigin": "{0} asks everybody to turn on account recovery. If you lose your master password, an owner or administrator can give you a temporary one, and at that moment can also read your personal items.\n\nBefore turning it on, check with whoever turned recovery on that the fingerprint of the recovery key is this one:\n{1}",
-  "Recovery_CheckFingerprintOrigin": "Before enrolling, check with whoever turned recovery on that the fingerprint of the recovery key is this one:\n{0}"
+  "Recovery_CheckFingerprintOrigin": "Before enrolling, check with whoever turned recovery on that the fingerprint of the recovery key is this one:\n{0}",
+  "Company_ReservedFingerprintMember": "Fingerprint of the reserved collections key: {0}. Compare it with your administrator: if it is different, do not use the reserved collections and tell them at once, the server may have given you a key that is not the real one."
 }

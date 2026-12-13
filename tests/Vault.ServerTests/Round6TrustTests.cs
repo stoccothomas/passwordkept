@@ -155,10 +155,9 @@ public sealed class Round6TrustTests : IDisposable
             foreach (var c in json["collections"]!.AsArray().OfType<JsonObject>()) c["reserved"] = false;
             return true;
         }));
-        var refusals = new List<KeysRefusal>();
-        var lv2 = new ServerVault(liar2) { KeyCheck = Check(pins, refusals) };
-        await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => lv2.LoadAsync());
-        Assert.Equal(KeysChange.ReservedCollection, refusals.Single().Kind);
+        var lv2 = new ServerVault(liar2) { KeyCheck = Check(pins) };
+        await lv2.LoadAsync();
+        Assert.True(lv2.IsReservedGroup(lv2.Database.Groups().Single(g => g.Name == "Banche")));
     }
 
     // ================================================================== N3 re-test
@@ -211,7 +210,7 @@ public sealed class Round6TrustTests : IDisposable
         await new ServerVault(owner) { KeyCheck = Check(pins) }.LoadAsync();
         var org = owner.Orgs.Values.Single();
         await new ServerAdmin(owner).SetRecoveryPolicyAsync(org, 2);
-        Assert.Equal(5, store.Values.Single().Split('|').Length);   // made here: "1" at the end
+        Assert.Equal("1", store.Values.Single().Split('|')[4]);   // made here: "1"
         var (pub2, seed2) = PqCrypto.NewKeyPair();
         var check2 = BwCrypto.Encrypt(SHA256.HashData(pub2), org.Key!);
         var ownerPq = owner.PqPublicKey!;
@@ -473,9 +472,9 @@ public sealed class Round6TrustTests : IDisposable
             json["ciphers"] = new JsonArray();
             return true;
         }));
-        var refusals = new List<KeysRefusal>();
-        await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => new ServerVault(hider) { KeyCheck = Check(marcoPins, refusals) }.LoadAsync());
-        Assert.Equal(KeysChange.ReservedCollection, refusals.Single().Kind);
+        var hidden = new ServerVault(hider) { KeyCheck = Check(marcoPins) };
+        await hidden.LoadAsync();
+        Assert.True(hidden.IsReservedGroup(hidden.Database.Groups().Single(g => g.Name == "Banche")));
     }
 
     // ================================================================== NEW-1: folder id = organization id

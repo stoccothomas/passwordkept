@@ -75,6 +75,29 @@ public sealed class OrgInfo
     /// items sealed with the reserved key that they still list (also in another reserved collection) do not make them reserved again.
     /// </summary>
     public IReadOnlySet<Guid> OrdinaryAccepted { get; set; } = new HashSet<Guid>();
+    /// <summary>
+    /// The tags of the kind of the collections of the last synchronization, opened with the reserved key (see
+    /// <see cref="CollectionKind"/>): null for a tag that does not open (altered, or not made with that key). A collection
+    /// without a tag is not listed. Empty without the reserved key.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, CollectionKind.Tag?> CollectionTags { get; set; } = new Dictionary<Guid, CollectionKind.Tag?>();
+    /// <summary>Collections ordinary by their tag (see OrgKeyPins): ordinary whatever else is seen of them.</summary>
+    public IReadOnlySet<Guid> KindOrdinary { get; set; } = new HashSet<Guid>();
+    /// <summary>Collections reserved by their tag, or for lack of one (see OrgKeyPins): reserved whatever the server says.</summary>
+    public IReadOnlySet<Guid> KindReserved { get; set; } = new HashSet<Guid>();
+    /// <summary>
+    /// Collections made before the tags, still without one: they follow the rules of before, and an administrator's
+    /// Passwordkept tags them as it sees them (see ServerVault).
+    /// </summary>
+    public IReadOnlySet<Guid> KindLegacy { get; set; } = new HashSet<Guid>();
+    /// <summary>
+    /// Whether this collection is reserved as decided by the tags, for a collection of the last synchronization; null when
+    /// the tags do not decide (no reserved key, or a collection made before the tags).
+    /// </summary>
+    /// <summary>The tag of a decision on the kind of a collection taken now (newer than the tag known); null without the reserved key.</summary>
+    internal string? MakeKindTag(Guid collection, bool reserved) => ReservedKey is { } r
+        ? CollectionKind.Make(r, Id, collection, reserved, CollectionTags.GetValueOrDefault(collection)?.Time ?? 0) : null;
+    public bool? KindOf(Guid collection) => KindOrdinary.Contains(collection) ? false : KindReserved.Contains(collection) ? true : null;
     /// <summary>The recovery key remembered on this computer (a pin, see OrgKeyPins), when one was seen or made here.</summary>
     public string? PinnedRecovery { get; set; }
     /// <summary>The fingerprint of the organization key, read to each other by members and administrators (see <see cref="ServerAccount.OrgFingerprint"/>).</summary>
@@ -472,6 +495,8 @@ public sealed class ServerAccount : IDisposable
     /// Collections made reserved from this computer since the keys were last checked (see <see cref="OrgInfo.ReservedHere"/>).
     /// </summary>
     internal HashSet<Guid> ReservedHere { get; } = [];
+    /// <summary>The time of the reserved tag written for each collection of <see cref="ReservedHere"/> (see CollectionKind).</summary>
+    internal Dictionary<Guid, long> ReservedTagsHere { get; } = [];
 
     /// <summary>The reserved keys this user made from this computer (organization → pin of the key): pinned at once, see OrgKeyPins.</summary>
     internal Dictionary<Guid, string> ReservedMadeHere { get; } = [];
