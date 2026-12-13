@@ -32,11 +32,26 @@ public static class CollectionKind
     public const long MaxSeq = 1_000_000_000_000;
 
     /// <summary>
-    /// How far above the number known on this computer the number written in a tag that does not open may take the next
-    /// decision (see <see cref="OrgInfo.MakeKindTag"/>): a tag made for an earlier name of the collection, by someone who
-    /// holds the reserved key, is a step or two above; a server writing a number of its own never pushes it further than this.
+    /// The number of a highest decision that is not known (see <see cref="Raise"/>): a collection remembered as reserved
+    /// without the number of its reserved tag (pins of earlier versions, a number out of range) is reserved at a number
+    /// above any, until a reserved tag of it is seen.
     /// </summary>
-    public const long MaxUncheckedStep = 1_000;
+    public const long Unknown = long.MaxValue;
+
+    /// <summary>
+    /// The highest decision remembered for a collection once the decision <paramref name="seen"/> (a tag that opened with
+    /// the reserved key) is seen too. It never goes down: an ordinary decision counts only above the highest; a reserved one
+    /// raises it, and at the same or a lower number it turns the highest reserved (two decisions numbered alike, or a
+    /// reserved one numbered low by a computer that did not know the highest: reserved wins). An unknown highest is
+    /// replaced only by a reserved decision.
+    /// </summary>
+    public static Tag Raise(Tag? highest, Tag seen)
+    {
+        if (highest is not { } h) return seen;
+        if (h.Seq == Unknown) return seen.Reserved ? seen : h;
+        if (seen.Reserved) return new Tag(true, Math.Max(h.Seq, seen.Seq));
+        return seen.Seq > h.Seq ? seen : h;
+    }
 
     /// <summary>The tag of a decision with number <paramref name="seq"/> (see <see cref="Next"/>).</summary>
     public static string Make(SymmetricKey reservedKey, Guid org, Guid collection, string name, bool reserved, long seq)
@@ -70,8 +85,8 @@ public static class CollectionKind
         return seq;
     }
 
-    /// <summary>The number of the next decision: one more than any known for the collection.</summary>
-    public static long Next(params long?[] known) => Math.Min(known.Max(k => k ?? 0) + 1, MaxSeq);
+    /// <summary>The number of the next decision: one more than the highest known for the collection.</summary>
+    public static long Next(long known) => Math.Min(Math.Max(known, 0) + 1, MaxSeq);
 
     /// <summary>The name as the tag holds it: trimmed and in one Unicode form, so that the same name always makes the same tag.</summary>
     public static string NameHash(string name) =>

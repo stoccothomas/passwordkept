@@ -35,21 +35,27 @@ public sealed record KeysRefusal(KeysChange Kind, Guid OrgId, string OrgName, st
 /// <summary>
 /// The keys of each organization, remembered on this computer the first time they are seen
 /// ("server|e-mail|organization" → "organization key|reserved key|reserved collections|recovery key|1 when the recovery key
-/// was made here or compared with whoever turned recovery on|collections made or acknowledged ordinary|2 once the kinds of
-/// the collections are checked by their tags|(empty: used by an earlier version)|collection:number of the newest reserved
-/// tag seen|reserved collection:readings in a row it was missing|suspect collection:number of its ordinary tag then|
-/// collections remembered as reserved when the numbering started, no reserved tag seen since"): a server that hands out
-/// keys of its own afterwards (to read what is written next) is refused.
+/// was made here or compared with whoever turned recovery on|(empty: used by an earlier version)|2 once the kinds of the
+/// collections are checked by their tags|(empty)|the highest decision seen for each collection: collection:number for a
+/// reserved one, collection:number:o for an ordinary one, collection:* for a reserved one whose number is not known"; parts
+/// after that were written by earlier versions and are read only for the collections they kept reserved): a server that
+/// hands out keys of its own afterwards (to read what is written next) is refused.
 /// The recovery key is pinned too: its check is sealed with the organization key, which any member or former member holds,
 /// so that check alone proves nothing.
 /// </summary>
 /// <remarks>
 /// The kind of a collection (reserved or ordinary) is told by the server, which could tell a reserved one ordinary to have
-/// new items sealed with the organization key. With the reserved key, a collection is ordinary only with a tag of someone
-/// holding that key (<see cref="CollectionKind"/>) numbered above any reserved one seen here; without a tag, or with a bad
-/// one, it is reserved, on every computer alike (see <see cref="Classify"/>). Nothing is taken as made before the tags: an
-/// administrator's Passwordkept tags by itself only reserved collections, and an administrator confirms the others as
-/// ordinary from the Company page, seeing their names.
+/// new items sealed with the organization key. With the reserved key, three rules decide it (see <see cref="Classify"/>):
+/// <list type="number">
+/// <item>this computer remembers the highest decision seen for each collection, of either kind, and never lowers or forgets
+/// it (<see cref="CollectionKind.Raise"/>): a collection is ordinary only by a valid ordinary tag that is that highest
+/// decision, so any tag handed out again, older than one seen here, is refused;</item>
+/// <item>a collection remembered as reserved is never forgotten because it is missing from a reading: only deleted here
+/// (its highest decision stays), or a newer ordinary decision, change it. Remembered without the number of its reserved tag
+/// (an earlier version, a number out of range), it is reserved until a reserved tag of it is seen;</item>
+/// <item>without a valid tag it is reserved: an administrator's Passwordkept tags it reserved by itself when anything says
+/// reserved, else an administrator confirms it as ordinary from the Company page, seeing its name. Never ordinary by itself.</item>
+/// </list>
 /// </remarks>
 public sealed class OrgKeyPins(IDictionary<string, string> store, Action? changed = null)
 {
@@ -91,12 +97,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             // "?": an organization accepted after a check with an administrator, remembered from this first reading on.
             var known = store.TryGetValue(id, out var pin) && pin != AcceptedNew ? Pin.Parse(pin) : null;
             var p = known ?? new Pin { Key = key };
-            var pinnedCollections = p.Collections;
-            // Deleted from this computer: forgotten at once (its absence is no sign of a collection the server hides).
-            pinnedCollections.ExceptWith(info.DeletedHere);
-            foreach (var c in info.DeletedHere) p.Missing.Remove(c);
-            var pinnedBefore = pinnedCollections.ToHashSet();
-            var ordinary = p.Ordinary;
+            // Deleted from this computer: no longer remembered as reserved (its highest decision stays).
+            p.Collections.ExceptWith(info.DeletedHere);
             var pinnedReserved = p.Reserved;
             var pinnedRecovery = p.Recovery;
             var compared = p.Compared;
@@ -106,7 +108,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                     return new KeysRefusal(KeysChange.OrgKey, org, info.Name, info.KeyFingerprint);
                 // A reserved key seen before and missing now is a change too: the server hides it (to fall back on the
                 // key the Bitwarden apps get, or to have a new reserved key made).
-                if ((pinnedReserved.Length > 0 && pinnedReserved != reserved) || (reserved is null && pinnedCollections.Count > 0))
+                if ((pinnedReserved.Length > 0 && pinnedReserved != reserved) || (reserved is null && p.Collections.Count > 0))
                     return new KeysRefusal(KeysChange.ReservedKey, org, info.Name, null);
                 // Only the organization key remembered, and a reserved key now: anyone holding the organization key can seal
                 // one for this account. Taken only after its fingerprint was compared, unless it was made here.
@@ -122,48 +124,21 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 return new KeysRefusal(KeysChange.RecoveryKey, org, info.Name, null);
             // First seen here: received, not compared (see OrgInfo.RecoveryCompared).
             if (pinnedRecovery.Length == 0) { pinnedRecovery = recoveryNow ?? ""; compared = false; }
-            // Made ordinary here, or acknowledged as ordinary by an earlier version: items sealed with the reserved key it
-            // still lists (also in another reserved collection) do not make it reserved again. Made reserved again: forgotten.
-            ordinary.UnionWith(info.UnreservedHere);
-            ordinary.ExceptWith(info.CollectionsReserved.Where(c => c.Value).Select(c => c.Key));
-            ordinary.ExceptWith(info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c)));
-            // Before the kinds are decided: they go by it (an OrgInfo is new at every reading).
-            info.OrdinaryAccepted = ordinary;
-            // The reserved collections seen so far stay pinned (only with the reserved key: a member without it never sees
-            // their items). One made reserved from this computer is pinned at once, whatever the server says of it; one that
-            // lists an item sealed with the reserved key too.
-            var reservedNow = reserved is null ? [] : info.CollectionsReserved.Where(c => c.Value).Select(c => c.Key)
-                .Concat(info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c)))
-                .Concat(info.CollectionsHoldingReserved.Where(c => !ordinary.Contains(c))).ToList();
-            if (reserved is not null) pinnedCollections.UnionWith(info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c)));
-            // A reserved collection told ordinary now without the tag of someone holding the reserved key simply stays
-            // reserved (see below): nothing to acknowledge, nothing accepted by a click.
-            var keep = pinnedCollections.Where(c => !info.UnreservedHere.Contains(c)).Concat(reservedNow).ToHashSet();
-            var view = reserved is null ? null : Kinds(account, info, p, pinnedBefore);
-            if (view is { } v)
-            {
-                // Ordinary by a tag: no longer remembered as reserved. Reserved only for lack of a tag: never remembered as
-                // reserved either (that would make it reserved for good, and tagged so by an administrator's Passwordkept).
-                keep.ExceptWith(v.Ordinary);
-                keep.ExceptWith(v.Unconfirmed);
-                keep.UnionWith(v.Reserved.Where(c => !v.Unconfirmed.Contains(c)));
-                // Missing for good (see Kinds): no longer remembered as reserved.
-                keep.ExceptWith(v.Forgotten);
-            }
+            // The kinds of the collections, only with the reserved key (a member without it never sees reserved items).
+            var view = reserved is null ? null : Remember(p, info, account.KindTagsHere);
             Store(id, pin, new Pin
             {
-                Key = key, Reserved = reserved ?? pinnedReserved, Collections = keep, Recovery = pinnedRecovery, Compared = compared,
-                Ordinary = ordinary, Kinds = p.Kinds, Since = p.Since, Missing = p.Missing, Suspects = p.Suspects,
-                Unordered = p.Unordered.Where(keep.Contains).ToHashSet(),
+                Key = key, Reserved = reserved ?? pinnedReserved, Collections = p.Collections, Recovery = pinnedRecovery,
+                Compared = compared, Kinds = p.Kinds, Top = p.Top,
             }.Format(), ref dirty);
             // What the reading is built with: a collection remembered as reserved stays reserved whatever the server says
             // of it (a copy listed twice, one of them ordinary, for one), and the recovery key remembered.
-            info.PinnedReserved = keep;
+            info.PinnedReserved = p.Collections;
             info.KindOrdinary = view?.Ordinary ?? [];
             info.KindReserved = view?.Reserved ?? [];
             info.KindUnconfirmed = view?.Unconfirmed ?? [];
             info.KindToRetag = view?.Retag ?? [];
-            info.KindSince = new Dictionary<Guid, long>(p.Since);
+            info.KindTop = new Dictionary<Guid, CollectionKind.Tag>(p.Top);
             info.PinnedRecovery = pinnedRecovery.Length > 0 ? pinnedRecovery : null;
             info.RecoveryCompared = pinnedRecovery.Length > 0 && compared;
         }
@@ -194,14 +169,15 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             else continue;
             // A reserved key made here fills only a pin that had none: one remembered before is never replaced from here.
             if (p.Reserved.Length == 0) p.Reserved = madeReserved ?? "";
-            p.Collections.UnionWith(collections);
-            p.Ordinary.ExceptWith(collections);
-            // Deleted here: not remembered as reserved any more (see Kinds).
+            // Deleted here: not remembered as reserved any more (its highest decision stays).
             p.Collections.ExceptWith(account.DeletedHere);
-            foreach (var c in account.DeletedHere) p.Missing.Remove(c);
-            // Made reserved here: an ordinary tag older than this decision (one handed out again) is not taken.
-            foreach (var c in collections)
-                if (account.ReservedTagsHere.TryGetValue(c, out var tagged)) p.Since[c] = Math.Max(p.Since.GetValueOrDefault(c), tagged);
+            // Made reserved here, with the number of its tag: an ordinary tag older than this decision is not taken.
+            if (collections.Count > 0)
+            {
+                p.Collections.UnionWith(collections);
+                MarkReserved(p);
+                TakeMade(p.Top, account.KindTagsHere.Where(t => collections.Contains(t.Key)));
+            }
             if (made is not null) { p.Recovery = made; p.Compared = true; }
             var value = p.Format();
             if (value == pin) continue;
@@ -212,117 +188,93 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
     }
 
     /// <summary>The kinds of the collections of one reading (see <see cref="Classify"/>).</summary>
-    internal sealed record KindView(HashSet<Guid> Ordinary, HashSet<Guid> Reserved, HashSet<Guid> Unconfirmed, HashSet<Guid> Retag)
-    {
-        /// <summary>Reserved collections remembered here and missing for good (see <see cref="Kinds"/>): forgotten.</summary>
-        public HashSet<Guid> Forgotten { get; init; } = [];
-    }
+    internal sealed record KindView(HashSet<Guid> Ordinary, HashSet<Guid> Reserved, HashSet<Guid> Unconfirmed, HashSet<Guid> Retag);
 
     /// <summary>
-    /// How many readings in a row a reserved collection remembered here must be missing, with nothing suspicious meanwhile,
-    /// before it is forgotten (deleted elsewhere, or this user taken out of it).
+    /// The kinds of the collections of one reading, with what this computer remembers in <paramref name="p"/> (updated: the
+    /// highest decision of each collection, the collections remembered as reserved).
     /// </summary>
-    internal const int MissingReadings = 3;
-
-    /// <summary>
-    /// The kinds of the collections listed, by their tags (only with the reserved key), with what this computer remembers
-    /// in <paramref name="p"/> (updated: the number of the newest reserved tag seen for each collection).
-    /// <paramref name="pinnedBefore"/> is what was remembered as reserved before this reading.
-    /// </summary>
-    private static KindView Kinds(ServerAccount account, OrgInfo info, Pin p, IReadOnlySet<Guid> pinnedBefore)
+    private static KindView Remember(Pin p, OrgInfo info, IReadOnlyDictionary<Guid, CollectionKind.Tag> madeHere)
     {
-        if (!p.Kinds)
-        {
-            // The first reading of this version (or of this account), or numbers of an earlier version (times, which can
-            // not be compared with the numbers of the tags now): what was remembered of the tags starts again. Never the
-            // clock of this computer: a decision made elsewhere is ordered only by the numbers of the tags. The collections
-            // remembered as reserved then keep their protection all the same (Unordered): until a reserved tag of theirs is
-            // seen here, an ordinary tag (one handed out again, perhaps) does not make them ordinary (see Classify).
-            p.Kinds = true;
-            p.Since.Clear();
-            p.Unordered = pinnedBefore.ToHashSet();
-        }
-        var madeReserved = info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c)).ToHashSet();
-        foreach (var c in madeReserved)
-            if (account.ReservedTagsHere.TryGetValue(c, out var made)) p.Since[c] = Math.Max(p.Since.GetValueOrDefault(c), made);
-        foreach (var (c, tag) in info.CollectionTags)
-            if (tag is { Reserved: true } t) p.Since[c] = Math.Max(p.Since.GetValueOrDefault(c), t.Seq);
-        // A reserved collection remembered here and missing now: its items could be listed in an ordinary one. Such a
-        // collection (holding reserved items found in no collection the server marks reserved, not made or acknowledged
-        // ordinary here) is a suspect, with the number of the ordinary tag it has now: reserved until a newer decision of
-        // an administrator (see Classify). Not a suspect any more: forgotten.
-        var gone = pinnedBefore.Where(c => !info.CollectionsReserved.ContainsKey(c)).ToHashSet();
-        foreach (var c in info.CollectionsReserved.Keys)
-        {
-            if (gone.Count > 0 && info.CollectionsHoldingReservedAlone.Contains(c) && !info.OrdinaryAccepted.Contains(c))
-            {
-                if (!p.Suspects.ContainsKey(c))
-                    p.Suspects[c] = info.CollectionTags.GetValueOrDefault(c) is { Reserved: false } t ? t.Seq : 0;
-            }
-            else p.Suspects.Remove(c);
-        }
-        foreach (var c in p.Suspects.Keys.Where(c => !info.CollectionsReserved.ContainsKey(c)).ToList()) p.Suspects.Remove(c);
-        var evidence = pinnedBefore.Where(c => !info.UnreservedHere.Contains(c)).ToHashSet();
-        // A reserved tag seen, made ordinary here, no longer remembered as reserved: ordered again by the numbers.
-        p.Unordered.RemoveWhere(c => p.Since.ContainsKey(c) || !evidence.Contains(c));
-        var view = Classify(info, evidence, p.Since, madeReserved, p.Suspects, p.Unordered);
-        // A reserved collection missing at several readings in a row, while no collection is a suspect still waiting for a
-        // decision, is gone for good (deleted, or this user taken out of it): forgotten, so that a collection deleted once
-        // does not leave every later reading in doubt. Its number stays (an old ordinary tag of it is refused all the same).
-        // A suspect keeps it remembered: it waits on the Company page for an administrator (see KindView.Unconfirmed).
-        var doubt = p.Suspects.Keys.Any(view.Unconfirmed.Contains);
-        foreach (var c in p.Missing.Keys.Where(c => !gone.Contains(c)).ToList()) p.Missing.Remove(c);
-        foreach (var c in gone)
-        {
-            p.Missing[c] = doubt ? 0 : p.Missing.GetValueOrDefault(c) + 1;
-            if (p.Missing[c] < MissingReadings) continue;
-            view.Forgotten.Add(c);
-            p.Missing.Remove(c);
-        }
+        // Made reserved here: remembered at once, whatever the server says of it (also when it leaves it out).
+        p.Collections.UnionWith(info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c)));
+        MarkReserved(p);
+        Observe(p.Top, info, madeHere);
+        var view = Classify(info, p.Top, p.Collections);
+        // Ordinary by its highest decision: no longer remembered as reserved (the number stays, see CollectionKind.Raise).
+        // Reserved by a tag or by a sign of it: remembered. Reserved only for lack of a tag (waiting for an administrator):
+        // not remembered, or it would be reserved for good, and tagged so by an administrator's Passwordkept.
+        p.Collections.ExceptWith(view.Ordinary);
+        p.Collections.UnionWith(view.Reserved.Where(c => !view.Unconfirmed.Contains(c)));
+        MarkReserved(p);
         return view;
     }
 
     /// <summary>
-    /// The one rule for the kind of a collection, for whoever holds the reserved key (the same on every computer):
+    /// Every collection remembered as reserved given a highest decision: without one known, reserved at a number above any
+    /// (see CollectionKind.Unknown). From here on the pin holds numbered decisions (the numbers of an earlier version were
+    /// times, left out when read).
+    /// </summary>
+    private static void MarkReserved(Pin p)
+    {
+        p.Kinds = true;
+        foreach (var c in p.Collections) p.Top.TryAdd(c, new CollectionKind.Tag(true, CollectionKind.Unknown));
+    }
+
+    /// <summary>
+    /// The decisions made on this computer by this user taken as seen, except that an ordinary one also replaces a highest
+    /// decision not known (a choice of an administrator here, numbered above the one it saw).
+    /// </summary>
+    private static void TakeMade(Dictionary<Guid, CollectionKind.Tag> top, IEnumerable<KeyValuePair<Guid, CollectionKind.Tag>> madeHere)
+    {
+        foreach (var (c, made) in madeHere)
+        {
+            CollectionKind.Tag? highest = top.TryGetValue(c, out var h) ? h : null;
+            top[c] = highest is { Seq: CollectionKind.Unknown } && !made.Reserved ? made : CollectionKind.Raise(highest, made);
+        }
+    }
+
+    /// <summary>
+    /// The highest decision of each collection in <paramref name="top"/> raised with the decisions made here and the tags of
+    /// this reading that open with the reserved key (see <see cref="CollectionKind.Raise"/>).
+    /// </summary>
+    internal static void Observe(Dictionary<Guid, CollectionKind.Tag> top, OrgInfo info, IReadOnlyDictionary<Guid, CollectionKind.Tag> madeHere)
+    {
+        TakeMade(top, madeHere);
+        foreach (var (c, tag) in info.CollectionTags)
+            if (tag is { } t) top[c] = CollectionKind.Raise(top.TryGetValue(c, out var h) ? h : null, t);
+    }
+
+    /// <summary>
+    /// The one rule for the kind of a collection, for whoever holds the reserved key (the same on every computer), with
+    /// <paramref name="top"/> already raised with the tags of this reading (see <see cref="Observe"/>):
     /// <list type="bullet">
     /// <item>ordinary only with a valid ordinary tag (made by someone holding the reserved key, for this collection and its
-    /// name), numbered above any reserved tag seen here, with the server saying ordinary too. For a collection remembered
-    /// here as reserved when this computer started numbering the decisions (<paramref name="unordered"/>, after the update
-    /// from a version without numbers), only once a reserved tag of it was seen here: an ordinary tag of it that this
-    /// computer cannot order (one handed out again) is not taken;</item>
+    /// name) that is the highest decision remembered here, with the server saying ordinary too and not made reserved here;</item>
     /// <item>reserved otherwise. Without a valid reserved tag, an administrator's Passwordkept tags it reserved by itself
-    /// (<see cref="KindView.Retag"/>) when something says reserved: the server, a reserved tag seen before, an ordinary tag
-    /// not taken, an item sealed with the reserved key it lists (not acknowledged ordinary here), this computer
-    /// (<paramref name="evidence"/>, <paramref name="madeReserved"/>); else it waits for an administrator to confirm it
-    /// (<see cref="KindView.Unconfirmed"/>), never tagged ordinary by itself.</item>
+    /// (<see cref="KindView.Retag"/>) when anything says reserved: the server, this computer (made reserved here, remembered
+    /// as reserved: <paramref name="remembered"/>), a highest decision reserved, an item sealed with the reserved key it
+    /// lists; else it waits for an administrator to confirm it (<see cref="KindView.Unconfirmed"/>), never tagged ordinary
+    /// by itself.</item>
     /// </list>
-    /// A suspect (<paramref name="suspects"/>: listing reserved items while a reserved collection remembered here is
-    /// missing, see Kinds) is reserved whatever its tag, unless its ordinary tag is newer than the one it had when it became a
-    /// suspect; it waits for an administrator (never tagged by itself: what it lists is the server's to say).
     /// </summary>
-    internal static KindView Classify(OrgInfo info, IReadOnlySet<Guid> evidence, IReadOnlyDictionary<Guid, long> since,
-        IReadOnlySet<Guid> madeReserved, IReadOnlyDictionary<Guid, long> suspects, IReadOnlySet<Guid> unordered)
+    internal static KindView Classify(OrgInfo info, IReadOnlyDictionary<Guid, CollectionKind.Tag> top, IReadOnlySet<Guid> remembered)
     {
         HashSet<Guid> ordinary = [], reserved = [], unconfirmed = [], retag = [];
+        var madeReserved = info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c)).ToHashSet();
         foreach (var (c, flag) in info.CollectionsReserved)
         {
             var tag = info.CollectionTags.GetValueOrDefault(c);
-            var suspicious = suspects.TryGetValue(c, out var suspectSeq) && !(tag is { Reserved: false } newer && newer.Seq > suspectSeq);
-            var taken = tag is { Reserved: false } t && !flag && !madeReserved.Contains(c) && t.Seq > since.GetValueOrDefault(c)
-                        && !(unordered.Contains(c) && !since.ContainsKey(c));
-            if (taken && !suspicious)
+            CollectionKind.Tag? highest = top.TryGetValue(c, out var h) ? h : null;
+            if (tag is { Reserved: false } t && highest == t && !flag && !madeReserved.Contains(c))
             {
                 ordinary.Add(c);
                 continue;
             }
             reserved.Add(c);
             if (tag is { Reserved: true }) continue;
-            // Ordinary but for the suspicion: an administrator's decision that the server may be turning against them.
-            // An administrator decides again (nothing tagged by itself).
-            if (taken) { unconfirmed.Add(c); continue; }
-            // An ordinary tag not taken (older than a reserved one seen here, or the server saying reserved) says reserved too.
-            if (flag || madeReserved.Contains(c) || evidence.Contains(c) || tag is not null
-                || (info.CollectionsHoldingReserved.Contains(c) && !info.OrdinaryAccepted.Contains(c))) retag.Add(c);
+            if (flag || madeReserved.Contains(c) || remembered.Contains(c) || highest is { Reserved: true } || info.CollectionsHoldingReserved.Contains(c))
+                retag.Add(c);
             else unconfirmed.Add(c);
         }
         return new KindView(ordinary, reserved, unconfirmed, retag);
@@ -333,15 +285,9 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
     {
         public string Key = "", Reserved = "", Recovery = "";
         public bool Compared, Kinds;
-        public HashSet<Guid> Collections = [], Ordinary = [];
-        /// <summary>Remembered as reserved when the decisions started being numbered here, no reserved tag seen since (see Kinds).</summary>
-        public HashSet<Guid> Unordered = [];
-        /// <summary>Collection → number of the newest reserved tag seen (see Kinds).</summary>
-        public Dictionary<Guid, long> Since = [];
-        /// <summary>Reserved collection remembered here → readings in a row it was missing (see Kinds).</summary>
-        public Dictionary<Guid, long> Missing = [];
-        /// <summary>Suspect collection → number of the ordinary tag it had when it became one (see Kinds).</summary>
-        public Dictionary<Guid, long> Suspects = [];
+        public HashSet<Guid> Collections = [];
+        /// <summary>Collection → the highest decision seen on this computer (see CollectionKind.Raise).</summary>
+        public Dictionary<Guid, CollectionKind.Tag> Top = [];
 
         public static Pin Parse(string text)
         {
@@ -349,36 +295,41 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             string At(int i) => parts.Length > i ? parts[i] : "";
             HashSet<Guid> List(int i) => At(i).Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(c => Guid.TryParse(c, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
-            // A number above any a tag may carry (written by a version that took one from the server) is left out.
-            Dictionary<Guid, long> Numbers(int i)
-            {
-                var d = new Dictionary<Guid, long>();
-                foreach (var e in At(i).Split(',', StringSplitOptions.RemoveEmptyEntries))
-                    if (e.Split(':') is [var c, var t] && Guid.TryParse(c, out var g)
-                        && long.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
-                        && n <= CollectionKind.MaxSeq)
-                        d[g] = n;
-                return d;
-            }
             var kinds = At(6) == KindsMark;
+            var top = new Dictionary<Guid, CollectionKind.Tag>();
+            // An earlier version wrote times there, not numbers: left out (the collections remembered as reserved then get
+            // an unknown number, see MarkReserved). A number out of range, or unreadable, is not dropped: unknown, reserved.
+            if (kinds)
+            {
+                foreach (var e in At(8).Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var f = e.Split(':');
+                    if (f.Length is < 2 or > 3 || !Guid.TryParse(f[0], out var g)) continue;
+                    var ordinary = f.Length == 3 && f[2] == "o";
+                    top[g] = long.TryParse(f[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                             && n is >= 1 and <= CollectionKind.MaxSeq && (f.Length == 2 || ordinary)
+                        ? new CollectionKind.Tag(!ordinary, n) : new CollectionKind.Tag(true, CollectionKind.Unknown);
+                }
+                // Remembered as reserved by version 0.3.42 without a reserved tag seen since: an unknown number.
+                foreach (var c in List(11)) top.TryAdd(c, new CollectionKind.Tag(true, CollectionKind.Unknown));
+            }
             return new Pin
             {
                 Key = At(0), Reserved = At(1), Collections = List(2), Recovery = At(3), Compared = At(4) == ComparedMark,
-                Ordinary = List(5), Kinds = kinds,
-                // An earlier version wrote times there, not numbers: left out (see Kinds).
-                Since = kinds ? Numbers(8) : [], Missing = Numbers(9), Suspects = Numbers(10), Unordered = List(11),
+                Kinds = kinds, Top = top,
             };
         }
 
         public string Format()
         {
             static string List(IEnumerable<Guid> l) => string.Join(",", l.Distinct().Select(c => c.ToString()).Order(StringComparer.Ordinal));
-            static string Numbers(Dictionary<Guid, long> d) =>
-                string.Join(",", d.Select(kv => kv.Key + ":" + kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Order(StringComparer.Ordinal));
+            static string Top(Dictionary<Guid, CollectionKind.Tag> d) => string.Join(",", d.Select(kv => kv.Key + ":" + (
+                kv.Value.Seq == CollectionKind.Unknown ? "*"
+                : kv.Value.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture) + (kv.Value.Reserved ? "" : ":o"))).Order(StringComparer.Ordinal));
             var parts = new List<string>
             {
-                Key, Reserved, List(Collections), Recovery, Recovery.Length > 0 && Compared ? ComparedMark : "", List(Ordinary),
-                Kinds ? KindsMark : "", "", Numbers(Since), Numbers(Missing), Numbers(Suspects), List(Unordered),
+                Key, Reserved, List(Collections), Recovery, Recovery.Length > 0 && Compared ? ComparedMark : "", "",
+                Kinds ? KindsMark : "", "", Kinds ? Top(this.Top) : "",
             };
             // Empty parts at the end are left out: a pin without them reads as before.
             while (parts.Count > 2 && parts[^1].Length == 0) parts.RemoveAt(parts.Count - 1);

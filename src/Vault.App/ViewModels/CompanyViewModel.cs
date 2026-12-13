@@ -617,7 +617,7 @@ public sealed partial class CompanyViewModel : ObservableObject
         // is told by the server alone, so the person checks the list; only those items are sealed again.
         IReadOnlyList<Guid>? unseal = null;
         // Made ordinary only by a tag that holds its name, known only to whoever is in the collection and holds the reserved key.
-        if (!reserved && !_server.Account.Orgs[Org!.Id].CanTagKind(row.Collection.Id))
+        if (!reserved && !_server.Account.Orgs[Org!.Id].CanTagKind(row.Collection.Id, requireAdmin: true))
         {
             Message = Loc.Instance["Company_UnreserveNotInCollection"];
             return;
@@ -642,6 +642,12 @@ public sealed partial class CompanyViewModel : ObservableObject
     internal async Task ConfirmOrdinaryAsync(IReadOnlyList<CollectionRow> rows)
     {
         if (rows.Count == 0 || Org is not { } org) return;
+        // As for making one ordinary: the tag holds the name, known only to whoever is in the collection.
+        if (rows.Any(r => !_server.Account.Orgs[org.Id].CanTagKind(r.Collection.Id, requireAdmin: true)))
+        {
+            Message = Loc.Instance["Company_UnreserveNotInCollection"];
+            return;
+        }
         var text = Loc.Instance.Format("Company_ConfirmOrdinaryAsk", string.Join("\n", rows.Select(r => "• " + r.Name)));
         var ids = rows.Select(r => r.Collection.Id).ToList();
         // All of them made ordinary together: an item in two of them leaves the reserved key too.
