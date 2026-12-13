@@ -254,7 +254,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
         if (!LastRefusals.TryRemove(PinPrefix(url, email), out var last) || last.Text != Error) return;
         switch (last.Refusal.Kind)
         {
-            case Vault.Core.Server.KeysChange.OrgKey:
+            // Only with keys to compare: the organization pinned here hidden while others are listed is never accepted.
+            case Vault.Core.Server.KeysChange.OrgKey when last.Refusal.OrgPin is not null:
                 KeysAcceptAsk = Loc.Instance["Server_KeysAcceptAsk"];
                 KeysAcceptLabel = Loc.Instance["Server_KeysAccept"];
                 break;
@@ -269,8 +270,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// "Ho verificato con chi amministra". For a new organization the keys remembered for this server and account are
-    /// forgotten; for a first reserved key, the one whose fingerprint was shown is remembered. Then the sign-in is tried again.
+    /// "Ho verificato con chi amministra". For a new organization, the keys whose fingerprints were shown are the ones taken
+    /// at the next reading (what was remembered for this server and account is forgotten); for a first reserved key, the one
+    /// whose fingerprint was shown is remembered. Then the sign-in is tried again.
     /// </summary>
     [RelayCommand]
     private async Task AcceptNewKeysAsync()
@@ -280,7 +282,10 @@ public sealed partial class UnlockViewModel : ViewModelBase
         var pins = new Vault.Core.Server.OrgKeyPins(_shell.Settings.OrgKeyPins, _shell.Settings.Save);
         switch (refused.Refusal.Kind)
         {
-            case Vault.Core.Server.KeysChange.OrgKey: pins.AcceptNewOrganization(refused.Url, refused.Email, refused.Refusal.OrgId); break;
+            // Only the keys whose fingerprints were on screen: other ones given afterwards are refused again.
+            case Vault.Core.Server.KeysChange.OrgKey when refused.Refusal.OrgPin is { } orgPin:
+                pins.AcceptNewOrganization(refused.Url, refused.Email, refused.Refusal.OrgId, orgPin, refused.Refusal.ReservedPin);
+                break;
             // Only the reserved key whose fingerprint was on screen: another one given meanwhile is refused again.
             case Vault.Core.Server.KeysChange.NewReservedKey when refused.Refusal.ReservedPin is { } reservedPin:
                 pins.AcceptReservedKey(refused.Url, refused.Email, refused.Refusal.OrgId, reservedPin);
@@ -304,8 +309,10 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// <summary>What is said when the keys are refused: for a new organization, the fingerprint of its key to compare.</summary>
     internal static string RefusalText(Vault.Core.Server.KeysRefusal r) => r.Kind switch
     {
+        Vault.Core.Server.KeysChange.OrgKey when r.OrgPin is null => Loc.Instance["Server_PinnedOrganizationMissing"],
         Vault.Core.Server.KeysChange.OrgKey => Loc.Instance.Format("Server_KeysChanged", r.OrgName)
-                                               + (r.OrgFingerprint is { } f ? "\n\n" + Loc.Instance.Format("Server_OrgFingerprintNow", f) : ""),
+                                               + (r.OrgFingerprint is { } f ? "\n\n" + Loc.Instance.Format("Server_OrgFingerprintNow", f) : "")
+                                               + (r.ReservedFingerprint is { } rf ? "\n\n" + Loc.Instance.Format("Server_ReservedFingerprintNow", rf) : ""),
         Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName) + "\n\n" + Loc.Instance["Server_ReservedKeyWayBack"],
         Vault.Core.Server.KeysChange.NewReservedKey => Loc.Instance.Format("Server_NewReservedKey", r.OrgName, r.ReservedFingerprint ?? "?"),
         _ => Loc.Instance.Format("Server_RecoveryKeyChanged", r.OrgName),

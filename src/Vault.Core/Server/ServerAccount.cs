@@ -120,9 +120,16 @@ public sealed class OrgInfo
         if (ReservedKey is not { } r || (name ?? CollectionNames.GetValueOrDefault(collection)) is not { } n) return null;
         var top = KindTop.TryGetValue(collection, out var t) ? t.Seq : 0;
         var verified = CollectionTags.GetValueOrDefault(collection);
-        var raw = verified is null && CollectionKind.Seq(CollectionRawTags.GetValueOrDefault(collection)) is { } s ? Math.Min(s, top + RawAhead) : 0;
-        return CollectionKind.Make(r, Id, collection, n, reserved, CollectionKind.Next(Math.Max(Math.Max(top, verified?.Seq ?? 0), raw)));
+        return CollectionKind.Make(r, Id, collection, n, reserved, CollectionKind.Next(Math.Max(Math.Max(top, verified?.Seq ?? 0), RawNumber(collection, top))));
     }
+
+    /// <summary>
+    /// The number written in the tag of a collection that does not open with the reserved key, counted at most
+    /// <see cref="RawAhead"/> above <paramref name="top"/>; 0 when its tag opens, or has no number.
+    /// </summary>
+    private long RawNumber(Guid collection, long top) =>
+        CollectionTags.GetValueOrDefault(collection) is null && CollectionKind.Seq(CollectionRawTags.GetValueOrDefault(collection)) is { } s
+            ? Math.Min(s, top + RawAhead) : 0;
 
     /// <summary>How far above the highest decision remembered here the number of a tag that does not open is counted (see <see cref="MakeKindTag"/>).</summary>
     public const long RawAhead = 1000;
@@ -153,8 +160,14 @@ public sealed class OrgInfo
     /// administrator's ordinary decision taken meanwhile, numbered above it, still wins on the server); otherwise a new one
     /// (see <see cref="MakeKindTag"/>).
     /// </summary>
+    /// <remarks>
+    /// The same numbers as <see cref="MakeKindTag"/>: a tag that does not open, numbered above that reserved decision (another
+    /// computer may remember a decision this one never saw), is counted the same way, and the tag is then a new decision
+    /// above it.
+    /// </remarks>
     internal string? RetagKindTag(Guid collection) =>
         KindTop.TryGetValue(collection, out var top) && top.Reserved && ReservedKey is { } r && CollectionNames.TryGetValue(collection, out var name)
+        && RawNumber(collection, top.Seq) <= top.Seq
             ? CollectionKind.Make(r, Id, collection, name, true, top.Seq)
             : MakeKindTag(collection, true);
 
@@ -526,68 +539,73 @@ public sealed class ServerAccount : IDisposable
         }
 
         OrganizationExists = (bool?)profile["pkOrganizationExists"] ?? false;
-        Orgs.Clear();
-        // An organization listed twice (with other keys or other rules in one copy) is left out: which copy is the real
-        // one cannot be told, and one of them could be made to look like the other. One without a valid id too.
-        var listed = (profile["organizations"]?.AsArray() ?? []).OfType<JsonObject>()
-            .Select(o => (Json: o, Id: Guid.TryParse(o["id"]?.ToString(), out var g) ? g : Guid.Empty)).Where(o => o.Id != Guid.Empty).ToList();
-        var twice = listed.GroupBy(o => o.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        var use = listed.Where(o => !twice.Contains(o.Id)).ToList();
-        // One organization per server: more than one listed, only the one pinned here is read, the others are never
-        // opened. None pinned (the first reading, or a server listing several from the start): none.
-        var ids = listed.Select(o => o.Id).ToHashSet();
-        OrganizationNotChosen = false;
-        IgnoredOrgs = new HashSet<Guid>();
-        if (ids.Count > 1)
+        // Replaced whole while nothing else reads them: what is made here is written to the pins from other threads too
+        // (see NoteMadeHere), never while the organizations are half read.
+        lock (_stateLock)
         {
-            var pinned = PinnedOrganizations?.Invoke() ?? new HashSet<Guid>();
-            use = use.Where(o => pinned.Contains(o.Id)).ToList();
-            if (use.Count != 1) use = [];
-            OrganizationNotChosen = use.Count == 0;
-            IgnoredOrgs = ids.Where(id => !use.Any(o => o.Id == id)).ToHashSet();
-        }
-        foreach (var (o, orgId) in use)
-        {
-            var org = new OrgInfo
+            Orgs.Clear();
+            // An organization listed twice (with other keys or other rules in one copy) is left out: which copy is the real
+            // one cannot be told, and one of them could be made to look like the other. One without a valid id too.
+            var listed = (profile["organizations"]?.AsArray() ?? []).OfType<JsonObject>()
+                .Select(o => (Json: o, Id: Guid.TryParse(o["id"]?.ToString(), out var g) ? g : Guid.Empty)).Where(o => o.Id != Guid.Empty).ToList();
+            var twice = listed.GroupBy(o => o.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+            var use = listed.Where(o => !twice.Contains(o.Id)).ToList();
+            // One organization per server: more than one listed, only the one pinned here is read, the others are never
+            // opened. None pinned (the first reading, or a server listing several from the start): none.
+            var ids = listed.Select(o => o.Id).ToHashSet();
+            OrganizationNotChosen = false;
+            IgnoredOrgs = new HashSet<Guid>();
+            if (ids.Count > 1)
             {
-                Id = orgId,
-                MemberId = Guid.TryParse(o["organizationUserId"]?.ToString(), out var mid) ? mid : Guid.Empty,
-                Name = o["name"]?.ToString() ?? "",
-                Type = (int?)o["type"] ?? 2,
-                Status = (int?)o["status"] ?? 0,
-                ReservedKeyExists = (bool?)o["reservedKeyExists"] ?? false,
-                LimitCollectionCreation = (bool?)o["limitCollectionCreation"] ?? true,
-                AdminSeesAll = (bool?)o["allowAdminAccessToAllCollectionItems"] ?? true,
-                RecoveryPolicy = (int?)o["pkRecoveryPolicy"] ?? 0,
-                RecoveryEnrolled = (bool?)o["pkRecoveryEnrolled"] ?? false,
-            };
-            // Post-quantum first: the organization key and the reserved key together (128 bytes).
-            if (o["pqKey"]?.ToString() is { Length: > 0 } sealedPq && PqSeed is not null && TryOpenPq(sealedPq) is { Length: 128 } both)
-            {
-                org.Key = new SymmetricKey(both[..64]);
-                org.ReservedKey = new SymmetricKey(both[64..128]);
-                org.HasPqKeys = true;
-                CryptographicOperations.ZeroMemory(both);
+                var pinned = PinnedOrganizations?.Invoke() ?? new HashSet<Guid>();
+                use = use.Where(o => pinned.Contains(o.Id)).ToList();
+                if (use.Count != 1) use = [];
+                OrganizationNotChosen = use.Count == 0;
+                IgnoredOrgs = ids.Where(id => !use.Any(o => o.Id == id)).ToHashSet();
             }
-            // Without a post-quantum copy, or with one that does not open (altered): the RSA copy, if any.
-            else if (o["key"]?.ToString() is { Length: > 0 } rsa && RsaPrivateKey is not null)
-                org.Key = new SymmetricKey(BwCrypto.DecryptRsa(rsa, RsaPrivateKey));
-            if (o["pkRecoveryPublicKey"]?.ToString() is { Length: > 0 } recPub && org.Key is not null
-                && o["pkRecoveryPublicKeyCheck"]?.ToString() is { Length: > 0 } check && RecoveryKeyChecks(recPub, check, org.Key))
-                org.RecoveryPublicKey = Convert.FromBase64String(recPub);
-            // The private key of recovery only when it makes the checked public key: a seed of the server's own would have
-            // this administrator recover members with a key pair the server knows.
-            if (o["pkRecoveryKey"]?.ToString() is { Length: > 0 } recSeed && PqSeed is not null && org.RecoveryPublicKey is not null
-                && TryOpenPq(recSeed) is { } openedSeed)
+            foreach (var (o, orgId) in use)
             {
-                if (MakesPublicKey(openedSeed, org.RecoveryPublicKey)) org.RecoverySeed = openedSeed;
-                else CryptographicOperations.ZeroMemory(openedSeed);
+                var org = new OrgInfo
+                {
+                    Id = orgId,
+                    MemberId = Guid.TryParse(o["organizationUserId"]?.ToString(), out var mid) ? mid : Guid.Empty,
+                    Name = o["name"]?.ToString() ?? "",
+                    Type = (int?)o["type"] ?? 2,
+                    Status = (int?)o["status"] ?? 0,
+                    ReservedKeyExists = (bool?)o["reservedKeyExists"] ?? false,
+                    LimitCollectionCreation = (bool?)o["limitCollectionCreation"] ?? true,
+                    AdminSeesAll = (bool?)o["allowAdminAccessToAllCollectionItems"] ?? true,
+                    RecoveryPolicy = (int?)o["pkRecoveryPolicy"] ?? 0,
+                    RecoveryEnrolled = (bool?)o["pkRecoveryEnrolled"] ?? false,
+                };
+                // Post-quantum first: the organization key and the reserved key together (128 bytes).
+                if (o["pqKey"]?.ToString() is { Length: > 0 } sealedPq && PqSeed is not null && TryOpenPq(sealedPq) is { Length: 128 } both)
+                {
+                    org.Key = new SymmetricKey(both[..64]);
+                    org.ReservedKey = new SymmetricKey(both[64..128]);
+                    org.HasPqKeys = true;
+                    CryptographicOperations.ZeroMemory(both);
+                }
+                // Without a post-quantum copy, or with one that does not open (altered): the RSA copy, if any.
+                else if (o["key"]?.ToString() is { Length: > 0 } rsa && RsaPrivateKey is not null)
+                    org.Key = new SymmetricKey(BwCrypto.DecryptRsa(rsa, RsaPrivateKey));
+                if (o["pkRecoveryPublicKey"]?.ToString() is { Length: > 0 } recPub && org.Key is not null
+                    && o["pkRecoveryPublicKeyCheck"]?.ToString() is { Length: > 0 } check && RecoveryKeyChecks(recPub, check, org.Key))
+                    org.RecoveryPublicKey = Convert.FromBase64String(recPub);
+                // The private key of recovery only when it makes the checked public key: a seed of the server's own would have
+                // this administrator recover members with a key pair the server knows.
+                if (o["pkRecoveryKey"]?.ToString() is { Length: > 0 } recSeed && PqSeed is not null && org.RecoveryPublicKey is not null
+                    && TryOpenPq(recSeed) is { } openedSeed)
+                {
+                    if (MakesPublicKey(openedSeed, org.RecoveryPublicKey)) org.RecoverySeed = openedSeed;
+                    else CryptographicOperations.ZeroMemory(openedSeed);
+                }
+                Orgs[org.Id] = org;
             }
-            Orgs[org.Id] = org;
+            // An organization whose rule enrolls everybody is NOT joined here: the user key would go to whoever holds the
+            // recovery key, and a server could make up such an organization. The program asks (RecoveryRequired), showing
+            // the fingerprint of the recovery key to check with the administrator.
         }
-        // An organization whose rule enrolls everybody is NOT joined here: the user key would go to whoever holds the
-        // recovery key, and a server could make up such an organization. The program asks (RecoveryRequired), showing
-        // the fingerprint of the recovery key to check with the administrator.
     }
 
     private static bool MakesPublicKey(byte[] seed, byte[] publicKey)
@@ -701,7 +719,17 @@ public sealed class ServerAccount : IDisposable
     /// </summary>
     public Action<ServerAccount>? MadeHere { get; set; }
 
-    internal void NoteMadeHere() => MadeHere?.Invoke(this);
+    /// <summary>
+    /// Written to the pins under the lock that <see cref="ReadProfileAsync"/> takes to replace the organizations: from the
+    /// thread of the interface, or from the tagging in the background while a reading runs, never on organizations half read.
+    /// </summary>
+    internal void NoteMadeHere()
+    {
+        lock (_stateLock) MadeHere?.Invoke(this);
+    }
+
+    /// <summary>Taken while the organizations are replaced (<see cref="ReadProfileAsync"/>) and while what is made here is pinned (<see cref="NoteMadeHere"/>).</summary>
+    private readonly Lock _stateLock = new();
 
     private readonly List<string> _madeReservedKeys = [];
 

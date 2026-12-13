@@ -477,16 +477,16 @@ public sealed class Round12TrustTests : IDisposable
     // ================================================================== R12E
 
     /// <summary>
-    /// R12E: a member who can name collections gives Clienti an odd name. Shown with its parts trimmed, an empty part as a
-    /// group without a name at its level (nothing moves to another level), never with a made-up "?", and never renamed by
+    /// R12E: a member who can name collections gives Clienti an odd name. Shown with its parts trimmed and its empty parts
+    /// left out (as the Bitwarden apps show it, see ServerVault.NormalPath), never with a made-up "?", and never renamed by
     /// itself: the name and the tag on the server stay as they are.
     /// </summary>
     [Theory]
     [InlineData(" Clienti ", new[] { "Clienti" })]
-    [InlineData("Clienti/", new[] { "Clienti", "" })]
-    [InlineData("/Clienti", new[] { "", "Clienti" })]
-    [InlineData("A//Clienti", new[] { "A", "", "Clienti" })]
-    [InlineData("A/ /Clienti/ ", new[] { "A", "", "Clienti", "" })]
+    [InlineData("Clienti/", new[] { "Clienti" })]
+    [InlineData("/Clienti", new[] { "Clienti" })]
+    [InlineData("A//Clienti", new[] { "A", "Clienti" })]
+    [InlineData("A/ /Clienti/ ", new[] { "A", "Clienti" })]
     public async Task R12E_odd_names_are_shown_without_question_marks_and_never_renamed_by_themselves(string odd, string[] shown)
     {
         var (_, _, org, _, d) = await OrgWithBanche();

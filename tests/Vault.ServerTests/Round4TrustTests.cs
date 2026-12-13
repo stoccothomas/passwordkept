@@ -330,6 +330,10 @@ public sealed class Round4TrustTests : IDisposable
         Assert.True(still.IsReservedGroup(still.Database.Groups().Single(g => g.Name == "Banche")));
         Assert.Equal(pinBefore.Split('|')[..3], store2.Values.Single().Split('|')[..3]);
         // An administrator holding the reserved key makes it ordinary from Passwordkept (nothing unsealed): the tag says so.
+        // Read again first (after its own tagging in the background): a decision is taken only on the tag the server holds now.
+        await v1.LoadAsync();
+        await v1.Retagging;
+        await v1.LoadAsync();
         await v1.SetCollectionReservedAsync(org.Id, r, false, []);
         var after = new ServerVault(second) { KeyCheck = Check(pins2) };
         await after.LoadAsync();
@@ -357,17 +361,21 @@ public sealed class Round4TrustTests : IDisposable
         Assert.Equal(org.KeyFingerprint, refusal.OrgFingerprint);
         Assert.Equal(ServerAccount.OrgFingerprint(org.Key!), refusal.OrgFingerprint);
         Assert.Matches("^[0-9A-F]{4}(-[0-9A-F]{4}){5}$", refusal.OrgFingerprint!);
-        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email, org.Id);
-        Assert.Empty(store);
+        // Accepted: bound to the keys whose fingerprints were shown (the organization key and the reserved key), taken at
+        // the next check only if they are those.
+        Assert.Equal(reserved is null ? null : org.ReservedKeyFingerprint, refusal.ReservedFingerprint);
+        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email, org.Id, refusal.OrgPin!, refusal.ReservedPin);
+        Assert.Equal($"?|{key}|{reserved}", store[id]);
         Assert.Null(new OrgKeyPins(store).Check(Url, owner));
+        Assert.Equal(key, store[id].Split('|')[0]);
 
-        // Another organization appearing next to the pinned one: accepting it touches only it, never the keys pinned
-        // for the first one (a server adding one could otherwise wipe the reserved key of the real one).
+        // Another organization pinned for this server and e-mail: accepting one forgets it (one organization per server).
+        // What is accepted is bound to the keys compared, so a server adding one can only have keys that were compared.
         var other = Guid.NewGuid();
         var otherId = OrgKeyPins.Prefix(Url, owner.Email) + other;
         store[otherId] = "abcd|ef01|" + Guid.NewGuid();
-        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email, org.Id);
-        Assert.Equal("abcd|ef01", store[otherId][..9]);
+        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email, org.Id, refusal.OrgPin!, refusal.ReservedPin);
+        Assert.False(store.ContainsKey(otherId));
 
         // The reserved key differs (or is missing) while the organization key is the same: a change of its own kind.
         store = new Dictionary<string, string> { [id] = key + "|1111" };

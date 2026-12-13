@@ -393,13 +393,13 @@ public static partial class Organizations
             string? detail = null;
             var tag = body.Str("kindTag");
             if (tag is not null && !IsKindTag(tag)) return Json.Error("Invalid kind tag.");
-            // Two decisions on the kind taken at once on what was there before carry one number: only one numbered above
-            // the tag kept here is taken (a rename keeps its number, see Vault.Core.Server.CollectionKind), the other is
-            // refused and its maker reads again. Only the number written in the tag is read: what it says only its maker
-            // can check.
-            if (tag is not null && tag != col.KindTag && !NewerKind(col.KindTag, tag, renamed))
+            if (!ReadPrevious(body, out var checkedPrevious, out var previous)) return Json.Error("Invalid kind tag.");
+            var flagChange = bool.TryParse(body.Str("reserved"), out var r) && r != col.Reserved;
+            // Two decisions on the kind taken at once on what was there before: only one is taken, the other is refused and
+            // its maker reads again (see KindTaken). A rename that changes nothing else keeps its number.
+            if (tag is not null && tag != col.KindTag && !KindTaken(col.KindTag, tag, checkedPrevious, previous, renamed && !flagChange))
                 return Json.Error("The kind of this collection was changed meanwhile: read it again and try again.", 409);
-            if (bool.TryParse(body.Str("reserved"), out var r) && r != col.Reserved)
+            if (flagChange)
             {
                 // Reserved or not decides who receives the items whole: the rules of the organization, not of one collection.
                 if (!Access.IsAdmin(m)) return Json.Error("Only owners and administrators make a collection reserved or ordinary.", 403);
@@ -421,11 +421,14 @@ public static partial class Organizations
             col.RevisionDate = DateTime.UtcNow;
             Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: id, detail: detail);
             await TouchOrg(db, orgId);
-            // Two changes of its people at once: the second finds the rows changed meanwhile, and is asked again.
+            // Two changes of its people at once: the second finds the rows changed meanwhile, and is asked again. Two changes of
+            // its kind at once: the row is written only while its tag is still the one read here (see VaultDb), the second
+            // finds it changed meanwhile.
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || IsDuplicateKey(e))
             {
-                return Json.Error("The collection was changed meanwhile: try again.", 409);
+                return Json.Error(e is DbUpdateConcurrencyException ? "The kind of this collection was changed meanwhile: read it again and try again."
+                    : "The collection was changed meanwhile: try again.", 409);
             }
             return Results.Json(CollectionJson(col, true), Json.Options);
         }, adminOnly: false));
@@ -443,7 +446,9 @@ public static partial class Organizations
             db.Collections.Remove(col);
             Audit.Log(db, EventTypes.CollectionDeleted, c, orgId, collectionId: id);
             await TouchOrg(db, orgId);
-            await db.SaveChangesAsync();
+            // Its kind changed meanwhile (see VaultDb): asked again.
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateConcurrencyException) { return Json.Error("The collection was changed meanwhile: try again.", 409); }
             return Results.Ok();
         }, adminOnly: false));
 
@@ -457,6 +462,7 @@ public static partial class Organizations
             if (body.Get("tags") is not JsonArray list || list.Count > 10_000) return Json.Error("tags must be a list.");
             // "previous": the tag the administrator's Passwordkept saw (null for none). Given, the tag is replaced only while
             // it is still that one: a decision taken meanwhile elsewhere is never overwritten by one made on what was before.
+            // Not given: only a tag numbered above the one kept (see KindTaken), as for the PUT.
             // "kind": what the administrator's Passwordkept says the tag is, only for the log ("reserved" when it tags by itself
             // a collection it finds reserved, "ordinary" when an administrator confirms one); the server cannot read the tag.
             var wanted = new Dictionary<Guid, (string Tag, bool Checked, string? Previous, string Detail)>();
@@ -475,7 +481,7 @@ public static partial class Organizations
             {
                 var w = wanted[col.Id];
                 if (col.KindTag == w.Tag) { done.Add(col.Id); continue; }
-                if (w.Checked && col.KindTag != w.Previous) continue;
+                if (!KindTaken(col.KindTag, w.Tag, w.Checked, w.Previous, sameNumber: false)) continue;
                 col.KindTag = w.Tag;
                 col.RevisionDate = DateTime.UtcNow;
                 Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: col.Id, detail: w.Detail);
@@ -484,7 +490,9 @@ public static partial class Organizations
             if (db.ChangeTracker.HasChanges())
             {
                 await TouchOrg(db, orgId);
-                await db.SaveChangesAsync();
+                // A tag changed meanwhile by another request (see VaultDb): nothing of this one is written, asked again.
+                try { await db.SaveChangesAsync(); }
+                catch (DbUpdateConcurrencyException) { return Json.Error("The kind of a collection was changed meanwhile: read it again and try again.", 409); }
             }
             // The collections that carry the tag sent now: the others were changed meanwhile, or are not of this organization.
             return Results.Json(new { tagged = done.Count, ids = done }, Json.Options);
@@ -554,14 +562,37 @@ public static partial class Organizations
     private static object CollectionJson(Collection c, bool manage = false, int? people = null) => new { id = c.Id, organizationId = c.OrganizationId, name = c.Name, externalId = c.ExternalId, reserved = c.Reserved, kindTag = c.KindTag, manage, peopleCount = people, @object = "collection" };
 
     /// <summary>
-    /// Whether the tag <paramref name="tag"/> carries a number above the one of <paramref name="kept"/> (the same for a
-    /// rename, which keeps its number). A tag kept without a number (none, or of version 1) counts as 0.
+    /// Whether a tag of the kind replaces the one kept: with <paramref name="checkedPrevious"/> (the administrator's
+    /// Passwordkept says which tag it saw), only while the tag kept is still that one, whatever its number (a number made up
+    /// by someone else, near the top, never blocks a decision); otherwise only a tag numbered above the one kept, or at the
+    /// same number with <paramref name="sameNumber"/> (a rename that changes nothing else keeps its number). Only the number
+    /// written in the tag is read: what it says only its maker can check.
     /// </summary>
-    internal static bool NewerKind(string? kept, string tag, bool renamed)
+    internal static bool KindTaken(string? kept, string tag, bool checkedPrevious, string? previous, bool sameNumber)
     {
-        var before = Vault.Core.Server.CollectionKind.Seq(kept) ?? 0;
-        var now = Vault.Core.Server.CollectionKind.Seq(tag) ?? 0;
-        return now > before || (renamed && now == before);
+        if (checkedPrevious) return kept == previous;
+        var before = SaneNumber(kept);
+        var now = SaneNumber(tag);
+        return now > before || (sameNumber && now == before);
+    }
+
+    /// <summary>
+    /// The number written in a tag; 0 for none (no tag, one of version 1), and for one above <see cref="SaneKindNumber"/>:
+    /// far more decisions than any collection gets, so such a number is made up, and never holds back a decision.
+    /// </summary>
+    private static long SaneNumber(string? tag) => Vault.Core.Server.CollectionKind.Seq(tag) is { } n && n <= SaneKindNumber ? n : 0;
+
+    internal const long SaneKindNumber = 1_000_000_000;
+
+    /// <summary>"previous" of a request: given (null for none) or not; false when it is not text.</summary>
+    private static bool ReadPrevious(JsonObject body, out bool given, out string? previous)
+    {
+        given = body.Get("previous") is not null || body.Any(p => string.Equals(p.Key, "previous", StringComparison.OrdinalIgnoreCase));
+        previous = null;
+        if (body.Get("previous") is not { } p) return true;
+        if (p is not JsonValue v || !v.TryGetValue<string>(out var text)) return false;
+        previous = text;
+        return true;
     }
 
     /// <summary>The shape of a tag of the kind of a collection (see Vault.Core.Server.CollectionKind); only its maker can check it.</summary>
