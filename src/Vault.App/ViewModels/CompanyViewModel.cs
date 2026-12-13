@@ -185,8 +185,13 @@ public sealed partial class CollectionRow : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TypeText), nameof(TypeName), nameof(ChangeTypeName))]
     public partial bool Reserved { get; set; }
-    /// <summary>The kind of the collection, on its tag: "Riservata" (lock) or "Normale" (folder).</summary>
-    public string TypeText => Loc.Instance[Reserved ? "Company_TypeReserved" : "Company_TypeNormal"];
+    /// <summary>The kind of the collection, on its tag: "Riservata" (lock), "Normale" (folder), or "Da confermare" (lock).</summary>
+    public string TypeText => Loc.Instance[Collection.ToConfirm && Reserved ? "Company_TypeToConfirm" : Reserved ? "Company_TypeReserved" : "Company_TypeNormal"];
+    /// <summary>Reserved only for lack of a valid tag: listed for an administrator to confirm as normal (see OrgInfo.KindUnconfirmed).</summary>
+    public bool ToConfirm => Collection.ToConfirm;
+    public string ConfirmOrdinaryName => Loc.Instance.Format("Company_ConfirmOrdinaryOf", Name);
+    /// <summary>This one confirmed as normal, asked first with its name.</summary>
+    [RelayCommand] private Task ConfirmOrdinaryAsync() => _owner.ConfirmOrdinaryAsync([this]);
     public string TypeName => Loc.Instance.Format("Company_TypeOf", Name, TypeText);
     public string ChangeTypeName => Loc.Instance.Format("Company_ChangeTypeOf", Name);
     /// <summary>"3 persone · permessi": how many are in it, and what the button opens.</summary>
@@ -468,6 +473,12 @@ public sealed partial class CompanyViewModel : ObservableObject
         row.Focused++;
     }
     public ObservableCollection<CollectionPick> InvitePicks { get; } = [];
+    /// <summary>
+    /// The collections reserved only for lack of a valid tag (see OrgInfo.KindUnconfirmed), shown to an administrator by name:
+    /// only an administrator's decision makes them normal, never Passwordkept by itself.
+    /// </summary>
+    public ObservableCollection<CollectionRow> ToConfirm { get; } = [];
+    public bool HasToConfirm => ToConfirm.Count > 0;
 
     [ObservableProperty] public partial string? Message { get; private set; }
     [ObservableProperty] public partial bool Busy { get; private set; }
@@ -492,6 +503,8 @@ public sealed partial class CompanyViewModel : ObservableObject
             var cols = await _admin.CollectionsAsync(Org!);
             Collections.Clear();
             foreach (var c in cols) Collections.Add(new CollectionRow(this, c));
+            ToConfirm.Clear();
+            foreach (var r in Collections.Where(r => r.ToConfirm)) ToConfirm.Add(r);
             if (_focus is { } wanted) FocusCollection(wanted);
             if (IsAdmin)
             {
@@ -521,7 +534,6 @@ public sealed partial class CompanyViewModel : ObservableObject
 
     private void Refresh() => OnPropertyChanged(string.Empty);
 
-    /// <summary>Runs one administrator action, then reads members and collections again.</summary>
     /// <summary>Runs one administrator action, then reads members and collections again. True when it went through.</summary>
     internal async Task<bool> RunAsync(Func<ServerAdmin, Task> action, string doneText)
     {
@@ -616,6 +628,24 @@ public sealed partial class CompanyViewModel : ObservableObject
         if (await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved, unseal)), reserved ? "Company_Reserved" : "Company_Unreserved"))
             row.Reset(reserved);
     }
+
+    /// <summary>
+    /// Collections waiting for a confirmation made normal: asked first with every name, and the items added meanwhile with
+    /// the reserved key that leave it (told by the server alone, so the person checks the list; only those are sealed again).
+    /// </summary>
+    internal async Task ConfirmOrdinaryAsync(IReadOnlyList<CollectionRow> rows)
+    {
+        if (rows.Count == 0 || Org is not { } org) return;
+        var text = Loc.Instance.Format("Company_ConfirmOrdinaryAsk", string.Join("\n", rows.Select(r => "• " + r.Name)));
+        var leaving = rows.SelectMany(r => _server.ItemsLeavingReserved(org.Id, r.Collection.Id)).DistinctBy(i => i.Id).ToList();
+        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
+        if (!await Main.AskAsync(text, Loc.Instance[rows.Count == 1 ? "Company_ConfirmOrdinary" : "Company_ConfirmAllOrdinary"])) return;
+        var ids = rows.Select(r => r.Collection.Id).ToList();
+        var unseal = leaving.Select(i => i.Id).ToList();
+        await RunAsync(_ => Main.RunOnServerAsync(s => s.ConfirmOrdinaryAsync(org.Id, ids, unseal)), "Company_ConfirmedOrdinary");
+    }
+
+    [RelayCommand] private Task ConfirmAllOrdinaryAsync() => ConfirmOrdinaryAsync(ToConfirm.ToList());
 
     /// <summary>"Cosa cambia?": the comparison of the two kinds of collection, opened on request.</summary>
     [ObservableProperty] public partial bool ShowTypesHelp { get; set; }

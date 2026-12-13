@@ -422,7 +422,7 @@ public sealed class Round6TrustTests : IDisposable
         Assert.False(annaPins.ConfirmRecoveryCompared(Url, "anna@esempio.it", org.Id, ownerOrg.RecoveryPublicKey!));
         Assert.True(annaPins.ConfirmRecoveryCompared(Url, "anna@esempio.it", org.Id, pub2));
         await new ServerVault(await Account("anna@esempio.it", register: false, lie: swap)) { KeyCheck = Check(annaPins) }.LoadAsync();
-        Assert.EndsWith("|1", annaStore.Values.Single());
+        Assert.Equal("1", annaStore.Values.Single().Split('|')[4]);
     }
 
     // ================================================================== NEW-3: a reserved collection first seen as ordinary

@@ -122,7 +122,7 @@ public sealed class Round7TrustTests : IDisposable
         v.Database.Groups().Single(g => g.Name == "Banche").AddEntry("Banca esistente", "tt", "pw-old", "https://b.example.com", "");
         v.Database.Save();
         Assert.NotNull(_server.Db(db => db.Collections.Single(c => c.Id == r).KindTag));
-        var forged = CollectionKind.Make(org.Key!, org.Id, r, reserved: false);
+        var forged = CollectionKind.Make(org.Key!, org.Id, r, "Banche", reserved: false, seq: 99);
         var marco = await Account("marco@esempio.it", register: false, lie: OnSync(json =>
         {
             foreach (var c in Collections(json))
@@ -266,15 +266,18 @@ public sealed class Round7TrustTests : IDisposable
         }
     }
 
-    // ================================================================== migration
+    // ================================================================== migration (round 8 rules)
 
     /// <summary>
-    /// An organization from before the tags: its collections keep their kinds for a member (the rules of before), an
-    /// administrator's Passwordkept tags them as it sees them, and from then on a tag taken away, or a new collection
-    /// without one, is reserved.
+    /// An organization from before the tags (or with tags of version 1): for whoever holds the reserved key, a collection
+    /// without a valid tag is reserved, on every computer alike. What it holds keeps its key (the members without the reserved
+    /// key keep reading it); only new items get the reserved key. An administrator's Passwordkept tags by itself only the
+    /// reserved ones; the others are listed on the Company page and become ordinary only when an administrator confirms them.
     /// </summary>
-    [Fact]
-    public async Task Collections_from_before_the_tags_keep_working_get_tagged_by_an_administrator_and_lose_the_old_rules_once_tagged()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Collections_from_before_the_tags_wait_for_an_administrator_and_keep_their_items_readable(bool v1Tags)
     {
         var owner = await Account("titolare@esempio.it");
         var a = new ServerAdmin(owner, new MemberKeyPins(new Dictionary<string, string>()));
@@ -282,8 +285,16 @@ public sealed class Round7TrustTests : IDisposable
         var org = await Reload(owner);
         var banche = await a.CreateCollectionAsync(org, "Banche", reserved: true);
         var varie = await a.CreateCollectionAsync(org, "Varie", reserved: false);
-        // As made by an earlier version: no tags.
-        _server.Db(db => { foreach (var c in db.Collections) c.KindTag = null; return db.SaveChanges(); });
+        var ov = new ServerVault(owner); await ov.LoadAsync();
+        ov.Database.Groups().Single(g => g.Name == "Varie").AddEntry("Vecchio", "tt", "pw-vecchia", "https://v.example.com", "");
+        ov.Database.Save();
+        var old = _server.Db(db => db.Ciphers.Single(c => c.OrganizationId == org.Id).Id);
+        // As made by an earlier version: no tags, or tags of version 1 (well-shaped, without the name).
+        _server.Db(db =>
+        {
+            foreach (var c in db.Collections) c.KindTag = v1Tags ? "v1.1765000000000." + Convert.ToBase64String(new byte[32]) : null;
+            return db.SaveChanges();
+        });
         var cols = await a.CollectionsAsync(org);
         await a.InviteAsync(org, ["marco@esempio.it"], 2, cols.Select(c => new CollectionAccess(c.Id, false, false)));
         await Account("marco@esempio.it");
@@ -293,38 +304,58 @@ public sealed class Round7TrustTests : IDisposable
         var mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) };
         await mv.LoadAsync();
         Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Banche")));
-        Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Varie")));
-        Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
-        Assert.All(_server.Db(db => db.Collections.ToList()), c => Assert.Null(c.KindTag));
+        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Varie")));
+        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
+        // The item already there stays readable with the organization key, also after a save of Marco's.
+        mv.Database.Save();
+        Assert.Equal("pw-vecchia", Try(JsonNode.Parse(_server.Db(db => db.Ciphers.Single(c => c.Id == old).Data))!["login"]!["password"]!.ToString(), org.Key!));
+        // A new one in Varie gets the reserved key.
+        Assert.Null(AddAndReadWithOrgKey(mv, "Varie", "Nuovo di Marco", org));
+        // Never remembered as reserved for that: only for lack of a tag.
+        Assert.DoesNotContain(varie.ToString(), store.Values.Single().Split('|')[2]);
 
-        // The owner signs in with this version: it tags them as its computer sees them.
+        // The owner, on a computer without pins: Banche (the server says reserved) is tagged reserved by itself, nothing
+        // is ever tagged ordinary by itself.
         var ownerPins = new OrgKeyPins(new Dictionary<string, string>());
-        await new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(ownerPins) }.LoadAsync();
+        var ownerVault = new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(ownerPins) };
+        await ownerVault.LoadAsync();
+        await ownerVault.Retagging;
         var tags = _server.Db(db => db.Collections.ToDictionary(c => c.Id, c => c.KindTag));
-        Assert.All(tags.Values, Assert.NotNull);
-        Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, banche, tags[banche]!)!.Value.Reserved);
-        Assert.False(CollectionKind.Read(org.ReservedKey!, org.Id, varie, tags[varie]!)!.Value.Reserved);
-        // A second time: the tags stay as they are.
-        await new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(ownerPins) }.LoadAsync();
-        Assert.Equal(tags, _server.Db(db => db.Collections.ToDictionary(c => c.Id, c => c.KindTag)));
+        Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, banche, "Banche", tags[banche])!.Value.Reserved);
+        Assert.All(tags.Where(t => t.Key != banche), t => Assert.Null(CollectionKind.Read(org.ReservedKey!, org.Id, t.Key, "Varie", t.Value)));
+        Assert.All(tags.Where(t => t.Key != banche), t => Assert.Null(CollectionKind.Read(org.ReservedKey!, org.Id, t.Key, "Clienti", t.Value)));
+        // The Company page lists Varie and Clienti to confirm, by name.
+        var ownerOrg = ownerVault.Account.Orgs[org.Id];
+        var shown = await new ServerAdmin(ownerVault.Account).CollectionsAsync(ownerOrg);
+        Assert.Equal(["Clienti", "Varie"], shown.Where(c => c.ToConfirm).Select(c => c.Name).Order().ToArray());
+        Assert.False(shown.Single(c => c.Id == banche).ToConfirm);
 
-        // Marco reads the tags: the same kinds, and no collection follows the rules of before any more.
+        // The owner confirms Varie: tagged ordinary, and Marco's new item there leaves the reserved key.
+        Assert.Equal(1, await ownerVault.ConfirmOrdinaryAsync(org.Id, [varie]));
+        Assert.False(CollectionKind.Read(org.ReservedKey!, org.Id, varie, "Varie", _server.Db(db => db.Collections.Single(c => c.Id == varie).KindTag))!.Value.Reserved);
+        var marcoItem = _server.Db(db => db.Ciphers.ToList()).Single(c => c.Id != old && c.OrganizationId == org.Id);
+        Assert.Equal("pw-NUOVA-SEGRETA", Try(JsonNode.Parse(marcoItem.Data)!["login"]!["password"]!.ToString(), org.Key!));
         mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) };
         await mv.LoadAsync();
-        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Banche")));
         Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Varie")));
-        var parts = store.Values.Single().Split('|');
-        Assert.Equal("1", parts[6]);
-        Assert.True(parts.Length < 8 || parts[7].Length == 0);
+        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
+        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Banche")));
+        // A collection confirmed or reserved is not asked again; ConfirmOrdinaryAsync leaves any other one as it is.
+        Assert.Equal(0, await ownerVault.ConfirmOrdinaryAsync(org.Id, [banche]));
+        Assert.True(CollectionKind.Read(org.ReservedKey!, org.Id, banche, "Banche", _server.Db(db => db.Collections.Single(c => c.Id == banche).KindTag))!.Value.Reserved);
 
-        // The server takes the tag of Varie away: reserved for Marco now.
+        // The server takes the tag of Varie away: reserved for Marco again (no tag), never ordinary.
         var stripper = await Account("marco@esempio.it", register: false, lie: OnSync(json => { foreach (var c in Collections(json, varie)) c.Remove("kindTag"); }));
         mv = new ServerVault(stripper) { KeyCheck = Check(marcoPins) };
         await mv.LoadAsync();
         Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Varie")));
-        Assert.Null(AddAndReadWithOrgKey(mv, "Varie", "Nuovo", org));
+    }
 
-        // A collection made without a tag (an older Passwordkept, a Bitwarden app) after the tags: reserved for Marco.
+    /// <summary>A collection made by someone without the reserved key (a Bitwarden app) is reserved for every member holding it, the same on every computer.</summary>
+    [Fact]
+    public async Task An_untagged_collection_made_after_the_upgrade_is_reserved_alike_for_every_holder_of_the_reserved_key()
+    {
+        var (owner, a, org, marcoPins, _) = await OrgWithMarco();
         var marcoMember = _server.Db(db => db.OrgUsers.Single(o => o.Email == "marco@esempio.it").Id);
         var nuova = _server.Db(db =>
         {
@@ -334,31 +365,34 @@ public sealed class Round7TrustTests : IDisposable
             db.SaveChanges();
             return c.Id;
         });
-        mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) };
-        await mv.LoadAsync();
-        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Nuova")));
-        Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Varie")));
+        // Marco's computer (pinned before) and a fresh one: the same answer.
+        foreach (var pins in new[] { marcoPins, new OrgKeyPins(new Dictionary<string, string>()) })
+        {
+            var mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(pins) };
+            await mv.LoadAsync();
+            Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Nuova")));
+            Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Clienti")));
+        }
         // Made ordinary by an administrator from Passwordkept (a tag): ordinary for Marco.
         var ov = new ServerVault(owner); await ov.LoadAsync();
-        await ov.SetCollectionReservedAsync(org.Id, nuova, false, []);
-        mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) };
-        await mv.LoadAsync();
-        Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Nuova")));
+        await ov.ConfirmOrdinaryAsync(org.Id, [nuova]);
+        var again = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) };
+        await again.LoadAsync();
+        Assert.False(again.IsReservedGroup(again.Database.Groups().Single(g => g.Name == "Nuova")));
     }
 
     [Fact]
-    public async Task Only_administrators_tag_collections_made_before_and_a_tag_given_is_never_replaced_that_way()
+    public async Task Only_administrators_tag_collections_through_the_bulk_endpoint()
     {
         var (owner, a, org, _, _) = await OrgWithMarco();
         var varie = await a.CreateCollectionAsync(org, "Varie", reserved: false);
-        var tag = _server.Db(db => db.Collections.Single(c => c.Id == varie).KindTag);
         var marco = await Account("marco@esempio.it", register: false);
-        var forged = CollectionKind.Make(SymmetricKey.New(), org.Id, varie, true);
+        var forged = CollectionKind.Make(SymmetricKey.New(), org.Id, varie, "Varie", true, 5);
         var e = await Assert.ThrowsAsync<ServerRefusedException>(() =>
             marco.Api.PostAsync($"api/pk/organizations/{org.Id}/collection-kinds", new { tags = new[] { new { id = varie, kindTag = forged } } }));
         Assert.Equal(HttpStatusCode.Forbidden, e.Status);
         await owner.Api.PostAsync($"api/pk/organizations/{org.Id}/collection-kinds", new { tags = new[] { new { id = varie, kindTag = forged } } });
-        Assert.Equal(tag, _server.Db(db => db.Collections.Single(c => c.Id == varie).KindTag));
+        Assert.Equal(forged, _server.Db(db => db.Collections.Single(c => c.Id == varie).KindTag));
         await Assert.ThrowsAsync<ServerRefusedException>(() =>
             owner.Api.PostAsync($"api/pk/organizations/{org.Id}/collection-kinds", new { tags = new[] { new { id = varie, kindTag = "not a tag" } } }));
     }
