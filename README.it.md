@@ -34,8 +34,12 @@ copie, ripristino).
 Un solo server per ogni database: alcuni limiti (tentativi di accesso, codici di invito, l'unica organizzazione) li
 tiene il server in funzione, quindi non avviarne due copie sugli stessi dati.
 
+## Assistenza
+
+Passwordkept è realizzato da Thomas Stocco. L'assistenza ufficiale in Italia, a pagamento, è di TECH.TEAM Informatica.
+
 ## Licenza
 
-GNU GPL v3 o successiva, con un termine aggiuntivo di attribuzione (sezione 7b): vedi `LICENSE` e `LICENSE-ADDITIONAL-TERMS.md`. In breve: usalo, studialo, modificalo, condividilo, purché il codice resti aperto e la dicitura *"Original project by Stocco Thomas, TECH.TEAM Informatica"* resti visibile.
+GNU GPL v3 o successiva, con un termine aggiuntivo di attribuzione (sezione 7b): vedi `LICENSE` e `LICENSE-ADDITIONAL-TERMS.md`. In breve: usalo, studialo, modificalo, condividilo, purché il codice resti aperto e la dicitura *"Original project by Thomas Stocco"* resti visibile.
 
 Documentazione completa in inglese: [README.md](README.md).

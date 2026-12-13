@@ -1,5 +1,5 @@
 // Passwordkept - password manager
-// Original project by Stocco Thomas, TECH.TEAM Informatica
+// Original project by Thomas Stocco
 // SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
 //
 // Signs SHA256SUMS.txt of a release with the Ed25519 key of the maintainer, so that the program accepts the update
