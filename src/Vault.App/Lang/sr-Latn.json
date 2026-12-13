@@ -647,6 +647,8 @@
   "Offline_RetryNow": "Pokušaj ponovo",
   "Recovery_CheckFingerprintFirst": "Pre upisa pročitajte otisak ispod sa osobom koja je uključila oporavak: mora biti isti.",
   "Company_CompletedNewLater": "Neke stavke su se pojavile u {0} posle pitanja: nisu dirane, a zbirka čeka novu potvrdu.",
+  "Company_CompletedOwnConfirmation": "U {0} ostaju rezervisane stavke koje su već bile tu i koje nijedna odluka doneta na ovom računaru ne obuhvata: da biste odlučili o njima, potvrdite tu zbirku posebno.",
+  "Company_NotUnsealedChanged": "Ostale su rezervisane, jer je server dao nešto drugo od onoga što je bilo prikazano: {0}. Čekaju posebnu potvrdu.",
   "Company_ManifestChainUnavailable": "Spisak zbirki nije mogao da se pročita sa servera: ovde ništa nije promenjeno. Pokušajte ponovo za trenutak.",
   "Company_ReadAgain": "Organizacija se u međuvremenu promenila: ovde ništa nije promenjeno. Ponovo učitajte stranicu i pokušajte ponovo.",
   "Company_UnexpectedTitle": "Rezervisane stavke u običnim zbirkama",

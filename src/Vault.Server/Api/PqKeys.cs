@@ -46,6 +46,7 @@ public static class PqKeys
         {
             // One hand-over at a time: the check that nobody holds the keys yet and the writing of the first ones are one
             // step, so that two owners (or two computers of one) making the first reserved key together never both succeed.
+            // Here within this process; across processes, by the lock of the organization's row (see HandOverAsync).
             await HandOverGate.WaitAsync();
             try { return await HandOverAsync(orgId, id, ctx, db, c); }
             finally { HandOverGate.Release(); }
@@ -56,6 +57,13 @@ public static class PqKeys
 
     private static async Task<IResult> HandOverAsync(Guid orgId, Guid id, HttpContext ctx, VaultDb db, Caller c)
     {
+        // Across server processes too (the gate above is one process only): the hand-overs of one organization go one after
+        // the other, the row of the organization locked for the whole transaction (an update of it, on PostgreSQL a row lock
+        // that a second transaction waits on, on SQLite the write lock of the database). Each check below is a new statement
+        // after the lock: under PostgreSQL's READ COMMITTED it sees the keys written by a hand-over committed meanwhile.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        if (await db.Organizations.Where(o => o.Id == orgId).ExecuteUpdateAsync(u => u.SetProperty(o => o.RevisionDate, o => o.RevisionDate)) == 0)
+            return Json.Error("Not allowed.", 403);
         var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == orgId);
         if (m is null || !Access.IsAdmin(m)) return Json.Error("Not allowed.", 403);
         var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
@@ -94,6 +102,7 @@ public static class PqKeys
         if (await db.Users.FindAsync(ou.UserId) is { } u) u.AccountRevisionDate = DateTime.UtcNow;
         Audit.Log(db, EventTypes.OrgUserConfirmed, c, orgId, userId: ou.UserId, detail: ou.Email + " (post-quantum)");
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return Results.Ok();
     }
 }

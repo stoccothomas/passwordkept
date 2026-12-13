@@ -260,6 +260,39 @@ public sealed class OrgManifest
         return held ? new OrgManifest(next.Org, next.Version, entries, next.Prev) : next;
     }
 
+    /// <summary>
+    /// The list to go by, in memory only, when the server gives a newer list <paramref name="next"/> (it opened with the
+    /// reserved key: written by an administrator holding it) but the lists in between could not be read (see
+    /// OrgInfo.ManifestChainUnknown): <paramref name="kept"/> with what <paramref name="next"/> names reserved taken as
+    /// reserved (reserved always wins, with or without a chain), and a collection <paramref name="kept"/> does not name and
+    /// this computer never knew reserved (<paramref name="everReserved"/>) taken as <paramref name="next"/> names it ordinary
+    /// when decided after the list kept (its <see cref="Entry.Since"/> above the number kept): the very rule of
+    /// <see cref="Advance"/> for such a collection, which needs no chain. Nothing else changes (a collection kept reserved
+    /// never turns ordinary, nothing is held): it is never pinned nor written, and the number and links stay the kept ones.
+    /// </summary>
+    public static OrgManifest TightenedBy(OrgManifest kept, OrgManifest next, IReadOnlySet<Guid>? everReserved = null)
+    {
+        if (next.Version <= kept.Version) return kept;
+        var entries = kept.Collections.ToDictionary();
+        var changed = false;
+        foreach (var (c, o) in next.Collections)
+        {
+            var listed = kept.Collections.TryGetValue(c, out var k);
+            if (o.Reserved)
+            {
+                if (listed && k.Reserved) continue;
+                entries[c] = o with { Held = false };
+                changed = true;
+            }
+            else if (!listed && everReserved?.Contains(c) != true && o.Since > kept.Version)
+            {
+                entries[c] = o with { Held = false };
+                changed = true;
+            }
+        }
+        return changed ? new OrgManifest(kept.Org, kept.Version, entries, kept.Prev) : kept;
+    }
+
     /// <summary>The same decisions, one by one: kind, name, number and whether held.</summary>
     private static bool SameEntries(IReadOnlyDictionary<Guid, Entry> a, IReadOnlyDictionary<Guid, Entry> b) =>
         a.Count == b.Count && a.All(e => b.TryGetValue(e.Key, out var o) && o == e.Value);

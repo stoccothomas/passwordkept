@@ -647,6 +647,8 @@
   "Offline_RetryNow": "Riprova ora",
   "Recovery_CheckFingerprintFirst": "Prima di iscriverti, leggi con chi ha attivato il recupero l'impronta qui sotto: deve essere uguale.",
   "Company_CompletedNewLater": "Alcuni elementi sono comparsi in {0} dopo la domanda: non sono stati toccati e la raccolta aspetta una nuova conferma.",
+  "Company_CompletedOwnConfirmation": "In {0} restano elementi riservati che c'erano già e che nessuna decisione presa su questo computer comprende: per decidere su di essi conferma quella raccolta a parte.",
+  "Company_NotUnsealedChanged": "Restano riservati, perché il server ha dato qualcosa di diverso da quanto mostrato: {0}. Aspettano una conferma a parte.",
   "Company_ManifestChainUnavailable": "Non è stato possibile leggere dal server l'elenco delle raccolte: qui non è cambiato nulla. Riprova tra poco.",
   "Company_ReadAgain": "L'organizzazione è cambiata nel frattempo: qui non è cambiato nulla. Ricarica la pagina e riprova.",
   "Company_UnexpectedTitle": "Elementi riservati in raccolte normali",

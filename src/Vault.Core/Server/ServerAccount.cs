@@ -13,16 +13,26 @@ namespace Vault.Core.Server;
 /// page): the collection, the number of the list it was written in (the <see cref="OrgManifest.Entry.Since"/> it carries
 /// there), the kind (true: reserved), and, made ordinary, the items the person saw listed to leave the reserved key. Only
 /// such a decision is ever completed from here ("Completa", see ServerVault.KindsToComplete), and only on those items: a
-/// collection the server lists ordinary is never a reason to unseal anything by itself.
+/// collection the server lists ordinary is never a reason to unseal anything by itself. <paramref name="Prints"/>: for those
+/// items, what each was when shown (a fingerprint under a key derived from the reserved key, see ServerVault.PrintOf): one
+/// given later under its id as something else (the content of another reserved item) is never unsealed.
 /// </summary>
-public sealed record KindDecision(Guid Collection, long Version, bool Reserved, IReadOnlyList<Guid> Items);
+/// <paramref name="Contents"/>: what each held whole when the decision was taken (ServerVault.ContentPrintOf): sealed again
+/// only while it still holds that.
+public sealed record KindDecision(Guid Collection, long Version, bool Reserved, IReadOnlyList<Guid> Items,
+    IReadOnlyDictionary<Guid, string>? Prints = null, IReadOnlyDictionary<Guid, string>? Contents = null);
 
 /// <summary>
 /// The lists of collections between the one kept on this computer and the one the server gives could not be read now
 /// (the connection failed, or the server did): nothing is written to the list until they are. Try again.
 /// </summary>
+/// <remarks>
+/// A refusal like the others (<see cref="ServerRefusedException"/>, "service unavailable"): every caller that handles one handles
+/// this too (a save goes on with the rest, a collection deleted stays queued to leave the list, see ServerVault).
+/// </remarks>
 public sealed class ManifestChainUnavailableException()
-    : Exception("The list of collections could not be read from the server now: nothing was changed. Try again.");
+    : ServerRefusedException("The list of collections could not be read from the server now: nothing was changed. Try again.",
+        System.Net.HttpStatusCode.ServiceUnavailable);
 
 /// <summary>An organization the user belongs to, with its keys when the user has been confirmed.</summary>
 public sealed class OrgInfo
@@ -111,8 +121,10 @@ public sealed class OrgInfo
 
     /// <summary>
     /// The lists from the one kept here to the one the server gives could not be asked for (the connection failed, the
-    /// server did not answer): the list kept here is gone by unchanged at this reading, nothing held because of it, and no
-    /// change of the list is written from here until they are read (see <see cref="ManifestChainUnavailableException"/>).
+    /// server did not answer, or the copy kept for working without the server is opened): the list kept here is gone by and
+    /// pinned unchanged at this reading, nothing held because of it, and no change of the list is written from here until
+    /// they are read (see <see cref="ManifestChainUnavailableException"/>). What the newer list names reserved is taken all
+    /// the same, in memory only (see OrgManifest.TightenedBy).
     /// </summary>
     public bool ManifestChainUnknown { get; set; }
 
@@ -796,6 +808,13 @@ public sealed class ServerAccount : IDisposable
     {
         var entries = start?.Collections.ToDictionary() ?? [];
         if (!edit(entries)) return start;
+        // Held here for a collection the server no longer has (deleted by another administrator, then held again by a
+        // computer far behind, through a broken chain): never written back for everyone, it cannot be used anyway. Only when
+        // this user reaches every collection (otherwise one not reached is not one that is gone); should it come back, it is
+        // not listed, so reserved, waiting for an administrator.
+        if (org.SeesAll)
+            foreach (var (c, e) in entries.ToList())
+                if (e.Held && !org.CollectionsReserved.ContainsKey(c)) entries.Remove(c);
         var same = entries.Count == (start?.Collections.Count ?? 0) && start is not null
                    && entries.All(e => start.Collections.TryGetValue(e.Key, out var b) && b.SameAs(e.Value) && b.Held == e.Value.Held);
         // Nothing different: nothing written (a list that does not open is replaced all the same).
