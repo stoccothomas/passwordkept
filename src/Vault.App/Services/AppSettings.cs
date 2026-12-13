@@ -49,6 +49,8 @@ public sealed class AppSettings
     /// fingerprint): keys are handed over by themselves only to these, see Vault.Core.Server.MemberKeyPins.
     /// </summary>
     public Dictionary<string, string> MemberKeyPins { get; set; } = [];
+    /// <summary>The item keys seen on this computer for each account ("server|e-mail|" → record): see Vault.Core.Server.ItemKeyRecord.</summary>
+    public Dictionary<string, string> ItemKeyRecords { get; set; } = [];
 
     public string EnsureDeviceId()
     {
@@ -135,7 +137,7 @@ public sealed class AppSettings
     {
         Interlocked.Increment(ref _forgetGeneration);
         var prefixes = Vault.Core.Server.OrgKeyPins.Prefixes(url, email);
-        new Vault.Core.Server.OrgKeyPins(OrgKeyPins).Forget(url, email);
+        new Vault.Core.Server.OrgKeyPins(OrgKeyPins, items: ItemKeyRecords).Forget(url, email);
         lock (OrgKeyPins)
             foreach (var k in MemberKeyPins.Keys.Where(k => prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal))).ToList()) MemberKeyPins.Remove(k);
         RecoveryAsked.RemoveAll(k => prefixes.Any(p => k.StartsWith(p, StringComparison.OrdinalIgnoreCase)));

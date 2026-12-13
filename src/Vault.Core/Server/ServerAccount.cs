@@ -904,6 +904,13 @@ public sealed class ServerAccount : IDisposable
     public Action<ServerAccount>? MadeHere { get; set; }
 
     /// <summary>
+    /// The record of the item keys of this account kept on this computer (see ItemKeyRecord): read and written by the program
+    /// next to the pins (OrgKeyPins.ItemRecord). Without them the record lives in memory only, for this session.
+    /// </summary>
+    public Func<string?>? ReadItemRecord { get; set; }
+    public Action<string>? WriteItemRecord { get; set; }
+
+    /// <summary>
     /// Written to the pins under the lock that <see cref="ReadProfileAsync"/> takes to replace the organizations: never on
     /// organizations half read.
     /// </summary>
@@ -1073,9 +1080,13 @@ public sealed class ServerAccount : IDisposable
     /// <summary>Locked or signed out: nothing more is written for this account (a copy scheduled a moment before, for one).</summary>
     public bool Disposed { get; private set; }
 
+    /// <summary>Called when the account is closed (the archive locked): what was derived from its keys is forgotten.</summary>
+    public event Action? Disposing;
+
     public void Dispose()
     {
         Disposed = true;
-        Api.Dispose();
+        try { Disposing?.Invoke(); }
+        finally { Api.Dispose(); }
     }
 }

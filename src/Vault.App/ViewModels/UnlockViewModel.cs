@@ -232,6 +232,13 @@ public sealed partial class UnlockViewModel : ViewModelBase
         account.PinnedOrganizations = PinnedOrganizations(settings, account.Api.BaseAddress.ToString(), account.Email);
         var url = account.Api.BaseAddress.ToString();
         account.KeptManifestVersion = org => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).KeptManifestVersion(url, account.Email, org);
+        // The item keys seen here (see Vault.Core.Server.ItemKeyRecord), kept with the pins.
+        account.ReadItemRecord = () => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save, settings.ItemKeyRecords).ItemRecord(url, account.Email);
+        account.WriteItemRecord = record =>
+        {
+            if (settings.ForgetGeneration == generation)
+                new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save, settings.ItemKeyRecords).KeepItemRecord(url, account.Email, record);
+        };
     }
 
     private static Func<IReadOnlySet<Guid>> PinnedOrganizations(AppSettings settings, string url, string email) =>

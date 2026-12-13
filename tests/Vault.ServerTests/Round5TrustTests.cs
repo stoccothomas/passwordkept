@@ -94,10 +94,12 @@ public sealed class Round5TrustTests : IDisposable
         var real = (JsonObject)full.DeepClone();
         real["collectionIds"] = new JsonArray(clienti.ToString()); real["reserved"] = false; real["edit"] = true;
         var decoy = (JsonObject)real.DeepClone();
-        decoy["key"] = null;
-        decoy["name"] = BwCrypto.Encrypt("Banca", orgKey);
+        // A key of its own (round 21: a copy without one of an item seen with one is never opened), sealed with the organization key.
+        var decoyKey = SymmetricKey.New();
+        decoy["key"] = BwCrypto.Encrypt(decoyKey.Bytes, orgKey);
+        decoy["name"] = BwCrypto.Encrypt("Banca", decoyKey);
         decoy["notes"] = null;
-        decoy["login"] = new JsonObject { ["username"] = BwCrypto.Encrypt("tt", orgKey), ["password"] = BwCrypto.Encrypt("x", orgKey) };
+        decoy["login"] = new JsonObject { ["username"] = BwCrypto.Encrypt("tt", decoyKey), ["password"] = BwCrypto.Encrypt("x", decoyKey) };
         var pins = new OrgKeyPins(new Dictionary<string, string>());
         await new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(pins) }.LoadAsync();
         var seen = new List<(string, string)>();
@@ -127,10 +129,12 @@ public sealed class Round5TrustTests : IDisposable
         var full = (await owner.Api.GetAsync($"api/pk/ciphers/{bancaId}"))!;
         var decoy = (JsonObject)full.DeepClone();
         decoy["collectionIds"] = new JsonArray(clienti.ToString()); decoy["reserved"] = false; decoy["edit"] = true;
-        decoy["key"] = null;
-        decoy["name"] = BwCrypto.Encrypt("Banca", orgKey);
+        // A key of its own (round 21: a copy without one of an item seen with one is never opened), sealed with the organization key.
+        var decoyKey = SymmetricKey.New();
+        decoy["key"] = BwCrypto.Encrypt(decoyKey.Bytes, orgKey);
+        decoy["name"] = BwCrypto.Encrypt("Banca", decoyKey);
         decoy["notes"] = null;
-        decoy["login"] = new JsonObject { ["username"] = BwCrypto.Encrypt("tt", orgKey), ["password"] = BwCrypto.Encrypt("x", orgKey) };
+        decoy["login"] = new JsonObject { ["username"] = BwCrypto.Encrypt("tt", decoyKey), ["password"] = BwCrypto.Encrypt("x", decoyKey) };
         var swap = false;
         var seen = new List<(string, string)>();
         var liar = await Account("titolare@esempio.it", register: false, seen: seen, lie: (path, json) =>
