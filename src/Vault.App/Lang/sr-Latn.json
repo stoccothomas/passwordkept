@@ -645,5 +645,10 @@
   "Dialog_TitleDeleteFolder": "Obrisati fasciklu?",
   "Dialog_TitleDeleteForever": "Trajno obrisati?",
   "Offline_RetryNow": "Pokušaj ponovo",
-  "Recovery_CheckFingerprintFirst": "Pre upisa pročitajte otisak ispod sa osobom koja je uključila oporavak: mora biti isti."
+  "Recovery_CheckFingerprintFirst": "Pre upisa pročitajte otisak ispod sa osobom koja je uključila oporavak: mora biti isti.",
+  "Company_CompletedNewLater": "Neke stavke su se pojavile u {0} posle pitanja: nisu dirane, a zbirka čeka novu potvrdu.",
+  "Company_ManifestChainUnavailable": "Spisak zbirki nije mogao da se pročita sa servera: ovde ništa nije promenjeno. Pokušajte ponovo za trenutak.",
+  "Company_ReadAgain": "Organizacija se u međuvremenu promenila: ovde ništa nije promenjeno. Ponovo učitajte stranicu i pokušajte ponovo.",
+  "Company_UnexpectedTitle": "Rezervisane stavke u običnim zbirkama",
+  "Company_UnexpectedWarning": "Server u jednoj ili više običnih zbirki navodi rezervisane stavke za koje sa ovog računara niko nije odlučio da postanu obične. Radi bezbednosti te zbirke ostaju rezervisane i nalaze se među onima koje treba potvrditi: proverite navedene stavke pre nego što ih potvrdite."
 }

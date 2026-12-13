@@ -273,8 +273,54 @@ public sealed class ServerVault : IVaultStore
     private void NoteHolding(JsonObject sync)
     {
         foreach (var org in Account.Orgs.Values)
+        {
+            // Made again from what the list says ordinary (never from what an earlier pass held).
+            if (org.HoldsUnexpectedReserved.Count > 0)
+            {
+                org.HoldsUnexpectedReserved = new HashSet<Guid>();
+                org.Classify();
+            }
+            org.HoldsUnexpectedReserved = UnexpectedReserved(sync, org);
+            if (org.HoldsUnexpectedReserved.Count > 0) org.Classify();
             org.CollectionsHoldingReserved = HoldReservedItems(sync, org, org.KindUnconfirmed.ToHashSet());
+        }
     }
+
+    /// <summary>
+    /// For an administrator holding the reserved key: the collections the list names ordinary that list an item sealed with
+    /// the reserved key (one this user may change, not in the recycle bin, in no reserved collection) that no decision made
+    /// on this computer is unsealing there (see KindDecision). The server alone says what a collection holds, and this
+    /// computer may not have seen the list that made the collection reserved: such a collection is reserved here, waiting
+    /// for an administrator, never unsealed by "Completa" (see OrgInfo.HoldsUnexpectedReserved).
+    /// </summary>
+    private HashSet<Guid> UnexpectedReserved(JsonObject sync, OrgInfo org)
+    {
+        HashSet<Guid> found = [];
+        if (!org.CanDecideKinds || org.ReservedKey is not { } rk || org.KindOrdinary.Count == 0) return found;
+        var decided = (Account.KindDecisions(org.Id) ?? []).Where(d => !d.Reserved && org.Manifest?.Collections.TryGetValue(d.Collection, out var e) == true
+                                                                         && !e.Reserved && e.Since == d.Version && !e.Held)
+            .ToDictionary(d => d.Collection, d => d.Items.ToHashSet());
+        var keyPin = ServerAccount.KeyFingerprint(rk.Bytes);
+        var before = _opensUnexpected;
+        var now = new Dictionary<string, bool>();
+        foreach (var c in (sync["ciphers"]?.AsArray() ?? []).OfType<JsonObject>())
+        {
+            if (IdOf(c["organizationId"]) != org.Id || c["deletedDate"] is JsonValue || (bool?)c["edit"] == false || IdOf(c["id"]) is not { } id
+                || !Known((int?)c["type"] ?? 1)) continue;
+            var cols = (c["collectionIds"] as JsonArray ?? []).Select(x => IdOf(x)).OfType<Guid>().ToList();
+            var ordinary = cols.Where(org.KindOrdinary.Contains).Where(x => !found.Contains(x) && !(decided.TryGetValue(x, out var items) && items.Contains(id))).ToList();
+            if (ordinary.Count == 0 || cols.Any(org.KindReserved.Contains)) continue;
+            var tried = $"{keyPin}|{c["key"]}|{c["name"]}";
+            if (!before.TryGetValue(tried, out var opens) && !now.TryGetValue(tried, out opens)) opens = OpensWith(c, rk);
+            now[tried] = opens;
+            if (opens) found.UnionWith(ordinary);
+        }
+        _opensUnexpected = now;
+        return found;
+    }
+
+    /// <summary>What the items tried at the last reading opened to with the reserved key (see UnexpectedReserved).</summary>
+    private Dictionary<string, bool> _opensUnexpected = [];
 
     /// <summary>
     /// Ids that the synchronization gives to more than one kind of group (a folder, an organization, a collection): such a
@@ -343,8 +389,24 @@ public sealed class ServerVault : IVaultStore
                                                            && o.Type == 0 && Account.PqPublicKey is not null && !reservedOrgs.Contains(o.Id)))
         {
             org.ReservedKey = SymmetricKey.New();
-            await Account.Api.PutAsync($"api/pk/organizations/{org.Id}/users/{org.MemberId}/pq-key",
-                new { pqKey = ServerAccount.SealOrgKeys(org, Account.PqPublicKey!) });
+            try
+            {
+                await Account.Api.PutAsync($"api/pk/organizations/{org.Id}/users/{org.MemberId}/pq-key",
+                    new { pqKey = ServerAccount.SealOrgKeys(org, Account.PqPublicKey!) });
+            }
+            // Another owner (or another computer of this one) made the first reserved key meanwhile: only one is kept by the
+            // server. This one is dropped; the key made there is handed over to this user as to any member.
+            catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Conflict)
+            {
+                org.ReservedKey = null;
+                continue;
+            }
+            // Not kept by the server: never gone by here as if it were.
+            catch
+            {
+                org.ReservedKey = null;
+                throw;
+            }
             org.HasPqKeys = true;
             // Made here: remembered on this computer at once (a reserved key first seen later would be asked about).
             Account.ReservedMadeHere[org.Id] = ServerAccount.KeyFingerprint(org.ReservedKey.Bytes);
@@ -1824,7 +1886,7 @@ public sealed class ServerVault : IVaultStore
 
     private async Task SetCollectionReservedCoreAsync(Guid orgId, Guid collectionId, bool reserved, IReadOnlyCollection<Guid>? unseal)
     {
-        var org = Account.Orgs[orgId];
+        var org = OrgToDecide(orgId);
         if (!org.CanDecideKinds)
             throw new ServerRefusedException("Only an administrator holding the reserved key decides what the collections are.", System.Net.HttpStatusCode.Forbidden);
         // Made ordinary, the list holds the name, known only for a collection this user is in; made reserved, the name does
@@ -1849,7 +1911,7 @@ public sealed class ServerVault : IVaultStore
         var orgId = org.Id;
         var (itemsBefore, reservedBefore) = BeforeOrdinary(orgId, kinds, unseal);
         var seen = org.Manifest;
-        await Account.EditManifestAsync(org, entries =>
+        var written = await Account.EditManifestAsync(org, entries =>
         {
             var changed = false;
             foreach (var (c, reserved) in kinds)
@@ -1870,8 +1932,43 @@ public sealed class ServerVault : IVaultStore
             }
             return changed;
         });
+        // Remembered on this computer before anything is sealed again (pinned at once): only such a decision is ever
+        // completed from here, and made ordinary only on the items the person saw listed (see KindsToComplete).
+        if (written is not null)
+            Account.AddKindDecisions(orgId, kinds.Where(k => written.Collections.TryGetValue(k.Key, out var e) && e.Reserved == k.Value && !e.Held)
+                .Select(k => new KindDecision(k.Key, written.Collections[k.Key].Since, k.Value,
+                    k.Value ? [] : [.. itemsBefore.GetValueOrDefault(k.Key) ?? []])));
         await ApplyKindsAsync(orgId, kinds, itemsBefore, reservedBefore);
+        SettleDecisions(orgId);
         return kinds.Count;
+    }
+
+    /// <summary>The organization whose kinds are decided or completed from here; refused when this user is not (or no longer) in it.</summary>
+    private OrgInfo OrgToDecide(Guid orgId) => Account.Orgs.TryGetValue(orgId, out var org) ? org
+        : throw new ServerRefusedException("This organization is not among the ones of this account (any more): read again and try again.",
+            System.Net.HttpStatusCode.NotFound);
+
+    /// <summary>
+    /// The decisions made here (see KindDecision) after their work, as read now: made ordinary, the items that left the
+    /// reserved key (or are no longer listed there) are taken away, and a decision with none left and the server's flag
+    /// right is finished (forgotten); made reserved, it stays, watching the server's flag, until the list decides otherwise.
+    /// Decisions the list no longer carries are forgotten. Pinned at once when something changed.
+    /// </summary>
+    private void SettleDecisions(Guid orgId)
+    {
+        if (Account.KindDecisions(orgId) is not { } decisions || !Account.Orgs.TryGetValue(orgId, out var org)) return;
+        var now = new List<KindDecision>();
+        foreach (var d in decisions)
+        {
+            if (org.Manifest?.Collections.TryGetValue(d.Collection, out var e) != true || e.Reserved != d.Reserved || e.Since != d.Version || e.Held) continue;
+            if (d.Reserved) { now.Add(d); continue; }
+            var leaving = ItemsLeavingReserved(orgId, d.Collection).Select(i => i.Id).ToHashSet();
+            var items = d.Items.Where(leaving.Contains).ToList();
+            if (items.Count == 0 && !(org.CollectionsReserved.TryGetValue(d.Collection, out var flag) && flag)) continue;
+            now.Add(d with { Items = items });
+        }
+        if (now.Count != decisions.Count || now.Zip(decisions).Any(x => x.First.Items.Count != x.Second.Items.Count))
+            Account.SetKindDecisions(orgId, now, pin: true);
     }
 
     /// <summary>
@@ -1925,8 +2022,10 @@ public sealed class ServerVault : IVaultStore
                 }
             if (sealedAgain > 0) await LoadCoreAsync();
         }
-        // Made ordinary: only while the list kept here says so (never by what the server says alone).
-        var ordinary = kinds.Where(k => !k.Value && Account.Orgs[orgId].KindOrdinary.Contains(k.Key)).Select(k => k.Key).ToList();
+        // Made ordinary: only while the list kept here says so (never by what the server says alone), also when other
+        // reserved items listed there meanwhile keep it waiting here (those are not among the items of the decision).
+        var ordinary = kinds.Where(k => !k.Value && (Account.Orgs[orgId].KindOrdinary.Contains(k.Key) || Account.Orgs[orgId].HoldsUnexpectedReserved.Contains(k.Key)))
+            .Select(k => k.Key).ToList();
         if (ordinary.Count > 0)
         {
             foreach (var c in ordinary) await RekeyCoreAsync(new Unreserved(c, itemsBefore.GetValueOrDefault(c) ?? [], reservedBefore));
@@ -1943,23 +2042,52 @@ public sealed class ServerVault : IVaultStore
     public IReadOnlyDictionary<Guid, bool> KindsToComplete(Guid orgId)
     {
         var result = new Dictionary<Guid, bool>();
+        foreach (var (d, items) in DecisionsToComplete(orgId)) result[d.Collection] = d.Reserved;
+        return result;
+    }
+
+    /// <summary>
+    /// The decisions made on this computer (see KindDecision) whose work is not done, as read now, each with the items it
+    /// would unseal: made ordinary, only the items it recorded that are still sealed with the reserved key there (as
+    /// <see cref="ItemsLeavingReserved"/> says), never anything else the server lists there; made reserved, none (what is
+    /// sealed with the reserved key is never a leak). Only while the list kept here still carries the decision, and the
+    /// collection is of that kind here (one made ordinary that holds reserved items nobody decided here to unseal is
+    /// reserved, waiting, see OrgInfo.HoldsUnexpectedReserved).
+    /// </summary>
+    private List<(KindDecision Decision, List<(Guid Id, string Title)> Items)> DecisionsToComplete(Guid orgId)
+    {
+        var result = new List<(KindDecision, List<(Guid, string)>)>();
         if (!Account.Orgs.TryGetValue(orgId, out var org) || !org.CanDecideKinds || org.Manifest is null || org.ReservedKey is not { } rk) return result;
-        foreach (var (c, flag) in org.CollectionsReserved)
+        foreach (var d in Account.KindDecisions(orgId) ?? [])
         {
-            if (org.KindUnconfirmed.Contains(c)) continue;
-            var reserved = org.KindReserved.Contains(c);
-            if (!reserved && !org.KindOrdinary.Contains(c)) continue;
-            // Made ordinary by a decision no newer than a list that named it reserved here: never completed (carried over
-            // from another branch, see OrgManifest.Advance), whatever it holds.
-            if (!reserved && org.Manifest.Collections.TryGetValue(c, out var entry) && org.ReservedSeenAt.TryGetValue(c, out var seenAt)
-                && entry.Since <= seenAt) continue;
-            var wrong = flag != reserved
-                || (reserved && ToSealReserved(orgId, c, rk).Any())
-                || (!reserved && ItemsLeavingReserved(orgId, c).Count > 0);
-            if (wrong) result[c] = reserved;
+            var c = d.Collection;
+            // Waiting only because other reserved items are listed there (see OrgInfo.HoldsUnexpectedReserved): the items of
+            // the decision are still completed, the others wait for a decision of their own.
+            var unexpected = !d.Reserved && org.HoldsUnexpectedReserved.Contains(c);
+            if (!org.CollectionsReserved.TryGetValue(c, out var flag) || (org.KindUnconfirmed.Contains(c) && !unexpected)) continue;
+            if (!org.Manifest.Collections.TryGetValue(c, out var entry) || entry.Reserved != d.Reserved || entry.Since != d.Version || entry.Held) continue;
+            if (!(d.Reserved ? org.KindReserved.Contains(c) : org.KindOrdinary.Contains(c) || unexpected)) continue;
+            var recorded = d.Items.ToHashSet();
+            var items = d.Reserved ? [] : ItemsLeavingReserved(orgId, c).Where(i => recorded.Contains(i.Id)).ToList();
+            var wrong = flag != d.Reserved || (d.Reserved && ToSealReserved(orgId, c, rk).Any()) || items.Count > 0;
+            if (wrong) result.Add((d, items));
         }
         return result;
     }
+
+    /// <summary>
+    /// The items "Completa" would take out of the reserved key now (shown to the person by title first): only the ones the
+    /// decisions made here recorded (see <see cref="DecisionsToComplete"/>).
+    /// </summary>
+    public IReadOnlyList<(Guid Id, string Title)> ItemsToComplete(Guid orgId) =>
+        DecisionsToComplete(orgId).SelectMany(x => x.Items).DistinctBy(i => i.Id)
+            .OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    /// <summary>
+    /// Collections whose items "Completa" left for a later decision at its last run: items listed there after the question
+    /// (sealed with the reserved key, not among the ones shown), never unsealed by it. Said with a neutral note.
+    /// </summary>
+    public IReadOnlyList<string> CompleteLeftForLater { get; private set; } = [];
 
     /// <summary>
     /// The items of <paramref name="collection"/> to be sealed with the reserved key: changeable from here, in the archive
@@ -1982,15 +2110,33 @@ public sealed class ServerVault : IVaultStore
         await _gate.WaitAsync();
         try
         {
-            var kinds = KindsToComplete(orgId);
-            if (kinds.Count == 0) return 0;
-            var (itemsBefore, reservedBefore) = BeforeOrdinary(orgId, kinds, unseal);
+            CompleteLeftForLater = [];
+            var todo = DecisionsToComplete(orgId);
+            if (todo.Count == 0) return 0;
+            var kinds = todo.ToDictionary(x => x.Decision.Collection, x => x.Decision.Reserved);
+            // Only items a decision made here recorded, among the ones shown to the person (by default all of them).
+            var recorded = todo.SelectMany(x => x.Items).Select(i => i.Id).ToHashSet();
+            var shown = (unseal ?? recorded).Where(recorded.Contains).ToHashSet();
+            var (itemsBefore, reservedBefore) = BeforeOrdinary(orgId, kinds, shown);
             await ApplyKindsAsync(orgId, kinds, itemsBefore, reservedBefore);
-            // Done, or said why not: what is still to complete among the ones asked for.
-            var left = KindsToComplete(orgId).Keys.Where(kinds.ContainsKey).ToList();
-            if (left.Count > 0 && Account.Orgs.TryGetValue(orgId, out var org))
-                throw new KindsNotCompletedException(left.Select(c => org.CollectionNames.GetValueOrDefault(c) ?? "?")
-                    .Order(StringComparer.CurrentCultureIgnoreCase).ToList());
+            // Done, or said why not, on what was shown only: the server's flag, the items shown still sealed with the
+            // reserved key (or, made reserved, items still to seal). Items listed there after the question are left for a
+            // later decision (said with a neutral note), never a failure.
+            var org = Account.Orgs.GetValueOrDefault(orgId);
+            var after = DecisionsToComplete(orgId).ToDictionary(x => x.Decision.Collection);
+            var failed = new List<Guid>();
+            var later = new List<Guid>();
+            foreach (var (c, reserved) in kinds)
+            {
+                var flagWrong = org?.CollectionsReserved.TryGetValue(c, out var flag) == true && flag != reserved;
+                var a = after.GetValueOrDefault(c);
+                if (a.Decision is not null && (reserved || flagWrong || a.Items.Any(i => shown.Contains(i.Id)))) failed.Add(c);
+                else if (!reserved && (org?.HoldsUnexpectedReserved.Contains(c) == true || a.Items?.Count > 0)) later.Add(c);
+            }
+            SettleDecisions(orgId);
+            string Name(Guid c) => org?.CollectionNames.GetValueOrDefault(c) ?? "?";
+            CompleteLeftForLater = later.Select(Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+            if (failed.Count > 0) throw new KindsNotCompletedException(failed.Select(Name).Order(StringComparer.CurrentCultureIgnoreCase).ToList());
             return kinds.Count;
         }
         finally { _gate.Release(); }
@@ -2010,7 +2156,7 @@ public sealed class ServerVault : IVaultStore
         await _gate.WaitAsync();
         try
         {
-            var org = Account.Orgs[orgId];
+            var org = OrgToDecide(orgId);
             if (!org.CanDecideKinds)
                 throw new ServerRefusedException("Only an administrator holding the reserved key decides what the collections are.", System.Net.HttpStatusCode.Forbidden);
             // Confirmed ordinary, the list holds the name (known only to whoever is in the collection); reserved, any name.
@@ -2031,7 +2177,7 @@ public sealed class ServerVault : IVaultStore
         await _gate.WaitAsync();
         try
         {
-            await Account.ReplaceUnreadableManifestAsync(Account.Orgs[orgId]);
+            await Account.ReplaceUnreadableManifestAsync(OrgToDecide(orgId));
             await LoadCoreAsync();
         }
         finally { _gate.Release(); }
@@ -2064,10 +2210,13 @@ public sealed class ServerVault : IVaultStore
             var reserved = ReservedFor(info, info.Collections);
             if (reserved && Account.Orgs[org].ReservedKey is null) continue;
             // Only when the collection is ordinary as read now: a decision refused, or not taken as ordinary here (the server
-            // still saying reserved, a reserved decision numbered higher), unseals nothing.
-            var left = unreserved is { } u && info.Collections.Contains(u.Collection) && u.Items.Contains(info.Id) && !IsReservedCollection(u.Collection)
+            // still saying reserved, a reserved decision numbered higher), unseals nothing. Listed ordinary and reserved here
+            // only because the server lists there other reserved items nobody decided on (OrgInfo.HoldsUnexpectedReserved):
+            // the items of the decision still leave, the others wait.
+            var left = unreserved is { } u && info.Collections.Contains(u.Collection) && u.Items.Contains(info.Id)
+                       && (!IsReservedCollection(u.Collection) || Account.Orgs[org].HoldsUnexpectedReserved.Contains(u.Collection))
                        && !info.Collections.Any(c => c != u.Collection && (u.StillReserved.Contains(c) || IsReservedCollection(c)));
-            var want = KeepReserved(org, info, KeyFor(org, reserved), left);
+            var want = KeepReserved(org, info, KeyFor(org, reserved && !left), left);
             if (ReferenceEquals(info.OwnerKey, want) || Database.FindEntry(uuid) is not { } e) continue;
             await EnsureFullCoreAsync(e);
             var full = _items[uuid];

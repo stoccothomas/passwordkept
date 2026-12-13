@@ -425,13 +425,20 @@ public static partial class Organizations
             if (m.PqKey is not null && ctx.Request.Query["since"] is { Count: 1 } q && long.TryParse(q[0], System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out var since) && since >= 1 && since <= org.ManifestVersion)
             {
-                var sizes = await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version >= since && h.Version <= org.ManifestVersion)
-                    .OrderBy(h => h.Version).Take(OrgManifest.HistoryKept + 1).Select(h => new { h.Version, h.Manifest.Length }).ToListAsync();
-                long size = 0, upTo = since - 1;
-                foreach (var h in sizes)
+                // As a rule the whole chain fits (the server keeps no more than that, see the PUT below): one sum, then the
+                // lists. Only when it does not are the sizes read one by one, to stop where the answer is full.
+                var upTo = org.ManifestVersion;
+                var range = db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version >= since && h.Version <= org.ManifestVersion);
+                if (await range.SumAsync(h => (long)h.Manifest.Length) > MaxChainLength)
                 {
-                    if ((size += h.Length) > MaxChainLength) break;
-                    upTo = h.Version;
+                    var sizes = await range.OrderBy(h => h.Version).Take(OrgManifest.HistoryKept + 1).Select(h => new { h.Version, h.Manifest.Length }).ToListAsync();
+                    long size = 0;
+                    upTo = since - 1;
+                    foreach (var h in sizes)
+                    {
+                        if ((size += h.Length) > MaxChainLength) break;
+                        upTo = h.Version;
+                    }
                 }
                 var chain = await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version >= since && h.Version <= upTo)
                     .OrderBy(h => h.Version).Select(h => new { version = h.Version, manifest = h.Manifest }).ToListAsync();
@@ -483,11 +490,15 @@ public static partial class Organizations
             }
             // Only the last ones are kept, and no more than what one chain may hold (a longer one is never given anyway).
             await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version < version - OrgManifest.HistoryKept).ExecuteDeleteAsync();
-            var kept = await db.ManifestHistory.Where(h => h.OrganizationId == orgId).OrderByDescending(h => h.Version)
-                .Select(h => new { h.Version, h.Manifest.Length }).ToListAsync();
-            long total = 0;
-            if (kept.FirstOrDefault(h => (total += h.Length) > MaxChainLength) is { } first)
-                await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version <= first.Version).ExecuteDeleteAsync();
+            // One sum; the sizes one by one only when over, to take away the oldest ones that do not fit.
+            if (await db.ManifestHistory.Where(h => h.OrganizationId == orgId).SumAsync(h => (long)h.Manifest.Length) > MaxChainLength)
+            {
+                var kept = await db.ManifestHistory.Where(h => h.OrganizationId == orgId).OrderByDescending(h => h.Version)
+                    .Select(h => new { h.Version, h.Manifest.Length }).ToListAsync();
+                long total = 0;
+                if (kept.FirstOrDefault(h => (total += h.Length) > MaxChainLength) is { } first)
+                    await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version <= first.Version).ExecuteDeleteAsync();
+            }
             await tx.CommitAsync();
             return Results.Json(new { version }, Json.Options);
         })).RequireAuthorization();

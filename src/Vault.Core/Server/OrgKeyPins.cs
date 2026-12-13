@@ -84,9 +84,45 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
     /// </summary>
     public long KeptManifestVersion(string url, string email, Guid org)
     {
-        lock (store)
-            return Prefixes(url, email).Select(p => store.TryGetValue(p + org, out var pin) ? Pin.Parse(pin).ManifestVersion : 0).Max();
+        lock (store) return Effective(Prefix(url, email), LegacyPrefixes(url, email), org)?.ManifestVersion ?? 0;
     }
+
+    /// <summary>
+    /// The pin of <paramref name="org"/> as the next check of the keys takes it: the one under the address as the program
+    /// uses it, with the list of collections of a pin an earlier version wrote under the address as typed when that one is
+    /// higher (see <see cref="Merge"/>). The one rule of <see cref="KeptManifestVersion"/> and of the check, so that the
+    /// chain asked for starts at the list the check goes from.
+    /// </summary>
+    private Pin? Effective(string prefix, IEnumerable<string> legacy, Guid org)
+    {
+        Pin? p = store.TryGetValue(prefix + org, out var pin) ? Pin.Parse(pin) : null;
+        foreach (var l in legacy)
+            if (l != prefix && store.TryGetValue(l + org, out var old)) p = p is null ? Pin.Parse(old) : Merge(p, Pin.Parse(old));
+        return p;
+    }
+
+    /// <summary>
+    /// Two pins of one organization (under the address as used and as typed): the first one's keys, the higher list of
+    /// collections of the two, the decisions and the collections known reserved of both.
+    /// </summary>
+    private static Pin Merge(Pin canonical, Pin legacy)
+    {
+        var m = canonical.Copy();
+        if (legacy.ManifestVersion > m.ManifestVersion)
+        {
+            m.ManifestVersion = legacy.ManifestVersion;
+            m.Sealed = legacy.Sealed;
+            m.Link = legacy.Link;
+        }
+        if (m.Reserved.Length == 0 && legacy.Key == m.Key) m.Reserved = legacy.Reserved;
+        m.EverReserved = [.. m.EverReserved.Union(legacy.EverReserved)];
+        m.Decisions = [.. m.Decisions, .. legacy.Decisions.Where(d => m.Decisions.All(x => x.Collection != d.Collection))];
+        return m;
+    }
+
+    /// <summary>The beginnings an earlier version wrote for this server and e-mail (the address as typed, the e-mail as typed or in lower case).</summary>
+    private static IEnumerable<string> LegacyPrefixes(string url, string email) =>
+        new[] { $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{email}|", Prefixes(url, email)[1] }.Distinct();
 
     /// <summary>
     /// Everything remembered on this computer for this server and e-mail (the keys of the organization, the list of
@@ -114,12 +150,15 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
     {
         var prefix = Prefix(url, account.Email);
         // Pins of earlier versions, kept under the address as typed: moved under the address as the program uses it,
-        // so that they are not lost (and the first use does not start again).
-        var typed = $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{account.Email}|";
-        if (typed != prefix)
+        // so that they are not lost (and the first use does not start again). Both there: merged as KeptManifestVersion
+        // reads them (see Effective), the higher list of collections kept.
+        foreach (var typed in LegacyPrefixes(url, account.Email).Where(t => t != prefix))
             foreach (var old in store.Keys.Where(k => k.StartsWith(typed, StringComparison.Ordinal)).ToList())
             {
-                store.TryAdd(prefix + old[typed.Length..], store[old]);
+                var rest = old[typed.Length..];
+                store[prefix + rest] = store.TryGetValue(prefix + rest, out var now) && Guid.TryParse(rest, out _)
+                    ? Merge(Pin.Parse(now), Pin.Parse(store[old])).Format()
+                    : now ?? store[old];
                 store.Remove(old);
                 dirty = true;
             }
@@ -170,7 +209,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             // otherwise the list gone by is kept here sealed by this computer, with that collection held reserved.
             OrgManifest? list = null;
             string? listSealed = null, link = null;
-            var reservedSeen = new Dictionary<Guid, long>();
+            var everReserved = p.EverReserved.ToHashSet();
             if (info.ReservedKey is { } rk)
             {
                 if (p.ManifestVersion > 0 && OrgManifest.Open(rk, org, p.Sealed) is { } kept && kept.Version == p.ManifestVersion)
@@ -195,11 +234,14 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                         listSealed = s;
                         link = OrgManifest.Link(s);
                     }
-                    else if (server.Version >= list.Version)
+                    // A newer list whose chain could not be asked for (the connection failed): the list kept is gone by
+                    // unchanged, nothing held because of it (see OrgInfo.ManifestChainUnknown).
+                    else if (server.Version == list.Version || (server.Version > list.Version && !info.ManifestChainUnknown))
                     {
-                        foreach (var (c, e) in list.Collections) if (e.Reserved) reservedSeen[c] = list.Version;
+                        foreach (var (c, e) in list.Collections) if (e.Reserved) everReserved.Add(c);
                         var holds = server.Version > list.Version && OrgManifest.ChainHolds(rk, org, link!, list.Version, info.ManifestChain, s);
-                        var now = OrgManifest.Advance(list, link!, server, s, holds, out var nowLink, out _);
+                        var now = OrgManifest.Advance(list, link!, server, s, holds, out var nowLink, out _,
+                            holds ? ServerAccount.HeldIn(rk, org, info.ManifestChain![0]) : null, everReserved, info.CollectionsReserved.Keys.ToHashSet());
                         if (!ReferenceEquals(now, list))
                         {
                             listSealed = ReferenceEquals(now, server) ? s : now.Seal(rk);
@@ -208,15 +250,23 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                         link = nowLink;
                     }
                 }
+                if (list is not null) foreach (var (c, e) in list.Collections) if (e.Reserved) everReserved.Add(c);
             }
+            // The decisions made here (see KindDecision): as loaded in this session, else as pinned; only while the list gone
+            // by still carries each one (the same kind, decided in the list it was written in, not held).
+            var decisions = (account.KindDecisions(org) ?? p.Decisions)
+                .Where(d => list is not null && list.Collections.TryGetValue(d.Collection, out var e) && e.Reserved == d.Reserved && e.Since == d.Version && !e.Held)
+                .ToList();
+            account.SetKindDecisions(org, decisions, pin: false);
             Store(id, pin, new Pin
             {
                 Key = key, Reserved = reserved ?? p.Reserved, Recovery = pinnedRecovery, Compared = compared,
                 ManifestVersion = list?.Version ?? 0, Sealed = listSealed ?? "", Link = link ?? "",
+                Decisions = decisions, EverReserved = [.. everReserved.Order()],
             }.Format(), ref dirty);
             info.Manifest = list;
             info.ManifestLink = link;
-            info.ReservedSeenAt = reservedSeen;
+            info.EverReserved = everReserved;
             // Said when a collection this user reaches is held (see OrgInfo.ManifestForked).
             info.Classify();
             info.PinnedRecovery = pinnedRecovery.Length > 0 ? pinnedRecovery : null;
@@ -251,7 +301,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             var made = account.RecoveryMadeHere.TryGetValue(org, out var rk) ? RecoveryPin(rk) : null;
             var madeReserved = account.ReservedMadeHere.GetValueOrDefault(org);
             var madeList = info.ReservedKey is null ? null : account.ManifestMadeHere(org);
-            if (made is null && madeReserved is null && madeList is null) continue;
+            var decisions = account.KindDecisions(org);
+            if (made is null && madeReserved is null && madeList is null && decisions is null) continue;
             Pin p;
             if (store.TryGetValue(id, out var pin)) p = Pin.Parse(pin);
             // Not pinned yet: only the keys checked at the last reading.
@@ -269,6 +320,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 p.Link = OrgManifest.Link(l.Sealed);
             }
             if (made is not null) { p.Recovery = made; p.Compared = true; }
+            // The decisions made here, as they are now (added, or finished and taken away).
+            if (decisions is not null) p.Decisions = [.. decisions];
             var value = p.Format();
             if (value == pin) continue;
             store[id] = value;
@@ -287,6 +340,16 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         public string Sealed = "";
         /// <summary>What the server's list the kept one stands on is called (OrgManifest.Link); empty: the kept list itself.</summary>
         public string Link = "";
+        /// <summary>The decisions on kinds made from this computer, not finished or still watched (see KindDecision).</summary>
+        public List<KindDecision> Decisions = [];
+        /// <summary>The collections this computer ever knew reserved (see OrgInfo.EverReserved).</summary>
+        public List<Guid> EverReserved = [];
+
+        public Pin Copy() => new()
+        {
+            Key = Key, Reserved = Reserved, Recovery = Recovery, Compared = Compared, ManifestVersion = ManifestVersion, Sealed = Sealed,
+            Link = Link, Decisions = [.. Decisions], EverReserved = [.. EverReserved],
+        };
 
         public static Pin Parse(string text)
         {
@@ -305,8 +368,32 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 Key = At(0), Reserved = At(1), Recovery = At(3), Compared = At(4) == ComparedMark,
                 ManifestVersion = version, Sealed = sealedValue,
                 Link = version > 0 && At(7) is { Length: 64 } l && l.All(char.IsAsciiHexDigitLower) ? l : "",
+                Decisions = ParseDecisions(At(8)),
+                EverReserved = [.. At(9).Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(x => Guid.TryParseExact(x, "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Distinct()],
             };
         }
+
+        /// <summary>"collection:number:R|O:item.item…" separated by ";" (ids as 32 hex digits); anything that does not read is left out.</summary>
+        private static List<KindDecision> ParseDecisions(string text)
+        {
+            var list = new List<KindDecision>();
+            foreach (var d in text.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var f = d.Split(':');
+                if (f.Length != 4 || !Guid.TryParseExact(f[0], "N", out var c) || c == Guid.Empty
+                    || !long.TryParse(f[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)
+                    || v is < 1 or > OrgManifest.MaxVersion || f[2] is not ("R" or "O") || list.Any(x => x.Collection == c)) continue;
+                var items = new List<Guid>();
+                foreach (var i in f[3].Split('.', StringSplitOptions.RemoveEmptyEntries))
+                    if (Guid.TryParseExact(i, "N", out var g) && g != Guid.Empty) items.Add(g);
+                list.Add(new KindDecision(c, v, f[2] == "R", items));
+            }
+            return list;
+        }
+
+        private static string FormatDecisions(IEnumerable<KindDecision> decisions) => string.Join(";", decisions.Select(d =>
+            $"{d.Collection:N}:{d.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{(d.Reserved ? "R" : "O")}:{string.Join(".", d.Items.Select(i => i.ToString("N")))}"));
 
         public string Format()
         {
@@ -317,6 +404,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 list ? ManifestVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) : "",
                 list ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Sealed)) : "",
                 list ? Link : "",
+                FormatDecisions(Decisions),
+                string.Join(",", EverReserved.Select(g => g.ToString("N"))),
             };
             // Empty parts at the end are left out.
             while (parts.Count > 2 && parts[^1].Length == 0) parts.RemoveAt(parts.Count - 1);
