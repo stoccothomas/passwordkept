@@ -25,6 +25,14 @@ public class ServerRefusedException(string message, HttpStatusCode status, strin
 public sealed class ServerApi : IDisposable
 {
     public const string ClientId = "passwordkept";
+
+    /// <summary>
+    /// The version of Passwordkept sent with every request ("Bitwarden-Client-Version"): the server refuses one older than
+    /// the oldest it works with. The program sets its own; by default the version of this library, built with it.
+    /// </summary>
+    public static string ClientVersion { get; set; } =
+        (typeof(ServerApi).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "").Split('+')[0];
     private readonly HttpClient _http;
     private string? _access;
     private string? _refresh;
@@ -42,6 +50,7 @@ public sealed class ServerApi : IDisposable
             Timeout = TimeSpan.FromSeconds(30),
         };
         _http.DefaultRequestHeaders.Add("Bitwarden-Client-Name", ClientId);
+        _http.DefaultRequestHeaders.Add("Bitwarden-Client-Version", ClientVersion);
     }
 
     /// <summary>"vault.azienda.it" becomes "https://vault.azienda.it/". Plain http only for this computer.</summary>

@@ -165,6 +165,19 @@ app.Use(async (ctx, next) =>
     }
     await next();
 });
+// A Passwordkept older than the one this server works with: refused on every request of the vault (426), with a message
+// the program shows; the sign-in says it on its own (see Identity.Token).
+app.Use(async (ctx, next) =>
+{
+    var p = ctx.Request.Path;
+    // "/api/config" says only what the server is: an older program reaches the sign-in, where the message is shown.
+    if ((p.StartsWithSegments("/api") || p.StartsWithSegments("/events")) && !p.StartsWithSegments("/api/config") && ClientVersions.TooOld(ctx.Request))
+    {
+        await Json.Error(ClientVersions.TooOldMessage, StatusCodes.Status426UpgradeRequired).ExecuteAsync(ctx);
+        return;
+    }
+    await next();
+});
 app.UseAuthentication();
 app.UseAuthorization();
 // PK_LOG_REQUESTS=true: one line per request (method, path, answer, time, app), to see what an app asks when it
