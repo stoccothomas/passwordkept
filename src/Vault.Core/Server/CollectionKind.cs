@@ -25,8 +25,18 @@ public static class CollectionKind
 
     private const string Prefix = "v2.";
 
-    /// <summary>The highest number a tag may carry: far more decisions than any collection gets, and no overflow when one is added.</summary>
-    public const long MaxSeq = 999_999_999_999_999;
+    /// <summary>
+    /// The highest number a tag may carry: far more decisions than any collection gets, and far below what a number can hold.
+    /// A tag numbered above it is no tag (one numbered near the top would leave no room for a newer decision).
+    /// </summary>
+    public const long MaxSeq = 1_000_000_000_000;
+
+    /// <summary>
+    /// How far above the number known on this computer the number written in a tag that does not open may take the next
+    /// decision (see <see cref="OrgInfo.MakeKindTag"/>): a tag made for an earlier name of the collection, by someone who
+    /// holds the reserved key, is a step or two above; a server writing a number of its own never pushes it further than this.
+    /// </summary>
+    public const long MaxUncheckedStep = 1_000;
 
     /// <summary>The tag of a decision with number <paramref name="seq"/> (see <see cref="Next"/>).</summary>
     public static string Make(SymmetricKey reservedKey, Guid org, Guid collection, string name, bool reserved, long seq)

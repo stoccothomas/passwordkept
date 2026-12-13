@@ -616,6 +616,12 @@ public sealed partial class CompanyViewModel : ObservableObject
         // Made ordinary: the items that leave the reserved key are listed by title first. Which items a collection holds
         // is told by the server alone, so the person checks the list; only those items are sealed again.
         IReadOnlyList<Guid>? unseal = null;
+        // Made ordinary only by a tag that holds its name, known only to whoever is in the collection and holds the reserved key.
+        if (!reserved && !_server.Account.Orgs[Org!.Id].CanTagKind(row.Collection.Id))
+        {
+            Message = Loc.Instance["Company_UnreserveNotInCollection"];
+            return;
+        }
         if (!reserved)
         {
             var leaving = _server.ItemsLeavingReserved(Org!.Id, row.Collection.Id);
@@ -637,13 +643,22 @@ public sealed partial class CompanyViewModel : ObservableObject
     {
         if (rows.Count == 0 || Org is not { } org) return;
         var text = Loc.Instance.Format("Company_ConfirmOrdinaryAsk", string.Join("\n", rows.Select(r => "• " + r.Name)));
-        var leaving = rows.SelectMany(r => _server.ItemsLeavingReserved(org.Id, r.Collection.Id)).DistinctBy(i => i.Id).ToList();
+        var ids = rows.Select(r => r.Collection.Id).ToList();
+        // All of them made ordinary together: an item in two of them leaves the reserved key too.
+        var leaving = _server.ItemsLeavingReserved(org.Id, ids);
         if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
         if (!await Main.AskAsync(text, Loc.Instance[rows.Count == 1 ? "Company_ConfirmOrdinary" : "Company_ConfirmAllOrdinary"])) return;
-        var ids = rows.Select(r => r.Collection.Id).ToList();
         var unseal = leaving.Select(i => i.Id).ToList();
-        await RunAsync(_ => Main.RunOnServerAsync(s => s.ConfirmOrdinaryAsync(org.Id, ids, unseal)), "Company_ConfirmedOrdinary");
+        var done = 0;
+        if (await RunAsync(_ => Main.RunOnServerAsync(async s => done = await s.ConfirmOrdinaryAsync(org.Id, ids, unseal)), "Company_ConfirmedOrdinary"))
+            Message = ConfirmedText(done, ids.Count);
     }
+
+    /// <summary>What the person reads after confirming: how many were confirmed, when not all (changed meanwhile elsewhere).</summary>
+    public static string ConfirmedText(int done, int asked) =>
+        done >= asked ? Loc.Instance["Company_ConfirmedOrdinary"]
+        : done == 0 ? Loc.Instance["Company_ConfirmedOrdinaryNone"]
+        : Loc.Instance.Format("Company_ConfirmedOrdinaryPartly", done, asked);
 
     [RelayCommand] private Task ConfirmAllOrdinaryAsync() => ConfirmOrdinaryAsync(ToConfirm.ToList());
 

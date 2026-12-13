@@ -1343,6 +1343,12 @@ public sealed partial class MainViewModel : ViewModelBase
     private void RenameFolder(NavItem item)
     {
         if (Server?.IsOrganizationGroup(item.Group!) == true) return; // the organization's name is set on the server
+        // A collection whose kind is tied to its name: renamed only by whoever can tag it again (see ServerVault.CanRenameGroup).
+        if (Server?.CanRenameGroup(item.Group!) == false)
+        {
+            ShowNotice(Loc.Instance["Folder_RenameKindRefused"]);
+            return;
+        }
         AskFolderName(Loc.Instance["Folder_Rename"], item.Group!.Name, name => item.Group!.Rename(name));
     }
 

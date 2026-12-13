@@ -61,6 +61,11 @@ public sealed class OrgInfo
     /// </summary>
     public IReadOnlySet<Guid> ReservedHere { get; set; } = new HashSet<Guid>();
     /// <summary>
+    /// Collections this user deleted from this computer since the keys were last checked: no longer remembered as reserved
+    /// (see OrgKeyPins), so that their absence is not taken for a collection the server hides.
+    /// </summary>
+    public IReadOnlySet<Guid> DeletedHere { get; set; } = new HashSet<Guid>();
+    /// <summary>
     /// The collections remembered as reserved on this computer at the last check of the keys (see OrgKeyPins.Check): they
     /// stay reserved whatever the server says of them.
     /// </summary>
@@ -81,13 +86,14 @@ public sealed class OrgInfo
     /// name, or of version 1). A collection without a tag is not listed. Empty without the reserved key.
     /// </summary>
     public IReadOnlyDictionary<Guid, CollectionKind.Tag?> CollectionTags { get; set; } = new Dictionary<Guid, CollectionKind.Tag?>();
-    /// <summary>The tags as the server gave them (only to number the next decision above them, see <see cref="MakeKindTag"/>).</summary>
+    /// <summary>The tags as the server gave them (sent back as the one a new decision replaces, see <see cref="MakeKindTag"/>).</summary>
     public IReadOnlyDictionary<Guid, string> CollectionRawTags { get; set; } = new Dictionary<Guid, string>();
     /// <summary>The names of the collections of the last synchronization, in clear (what their tags hold).</summary>
     public IReadOnlyDictionary<Guid, string> CollectionNames { get; set; } = new Dictionary<Guid, string>();
     /// <summary>
     /// The collections of the last synchronization listing an item sealed with the reserved key that is in no collection the
-    /// server marks reserved (see OrgKeyPins: with a reserved collection remembered here gone missing, they are reserved).
+    /// server marks reserved (see OrgKeyPins: with a reserved collection remembered here gone missing, they are suspects,
+    /// reserved until an administrator decides again).
     /// </summary>
     public IReadOnlySet<Guid> CollectionsHoldingReservedAlone { get; set; } = new HashSet<Guid>();
     /// <summary>Collections ordinary by their tag (see OrgKeyPins): ordinary whatever else is seen of them.</summary>
@@ -98,7 +104,9 @@ public sealed class OrgInfo
     /// Collections reserved here only because no valid tag says what they are, and nothing else says reserved (the server
     /// says ordinary, no reserved item, never remembered as reserved): made before the tags, by a Bitwarden app, by a member
     /// without the reserved key, or renamed without it. What they already hold stays sealed as it is; only new items get the
-    /// reserved key. An administrator confirms them as ordinary from the Company page, seeing their names: never by itself.
+    /// reserved key (and then the collection is reserved, tagged so: it lists an item sealed with it). An administrator
+    /// confirms them as ordinary from the Company page, seeing their names: never by itself. Also listed: an ordinary
+    /// collection that is a suspect (see OrgKeyPins), until an administrator decides again.
     /// </summary>
     public IReadOnlySet<Guid> KindUnconfirmed { get; set; } = new HashSet<Guid>();
     /// <summary>
@@ -110,14 +118,23 @@ public sealed class OrgInfo
     public IReadOnlyDictionary<Guid, long> KindSince { get; set; } = new Dictionary<Guid, long>();
 
     /// <summary>
-    /// The tag of a decision on the kind of a collection taken now, numbered above any tag known for it; null without the
-    /// reserved key or the name of the collection.
+    /// The tag of a decision on the kind of a collection taken now, numbered one above the newest decision known here: the
+    /// number of its tag that opens with the reserved key, or of the newest reserved tag seen on this computer. The number
+    /// written in a tag that does not open (the server's to write) counts only a few steps above that (see
+    /// <see cref="CollectionKind.MaxUncheckedStep"/>): a server numbering a tag near the top would otherwise leave no room for
+    /// any later decision. Null without the reserved key or the name of the collection.
     /// </summary>
-    internal string? MakeKindTag(Guid collection, bool reserved, string? name = null) =>
-        ReservedKey is { } r && (name ?? CollectionNames.GetValueOrDefault(collection)) is { } n
-            ? CollectionKind.Make(r, Id, collection, n, reserved, CollectionKind.Next(CollectionTags.GetValueOrDefault(collection)?.Seq,
-                CollectionKind.Seq(CollectionRawTags.GetValueOrDefault(collection)), KindSince.TryGetValue(collection, out var s) ? s : null))
-            : null;
+    internal string? MakeKindTag(Guid collection, bool reserved, string? name = null)
+    {
+        if (ReservedKey is not { } r || (name ?? CollectionNames.GetValueOrDefault(collection)) is not { } n) return null;
+        var known = Math.Max(CollectionTags.GetValueOrDefault(collection)?.Seq ?? 0, KindSince.GetValueOrDefault(collection));
+        if (CollectionKind.Seq(CollectionRawTags.GetValueOrDefault(collection)) is { } raw && raw - known <= CollectionKind.MaxUncheckedStep)
+            known = Math.Max(known, raw);
+        return CollectionKind.Make(r, Id, collection, n, reserved, CollectionKind.Next(known));
+    }
+
+    /// <summary>Whether a decision on the kind of this collection can be tagged here: the reserved key, and its name (only of a collection this user is in).</summary>
+    public bool CanTagKind(Guid collection) => ReservedKey is not null && CollectionNames.ContainsKey(collection);
 
     /// <summary>
     /// Whether this collection is reserved as decided by the tags, for a collection of the last synchronization; null when
@@ -537,6 +554,8 @@ public sealed class ServerAccount : IDisposable
     internal HashSet<Guid> ReservedHere { get; } = [];
     /// <summary>The number of the reserved tag written for each collection of <see cref="ReservedHere"/> (see CollectionKind).</summary>
     internal Dictionary<Guid, long> ReservedTagsHere { get; } = [];
+    /// <summary>Collections deleted from this computer since the keys were last checked (see <see cref="OrgInfo.DeletedHere"/>).</summary>
+    internal HashSet<Guid> DeletedHere { get; } = [];
 
     /// <summary>The reserved keys this user made from this computer (organization → pin of the key): pinned at once, see OrgKeyPins.</summary>
     internal Dictionary<Guid, string> ReservedMadeHere { get; } = [];

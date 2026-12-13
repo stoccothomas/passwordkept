@@ -762,6 +762,11 @@ else
             "each collection shows its kind: " + banche.TypeText + ", " + clientiRow.TypeText);
         // Both tagged with their kind when made: nothing waits for a confirmation as normal.
         Check(!co.HasToConfirm, "collections made from Passwordkept need no confirmation: " + string.Join(", ", co.ToConfirm.Select(r => r.Name)));
+        // After "confirm all": how many were confirmed, when some changed meanwhile.
+        Check(CompanyViewModel.ConfirmedText(2, 2) == Loc.Instance["Company_ConfirmedOrdinary"]
+              && CompanyViewModel.ConfirmedText(1, 2) == Loc.Instance.Format("Company_ConfirmedOrdinaryPartly", 1, 2)
+              && CompanyViewModel.ConfirmedText(0, 2) == Loc.Instance["Company_ConfirmedOrdinaryNone"],
+            "the confirmation says how many were confirmed: " + CompanyViewModel.ConfirmedText(1, 2));
         Check(clientiRow.PeopleText == Loc.Instance.Format("Company_PeopleOne", 1) && clientiRow.PeopleName.Contains("Clienti"),
             "the people button says how many and what it opens: " + clientiRow.PeopleText);
         // Changing the kind says what changes, and nothing happens when cancelled.
@@ -914,6 +919,9 @@ else
         WaitFor(() => mm.Detail?.Fields.Any(f => f.Value == "segreto-banca-2026") == true, 1000);
         Check(mm.Detail?.Fields.Any(f => f.Value == "segreto-banca-2026") == true, "reserved item: password fetched when opened");
         Check(mm.Detail is { CanEdit: false, CanChange: false } && mm.Detail.AccessNote?.Contains("TECH.TEAM") == true, "read-only for the colleague: " + mm.Detail?.AccessNote);
+        // A collection whose kind is tied to its name: the colleague (not an administrator) is told, nothing is renamed.
+        mm.RenameFolderCommand.Execute(mm.Nav.First(n => n.Label == "Banche"));
+        Check(!mm.FolderDialogOpen && mm.FetchError == Loc.Instance["Folder_RenameKindRefused"], "renaming a tagged collection is refused with a reason: " + mm.FetchError);
         mm.OpenCompanyCommand.Execute(null);
         var mco = mm.CompanyPanel!;
         WaitFor(() => !mco.Busy && mco.Collections.Count > 0);

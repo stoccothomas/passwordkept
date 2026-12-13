@@ -349,7 +349,9 @@ public static partial class Organizations
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = col.Id, OrgUserId = m.Id, Manage = true });
             Audit.Log(db, EventTypes.CollectionCreated, c, orgId, collectionId: col.Id, detail: col.Reserved ? "raccolta riservata" : null);
             await TouchOrg(db, orgId);
-            await db.SaveChangesAsync();
+            // The same chosen id in two requests at once: the second finds it taken only here (the key of the table).
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException) when (col.KindTag is not null) { return Json.Error("This id is taken.", 409); }
             return Results.Json(CollectionJson(col, true), Json.Options);
         }, adminOnly: false));
 
@@ -421,12 +423,16 @@ public static partial class Organizations
             if (body.Get("tags") is not JsonArray list || list.Count > 10_000) return Json.Error("tags must be a list.");
             // "previous": the tag the administrator's Passwordkept saw (null for none). Given, the tag is replaced only while
             // it is still that one: a decision taken meanwhile elsewhere is never overwritten by one made on what was before.
-            var wanted = new Dictionary<Guid, (string Tag, bool Checked, string? Previous)>();
+            // "kind": what the administrator's Passwordkept says the tag is, only for the log ("reserved" when it tags by itself
+            // a collection it finds reserved, "ordinary" when an administrator confirms one); the server cannot read the tag.
+            var wanted = new Dictionary<Guid, (string Tag, bool Checked, string? Previous, string Detail)>();
             foreach (var o in list.OfType<JsonObject>())
             {
                 if (!Guid.TryParse(o.Str("id"), out var id) || o.Str("kindTag") is not { } tag || !IsKindTag(tag)) return Json.Error("Invalid kind tag.");
                 if (o.Get("previous") is { } p && (p is not JsonValue pv || !pv.TryGetValue<string>(out _))) return Json.Error("Invalid kind tag.");
-                wanted[id] = (tag, o.ContainsKey("previous"), o.Str("previous"));
+                if (o.Get("kind") is { } k && (k is not JsonValue kv || !kv.TryGetValue<string>(out _))) return Json.Error("Invalid kind tag.");
+                var detail = o.Str("kind") switch { "reserved" => "tipo riservato", "ordinary" => "confermata come normale", _ => "tipo confermato" };
+                wanted[id] = (tag, o.ContainsKey("previous"), o.Str("previous"), detail);
             }
             var ids = wanted.Keys.ToList();
             var cols = ids.Count == 0 ? [] : await db.Collections.Where(x => x.OrganizationId == orgId && ids.Contains(x.Id)).ToListAsync();
@@ -438,7 +444,7 @@ public static partial class Organizations
                 if (w.Checked && col.KindTag != w.Previous) continue;
                 col.KindTag = w.Tag;
                 col.RevisionDate = DateTime.UtcNow;
-                Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: col.Id, detail: "tipo confermato");
+                Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: col.Id, detail: w.Detail);
                 done.Add(col.Id);
             }
             if (db.ChangeTracker.HasChanges())
