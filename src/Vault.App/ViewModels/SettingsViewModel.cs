@@ -281,7 +281,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (_main.Server is not { } server) return;
         var url = _shell.Settings.ServerUrl;
         var email = server.Account.Email;
-        if (!await _main.AskAsync(Loc.Instance.Format("Server_RemoveAsk", url, email), Loc.Instance["Server_RemoveConfirm"])) return;
+        if (!await _main.AskAsync(Loc.Instance.Format("Server_RemoveAsk", url, email), Loc.Instance["Server_RemoveConfirm"], new AskOptions(Loc.Instance["Server_RemoveTitle"], Danger: true))) return;
         // Closed first, and forgotten only once a save under way ended: it would write again what is removed (a list of
         // collections pinned as made here). What it writes after this is ignored anyway (AppSettings.ForgetGeneration).
         // Signing in to it again waits meanwhile (AppSettings.Forgetting).
@@ -319,8 +319,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task SetRecoveryAsync(Vault.Core.Server.OrgInfo org, bool value)
     {
         // Joining hands the user key to whoever holds the recovery key: its fingerprint is checked with the administrator first.
-        if (value && !await _main.AskAsync(Loc.Instance.Format("Recovery_CheckFingerprintOrigin", Vault.Core.Server.ServerAccount.Fingerprint(org.RecoveryPublicKey!)),
-                Loc.Instance["Recovery_Join"]))
+        if (value && !await _main.AskAsync(Loc.Instance["Recovery_CheckFingerprintFirst"], Loc.Instance["Recovery_Join"],
+                new AskOptions(Loc.Instance["Recovery_Title"], Fingerprint: Vault.Core.Server.ServerAccount.Fingerprint(org.RecoveryPublicKey!),
+                    FingerprintLabel: Loc.Instance["Fp_Recovery"])))
         {
             _recoveryLoading = true;
             RecoveryEnrolled = org.RecoveryEnrolled;

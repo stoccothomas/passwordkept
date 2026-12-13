@@ -58,6 +58,8 @@ public sealed partial class MemberRow : ObservableObject
     public string StatusText { get; }
     public string RoleText { get; }
     public bool CanConfirm => Member.Status == 1;
+    /// <summary>Waits for this administrator: to confirm, or keys to hand over. Shown with an amber "Da fare" tag and in the list at the top.</summary>
+    public bool IsTodo => CanConfirm || AwaitsCheck;
     public bool IsOwner => Member.Type == 0;
     public bool CanChange => !IsOwner;
     public IReadOnlyList<CollectionPick> Picks { get; }
@@ -74,9 +76,14 @@ public sealed partial class MemberRow : ObservableObject
     private async Task<bool> ConfirmAsync()
     {
         var roleShown = RoleShown;
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmAsk", Who, Member.Fingerprint ?? "") + RecoveryKeyNote, Loc.Instance["Company_Confirm"])) return false;
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmAsk", Who) + RecoveryKeyNote, Loc.Instance["Company_ConfirmSame"], FingerprintAsk("Company_ConfirmTitle"))) return false;
         return await _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member, roleShown), "Company_Confirmed");
     }
+
+    /// <summary>The fingerprint shown large in the question, with "is it the same as the one {name} reads?" and the two answers.</summary>
+    private AskOptions FingerprintAsk(string title) => new(Loc.Instance.Format(title, Title), Fingerprint: Member.Fingerprint ?? "",
+        FingerprintLabel: Loc.Instance.Format("Fp_Of", Title), Question: Loc.Instance.Format("Company_SameQuestion", Title),
+        NoButton: Loc.Instance["Company_NotSame"], Note: Loc.Instance["Company_NotSameNote"]);
 
     /// <summary>The person as the questions name them: with the e-mail, which is remembered with the keys checked.</summary>
     private string Who => HasName ? $"{Member.Name} ({Member.Email})" : Member.Email;
@@ -103,7 +110,7 @@ public sealed partial class MemberRow : ObservableObject
     private async Task HandOverAsync()
     {
         var roleShown = RoleShown;
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_HandOverAsk", Who, Member.Fingerprint ?? "") + RecoveryKeyNote, Loc.Instance["Company_HandOver"])) return;
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_HandOverAsk", Who) + RecoveryKeyNote, Loc.Instance["Company_HandOverSame"], FingerprintAsk("Company_HandOverTitle"))) return;
         await _owner.RunAsync(a => a.HandOverKeysAsync(_owner.Org!, Member, roleShown), "Company_HandedOver");
     }
     // The role is changed only between user and administrator: an owner or a manager (set by a Bitwarden app) keeps theirs.
@@ -113,7 +120,8 @@ public sealed partial class MemberRow : ObservableObject
     [RelayCommand]
     private async Task RemoveAsync()
     {
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmRemove", Email), Loc.Instance["Company_Remove"])) return;
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmRemove", Email), Loc.Instance["Company_Remove"],
+                new AskOptions(Loc.Instance.Format("Company_RemoveTitle", Title), Danger: true))) return;
         await _owner.RunAsync(a => a.RemoveMemberAsync(_owner.Org!, Member), "Company_Removed");
     }
 
@@ -176,6 +184,19 @@ public sealed partial class CollectionRow : ObservableObject
         _owner = owner;
         Collection = c;
         Reserved = c.Reserved;
+        // The count on the button follows the boxes ticked.
+        People.CollectionChanged += (_, e) =>
+        {
+            foreach (var p in e.NewItems?.OfType<PersonPick>() ?? [])
+                p.PropertyChanged += (_, a) => { if (a.PropertyName == nameof(PersonPick.Selected)) PeopleChanged(); };
+            PeopleChanged();
+        };
+    }
+
+    private void PeopleChanged()
+    {
+        OnPropertyChanged(nameof(PeopleText));
+        OnPropertyChanged(nameof(PeopleName));
     }
 
     public OrgCollection Collection { get; }
@@ -204,7 +225,9 @@ public sealed partial class CollectionRow : ObservableObject
     public string TypeName => Loc.Instance.Format("Company_TypeOf", Name, TypeText);
     public string ChangeTypeName => Loc.Instance.Format("Company_ChangeTypeOf", Name);
     /// <summary>"3 persone · permessi": how many are in it, and what the button opens.</summary>
-    public string PeopleText => Loc.Instance.Format(Collection.PeopleCount == 1 ? "Company_PeopleOne" : "Company_PeopleMany", Collection.PeopleCount);
+    public string PeopleText => Loc.Instance.Format(PeopleCount == 1 ? "Company_PeopleOne" : "Company_PeopleMany", PeopleCount);
+    /// <summary>The people ticked once they are on screen (saved or not), else how many the server counts.</summary>
+    private int PeopleCount => People.Count > 0 ? People.Count(p => p.Selected) : Collection.PeopleCount;
     public string PeopleName => Loc.Instance.Format("Company_PeopleOf", PeopleText, Name);
 
     /// <summary>Normal to reserved or back: asked first, saying what changes.</summary>
@@ -443,6 +466,36 @@ public sealed partial class CompanyViewModel : ObservableObject
     public string? MyFingerprint => _server.Account.MyFingerprint is not { } f ? null
         : Org is null ? Loc.Instance.Format("Company_YourFingerprint", f) : Loc.Instance.Format("Company_YourFingerprintLater", f);
 
+    // ---- the fingerprints, each on its own card (a screen reader reads them one by one)
+    public string? MyFingerprintValue => _server.Account.MyFingerprint;
+    public string MyFingerprintHelp => Loc.Instance[Org is null ? "Fp_YoursHelp" : "Fp_YoursHelpLater"];
+    public string? OrgFingerprintValue => Org?.KeyFingerprint;
+    public string? ReservedFingerprintValue => Org?.KeyFingerprint is null ? null : Org.ReservedKeyFingerprint;
+    public string? ReservedFingerprintHelp => Org is { IsAdmin: false } ? Loc.Instance["Fp_ReservedHelpMember"] : null;
+    public string? RecoveryFingerprintValue => Org is { IsAdmin: true, RecoveryPolicy: 1 or 2, RecoverySeed: { } seed }
+        ? ServerAccount.Fingerprint(Vault.Core.Bitwarden.PqCrypto.PublicKeyOf(seed)) : null;
+    public string RecoveryFingerprintHelp => Loc.Instance[Org?.RecoveryCompared == true ? "Fp_RecoveryHelp" : "Fp_RecoveryHelpUnchecked"];
+    public bool HasFingerprints => MyFingerprintValue is not null || OrgFingerprintValue is not null;
+
+    // ---- "Da fare": what waits for this person, at the top of the page
+    public IReadOnlyList<MemberRow> TodoMembers => Members.Where(m => m.IsTodo).ToList();
+    public bool HasTodoMembers => Members.Any(m => m.IsTodo);
+    public bool HasTodo => HasTodoMembers || ManifestForked || ManifestUnreadable || HasToComplete || HasToConfirm || RecoveryNotCompared;
+
+    /// <summary>When the page was read from the server, said in its heading with the button that reads it again.</summary>
+    [ObservableProperty] public partial DateTime? LoadedAt { get; private set; }
+    public string UpdatedText => LoadedAt is { } t ? Loc.Instance.Format("Company_UpdatedAt", t.ToString("t", Loc.Instance.Culture)) : "";
+    partial void OnLoadedAtChanged(DateTime? value) => OnPropertyChanged(nameof(UpdatedText));
+    [RelayCommand]
+    private async Task ReloadAsync()
+    {
+        if (Busy) return;
+        await Main.CatchUpWithServerAsync();
+        await LoadAsync();
+    }
+    /// <summary>The note of the last action, closed by hand.</summary>
+    [RelayCommand] private void DismissMessage() => Message = null;
+
     public ObservableCollection<MemberRow> Members { get; } = [];
     public ObservableCollection<FormerRow> FormerMembers { get; } = [];
     public bool HasFormerMembers => FormerMembers.Count > 0;
@@ -598,7 +651,7 @@ public sealed partial class CompanyViewModel : ObservableObject
             Message = Loc.Instance.Format("Company_Failed", e.Message);
         }
         catch (ObjectDisposedException) { } // locked meanwhile
-        finally { Busy = false; Refresh(); }
+        finally { Busy = false; LoadedAt = DateTime.Now; Refresh(); }
     }
 
     private void Refresh()
@@ -706,7 +759,8 @@ public sealed partial class CompanyViewModel : ObservableObject
             var titles = string.Join("\n", leaving.Select(i => "• " + i.Title));
             text += "\n\n" + (leaving.Count == 0 ? Loc.Instance["Company_UnreserveNoItems"] : Loc.Instance.Format("Company_UnreserveItems", titles));
         }
-        if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"])) return;
+        if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"],
+                new AskOptions(Loc.Instance.Format(reserved ? "Company_ReserveTitle" : "Company_UnreserveTitle", row.Name), Danger: !reserved))) return;
         if (await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved, unseal)), reserved ? "Company_Reserved" : "Company_Unreserved"))
             row.Reset(reserved);
     }

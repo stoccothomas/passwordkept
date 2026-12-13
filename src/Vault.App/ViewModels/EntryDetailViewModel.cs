@@ -285,7 +285,7 @@ public sealed partial class EntryDetailViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteForeverAsync()
     {
-        if (!await _main.AskAsync(Loc.Instance.Format("Confirm_DeleteForever", Entry.Title), Loc.Instance["Detail_DeleteForever"])) return;
+        if (!await _main.AskAsync(Loc.Instance.Format("Confirm_DeleteForever", Entry.Title), Loc.Instance["Detail_DeleteForever"], new AskOptions(Loc.Instance["Dialog_TitleDeleteForever"], Danger: true))) return;
         Entry.Delete();
         await _main.CommitAsync(null);
         _main.LeaveVanishedNav();

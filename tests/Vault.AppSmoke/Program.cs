@@ -458,6 +458,10 @@ Check(VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries(
 var asked = main.DeleteFolderCommand.ExecuteAsync(main.Nav.First(n => n.Label == "Clienti TECH.TEAM"));
 WaitFor(() => main.ConfirmDialogOpen, 300);
 Check(main.ConfirmDialogOpen && main.ConfirmText.Contains("Clienti TECH.TEAM"), $"folder delete asks: {main.ConfirmText}");
+Pump();
+Check(main.ConfirmIsDanger && main.ConfirmTitle == Loc.Instance["Dialog_TitleDeleteFolder"]
+      && (win.FocusManager?.GetFocusedElement() as Avalonia.Controls.Control)?.Name == "ConfirmNoButton",
+    "a delete asks in red, with its own title, the focus on Annulla: " + (win.FocusManager?.GetFocusedElement() as Avalonia.Controls.Control)?.Name);
 Shot("6b-conferma");
 main.ConfirmNoCommand.Execute(null);
 WaitFor(() => asked.IsCompleted, 300);
@@ -885,9 +889,14 @@ else
         Check(marcoRow.Title == "Marco Rossi" && marcoRow.HasName, "the colleague's name next to his e-mail: " + marcoRow.Title);
         Check(co.Members.First(m => m.IsOwner).Title == "Anna Verdi Bianchi", "the owner's new name in the members");
         Check(marcoRow.CanConfirm, "colleague waits for confirmation: " + marcoRow.StatusText);
+        Check(co.HasTodo && co.TodoMembers.Contains(marcoRow) && marcoRow.IsTodo, "the colleague to confirm is in \"Da fare\" at the top");
+        Shot("21a-azienda-da-fare");
         var confirming = marcoRow.ConfirmCommand.ExecuteAsync(null);
         WaitFor(() => sm.ConfirmDialogOpen, 500);
-        Check(sm.ConfirmText.Contains(marcoRow.Member.Fingerprint ?? "?"), "confirming asks to read the fingerprint together: " + sm.ConfirmText);
+        Check(sm.ConfirmFingerprint == marcoRow.Member.Fingerprint && sm.ConfirmFingerprint is not null && sm.ConfirmText.Contains("Marco Rossi")
+              && sm.ConfirmButton == Loc.Instance["Company_ConfirmSame"] && sm.ConfirmNoButton == Loc.Instance["Company_NotSame"],
+            "confirming asks to read the fingerprint together, shown large, with \"is it the same\": " + sm.ConfirmText);
+        Shot("21b-conferma-impronta");
         sm.ConfirmYesCommand.Execute(null);
         WaitFor(() => confirming.IsCompleted, 3000);
         WaitFor(() => !co.Busy);
@@ -1241,7 +1250,13 @@ else
             Pump();
             Check(!win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Any(b => b.IsEffectivelyVisible && b.Command == sk1.AcceptNewKeysCommand),
                 "no accept button on screen");
+            Check(sk1.KeysAlarm && sk1.ShowKeysAlarm && !sk1.ShowServerForm && sk1.AlarmOrgFingerprint is { Length: > 0 }
+                  && sk1.AlarmText == Loc.Instance.Format("Server_KeysAlarmText", "TECH.TEAM"),
+                "the alarm in place of the form, the fingerprint on a card of its own: " + sk1.AlarmText);
             Shot("29-chiavi-rifiutate");
+            sk1.ToggleWayBackCommand.Execute(null);
+            Pump();
+            Shot("29a-chiavi-rifiutate-via");
             // Asked first: cancelled, nothing removed.
             sk1.AskRemoveServerCommand.Execute(null);
             Check(sk1.RemovingServer && sk1.RemoveServerAsk.Contains("marco@esempio.it", StringComparison.Ordinal), "removing the server asks first: " + sk1.RemoveServerAsk);
@@ -1260,6 +1275,7 @@ else
             Check(!shell.Settings.OrgKeyPins.Keys.Any(k => k.StartsWith(pinPrefix, StringComparison.Ordinal)) && !File.Exists(pendingCopy) && asideFiles.Length == 1
                   && sk1.Error == Loc.Instance.Format("Server_RemovedKeptAside", asideFiles[0]) && shell.Settings.ForgetGeneration > generation,
                 "removed: nothing of this server is remembered here any more, the copy with changes put aside and said: " + sk1.Error);
+            Check(!sk1.KeysAlarm && sk1.ShowServerForm, "removed: the sign-in form is back");
             foreach (var f in asideFiles) File.Delete(f);
             sk1.Password = fresh;
             sk1.UnlockCommand.Execute(null);

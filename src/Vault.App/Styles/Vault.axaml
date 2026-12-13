@@ -18,8 +18,8 @@
         <Setter Property="Background" Value="#0DFFFFFF"/>
       </Style>
       <Style Selector="^:focus-visible /template/ Border#PART_Border">
-        <Setter Property="BorderBrush" Value="#FFFFFF"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+        <Setter Property="BorderThickness" Value="2"/>
       </Style>
     </ControlTheme>
   </Styles.Resources>
@@ -43,6 +43,56 @@
   </Style>
   <Style Selector="ToggleButton:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{StaticResource AccentTint}"/>
+  </Style>
+  <!-- Switches without words beside them: as narrow as the switch, at the right end of their row -->
+  <Style Selector="ToggleSwitch">
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Width" Value="44"/>
+    <Setter Property="ClipToBounds" Value="False"/>
+    <Setter Property="HorizontalAlignment" Value="Right"/>
+  </Style>
+  <!-- "Da fare": a small amber tag next to a person or a collection that waits for an action -->
+  <Style Selector="Border.todo">
+    <Setter Property="Background" Value="#1FFFB800"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Warn}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="9"/>
+    <Setter Property="Padding" Value="8,1"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+  </Style>
+  <Style Selector="Border.todo > TextBlock">
+    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource Warn}"/>
+  </Style>
+  <!-- "Perché?": a small toggle that opens the explanation under a warning -->
+  <Style Selector="ToggleButton.why">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Padding" Value="0,4"/>
+    <Setter Property="MinHeight" Value="32"/>
+    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style Selector="ToggleButton.why /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style Selector="ToggleButton.why:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+  </Style>
+  <Style Selector="ToggleButton.why:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{StaticResource AccentSoft}"/>
+  </Style>
+  <!-- A section heading of a long page -->
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource Text1}"/>
+    <Setter Property="Margin" Value="0,10,0,0"/>
   </Style>
   <!-- Text fields of the editor -->
   <Style Selector="TextBox.edit">
