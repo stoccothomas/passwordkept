@@ -70,7 +70,8 @@ public static class PqKeys
         try { body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? []; }
         catch (System.Text.Json.JsonException) { return (Json.Error("The keys must be sealed with the member's post-quantum key."), null); }
         if (!PqCrypto.IsSealed(body.Str("pqKey"))) return (Json.Error("The keys must be sealed with the member's post-quantum key."), null);
-        var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == orgId);
+        // Read without tracking: the check under the lock (see HandOverAsync) reads the rows again, never these copies.
+        var m = await db.OrgUsers.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == c.User.Id && x.OrganizationId == orgId && x.Status == OrgUserStatus.Confirmed);
         if (m is null || !Access.IsAdmin(m)) return (Json.Error("Not allowed.", 403), null);
         var ou = await db.OrgUsers.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
         if (ou is null || ou.Status != OrgUserStatus.Confirmed) return (Json.Error("Only a confirmed member gets the keys."), null);
@@ -89,9 +90,10 @@ public static class PqKeys
         await using var tx = await db.Database.BeginTransactionAsync();
         if (await db.Organizations.Where(o => o.Id == orgId).ExecuteUpdateAsync(u => u.SetProperty(o => o.RevisionDate, o => o.RevisionDate)) == 0)
             return Json.Error("Not allowed.", 403);
-        var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == orgId);
+        // Read again from the database (no copy kept by the context from before the lock: a role or a key taken away meanwhile).
+        var m = await db.OrgUsers.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == c.User.Id && x.OrganizationId == orgId && x.Status == OrgUserStatus.Confirmed);
         if (m is null || !Access.IsAdmin(m)) return Json.Error("Not allowed.", 403);
-        var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+        var ou = await db.OrgUsers.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
         if (ou is null || ou.Status != OrgUserStatus.Confirmed) return Json.Error("Only a confirmed member gets the keys.");
         // Only someone who holds the keys hands them over: an administrator who holds only the organization key (the
         // Bitwarden apps, one not handed the reserved key yet) cannot make a copy that opens, and one of their own making

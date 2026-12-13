@@ -183,12 +183,18 @@ public static class VaultApi
     {
         if (a.Cipher.OrganizationId is { } org)
         {
-            if (!(decision ? audit.AllowDecisionView(db, c, org) : audit.AllowView(db, c, org)))
+            Audit.Limit? counted = decision ? audit.AllowDecisionView(db, c, org) : audit.AllowView(db, c, org) ? Audit.Limit.Normal : null;
+            if (counted is null)
             {
                 await db.SaveChangesAsync();
                 return Json.Error("Too many items opened in little time: wait a minute. The administrator has been told.", 429);
             }
-            if (a.Reserved || logEveryItem) Audit.Log(db, EventTypes.ItemFetched, c, org, a.Cipher.Id, detail: decision ? "per decidere il tipo di una raccolta" : null);
+            // Fetched to decide: said in the log, with the limit it was counted against (the one of every item, or the
+            // allowance of decisions over it).
+            var detail = !decision ? null : counted == Audit.Limit.Decision
+                ? "per decidere il tipo di una raccolta (oltre il limite normale, quota per le decisioni)"
+                : "per decidere il tipo di una raccolta (entro il limite normale)";
+            if (a.Reserved || logEveryItem) Audit.Log(db, EventTypes.ItemFetched, c, org, a.Cipher.Id, detail: detail);
             await db.SaveChangesAsync();
         }
         return Results.Json(CipherJson(a, db, c, full: true), Json.Options);
