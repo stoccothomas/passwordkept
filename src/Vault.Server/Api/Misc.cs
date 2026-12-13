@@ -82,7 +82,7 @@ public static class Misc
         app.MapPost("/api/pk/tenant-domains", async (HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async c =>
         {
             if (!await CanAddTenantDomainsAsync(db, c)) return Results.Forbid();
-            var body = await System.Text.Json.JsonSerializer.DeserializeAsync<System.Text.Json.Nodes.JsonObject>(ctx.Request.Body);
+            var body = await System.Text.Json.JsonSerializer.DeserializeAsync<System.Text.Json.Nodes.JsonObject>(ctx.Request.Body, Json.Options);
             if (Vault.Core.Browser.PublicSuffix.Clean(body?["domain"]?.ToString()) is not { } domain) return Results.BadRequest();
             // "co.uk" or "github.io" would make every site under them a customer of its own.
             if (Vault.Core.Browser.PublicSuffix.IsPublicSuffix(domain)) return Json.Error("This is a public suffix, not a domain of one service.");

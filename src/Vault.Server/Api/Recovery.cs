@@ -32,11 +32,19 @@ public static class Recovery
         app.MapPost("/api/accounts/password", async (HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async c =>
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+            // Wrong current passwords count like wrong sign-ins: guessing through a stolen session is stopped the same way.
+            if (c.User.LockedUntil > DateTime.UtcNow) return Json.Error("Too many failed attempts: try again later.", 429);
             if (!Secrets.VerifyLogin(body.Str("masterPasswordHash") ?? "", c.User.MasterPasswordHash))
+            {
+                if (++c.User.FailedLogins >= 10) { c.User.LockedUntil = DateTime.UtcNow.AddMinutes(15); c.User.FailedLogins = 0; }
+                Audit.Log(db, EventTypes.UserFailedLogIn, c, userId: c.User.Id, detail: "cambio password");
+                await db.SaveChangesAsync();
                 return Json.Error("The current master password is wrong.");
+            }
             var hash = body.Str("newMasterPasswordHash");
             var key = body.Str("key");
-            if (string.IsNullOrEmpty(hash) || !BwCrypto.IsEncString(key)) return Json.Error("Incomplete request.");
+            if (string.IsNullOrEmpty(hash) || !BwCrypto.IsEncString(key) || key!.Length > 2048 || hash.Length > 512) return Json.Error("Incomplete request.");
+            c.User.FailedLogins = 0;
             c.User.MasterPasswordHash = Secrets.HashLogin(hash);
             c.User.Key = key!;
             c.User.ForcePasswordReset = false;

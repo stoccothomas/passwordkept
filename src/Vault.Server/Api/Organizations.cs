@@ -17,11 +17,20 @@ namespace Vault.Server.Api;
 /// </summary>
 public static class Organizations
 {
+    private static readonly SemaphoreSlim CreateGate = new(1, 1);
+
     public static void Map(WebApplication app)
     {
         var api = app.MapGroup("/api/organizations").RequireAuthorization();
 
         api.MapPost("", async (HttpContext ctx, VaultDb db, ServerSettings settings) => await VaultApi.With(ctx, db, async c =>
+        {
+            // One organization per server: the check and the making one at a time, or two requests together make two.
+            await CreateGate.WaitAsync();
+            try { return await CreateAsync(ctx, db, settings, c); }
+            finally { CreateGate.Release(); }
+        }));
+        async Task<IResult> CreateAsync(HttpContext ctx, VaultDb db, ServerSettings settings, Caller c)
         {
             if (await db.Organizations.AnyAsync()) return Json.Error("This server has an organization already: ask its owner for an invitation.", 403);
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
@@ -50,7 +59,7 @@ public static class Organizations
             c.User.AccountRevisionDate = DateTime.UtcNow;
             await db.SaveChangesAsync();
             return Results.Json(new { id = org.Id, name = org.Name, @object = "organization" }, Json.Options);
-        }));
+        }
 
         api.MapGet("/{orgId:guid}", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
         {
@@ -181,8 +190,9 @@ public static class Organizations
                 return Json.Error("The last owner cannot stop being an owner: make someone else owner first.");
             // A member still to sign up who becomes an owner: the code given so far (maybe by an administrator) stops
             // working, so that only an owner, inviting again, hands over the code of an owner's place.
+            // An invitation made in the console stays the console's: its code is kept.
             if (type == OrgUserType.Owner && ou.Type != OrgUserType.Owner && ou.Status == OrgUserStatus.Invited)
-                foreach (var inv in await db.Invitations.Where(i => i.Email == ou.Email).ToListAsync()) inv.CodeHash = null;
+                foreach (var inv in await db.Invitations.Where(i => i.Email == ou.Email && i.InvitedBy != "admin").ToListAsync()) inv.CodeHash = null;
             ou.Type = type;
             // Who is no longer an owner or administrator loses the private key of account recovery.
             if (!Access.IsAdmin(ou)) ou.RecoveryKey = null;

@@ -151,6 +151,63 @@ public sealed class SecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task Organizations_made_at_the_same_moment_are_still_one()
+    {
+        var users = await Task.WhenAll(new[] { "uno@esempio.it", "due@esempio.it", "tre@esempio.it" }.Select(e => Member(e, "passwordkept")));
+        var answers = await Task.WhenAll(users.SelectMany(u => Enumerable.Range(0, 3).Select(_ => u.Http.PostAsJsonAsync("/api/organizations", new
+        {
+            name = "Azienda", billingEmail = u.Email, key = BwCrypto.EncryptRsa(SymmetricKey.New().Bytes, u.PublicKeyFromServer(_server)),
+        }))));
+        Assert.Equal(1, answers.Count(a => a.IsSuccessStatusCode));
+        Assert.Equal(1, _server.Db(db => db.Organizations.Count()));
+    }
+
+    [Fact]
+    public async Task Large_bodies_are_refused_where_no_large_body_belongs()
+    {
+        var http = _server.CreateClient();
+        var big = "{\"email\":\"a@esempio.it\",\"x\":\"" + new string('a', 200_000) + "\"}";
+        var r = await http.PostAsync("/identity/accounts/prelogin", new StringContent(big, System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_console_invitation_keeps_its_code_when_an_owner_makes_the_place_an_owner()
+    {
+        var co = await NewCompany();
+        var consoleCode = CodeIn(await PostForm(await SignedConsole(), "/admin/invite", new() { ["email"] = "ceo@esempio.it" }));
+        await co.Owner.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "ceo@esempio.it" }, type = 2 });
+        var id = _server.Db(db => db.OrgUsers.Single(o => o.Email == "ceo@esempio.it").Id);
+        Assert.True((await co.Owner.Http.PutAsJsonAsync($"/api/organizations/{co.OrgId}/users/{id}", new { type = 0 })).IsSuccessStatusCode);
+        var again = await (await co.Owner.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "ceo@esempio.it" }, type = 0 }))
+            .Content.ReadFromJsonAsync<JsonObject>();
+        Assert.All(again!["invitations"]!.AsArray(), i => Assert.Null(i!["code"]?.GetValue<string?>()));
+        Assert.True((await New("ceo@esempio.it").Register(consoleCode)).IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Wrong_current_passwords_at_a_change_lock_like_wrong_sign_ins()
+    {
+        var c = await Member("anna@esempio.it");
+        HttpResponseMessage last = null!;
+        for (var i = 0; i < 11; i++)
+            last = await c.Http.PostAsJsonAsync("/api/accounts/password", new { masterPasswordHash = "sbagliata", newMasterPasswordHash = "x", key = "2.a|b|c" });
+        Assert.Equal((HttpStatusCode)429, last.StatusCode);
+        Assert.True(_server.Db(db => db.Users.Single(u => u.Email == "anna@esempio.it").LockedUntil > DateTime.UtcNow));
+    }
+
+    [Fact]
+    public async Task The_same_key_twice_deep_inside_an_item_is_400()
+    {
+        var c = await Member("anna@esempio.it");
+        var body = "{\"type\":1,\"name\":\"2.a|b|c\",\"login\":{\"username\":\"2.a|b|c\",\"Username\":\"2.a|b|c\"}}";
+        var r = await c.Http.PostAsync("/api/ciphers", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        var profile = await c.Http.PutAsync("/api/accounts/profile", new StringContent("{\"name\":\"a\",\"Name\":\"b\"}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, profile.StatusCode);
+    }
+
+    [Fact]
     public async Task An_oversized_key_at_sign_up_is_refused_not_dropped()
     {
         var email = "grande@esempio.it";

@@ -30,7 +30,12 @@ if (args.Contains("--health"))
 
 var builder = WebApplication.CreateBuilder(args);
 // No "Server: Kestrel" in the answers: nothing tells a scanner what runs here.
-builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.AddServerHeader = false;
+    // Requests are small: 8 MB holds a share of a hundred items; everything else is limited further below.
+    o.Limits.MaxRequestBodySize = 8 * 1024 * 1024;
+});
 var settings = builder.Configuration.GetValue<bool>("PK_TEST")
     ? ServerSettings.ForTests(builder.Configuration["PK_DATA"]!, builder.Configuration["PK_BITWARDEN_APPS"] != "false", builder.Configuration["PK_TRUSTED_PROXIES"], builder.Configuration["PK_PUBLIC_URL"],
         int.TryParse(builder.Configuration["PK_MAX_LOGINS_PER_MINUTE"], out var perMinute) ? perMinute : null)
@@ -128,6 +133,19 @@ app.Use(async (ctx, next) =>
     // The console takes forms, the sign-in takes a form, everything else JSON. Whether a body comes is asked to the
     // server itself: an HTTP/2 body has no length written.
     var canHaveBody = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody ?? false;
+    // Only items, their folders and collections and the lists of the leak check can be large; sign-in, sign-up, keys,
+    // recovery, the console and the rest take 64 KB at most (a body of many megabytes would only cost memory).
+    var p = ctx.Request.Path;
+    var large = p.StartsWithSegments("/api/ciphers") || p.StartsWithSegments("/api/folders") || p.StartsWithSegments("/events")
+                || p.StartsWithSegments("/api/pk/leaks") || p.StartsWithSegments("/api/sync")
+                || p.StartsWithSegments("/api/organizations") && (p.Value?.Contains("/collections", StringComparison.Ordinal) ?? false);
+    if (!large)
+    {
+        // A length said in advance is refused at once; a body sent in pieces is stopped by the server at the limit.
+        if (ctx.Request.ContentLength > 64 * 1024) { ctx.Response.StatusCode = StatusCodes.Status413PayloadTooLarge; return; }
+        if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+            size.MaxRequestBodySize = 64 * 1024;
+    }
     if (canHaveBody && (HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsPut(ctx.Request.Method)))
     {
         var path = ctx.Request.Path;

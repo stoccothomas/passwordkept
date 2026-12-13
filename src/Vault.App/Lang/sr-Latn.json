@@ -184,7 +184,6 @@
   "Server_Unreachable": "Ne mogu da dođem do servera: {0}",
   "Server_KeysDamaged": "Ključevi naloga se ne otvaraju: pogrešna lozinka ili izmenjeni podaci.",
   "Server_WrongPassword": "Pogrešna e-pošta ili lozinka.",
-  "Server_NotInvited": "Ova adresa nije pozvana. Zatražite poziv od administratora.",
   "Server_AccountExists": "Ova adresa već ima nalog: prijavite se njegovom lozinkom.",
   "Server_TooManyAttempts": "Previše pogrešnih pokušaja: pokušajte ponovo za 15 minuta.",
   "Server_Disabled": "Ovaj nalog je isključen.",
@@ -545,5 +544,6 @@
   "Server_ReservedKeyMade": "Passwordkept je napravio ključ rezervisanih kolekcija za {0}, jer server kaže da ga niko nije imao. Ako su rezervisane kolekcije već postojale, odmah javi administratoru: mogle bi biti podeljene između dva ključa, ili je server možda lažan ili izmenjen.",
   "Company_OrgFingerprint": "Otisak ključa organizacije: {0}. Isti je za sve u organizaciji.",
   "Recovery_PinnedIdentity": "Na ovom računaru ključevi ove osobe su provereni za adresu {0}: privremena lozinka važi za tu adresu. Nastavi samo ako je to prava osoba.",
-  "Offline_CannotPutAside": "Kopija sa ovog računara sa neposlatim izmenama ne može da se skloni ({0}). Zatvori programe koji je možda koriste, na primer bekap ili antivirus, i pokušaj ponovo."
+  "Offline_CannotPutAside": "Kopija sa ovog računara sa neposlatim izmenama ne može da se skloni ({0}). Zatvori programe koji je možda koriste, na primer bekap ili antivirus, i pokušaj ponovo.",
+  "Server_TooManySignUps": "Previše pokušaja pravljenja naloga sa ove mreže: pokušaj ponovo za 15 minuta."
 }

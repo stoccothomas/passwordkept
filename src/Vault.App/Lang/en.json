@@ -191,7 +191,6 @@
   "Server_Unreachable": "The server cannot be reached: {0}",
   "Server_KeysDamaged": "The account keys do not open: wrong password or altered data.",
   "Server_WrongPassword": "Wrong e-mail or password.",
-  "Server_NotInvited": "This address has not been invited. Ask the administrator for an invitation.",
   "Server_AccountExists": "This address has an account already: sign in with its password.",
   "Server_TooManyAttempts": "Too many wrong attempts: try again in 15 minutes.",
   "Server_Disabled": "This account is disabled.",
@@ -545,5 +544,6 @@
   "Server_ReservedKeyMade": "Passwordkept made the key of the reserved collections of {0}, because the server says nobody had one. If reserved collections existed already, tell your administrator now: they could end up split between two keys, or the server may be fake or tampered with.",
   "Company_OrgFingerprint": "Fingerprint of the organization key: {0}. It is the same for everyone in the organization.",
   "Recovery_PinnedIdentity": "On this computer the keys of this person were checked for the address {0}: the temporary password is for that address. Go on only if it is the right person.",
-  "Offline_CannotPutAside": "The copy of this computer with changes not sent cannot be put aside ({0}). Close the programs that may be using it, such as the backup or the antivirus, and try again."
+  "Offline_CannotPutAside": "The copy of this computer with changes not sent cannot be put aside ({0}). Close the programs that may be using it, such as the backup or the antivirus, and try again.",
+  "Server_TooManySignUps": "Too many attempts to create an account from this network: try again in 15 minutes."
 }
