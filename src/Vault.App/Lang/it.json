@@ -544,5 +544,6 @@
   "Server_ReservedAccept": "Ho verificato con chi amministra: la raccolta ora è ordinaria",
   "Server_ReservedKeyMade": "Passwordkept ha creato la chiave delle raccolte riservate di {0}, perché il server dice che nessuno ne aveva una. Se le raccolte riservate esistevano già, avvisa subito chi amministra: potrebbero ritrovarsi divise tra due chiavi, oppure il server potrebbe essere falso o manomesso.",
   "Company_OrgFingerprint": "Impronta della chiave dell'organizzazione: {0}. È uguale per tutte le persone dell'organizzazione.",
-  "Recovery_PinnedIdentity": "Su questo computer le chiavi di questa persona sono state controllate per l'indirizzo {0}: la password provvisoria vale per quell'indirizzo. Continua solo se è la persona giusta."
+  "Recovery_PinnedIdentity": "Su questo computer le chiavi di questa persona sono state controllate per l'indirizzo {0}: la password provvisoria vale per quell'indirizzo. Continua solo se è la persona giusta.",
+  "Offline_CannotPutAside": "La copia di questo computer con modifiche non inviate non si riesce a mettere da parte ({0}). Chiudi i programmi che potrebbero usarla, per esempio il backup o l'antivirus, e riprova."
 }

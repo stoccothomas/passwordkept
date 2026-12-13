@@ -59,11 +59,11 @@ public static class PublicSuffix
         return host is null || !host.Contains('.') || IPAddress.TryParse(host, out _) ? null : host;
     }
 
-    /// <summary>True for a name anyone can register under: "it", "co.uk", "github.io".</summary>
     /// <summary>Whether a top-level name ("it", "com", "box") is in the list: one that is not cannot be registered on the internet.</summary>
     public static bool IsKnownTopLevel(string tld) =>
         Current.Plain.Contains(tld) || Current.Wildcards.Contains(tld) || EmbeddedRules.Plain.Contains(tld);
 
+    /// <summary>True for a name anyone can register under: "it", "co.uk", "github.io".</summary>
     public static bool IsPublicSuffix(string name)
     {
         var list = Current;

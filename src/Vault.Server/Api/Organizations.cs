@@ -120,8 +120,9 @@ public static class Organizations
                 if (newCode) codes.Add(new { email, code = await InviteCodes.InviteAsync(db, email, c.User.Email) });
                 // No new code: told, so the administrator knows the code is with whoever invited first.
                 else if (user is null) codes.Add(new { email, code = (string?)null });
-                // The place becomes an owner's only together with a code only this owner has.
-                if (ownerTakesOver && newCode) existing!.Type = OrgUserType.Owner;
+                // The place becomes an owner's only together with a code only this owner has (or, for someone with an
+                // account already, with no code at all).
+                if (ownerTakesOver && (newCode || user is not null)) existing!.Type = OrgUserType.Owner;
                 if (existing is not null) continue;
                 // "Access to every collection" only from an owner: an administrator could otherwise get round the rules.
                 var ou = new OrgUser { OrganizationId = orgId, Email = email, Type = type,

@@ -1385,6 +1385,9 @@ public sealed partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>The server gave keys that are not the ones remembered: the archive is locked (signing in again says why).</summary>
+    public void LockForKeys() => _shell.Lock();
+
     public async Task<bool> AskAsync(string text, string button) => await AskCoreAsync(text, button, []) is not null;
 
     /// <summary>The choices of the dialog, when it asks to pick one (which passkey, where to keep it).</summary>

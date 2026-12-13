@@ -110,6 +110,8 @@ app.Use(async (ctx, next) =>
     try { await next(); }
     catch (Exception e) when ((e is System.Text.Json.JsonException or BadHttpRequestException or FormatException
                                // Only while the body is read (the same key twice, not JSON): a bug of the server stays a 500.
+                               // the same key twice, met when the object is first read (wherever that happens)
+                               || e is ArgumentException && e.StackTrace?.Contains("JsonObject.InitializeDictionary", StringComparison.Ordinal) == true
                                || e is InvalidOperationException && (e.StackTrace?.Contains("HttpRequestJsonExtensions", StringComparison.Ordinal) == true
                                    // half a surrogate pair anywhere in the request, met when a value is read
                                    || e.Message.Contains("UTF-16", StringComparison.Ordinal)))

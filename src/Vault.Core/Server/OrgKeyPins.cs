@@ -69,7 +69,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 .Concat(info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c))).ToList();
             HashSet<Guid> pinnedCollections = [];
             var pinnedReserved = "";
-            if (store.TryGetValue(id, out var pin))
+            // "?": an organization accepted after a check with an administrator, remembered from this first reading on.
+            if (store.TryGetValue(id, out var pin) && pin != AcceptedNew)
             {
                 var parts = pin.Split('|');
                 pinnedReserved = parts.Length > 1 ? parts[1] : "";
@@ -89,8 +90,9 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 .Order().ToList();
             if (turned.Count > 0)
             {
-                // What was made reserved here is remembered all the same: the refusal comes back until it is acknowledged.
-                Store(id, pin, OrgPin(key, reserved ?? pinnedReserved, pinnedCollections), ref dirty);
+                // What was made reserved here is remembered all the same (and what was made ordinary here is not): the
+                // refusal comes back until it is acknowledged.
+                Store(id, pin, OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Where(c => !info.UnreservedHere.Contains(c))), ref dirty);
                 return new KeysRefusal(KeysChange.ReservedCollection, org, info.Name, null, turned);
             }
             Store(id, pin, OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Where(c => !info.UnreservedHere.Contains(c)).Concat(reservedNow)), ref dirty);
@@ -111,17 +113,21 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         return list.Length == 0 ? key + "|" + reserved : key + "|" + reserved + "|" + list;
     }
 
+    private const string AcceptedNew = "?";
+
     /// <summary>
-    /// The organization was made again (checked with an administrator, comparing the fingerprint): every key remembered
-    /// for this server and account is forgotten, and the new ones are remembered at the next check. Only for
-    /// <see cref="KeysChange.OrgKey"/>: the reserved key is never forgotten while the organization key stays.
+    /// The organization <paramref name="org"/> was made again, or is a new one (checked with an administrator, comparing
+    /// the fingerprint): only its keys are forgotten, and its new ones are remembered at the next check. The keys of any
+    /// other organization stay as they are. Only for <see cref="KeysChange.OrgKey"/>.
     /// </summary>
-    public void AcceptNewOrganization(string url, string email)
+    public void AcceptNewOrganization(string url, string email, Guid org)
     {
-        var prefix = Prefix(url, email);
-        var gone = store.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-        foreach (var k in gone) store.Remove(k);
-        if (gone.Count > 0) changed?.Invoke();
+        var id = Prefix(url, email) + org;
+        if (store.TryGetValue(id, out var pin) && pin == AcceptedNew) return;
+        // Known and changed: forgotten. Never seen: marked, so that it is not taken for one more organization appearing.
+        if (pin is not null) store.Remove(id);
+        else store[id] = AcceptedNew;
+        changed?.Invoke();
     }
 
     /// <summary>

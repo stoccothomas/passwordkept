@@ -356,9 +356,17 @@ public sealed class Round4TrustTests : IDisposable
         Assert.Equal(org.KeyFingerprint, refusal.OrgFingerprint);
         Assert.Equal(ServerAccount.OrgFingerprint(org.Key!), refusal.OrgFingerprint);
         Assert.Matches("^[0-9A-F]{4}(-[0-9A-F]{4}){5}$", refusal.OrgFingerprint!);
-        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email);
+        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email, org.Id);
         Assert.Empty(store);
         Assert.Null(new OrgKeyPins(store).Check(Url, owner));
+
+        // Another organization appearing next to the pinned one: accepting it touches only it, never the keys pinned
+        // for the first one (a server adding one could otherwise wipe the reserved key of the real one).
+        var other = Guid.NewGuid();
+        var otherId = OrgKeyPins.Prefix(Url, owner.Email) + other;
+        store[otherId] = "abcd|ef01|" + Guid.NewGuid();
+        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email, org.Id);
+        Assert.Equal("abcd|ef01", store[otherId][..9]);
 
         // The reserved key differs (or is missing) while the organization key is the same: a change of its own kind.
         store = new Dictionary<string, string> { [id] = key + "|1111" };

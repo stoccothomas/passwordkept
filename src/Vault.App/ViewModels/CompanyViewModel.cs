@@ -381,16 +381,16 @@ public sealed partial class CompanyViewModel : ObservableObject
     public string KeysText => Loc.Instance[_server.Account.BitwardenApps ? "Company_KeysMixed" : "Company_KeysPq"];
     public string MemberText => Loc.Instance.Format(CanCreateCollection ? "Company_MemberTextCreate" : "Company_MemberText", OrgName);
     /// <summary>
-    /// This user's fingerprint, read to the administrator who confirms, and again before keys given later. It comes from
-    /// the keys derived on this computer, never the ones the server tells: both sides show the same only when the server
-    /// swapped nothing.
-    /// </summary>
-    /// <summary>
     /// The fingerprint of the organization key, the same for every member: a member whose Passwordkept refuses new keys
     /// compares the one it shows with this one before accepting them.
     /// </summary>
     public string? OrgFingerprintText => Org?.KeyFingerprint is { } f ? Loc.Instance.Format("Company_OrgFingerprint", f) : null;
 
+    /// <summary>
+    /// This user's fingerprint, read to the administrator who confirms, and again before keys given later. It comes from
+    /// the keys derived on this computer, never the ones the server tells: both sides show the same only when the server
+    /// swapped nothing.
+    /// </summary>
     public string? MyFingerprint => _server.Account.MyFingerprint is not { } f ? null
         : Org is null ? Loc.Instance.Format("Company_YourFingerprint", f) : Loc.Instance.Format("Company_YourFingerprintLater", f);
 
@@ -510,6 +510,8 @@ public sealed partial class CompanyViewModel : ObservableObject
             Message = Loc.Instance.Format("Company_Failed", e.Message);
         }
         catch (ObjectDisposedException) { return false; } // locked meanwhile
+        // The keys of the server are not the ones remembered: never kept open on them, locked as the periodic check does.
+        catch (Vault.Core.Server.ServerVault.KeysChangedException) { Main.LockForKeys(); return false; }
         // Anything else (keys refused while reading again, an answer that cannot be read): said and logged, never lost.
         catch (Exception e)
         {

@@ -103,8 +103,8 @@ public static class AdminConsole
                 var logKey = s.DataDirectory + "|" + ip;
                 // ... and at most a few rows a minute for all networks together.
                 var minute = s.DataDirectory + "|minute|" + now.ToString("yyyyMMddHHmm");
-                var rowsThisMinute = LoggedRows.AddOrUpdate(minute, 1, (_, n) => n + 1);
-                if (rowsThisMinute <= MaxLoggedRowsPerMinute && (!WrongLogged.TryGetValue(logKey, out var logged) || now - logged > TimeSpan.FromMinutes(1)))
+                if ((!WrongLogged.TryGetValue(logKey, out var logged) || now - logged > TimeSpan.FromMinutes(1))
+                    && LoggedRows.AddOrUpdate(minute, 1, (_, n) => n + 1) <= MaxLoggedRowsPerMinute)
                 {
                     WrongLogged[logKey] = now;
                     Audit.Log(db, EventTypes.ConsoleFailedLogIn, null, ip: ip);

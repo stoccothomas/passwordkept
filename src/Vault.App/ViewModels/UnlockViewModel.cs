@@ -169,8 +169,13 @@ public sealed partial class UnlockViewModel : ViewModelBase
                     File.SetLastWriteTimeUtc(aside, DateTime.UtcNow); // the 30 days count from today, not from its last change
                     keptAside = true;
                 }
-                // Not moved: the copy is left where it is and nothing is overwritten (KeepOfflineCopy keeps a pending copy).
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                // Not moved (held by another program): nothing goes on, or the copy would be replaced by the new reading.
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    account.Dispose();
+                    Error = Loc.Instance.Format("Offline_CannotPutAside", e.Message);
+                    return;
+                }
             }
             // Remembered for this account until it opens (also through later tries if this reading fails), with its reason.
             if (keptAside) _keptAside = (url, email, _quietDamaged ? "Offline_KeptAsideDamaged" : "Offline_KeptAside");
@@ -256,7 +261,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         var pins = new Vault.Core.Server.OrgKeyPins(_shell.Settings.OrgKeyPins, _shell.Settings.Save);
         switch (refused.Refusal.Kind)
         {
-            case Vault.Core.Server.KeysChange.OrgKey: pins.AcceptNewOrganization(refused.Url, refused.Email); break;
+            case Vault.Core.Server.KeysChange.OrgKey: pins.AcceptNewOrganization(refused.Url, refused.Email, refused.Refusal.OrgId); break;
             case Vault.Core.Server.KeysChange.ReservedCollection:
                 pins.AcceptUnreserved(refused.Url, refused.Email, refused.Refusal.OrgId, refused.Refusal.Collections);
                 break;
@@ -341,9 +346,11 @@ public sealed partial class UnlockViewModel : ViewModelBase
             catch (Vault.Core.Server.ServerRefusedException r) when (!IsAuthRefusal(r)) { }
             catch (Exception e) when (e is Vault.Core.Server.ServerRefusedException or Vault.Core.Server.ServerVault.KeysChangedException)
             {
-                // The server does not accept this password any more (changed elsewhere, account disabled): nothing stays open.
+                // The server does not accept this password any more (changed elsewhere, account disabled), or hands out
+                // other keys: nothing stays open; for keys, the way to accept a change checked with the administrator.
                 vault.Account.Dispose();
                 Error = e is Vault.Core.Server.ServerRefusedException r ? ServerErrorText(r.Message) : e.Message;
+                if (e is Vault.Core.Server.ServerVault.KeysChangedException) Refused(url, email);
                 return true;
             }
             if (vault.Account.MustChangePassword)
@@ -370,8 +377,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// not just an answer of a proxy in between.
     /// </summary>
     internal static bool IsAuthRefusal(Vault.Core.Server.ServerRefusedException e) =>
-        // Named by the sign-in itself; any other refusal (a proxy with its own password, a firewall) is not.
-        e.Code == "invalid_username_or_password";
+        // Named by the sign-in itself, or a session the server ended (401); any other refusal (a firewall, a proxy
+        // answering for a server that is down) is not.
+        e.Code == "invalid_username_or_password" || e.Status == System.Net.HttpStatusCode.Unauthorized;
 
     /// <summary>The server's messages are in English: the known ones in the user's language.</summary>
     internal static string ServerErrorText(string message) => message switch
