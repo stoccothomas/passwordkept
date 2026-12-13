@@ -621,13 +621,19 @@ public sealed class ManifestTrustTests : IDisposable
     public async Task The_server_answering_a_creation_with_a_known_id_gets_nothing_listed()
     {
         var (_, _, org, r, _) = await OrgWithBanche();
+        // One the list does not name, made elsewhere and seen here (it waits for a confirmation): never listed either.
+        var x = Guid.NewGuid();
+        _server.Db(db => { db.Collections.Add(new Collection { Id = x, OrganizationId = org.Id, Name = BwCrypto.Encrypt("Segreti", org.Key!), Reserved = true }); return db.SaveChanges(); });
+        var answer = r;
         var ov = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()), lie: (m, p, j) =>
         {
             if (m != "POST" || !p.EndsWith("/collections", StringComparison.Ordinal)) return false;
-            j["id"] = r.ToString();
+            j["id"] = answer.ToString();
             return true;
         });
         await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(ov.Account).CreateCollectionAsync(ov.Account.Orgs.Values.Single(), "Nuova", reserved: false));
+        answer = x;
+        await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(ov.Account).CreateCollectionAsync(ov.Account.Orgs.Values.Single(), "Nuova 2", reserved: false));
         Assert.Equal(2, OnServer().Version);
         var v = await Read("marco@esempio.it", new OrgKeyPins(new Dictionary<string, string>()));
         Assert.True(v.Account.Orgs.Values.Single().Manifest!.IsListedReserved(r));

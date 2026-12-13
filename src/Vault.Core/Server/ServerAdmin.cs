@@ -533,6 +533,8 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
                 return id;
             }
             catch (KindChangedMeanwhileException) when (attempt < 3) { }
+            // A server without the list (an earlier version): the collection is made, not listed (it waits for a confirmation).
+            catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return id; }
         }
     }
 

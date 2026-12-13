@@ -1255,7 +1255,7 @@ public sealed class ServerVault : IVaultStore
                         {
                             // The list first (the new name for a collection it names), the name after it: either way round a
                             // failure in between leaves the collection reserved, waiting for a confirmation, never ordinary.
-                            if (org.CanDecideKinds)
+                            if (org.CanDecideKinds && org.Manifest?.Collections.ContainsKey(known.Id) == true)
                                 await Account.EditManifestAsync(org, entries =>
                                 {
                                     if (!entries.TryGetValue(known.Id, out var e) || e.NameHash == OrgManifest.NameHash(path)) return false;
@@ -1308,7 +1308,8 @@ public sealed class ServerVault : IVaultStore
                 {
                     // Out of the list first, only when it is empty here (the server refuses to delete one holding items:
                     // taken out of the list, it would only turn reserved, waiting for a confirmation).
-                    if (Account.Orgs.TryGetValue(gi.OrgId, out var o) && o.CanDecideKinds && !_items.Values.Any(i => i.Collections.Contains(gi.Id)))
+                    if (Account.Orgs.TryGetValue(gi.OrgId, out var o) && o.CanDecideKinds && o.Manifest?.Collections.ContainsKey(gi.Id) == true
+                        && !_items.Values.Any(i => i.Collections.Contains(gi.Id)))
                         await Account.EditManifestAsync(o, entries => entries.Remove(gi.Id));
                     await Account.Api.DeleteAsync($"api/organizations/{gi.OrgId}/collections/{gi.Id}");
                 }
