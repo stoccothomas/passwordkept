@@ -330,10 +330,6 @@ public sealed class Round4TrustTests : IDisposable
         Assert.True(still.IsReservedGroup(still.Database.Groups().Single(g => g.Name == "Banche")));
         Assert.Equal(pinBefore.Split('|')[..3], store2.Values.Single().Split('|')[..3]);
         // An administrator holding the reserved key makes it ordinary from Passwordkept (nothing unsealed): the tag says so.
-        // On what is there now: the second computer tagged it reserved again by itself meanwhile (and remembers that
-        // decision, round 12), so a decision taken on the reading of before, at the same number, would not be newer.
-        await still.Retagging;
-        await v1.LoadAsync();
         await v1.SetCollectionReservedAsync(org.Id, r, false, []);
         var after = new ServerVault(second) { KeyCheck = Check(pins2) };
         await after.LoadAsync();

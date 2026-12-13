@@ -902,6 +902,7 @@
             </Border>
             <TextBlock Text="{l:T Company_Waiting}" IsVisible="{Binding IsWaiting}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
             <TextBlock Text="{l:T Company_Outside}" IsVisible="{Binding IsOutside}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+            <TextBlock Text="{l:T Server_ManyOrganizations}" IsVisible="{Binding ManyOrganizations}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding MemberText}" IsVisible="{Binding ShowMemberOnly}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
 
             <!-- The two rules of the organization, for its owners -->
@@ -1092,15 +1093,22 @@
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:CollectionRow">
-                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                            <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding ConfirmOrdinaryCommand}" Content="{l:T Company_ConfirmOrdinary}" FontSize="13"
-                                    AutomationProperties.Name="{Binding ConfirmOrdinaryName}"/>
+                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                              <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                              <!-- Made reserved by someone without the reserved key, or by another program: confirmed one by one -->
+                              <TextBlock Text="{l:T Company_ServerSaysReserved}" IsVisible="{Binding ServerSaysReserved}" FontSize="12" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding ConfirmReservedCommand}" Content="{l:T Company_ConfirmReserved}" FontSize="13"
+                                    IsVisible="{Binding ServerSaysReserved}" VerticalAlignment="Center" AutomationProperties.Name="{Binding ConfirmReservedName}"/>
+                            <Button Grid.Column="2" Theme="{StaticResource LinkButton}" Command="{Binding ConfirmOrdinaryCommand}" Content="{l:T Company_ConfirmOrdinary}" FontSize="13"
+                                    VerticalAlignment="Center" AutomationProperties.Name="{Binding ConfirmOrdinaryName}"/>
                           </Grid>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ConfirmAllOrdinaryCommand}" Content="{l:T Company_ConfirmAllOrdinary}" HorizontalAlignment="Left"/>
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ConfirmAllOrdinaryCommand}" Content="{l:T Company_ConfirmAllOrdinary}" HorizontalAlignment="Left"
+                            IsVisible="{Binding CanConfirmAll}"/>
                   </StackPanel>
                 </Border>
                 <ItemsControl ItemsSource="{Binding Collections}">

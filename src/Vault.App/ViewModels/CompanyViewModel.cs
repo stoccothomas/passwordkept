@@ -189,9 +189,17 @@ public sealed partial class CollectionRow : ObservableObject
     public string TypeText => Loc.Instance[Collection.ToConfirm && Reserved ? "Company_TypeToConfirm" : Reserved ? "Company_TypeReserved" : "Company_TypeNormal"];
     /// <summary>Reserved only for lack of a valid tag: listed for an administrator to confirm as normal (see OrgInfo.KindUnconfirmed).</summary>
     public bool ToConfirm => Collection.ToConfirm;
+    /// <summary>
+    /// To confirm, and the server says it is reserved (made so by someone without the reserved key, or by another program):
+    /// said next to its name, confirmed only by itself, as normal or as reserved.
+    /// </summary>
+    public bool ServerSaysReserved => Collection.ServerSaysReserved;
     public string ConfirmOrdinaryName => Loc.Instance.Format("Company_ConfirmOrdinaryOf", Name);
+    public string ConfirmReservedName => Loc.Instance.Format("Company_ConfirmReservedOf", Name);
     /// <summary>This one confirmed as normal, asked first with its name.</summary>
     [RelayCommand] private Task ConfirmOrdinaryAsync() => _owner.ConfirmOrdinaryAsync([this]);
+    /// <summary>This one confirmed as reserved, as the server says: tagged reserved, asked first with its name.</summary>
+    [RelayCommand] private Task ConfirmReservedAsync() => _owner.SetReservedAsync(this, true);
     public string TypeName => Loc.Instance.Format("Company_TypeOf", Name, TypeText);
     public string ChangeTypeName => Loc.Instance.Format("Company_ChangeTypeOf", Name);
     /// <summary>"3 persone · permessi": how many are in it, and what the button opens.</summary>
@@ -404,9 +412,11 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// <summary>Invited or accepted, not yet confirmed by an administrator.</summary>
     public bool IsWaiting => !HasOrg && _server.Account.Orgs.Count > 0;
     /// <summary>One organization per server: only on a server without one.</summary>
-    public bool CanCreate => !HasOrg && _server.Account.Orgs.Count == 0 && !_server.Account.OrganizationExists;
+    public bool CanCreate => !HasOrg && _server.Account.Orgs.Count == 0 && !_server.Account.OrganizationExists && !ManyOrganizations;
     /// <summary>The server has its organization, and this user is not invited to it (yet).</summary>
-    public bool IsOutside => !HasOrg && _server.Account.Orgs.Count == 0 && _server.Account.OrganizationExists;
+    public bool IsOutside => !HasOrg && _server.Account.Orgs.Count == 0 && _server.Account.OrganizationExists && !ManyOrganizations;
+    /// <summary>The server lists more than one organization for this account, none of them the one of this computer: none is used.</summary>
+    public bool ManyOrganizations => _server.Account.OrganizationNotChosen;
     public string OrgName => Org?.Name ?? "";
     public string KeysText => Loc.Instance[_server.Account.BitwardenApps ? "Company_KeysMixed" : "Company_KeysPq"];
     public string MemberText => Loc.Instance.Format(CanCreateCollection ? "Company_MemberTextCreate" : "Company_MemberText", OrgName);
@@ -479,6 +489,8 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// </summary>
     public ObservableCollection<CollectionRow> ToConfirm { get; } = [];
     public bool HasToConfirm => ToConfirm.Count > 0;
+    /// <summary>"Conferma tutte come normali": only for the ones the server does not say reserved (those go one by one), when more than one.</summary>
+    public bool CanConfirmAll => ToConfirm.Count(r => !r.ServerSaysReserved) > 1;
 
     [ObservableProperty] public partial string? Message { get; private set; }
     [ObservableProperty] public partial bool Busy { get; private set; }
@@ -549,6 +561,7 @@ public sealed partial class CompanyViewModel : ObservableObject
             ok = true;
         }
         catch (MemberKeysChangedException) { Message = Loc.Instance["Company_MemberKeysChanged"]; }
+        catch (KindChangedMeanwhileException) { Message = Loc.Instance["Company_KindChangedMeanwhile"]; }
         catch (RecoveryCheckException e) { Message = Loc.Instance[e.NeverChecked ? "Recovery_NeverChecked" : "Recovery_KeysDiffer"]; }
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException or InvalidOperationException or ServerSaveException)
         {
@@ -673,7 +686,7 @@ public sealed partial class CompanyViewModel : ObservableObject
         : done == 0 ? Loc.Instance["Company_ConfirmedOrdinaryNone"]
         : Loc.Instance.Format("Company_ConfirmedOrdinaryPartly", done, asked);
 
-    [RelayCommand] private Task ConfirmAllOrdinaryAsync() => ConfirmOrdinaryAsync(ToConfirm.ToList());
+    [RelayCommand] private Task ConfirmAllOrdinaryAsync() => ConfirmOrdinaryAsync(ToConfirm.Where(r => !r.ServerSaysReserved).ToList());
 
     /// <summary>"Cosa cambia?": the comparison of the two kinds of collection, opened on request.</summary>
     [ObservableProperty] public partial bool ShowTypesHelp { get; set; }

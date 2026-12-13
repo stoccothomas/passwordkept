@@ -10,8 +10,8 @@ namespace Vault.ServerTests;
 /// <summary>
 /// The tags of the kinds of the collections, round 12. The server saying reserved alone never has an administrator's
 /// Passwordkept sign a reserved tag, nor makes a rename drop an ordinary decision; a collection remembered as reserved
-/// without a number is never made ordinary by an ordinary tag alone; a collection is of one organization; what is tagged
-/// in the background is remembered like any decision made here. Each attack test must fail.
+/// without a number is never made ordinary by an ordinary tag alone; a second organization listed by the server is left
+/// out whole; what is tagged in the background is remembered like any decision made here. Each attack test must fail.
 /// </summary>
 public sealed class Round12TrustTests : IDisposable
 {
@@ -81,6 +81,12 @@ public sealed class Round12TrustTests : IDisposable
     private string? TagOf(Guid col) => _server.Db(db => db.Collections.Single(c => c.Id == col).KindTag);
     private void SetTag(Guid c, string? t) => _server.Db(db => { db.Collections.Single(x => x.Id == c).KindTag = t; return db.SaveChanges(); });
     private CollectionKind.Tag? Kind(OrgInfo org, Guid c, string name) => CollectionKind.Read(org.ReservedKey!, org.Id, c, name, TagOf(c));
+
+    private static async Task WaitUntil(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++) await Task.Delay(25);
+        Assert.True(done());
+    }
 
     private static string Part(string pin, int i) => pin.Split('|') is var p && p.Length > i ? p[i] : "";
 
@@ -306,34 +312,54 @@ public sealed class Round12TrustTests : IDisposable
         Assert.True(Reserved(again, "Clienti"));
     }
 
-    // ================================================================== CR4
+    // ================================================================== one organization per server
 
     /// <summary>
-    /// CR4: the owner is in two organizations (both pinned). The server lists reserved Banche of the first under the second,
-    /// said ordinary there with a valid ordinary tag of the second (made by whoever holds its reserved key): Banche is left
-    /// out of the reading (an id that moved between organizations), the second neither remembers it nor takes it as
-    /// ordinary, and nothing can be written into it.
+    /// A Passwordkept server has one organization. The server lists a second one for the owner (its keys the same as the
+    /// first): the client uses only the one pinned here and leaves the other out whole (no keys, no collections, no items,
+    /// nothing pinned for it). Reserved Banche listed under the second one, said ordinary there with a valid ordinary tag
+    /// made with its keys, is neither moved nor made ordinary: it is missing from this reading, still remembered reserved by
+    /// the first, and nothing can be written into it. On a computer with nothing pinned, two organizations listed open the
+    /// personal items only, with nothing pinned and no keys taken.
     /// </summary>
     [Fact]
-    public async Task CR4_a_reserved_collection_listed_under_another_organization_is_left_out()
+    public async Task A_second_organization_listed_by_the_server_is_ignored_and_cannot_move_a_collection()
     {
         var (_, _, org, r, _) = await OrgWithBanche();
         var second = Guid.NewGuid();
+        var store = new Dictionary<string, string>();
+        var op = new OrgKeyPins(store);
+        async Task<ServerVault> Open(Func<string, string, JsonObject, bool>? lie = null, OrgKeyPins? pins = null)
+        {
+            pins ??= op;
+            var acc = await Account("titolare@esempio.it", register: false, lie: lie);
+            acc.PinnedOrganizations = () => pins.PinnedOrganizations(Url, "titolare@esempio.it");
+            acc.MadeHere = pins.PinMadeHere;
+            var v = new ServerVault(acc) { KeyCheck = Check(pins) };
+            await v.LoadAsync(); await v.Retagging;
+            return v;
+        }
+        var first = await Open();
+        Assert.Contains(r.ToString(), Part(store.Values.Single(), 2));
         _server.Db(db =>
         {
-            var first = db.Organizations.Single(o => o.Id == org.Id);
-            var mine = db.OrgUsers.Single(o => o.OrganizationId == org.Id && o.Email == "titolare@esempio.it");
-            db.Organizations.Add(new Organization { Id = second, Name = "Seconda", BillingEmail = first.BillingEmail, PublicKey = first.PublicKey, PrivateKey = first.PrivateKey });
+            var o = db.Organizations.Single(x => x.Id == org.Id);
+            var mine = db.OrgUsers.Single(x => x.OrganizationId == org.Id && x.Email == "titolare@esempio.it");
+            db.Organizations.Add(new Organization { Id = second, Name = "Seconda", BillingEmail = o.BillingEmail, PublicKey = o.PublicKey, PrivateKey = o.PrivateKey });
             db.OrgUsers.Add(new OrgUser { OrganizationId = second, UserId = mine.UserId, Email = mine.Email, Key = mine.Key, PqKey = mine.PqKey, Status = mine.Status, Type = mine.Type });
             return db.SaveChanges();
         });
-        var store = new Dictionary<string, string>();
-        var op = new OrgKeyPins(store);
-        var first = new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(op) };
-        await first.LoadAsync();
-        Assert.Equal(2, first.Account.Orgs.Count);
-        Assert.Contains(r.ToString(), Part(store.Single(kv => kv.Key.EndsWith(org.Id.ToString(), StringComparison.Ordinal)).Value, 2));
 
+        // Both listed, honestly: only the pinned one is read.
+        var both = await Open();
+        Assert.Equal([org.Id], both.Account.Orgs.Keys);
+        Assert.Contains(second, both.Account.IgnoredOrgs);
+        Assert.False(both.Account.OrganizationNotChosen);
+        Assert.True(Reserved(both, "Banche"));
+        Assert.DoesNotContain(both.Database.Groups(), g => g.Name == "Seconda");
+        Assert.Single(store);
+
+        // Banche listed under the second one, ordinary there by a tag made with its keys, with its items.
         var forged = CollectionKind.Make(org.ReservedKey!, second, r, "Banche", false, 99);
         var move = OnSync(json =>
         {
@@ -341,22 +367,29 @@ public sealed class Round12TrustTests : IDisposable
             foreach (var c in json["ciphers"]!.AsArray().OfType<JsonObject>().Where(c => c["collectionIds"] is JsonArray ids && ids.Any(x => x!.ToString() == r.ToString())))
                 c["organizationId"] = second.ToString();
         });
-        var v = new ServerVault(await Account("titolare@esempio.it", register: false, lie: move)) { KeyCheck = Check(op) };
-        await v.LoadAsync(); await v.Retagging;
-        var b = v.Account.Orgs[second];
-        Assert.Contains(r, b.KindMoved);
-        Assert.DoesNotContain(r, b.KindOrdinary);
-        Assert.DoesNotContain(r, b.CollectionsReserved.Keys);
-        Assert.DoesNotContain(v.Database.Groups(), g => g.Name == "Banche");
-        var secondPin = store.Single(kv => kv.Key.EndsWith(second.ToString(), StringComparison.Ordinal)).Value;
-        Assert.DoesNotContain(r.ToString(), secondPin);
-        // Still remembered reserved by the first organization.
-        Assert.Contains(r.ToString(), Part(store.Single(kv => kv.Key.EndsWith(org.Id.ToString(), StringComparison.Ordinal)).Value, 2));
+        var v = await Open(move);
+        var sent = _last!;
+        Assert.Equal([org.Id], v.Account.Orgs.Keys);
+        Assert.DoesNotContain(v.Database.Groups(), g => g.Name == "Banche" || g.Name == "Seconda");
+        Assert.DoesNotContain(v.Database.Entries(), e => e.Title == "Banca esistente");
+        Assert.Equal(0, v.Unreadable);
+        Assert.Single(store);
+        Assert.Contains(r.ToString(), Part(store.Values.Single(), 2));
+        Assert.DoesNotContain(sent.Sent, s => s.Path.Contains(second.ToString(), StringComparison.Ordinal));
         // Read honestly again: Banche is back where it is, reserved.
-        var honest = new ServerVault(await Account("titolare@esempio.it", register: false)) { KeyCheck = Check(op) };
-        await honest.LoadAsync();
+        var honest = await Open();
         Assert.True(Reserved(honest, "Banche"));
-        Assert.Empty(honest.Account.Orgs[second].KindMoved);
+        Assert.Equal(new CollectionKind.Tag(true, 1), Kind(org, r, "Banche"));
+
+        // A computer with nothing pinned: neither organization is used, the personal items open.
+        var fresh = new OrgKeyPins(new Dictionary<string, string>());
+        var none = await Open(pins: fresh);
+        Assert.Empty(none.Account.Orgs);
+        Assert.True(none.Account.OrganizationNotChosen);
+        Assert.True(none.Account.IgnoredOrgs.SetEquals([org.Id, second]));
+        Assert.Empty(fresh.PinnedOrganizations(Url, "titolare@esempio.it"));
+        Assert.DoesNotContain(none.Database.Groups(), g => g.Name == "Azienda" || g.Name == "Seconda");
+        Assert.Equal(0, none.Unreadable);
     }
 
     // ================================================================== CR5
@@ -418,7 +451,8 @@ public sealed class Round12TrustTests : IDisposable
 
     /// <summary>
     /// A collection tagged reserved in the background is remembered at once like any decision made here: its number is in
-    /// the pin before the next reading, and noted as made here for the next check.
+    /// the pin before the next reading, and noted as made here for the next check. Its highest decision known here being
+    /// reserved, it is that same decision tagged again, at its number (no newer decision).
     /// </summary>
     [Fact]
     public async Task What_is_tagged_in_the_background_is_remembered_at_once()
@@ -432,25 +466,27 @@ public sealed class Round12TrustTests : IDisposable
         acc.MadeHere = op.PinMadeHere;
         var v = new ServerVault(acc) { KeyCheck = Check(op) };
         await v.LoadAsync(); await v.Retagging;
-        Assert.Equal(new CollectionKind.Tag(true, 2), Kind(org, r, "Banche"));
-        Assert.Contains(r + ":2", Part(os.Values.Single(), 8));
+        Assert.Equal(new CollectionKind.Tag(true, 1), Kind(org, r, "Banche"));
+        // Written to the pins on the thread of the test (posted, not waited for): there by the time that thread is free.
+        await WaitUntil(() => Part(os.Values.Single(), 8).Contains(r + ":1", StringComparison.Ordinal));
         var here = (Dictionary<Guid, CollectionKind.Tag>)typeof(ServerAccount).GetMethod("KindTagsHereOf", BindingFlags.NonPublic | BindingFlags.Instance)!
             .Invoke(acc, [org.Id])!;
-        Assert.Equal(new CollectionKind.Tag(true, 2), here[r]);
+        Assert.Equal(new CollectionKind.Tag(true, 1), here[r]);
     }
 
     // ================================================================== R12E
 
     /// <summary>
-    /// R12E: a member who can name collections gives Clienti an odd name. Shown with its parts trimmed and empty ones left
-    /// out, never with a made-up "?", and never renamed by itself: the name and the tag on the server stay as they are.
+    /// R12E: a member who can name collections gives Clienti an odd name. Shown with its parts trimmed, an empty part as a
+    /// group without a name at its level (nothing moves to another level), never with a made-up "?", and never renamed by
+    /// itself: the name and the tag on the server stay as they are.
     /// </summary>
     [Theory]
     [InlineData(" Clienti ", new[] { "Clienti" })]
-    [InlineData("Clienti/", new[] { "Clienti" })]
-    [InlineData("/Clienti", new[] { "Clienti" })]
-    [InlineData("A//Clienti", new[] { "A", "Clienti" })]
-    [InlineData("A/ /Clienti/ ", new[] { "A", "Clienti" })]
+    [InlineData("Clienti/", new[] { "Clienti", "" })]
+    [InlineData("/Clienti", new[] { "", "Clienti" })]
+    [InlineData("A//Clienti", new[] { "A", "", "Clienti" })]
+    [InlineData("A/ /Clienti/ ", new[] { "A", "", "Clienti", "" })]
     public async Task R12E_odd_names_are_shown_without_question_marks_and_never_renamed_by_themselves(string odd, string[] shown)
     {
         var (_, _, org, _, d) = await OrgWithBanche();
@@ -461,7 +497,7 @@ public sealed class Round12TrustTests : IDisposable
         var sent = _last!;
         await v.LoadAsync(); await v.Retagging;
         v.Database.Save();
-        Assert.DoesNotContain(v.Database.Groups(), g => g.Name == "?" || g.Name.Length == 0);
+        Assert.DoesNotContain(v.Database.Groups(), g => g.Name == "?");
         var orgGroup = v.Database.Groups().Single(g => g.Name == "Azienda");
         var g = orgGroup;
         foreach (var part in shown) g = g.Groups.Single(x => x.Name == part);

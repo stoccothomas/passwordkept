@@ -556,7 +556,7 @@
   "Recovery_RequiredAskOrigin": "{0} asks everybody to turn on account recovery. If you lose your master password, an owner or administrator can give you a temporary one, and at that moment can also read your personal items.\n\nBefore turning it on, check with whoever turned recovery on that the fingerprint of the recovery key is this one:\n{1}",
   "Recovery_CheckFingerprintOrigin": "Before enrolling, check with whoever turned recovery on that the fingerprint of the recovery key is this one:\n{0}",
   "Company_ReservedFingerprintMember": "Fingerprint of the reserved collections key: {0}. Compare it with your administrator: if it is different, do not use the reserved collections and tell them at once, the server may have given you a key that is not the real one.",
-  "Company_ToConfirmTitle": "Collections to confirm as normal",
+  "Company_ToConfirmTitle": "Collections to confirm",
   "Company_ToConfirmWarning": "These collections have no kind confirmed by an administrator yet: they existed before the update, or were made or renamed by a Bitwarden app or by someone without the reserved key. A normal collection holding reserved items while a reserved collection is no longer seen is listed here too: the server may have moved them there. Until they are confirmed, whoever holds the reserved key takes them as reserved: the items already there stay readable as before; if a new one is added, the collection becomes reserved (an administrator can then make it normal again). Confirm only the collections you know to be normal: a reserved collection confirmed here becomes normal for everyone.",
   "Company_ConfirmOrdinary": "Confirm as normal",
   "Company_ConfirmAllOrdinary": "Confirm all as normal",
@@ -568,5 +568,10 @@
   "Company_ConfirmedOrdinaryNone": "No collection confirmed: they changed meanwhile. Check the list again.",
   "Company_KindNeedsAdmin": "Only an owner or an administrator of the organization can change the kind of a collection. Ask one of them.",
   "Company_UnreserveNotInCollection": "To make this collection normal you must be in it and hold the reserved key: its kind is tied to its name, which only its members see. Add yourself to the collection, or ask an administrator who is in it.",
-  "Company_TypeToConfirm": "To confirm"
+  "Company_TypeToConfirm": "To confirm",
+  "Server_ManyOrganizations": "The server lists more than one organization for this account, but a Passwordkept server has only one and none of them is the one already seen on this computer. To be safe none is used: only the personal items are open. Tell whoever runs the server.",
+  "Company_ServerSaysReserved": "The server says it is reserved",
+  "Company_ConfirmReserved": "Confirm as reserved",
+  "Company_ConfirmReservedOf": "Confirm {0} as reserved",
+  "Company_KindChangedMeanwhile": "The kind of this collection was changed meanwhile from another computer: nothing was changed here. Check how it is now and try again."
 }

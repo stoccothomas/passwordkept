@@ -85,11 +85,6 @@ public sealed class OrgInfo
     public IReadOnlyDictionary<Guid, string> CollectionRawTags { get; set; } = new Dictionary<Guid, string>();
     /// <summary>The names of the collections of the last synchronization, in clear (what their tags hold).</summary>
     public IReadOnlyDictionary<Guid, string> CollectionNames { get; set; } = new Dictionary<Guid, string>();
-    /// <summary>
-    /// Collections listed now under this organization that another organization remembers on this computer (see
-    /// OrgKeyPins): left out of the reading, like any id that clashes.
-    /// </summary>
-    public IReadOnlySet<Guid> KindMoved { get; set; } = new HashSet<Guid>();
     /// <summary>Collections ordinary by their tag (see OrgKeyPins): ordinary whatever else is seen of them.</summary>
     public IReadOnlySet<Guid> KindOrdinary { get; set; } = new HashSet<Guid>();
     /// <summary>Collections reserved by their tag, or for lack of one (see OrgKeyPins): reserved whatever the server says.</summary>
@@ -147,12 +142,21 @@ public sealed class OrgInfo
         // whatever the server says of it now (a rename never turns it reserved), unless made reserved here or listing a
         // reserved item (then it is tagged reserved by itself, see OrgKeyPins.Classify).
         var madeReserved = ReservedHere.Contains(collection) && !UnreservedHere.Contains(collection);
-        if (tag is { Reserved: false } t && !madeReserved
-            && (KindOrdinary.Contains(collection) || (KindTop.TryGetValue(collection, out var top) && top == t && !KindToRetag.Contains(collection))))
+        if (tag is { Reserved: false } t && !madeReserved && KindTop.TryGetValue(collection, out var top) && top == t && !KindToRetag.Contains(collection))
             return CollectionKind.Make(r, Id, collection, name, false, t.Seq);
-        if (KindOrdinary.Contains(collection)) return null;
         return tag is { Reserved: true } || KindToRetag.Contains(collection) ? MakeKindTag(collection, true, name) : null;
     }
+
+    /// <summary>
+    /// The reserved tag an administrator's Passwordkept puts by itself on a collection of <see cref="KindToRetag"/>: when
+    /// the highest decision known here is reserved, that same decision at its number (it is no newer decision, so an
+    /// administrator's ordinary decision taken meanwhile, numbered above it, still wins on the server); otherwise a new one
+    /// (see <see cref="MakeKindTag"/>).
+    /// </summary>
+    internal string? RetagKindTag(Guid collection) =>
+        KindTop.TryGetValue(collection, out var top) && top.Reserved && ReservedKey is { } r && CollectionNames.TryGetValue(collection, out var name)
+            ? CollectionKind.Make(r, Id, collection, name, true, top.Seq)
+            : MakeKindTag(collection, true);
 
     /// <summary>
     /// Whether a decision on the kind of this collection can be tagged here: the reserved key and its name (only of a
@@ -226,6 +230,23 @@ public sealed class ServerAccount : IDisposable
     public bool ClientUpdateNotices { get; private set; } = true;
     public Guid UserId { get; private set; }
     public Dictionary<Guid, OrgInfo> Orgs { get; } = [];
+
+    /// <summary>
+    /// The organizations pinned on this computer for this server and e-mail (see OrgKeyPins.PinnedOrganizations). A
+    /// Passwordkept server has one organization: when it lists more than one for this account, only the one pinned here is
+    /// read; the others are left out whole (no keys taken, no collections, no items). With none pinned (or not set) none is
+    /// read, and the archive opens with the personal items only (<see cref="OrganizationNotChosen"/>).
+    /// </summary>
+    public Func<IReadOnlySet<Guid>>? PinnedOrganizations { get; set; }
+
+    /// <summary>
+    /// The server listed more than one organization for this account at the last reading, and none of them is the one
+    /// pinned here: none is used, only the personal items are open. The program says so.
+    /// </summary>
+    public bool OrganizationNotChosen { get; private set; }
+
+    /// <summary>The organizations the server listed at the last reading that are left out whole (see <see cref="PinnedOrganizations"/>).</summary>
+    public IReadOnlySet<Guid> IgnoredOrgs { get; private set; } = new HashSet<Guid>();
     /// <summary>The server has its organization already (one per server), whether or not this user is in it.</summary>
     public bool OrganizationExists { get; private set; }
     /// <summary>The name shown to colleagues next to the e-mail; null when none was given.</summary>
@@ -511,7 +532,21 @@ public sealed class ServerAccount : IDisposable
         var listed = (profile["organizations"]?.AsArray() ?? []).OfType<JsonObject>()
             .Select(o => (Json: o, Id: Guid.TryParse(o["id"]?.ToString(), out var g) ? g : Guid.Empty)).Where(o => o.Id != Guid.Empty).ToList();
         var twice = listed.GroupBy(o => o.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        foreach (var (o, orgId) in listed.Where(o => !twice.Contains(o.Id)))
+        var use = listed.Where(o => !twice.Contains(o.Id)).ToList();
+        // One organization per server: more than one listed, only the one pinned here is read, the others are never
+        // opened. None pinned (the first reading, or a server listing several from the start): none.
+        var ids = listed.Select(o => o.Id).ToHashSet();
+        OrganizationNotChosen = false;
+        IgnoredOrgs = new HashSet<Guid>();
+        if (ids.Count > 1)
+        {
+            var pinned = PinnedOrganizations?.Invoke() ?? new HashSet<Guid>();
+            use = use.Where(o => pinned.Contains(o.Id)).ToList();
+            if (use.Count != 1) use = [];
+            OrganizationNotChosen = use.Count == 0;
+            IgnoredOrgs = ids.Where(id => !use.Any(o => o.Id == id)).ToHashSet();
+        }
+        foreach (var (o, orgId) in use)
         {
             var org = new OrgInfo
             {

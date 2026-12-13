@@ -293,9 +293,11 @@ public sealed class Round10TrustTests : IDisposable
     }
 
     /// <summary>
-    /// The owner on a computer that never saw the ordinary tag of Clienti (numbered 2), its tag garbled: the reserved
-    /// decision gets number 1 (nothing better is known there). Marco, who saw the ordinary tag 2, takes the reserved one as
-    /// the highest all the same, and refuses the ordinary tag 2 handed out again.
+    /// The owner on a computer that never saw the ordinary tag of Clienti, its tag garbled: the reserved decision gets
+    /// number 1 (nothing better is known there). The server keeps only a decision numbered above the one it holds: refused,
+    /// said as changed meanwhile, nothing changed. Such a decision on the server all the same (another server, or kept by
+    /// one): Marco, who saw the ordinary tag, takes the reserved one as the highest, and refuses the ordinary tag handed out
+    /// again.
     /// </summary>
     [Fact]
     public async Task A_reserved_decision_numbered_below_an_ordinary_one_seen_here_still_wins()
@@ -309,8 +311,10 @@ public sealed class Round10TrustTests : IDisposable
         Assert.False(Reserved(await Read("marco@esempio.it", mp), "Clienti 2026"));
         var fresh = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()),
             OnSync(json => { foreach (var c in Collections(json, d)) c["kindTag"] = "garbled"; }));
-        await fresh.SetCollectionReservedAsync(org.Id, d, true);
-        Assert.Equal(new CollectionKind.Tag(true, 1), CollectionKind.Read(org.ReservedKey!, org.Id, d, "Clienti 2026", TagOf(d)));
+        await Assert.ThrowsAsync<KindChangedMeanwhileException>(() => fresh.SetCollectionReservedAsync(org.Id, d, true));
+        Assert.Equal(ordinary, TagOf(d));
+        var low = CollectionKind.Make(org.ReservedKey!, org.Id, d, "Clienti 2026", true, 1);
+        _server.Db(db => { var c = db.Collections.Single(x => x.Id == d); c.KindTag = low; c.Reserved = true; return db.SaveChanges(); });
         Assert.True(Reserved(await Read("marco@esempio.it", mp), "Clienti 2026"));
         var mv = await Read("marco@esempio.it", mp, ShowOrdinary(d, ordinary, hideItems: false));
         Assert.True(Reserved(mv, "Clienti 2026"));

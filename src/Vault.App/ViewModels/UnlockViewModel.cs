@@ -158,6 +158,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob),
                 OfflineCopyChanged = text => AppSettings.WriteLocalOrThrow(offlineFile, text),
                 KeyCheck = KeyPins(_shell.Settings, url),
+                ErrorLogged = Services.ErrorLog.Write,
             };
             MadeHereWrittenAtOnce(account);
             // A copy with changes that this password cannot open any more (changed on another computer): kept aside,
@@ -211,13 +212,17 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     /// <summary>
     /// What this computer makes reserved, or the recovery key made here, is pinned at once (not only at the next reading),
-    /// wherever it is made from.
+    /// wherever it is made from. The organization pinned here is the one used when the server lists more than one.
     /// </summary>
     private void MadeHereWrittenAtOnce(Vault.Core.Server.ServerAccount account)
     {
         var settings = _shell.Settings;
         account.MadeHere = a => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).PinMadeHere(a);
+        account.PinnedOrganizations = PinnedOrganizations(settings, account.Api.BaseAddress.ToString(), account.Email);
     }
+
+    private static Func<IReadOnlySet<Guid>> PinnedOrganizations(AppSettings settings, string url, string email) =>
+        () => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).PinnedOrganizations(url, email);
 
     /// <summary>The address as the program uses it: written another way it is still the same server, never a fresh start.</summary>
     private static string PinPrefix(string url, string email) => Vault.Core.Server.OrgKeyPins.Prefix(url, email);
@@ -335,7 +340,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
         try
         {
             vault = await Vault.Core.Server.ServerVault.OpenOfflineAsync(text, url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName,
-                File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null, keyCheck: KeyPins(_shell.Settings, url));
+                File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null, keyCheck: KeyPins(_shell.Settings, url),
+                pinnedOrganizations: PinnedOrganizations(_shell.Settings, url, email));
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
@@ -353,6 +359,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         }
         vault.LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob);
         vault.OfflineCopyChanged = t => AppSettings.WriteLocalOrThrow(offlineFile, t);
+        vault.ErrorLogged = Services.ErrorLog.Write;
         MadeHereWrittenAtOnce(vault.Account);
         if (tryServer)
         {
