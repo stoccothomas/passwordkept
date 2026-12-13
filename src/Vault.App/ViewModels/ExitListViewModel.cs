@@ -124,7 +124,7 @@ public sealed partial class ExitListViewModel : ObservableObject
     public string ReferenceText => List?.Data.Reference is { } r ? Loc.Instance.Format("Exit_Reference", r.ToLocalTime().ToString("g", Loc.Instance.Culture)) : "";
     public string? LastSyncText => List?.Data.LastSync is { } s ? Loc.Instance.Format("Exit_LastSync", s.ToLocalTime().ToString("g", Loc.Instance.Culture)) : null;
     public bool HasLastSync => LastSyncText is not null;
-    public string? NotVisibleText => List is { NotVisible: > 0 } l ? Loc.Instance.Format("Exit_NotVisible", l.NotVisible) : null;
+    public string? NotVisibleText => List is { NotVisible: > 0 } l ? Loc.Instance.Count("Exit_NotVisible", l.NotVisible) : null;
     public bool HasNotVisible => NotVisibleText is not null;
 
     /// <summary>Reads the list again from the server and the items of this archive (after a change, or when coming back).</summary>

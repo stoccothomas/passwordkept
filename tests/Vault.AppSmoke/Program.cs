@@ -373,7 +373,7 @@ Shot("5-dopo");
     Check(full == "• Posta B: password, codice monouso, campo «Password», campo senza nome e altro contenuto (3 password precedenti, 1 campo nascosto, chiave aggiunta da poco su questo computer)",
         "leaving line, extra fields apart: " + full);
     var notRead = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, null, 0, 0, KeyGivenHere: true));
-    Check(notRead == "• Posta B: non è stato possibile leggerlo per intero", "leaving line, not read: " + notRead);
+    Check(notRead == "• Posta B: non sono riuscito a leggerlo tutto", "leaving line, not read: " + notRead);
     var same = LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Posta B", true, null, 0, 0, Same: [new Vault.Core.Server.SameSecret("Password", "Home banking", true)])], move: true);
     Check(same == "La password di «Posta B» è uguale a quella di «Home banking», che resta riservata.\nSe non l'hai riusata tu, il server potrebbe averla copiata: non spostare.",
         "same password named: " + same);
@@ -491,7 +491,7 @@ Check(VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries(
     Check(VaultDatabase.Open(archive, new CompositeKey("prova-principale")).Entries().Single(e => e.Title == "Aruba PEC").Group.Name == "Clienti TECH.TEAM",
         "dropped on the folder: moved there and saved");
     Check(!main.CanDropOn(dropFolder, [tren]), "the folder it is in already takes nothing");
-    Check(main.BulkMessage == Loc.Instance.Format("Bulk_Moved", 1), $"the same summary as Sposta in: {main.BulkMessage}");
+    Check(main.BulkMessage == Loc.Instance.Count("Bulk_Moved", 1), $"the same summary as Sposta in: {main.BulkMessage}");
     // With rows chosen, dragging one of them carries them all.
     main.SelectMode = true;
     foreach (var r in main.Rows) r.Checked = r.Title is "Netflix" or "Amazon";
@@ -1236,7 +1236,7 @@ else
         bm.ConfirmChoice = places.IndexOf("TECH.TEAM › Clienti");
         bm.ConfirmYesCommand.Execute(null);
         WaitFor(() => !bm.BulkBusy && bm.BulkMessage is not null, 5000);
-        Check(bm.BulkMessage == Loc.Instance.Format("Bulk_Moved", 3), "three moved together: " + bm.BulkMessage);
+        Check(bm.BulkMessage == Loc.Instance.Count("Bulk_Moved", 3), "three moved together: " + bm.BulkMessage);
         Check(bm.CheckedCount == 0 && bm.SaveError is null, "selection cleared, nothing left to save: " + bm.SaveError);
         // A personal item whose password is also in another personal item, moved into the organization: asked first, the other
         // one named, nothing moved when not confirmed.

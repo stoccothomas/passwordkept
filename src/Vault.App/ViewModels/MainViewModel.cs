@@ -653,7 +653,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         var chosen = CheckedRows.Select(r => r.Entry).ToList();
         var places = BulkPlaces();
-        var pick = await AskChoiceAsync(Loc.Instance.Format("Bulk_MoveWhere", chosen.Count), places.Select(p => p.Label).ToList(), Loc.Instance["Bulk_Move"]);
+        var pick = await AskChoiceAsync(Loc.Instance.Count("Bulk_MoveWhere", chosen.Count), places.Select(p => p.Label).ToList(), Loc.Instance["Bulk_Move"]);
         if (pick is not { } i) return;
         await MoveEntriesAsync(chosen, places[i].Group);
     }
@@ -734,8 +734,8 @@ public sealed partial class MainViewModel : ViewModelBase
             var movedCount = chosen.Count - refused.Count;
             var notMoved = refused.Where(r => r.Reason != MoveSkip.AlreadyThere).ToList();
             BulkMessage = notMoved.Count == 0
-                ? Loc.Instance.Format("Bulk_Moved", movedCount)
-                : Loc.Instance.Format("Bulk_MovedSome", movedCount, notMoved.Count,
+                ? Loc.Instance.Count("Bulk_Moved", movedCount)
+                : Loc.Instance.Format("Bulk_MovedSome", Loc.Instance.Count("Bulk_Moved", movedCount), Loc.Instance.Count("Bulk_NotMoved", notMoved.Count),
                     string.Join("; ", notMoved.GroupBy(r => r.Reason).Select(g => $"{ReasonText(g.Key)}: {string.Join(", ", g.Select(r => r.Entry.Title))}")));
             foreach (var r in Rows) r.Checked = false;
             SelectMode = false; // done: back to the normal list, only the summary stays
@@ -764,10 +764,10 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         var chosen = CheckedRows.Select(r => r.Entry).ToList();
         var allowed = chosen.Where(e => Server?.Rights(e) is not { CanEdit: false }).ToList();
-        if (!await AskAsync(Loc.Instance.Format("Bulk_ConfirmDelete", allowed.Count), Loc.Instance["Bulk_Delete"], new AskOptions(Loc.Instance["Dialog_TitleDeleteChosen"], Danger: true))) return;
+        if (!await AskAsync(Loc.Instance.Count("Bulk_ConfirmDelete", allowed.Count), Loc.Instance["Bulk_Delete"], new AskOptions(Loc.Instance["Dialog_TitleDeleteChosen"], Danger: true))) return;
         foreach (var e in allowed) e.Delete();
         var kept = chosen.Count - allowed.Count;
-        BulkMessage = kept == 0 ? Loc.Instance.Format("Bulk_Deleted", allowed.Count) : Loc.Instance.Format("Bulk_DeletedSome", allowed.Count, kept);
+        BulkMessage = Loc.Instance.Count("Bulk_Deleted", allowed.Count) + (kept == 0 ? "" : " " + Loc.Instance.Count("Bulk_Kept", kept));
         foreach (var r in Rows) r.Checked = false;
         SelectMode = false;
         await CommitAsync(null);
@@ -1081,7 +1081,7 @@ public sealed partial class MainViewModel : ViewModelBase
         var others = DuplicatesOf(e);
         if (others.Count == 0) return null;
         var names = string.Join(", ", others.Take(3).Select(o => (o.Title.Length > 0 ? o.Title : "—") + (o.Group.IsRoot ? "" : $" ({o.Group.Name})")));
-        if (others.Count > 3) names += " " + Loc.Instance.Format("Issue_ReusedMore", others.Count - 3);
+        if (others.Count > 3) names += " " + Loc.Instance.Count("Issue_ReusedMore", others.Count - 3);
         return Loc.Instance.Format("Dup_Of", names);
     }
 
@@ -1189,8 +1189,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private async Task MergeAllDuplicatesAsync()
     {
         if (_duplicates.Count == 0) return;
-        var extra = _duplicates.Sum(g => g.Count - 1);
-        if (!await AskAsync(Loc.Instance.Format("Dup_ConfirmAll", _duplicates.Count, extra), Loc.Instance["Dup_MergeAll"])) return;
+        if (!await AskAsync(Loc.Instance.Count("Dup_ConfirmAll", _duplicates.Count), Loc.Instance["Dup_MergeAll"])) return;
         foreach (var group in _duplicates.ToList()) Duplicates.Merge(group);
         await CommitAsync(null);
     }
@@ -1226,7 +1225,7 @@ public sealed partial class MainViewModel : ViewModelBase
         if (others.Count == 0) return Loc.Instance["Issue_Reused"];
         var names = others.Take(5).Select(o => o.Title.Length > 0 ? o.Title : "—").ToList();
         var list = string.Join(", ", names);
-        if (others.Count > 5) list += " " + Loc.Instance.Format("Issue_ReusedMore", others.Count - 5);
+        if (others.Count > 5) list += " " + Loc.Instance.Count("Issue_ReusedMore", others.Count - 5);
         return Loc.Instance.Format("Issue_ReusedWith", list);
     }
 
@@ -1488,7 +1487,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (Server?.IsOrganizationGroup(item.Group!) == true) return;
         var count = item.Group!.AllEntries.Count();
-        if (count > 0 && !await AskAsync(Loc.Instance.Format("Confirm_DeleteFolder", item.Group.Name, count), Loc.Instance["Folder_Delete"], new AskOptions(Loc.Instance["Dialog_TitleDeleteFolder"], Danger: true))) return;
+        if (count > 0 && !await AskAsync(Loc.Instance.Format("Confirm_DeleteFolder", item.Group.Name, Loc.Instance.Count("Confirm_FolderAccounts", count)), Loc.Instance["Folder_Delete"], new AskOptions(Loc.Instance["Dialog_TitleDeleteFolder"], Danger: true))) return;
         item.Group!.Delete();
         if (CurrentNav == item) CurrentNav = null;
         await CommitAsync(null);
