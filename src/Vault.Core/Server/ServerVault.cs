@@ -46,8 +46,8 @@ public sealed record SameSecret(string What, string Other, bool OtherReserved);
 /// "Passkey", "Notes", "Card", "Identity", "SshKey", "Other"), its extra fields by their own names apart
 /// (<paramref name="CustomFields"/>, "" for one without a name), how many old passwords (<paramref name="History"/>) and how
 /// many hidden fields (<paramref name="Hidden"/>) it holds. Null fields: not fetched.
-/// <paramref name="KeyGivenHere"/>: it has a key of its own, given on this computer to an item that had none (see
-/// ItemKeyRecord.WasKeyless): what it held then could not be checked, so it is shown like one without.
+/// <paramref name="KeyGivenHere"/>: it has a key of its own, given on this computer to an item that arrived without one after
+/// the first conversion (see ItemKeyRecord.WasKeyless): what it held then could not be checked, so it is shown like one without.
 /// <paramref name="Same"/>: its secret values that other items under the same owner key hold too and that stay where they
 /// are (see <see cref="SameSecret"/>): legitimately reused, or copied there by the server. The person decides.
 /// </summary>
@@ -58,12 +58,8 @@ public sealed record LeavingItem(Guid Id, string Title, bool OwnKey, IReadOnlyLi
     public bool NeedsLook => !OwnKey || KeyGivenHere || Same is { Count: > 0 };
 }
 
-/// <summary>
-/// <paramref name="KeyMissing"/>: an item without a key of its own that this computer saw with one before (saved since by an
-/// app that does not keep item keys): opened as any item without one, said with a neutral note.
-/// </summary>
 public sealed record ServerItemRights(bool CanEdit, bool CanViewPassword, bool IsReserved, bool IsShared, string? OrganizationName, bool NeedsFetch,
-    bool OtherType = false, bool KeyMissing = false);
+    bool OtherType = false);
 
 /// <summary>Someone else changed the item since it was read: the change made here was not saved.</summary>
 public sealed class ServerConflictException(string title)
@@ -145,8 +141,6 @@ public sealed class ServerVault : IVaultStore
         public SymmetricKey? ItemKey;
         /// <summary>The key that sealed the item or its item key (user, organization or reserved key).</summary>
         public SymmetricKey? OwnerKey;
-        /// <summary>Without a key of its own, seen here with one before (see ServerItemRights.KeyMissing).</summary>
-        public bool KeyMissing;
         public string Content = "";
         public string Personal = "";
         /// <summary>The collection whose group shows the item (an item can be in several).</summary>
@@ -212,25 +206,36 @@ public sealed class ServerVault : IVaultStore
     // ================================================================ reading
 
     /// <summary>
-    /// Downloads everything and builds the archive anew. <paramref name="addItemKeys"/>: a reading of its own (not the one
-    /// after an operation of an administrator), after which a few items without a key of their own may get one.
+    /// Downloads everything and builds the archive anew. <paramref name="convert"/>: a reading of its own (not the one after
+    /// an operation of an administrator), after which the items without a key of their own get one (see
+    /// <see cref="ConvertKeylessAsync"/>), in the background, when the program asks for it (<see cref="ConvertAfterReading"/>).
     /// </summary>
-    public async Task<VaultDatabase> LoadAsync(bool addItemKeys = true)
+    public async Task<VaultDatabase> LoadAsync(bool convert = true)
     {
         await _gate.WaitAsync();
         VaultDatabase db;
         try { db = await LoadCoreAsync(); }
         finally { _gate.Release(); }
-        // A few items without a key of their own get one, in the background, at most once every few minutes (see AddItemKeysAsync):
-        // the time taken before the work starts, so two readings close together start one only.
-        if (AddItemKeysAfterReading && addItemKeys && TakeItemKeysTurn())
-            _ = Task.Run(async () =>
-            {
-                try { await AddItemKeysAsync(); }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException) { }
-                catch (Exception e) when (e is not OutOfMemoryException) { Logged(e); }
-            });
+        if (ConvertAfterReading && convert) StartConversion();
         return db;
+    }
+
+    /// <summary>
+    /// <see cref="ConvertKeylessAsync"/> in the background, one at a time: a reading while it runs (which stops it, see there)
+    /// has it start again on that reading as soon as it ends.
+    /// </summary>
+    private void StartConversion()
+    {
+        Interlocked.Exchange(ref _convertAgain, 1);
+        if (Interlocked.CompareExchange(ref _converting, 1, 0) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try { while (Interlocked.Exchange(ref _convertAgain, 0) == 1) await ConvertKeylessAsync(); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException) { }
+            catch (Exception e) when (e is not OutOfMemoryException) { Logged(e); }
+            finally { Interlocked.Exchange(ref _converting, 0); }
+            if (Volatile.Read(ref _convertAgain) == 1 && !Account.Disposed) StartConversion();
+        });
     }
 
     private async Task<VaultDatabase> LoadCoreAsync()
@@ -627,7 +632,6 @@ public sealed class ServerVault : IVaultStore
         // one cannot be told, every copy is left out, never written.
         var sharedKeys = opened.Where(x => x.Info?.ItemKey is not null).GroupBy(x => KeyHash(x.Info!.ItemKey!))
             .Where(g => g.Count() > 1).SelectMany(g => g.Select(x => x.Info!.Id)).ToHashSet();
-        var keyed = new List<Guid>();
         foreach (var (c, info) in opened)
         {
             if (info is null || sharedKeys.Contains(info.Id)) { Unreadable++; continue; }
@@ -641,8 +645,6 @@ public sealed class ServerVault : IVaultStore
             }
             else target = info.FolderId is { } f && folderGroups.TryGetValue(f, out var fg) ? fg : db.Root;
             var entry = AddEntry(target, info, c);
-            // Remembered as seen with a key of its own only once taken (never an item left out above).
-            if (info.ItemKey is not null) keyed.Add(info.Id);
             if (info.Deleted) entry.MoveTo(new VaultGroup(db, db.EnsureRecycleBin()));
             // Where it is since its last change on the server: a move made later without the server is newer.
             VaultDatabase.SetChild(entry.Element.Element("Times")!, "LocationChanged", KdbxFile.FormatTime(info.Revision));
@@ -667,7 +669,6 @@ public sealed class ServerVault : IVaultStore
         _groups = groups;
         KindsChanged();
         _items = items;
-        NoteKeyed(keyed);
         AfterReading();
     }
 
@@ -729,10 +730,6 @@ public sealed class ServerVault : IVaultStore
                 info.ItemKey = itemKey;
                 info.Plain = (JsonObject)Unseal(content, plainKey, "", info.SealedPaths)!;
                 if (!Consistent(info.Plain)) return null;
-                // Seen here with a key of its own once, given now without one: saved by an app that does not keep item keys (or
-                // an old copy). Opened like any item without one, said with a neutral note; what it holds is checked against
-                // the other items before it leaves its key (see PrepareLeavingAsync).
-                info.KeyMissing = itemKey is null && SeenKeyed(itemId);
                 if (info.OrgId is { } inOrg && Account.Orgs[inOrg].ReservedKey is { } rk && ReferenceEquals(k, rk)) _sealedReserved[itemId] = 0;
                 return info;
             }
@@ -1246,8 +1243,7 @@ public sealed class ServerVault : IVaultStore
     {
         try
         {
-            // Version 1 (0.3.32 and 0.3.33) is still read, so that changes waiting in it are not lost.
-            if (JsonNode.Parse(text) is not JsonObject o || (int?)o["passwordkeptOffline"] is not (1 or 2)) return null;
+            if (JsonNode.Parse(text) is not JsonObject o || (int?)o["passwordkeptOffline"] != 2) return null;
             var kdf = new KdfSettings((KdfType)((int?)o["kdf"] ?? 0), (int?)o["kdfIterations"] ?? 600_000, (int?)o["kdfMemory"], (int?)o["kdfParallelism"]);
             return new OfflineHeader(o["url"]!.ToString(), o["email"]!.ToString(), kdf, o["key"]!.ToString(), o["privateKey"]?.ToString(),
                 DateTime.TryParse(o["saved"]?.ToString(), null, System.Globalization.DateTimeStyles.RoundtripKind, out var d) ? d : DateTime.MinValue,
@@ -1281,14 +1277,11 @@ public sealed class ServerVault : IVaultStore
             // What the program keeps on this computer for the account (the pins, the record of the item keys) is wired before
             // the archive is built from the copy: what the reading notes is noted there.
             configure?.Invoke(account);
-            var root = JsonNode.Parse(text)!;
-            var version = (int?)root["passwordkeptOffline"] ?? 2;
-            var sealedBody = root["body"]!.ToString();
-            var body = JsonSerializer.Deserialize<OfflineBody>(BwCrypto.DecryptString(sealedBody, version == 1 ? account.LocalKey() : account.OfflineKey()))
+            var sealedBody = JsonNode.Parse(text)!["body"]!.ToString();
+            var body = JsonSerializer.Deserialize<OfflineBody>(BwCrypto.DecryptString(sealedBody, account.OfflineKey()))
                        ?? throw new InvalidDataException("Empty copy");
             // What the header says is checked against the sealed part: nobody can point the copy at another server.
-            // A copy of version 1 has no such part: it is opened with the address typed, never with the one in the file.
-            if (version >= 2 && (body.Url is null || !SameServer(body.Url, url) || body.Email != email || body.Key != h.Key))
+            if (body.Url is null || !SameServer(body.Url, url) || body.Email != email || body.Key != h.Key)
                 throw new InvalidDataException("The copy was altered");
             account.UseOfflinePermission(body.Allowed);
             account.UseOfflineSettings(body.Tenants);
@@ -2247,9 +2240,10 @@ public sealed class ServerVault : IVaultStore
     /// Gives an item without a key of its own one, within the key it has now: exactly what the server gave (every value as read,
     /// sealed again with the new item key), its item key sealed with the same owner key. Through the update of the item, never
     /// a fetch: nothing is counted or logged as opened. The server must give back exactly that. Remembered on this computer as
-    /// given here (see <see cref="KeyGiven"/>) once the server confirmed it. The item as it is then, and the server's answer.
+    /// given here (see <see cref="KeyGiven"/>) once the server confirmed it, unless <paramref name="remember"/> is false (the
+    /// first conversion, see <see cref="ConvertKeylessAsync"/>). The item as it is then, and the server's answer.
     /// </summary>
-    private async Task<(ItemInfo Info, JsonObject Answer)> AddItemKeyAsync(string uuid, ItemInfo old, string title)
+    private async Task<(ItemInfo Info, JsonObject Answer)> AddItemKeyAsync(string uuid, ItemInfo old, string title, bool remember = true)
     {
         if (old.Partial || old.OwnerKey is not { } owner) throw new ServerRefusedException($"\"{title}\" must be opened before it is changed.", System.Net.HttpStatusCode.BadRequest);
         if (old.Revision == DateTime.MinValue && Open(await Account.Api.GetAsync($"api/pk/ciphers/{old.Id}") ?? []) is { } now) old.Revision = now.Revision;
@@ -2275,14 +2269,14 @@ public sealed class ServerVault : IVaultStore
         info.Shown = old.Shown;
         info.FieldNames = old.FieldNames;
         _items[uuid] = info;
-        KeyGiven(old, info);
+        if (remember) KeyGiven(old, info);
         return (info, r!);
     }
 
     /// <summary>
     /// The one place where an item without a key of its own that got one here is remembered (see ItemKeyRecord.WasKeyless),
-    /// whatever gave it (in the background, before it leaves, a change of it): only once the server confirmed the write, with
-    /// what it holds now.
+    /// whatever gave it (the conversion after a reading once the first one is done, before it leaves, a change of it): only
+    /// once the server confirmed the write, with what it holds now.
     /// </summary>
     private void KeyGiven(ItemInfo before, ItemInfo after)
     {
@@ -2291,38 +2285,26 @@ public sealed class ServerVault : IVaultStore
         SaveRecord();
     }
 
-    /// <summary>How many items without a key of their own get one after a reading (see <see cref="AddItemKeysAsync"/>).</summary>
-    public const int ItemKeysPerReading = 20;
+    /// <summary>After a reading (<see cref="LoadAsync"/>), <see cref="ConvertKeylessAsync"/> in the background (the program sets it).</summary>
+    public bool ConvertAfterReading { get; set; }
+    private int _converting, _convertAgain;
 
-    /// <summary>At most this often after a reading (see <see cref="LoadAsync"/>).</summary>
-    public static TimeSpan ItemKeysEvery { get; set; } = TimeSpan.FromMinutes(5);
-    private DateTime _itemKeysLast = DateTime.MinValue;
-    private readonly Lock _itemKeysLock = new();
+    /// <summary>
+    /// While the conversion after a reading runs: how many items got their key so far and how many it has to do (see
+    /// <see cref="ConvertKeylessAsync"/>), the two equal when it ends. The program shows a short notice only when it takes long.
+    /// </summary>
+    public event Action<int, int>? Converting;
 
-    /// <summary>Whether a round of keys in the background may start now: if so, its time is taken at once (see <see cref="ItemKeysEvery"/>).</summary>
-    private bool TakeItemKeysTurn()
-    {
-        lock (_itemKeysLock)
-        {
-            if (DateTime.UtcNow - _itemKeysLast < ItemKeysEvery) return false;
-            _itemKeysLast = DateTime.UtcNow;
-            return true;
-        }
-    }
-
-    /// <summary>After a reading (<see cref="LoadAsync"/>), <see cref="AddItemKeysAsync"/> in the background (the program sets it).</summary>
-    public bool AddItemKeysAfterReading { get; set; }
+    /// <summary>The items given their key between two checks of the server's date (see <see cref="ConvertKeylessAsync"/>).</summary>
+    public const int ConvertBatch = 25;
 
     /// <summary>The readings made in this session (see Build).</summary>
     private long _readings;
-    /// <summary>Items whose key could not be given at this reading (refused, changed meanwhile): not tried again until the next one.</summary>
-    private readonly ConcurrentDictionary<Guid, byte> _keyRefused = [];
 
     /// <summary>After each reading: what was shown and no longer holds is forgotten, the record written.</summary>
     private void AfterReading()
     {
         Interlocked.Increment(ref _readings);
-        _keyRefused.Clear();
         var byId = ById();
         foreach (var (id, hash) in _shownLeaving.ToList())
             if (!byId.TryGetValue(id, out var x) || x.Info.Partial || LeaveHash(x.Info) != hash) _shownLeaving.TryRemove(id, out _);
@@ -2330,129 +2312,84 @@ public sealed class ServerVault : IVaultStore
     }
 
     /// <summary>
-    /// The collections of <paramref name="org"/> where a decision on the kinds is under way or waits, here or anywhere: a
-    /// decision made here (recorded, see KindDecision), a list held or not confirmed, reserved items nobody decided on, a chain
-    /// of lists not read. Their items keep their fingerprints as they are (a decision recorded them): no key given in the
-    /// background. Null: the whole organization (the decisions made here not known yet, the chain of lists not read).
+    /// Whether the decisions on the kinds made here for <paramref name="org"/> are known (see KindDecision): read with the
+    /// keys remembered on this computer, and the chain of lists read. Otherwise its items wait for a reading where they are.
     /// </summary>
-    private HashSet<Guid>? PendingDecisions(OrgInfo org)
-    {
-        if (org.ManifestChainUnknown || (org.ReservedKey is not null && Account.KindDecisions(org.Id) is null)) return null;
-        var pending = (Account.KindDecisions(org.Id) ?? []).Select(d => d.Collection).ToHashSet();
-        pending.UnionWith(org.KindUnconfirmed);
-        pending.UnionWith(org.HoldsUnexpectedReserved);
-        if (org.Manifest is { } m) pending.UnionWith(m.Collections.Where(c => c.Value.Held).Select(c => c.Key));
-        if (org.ServerManifest is { } s) pending.UnionWith(s.Collections.Where(c => c.Value.Held).Select(c => c.Key));
-        return pending;
-    }
-
-    /// <summary>What a round of keys in the background leaves alone, worked out once per round (see <see cref="NextToKey"/>).</summary>
-    private sealed record KeyRound(HashSet<Guid> Decided, Dictionary<Guid, HashSet<Guid>?> Pending);
-
-    private KeyRound NewKeyRound() =>
-        new(Account.Orgs.Keys.SelectMany(o => Account.KindDecisions(o) ?? []).SelectMany(d => d.Items).ToHashSet(),
-            Account.Orgs.Values.ToDictionary(o => o.Id, PendingDecisions));
+    private bool DecisionsKnown(OrgInfo org) => !org.ManifestChainUnknown && (org.ReservedKey is null || Account.KindDecisions(org.Id) is not null);
 
     /// <summary>
-    /// The next item to give a key of its own in the background, or null: one this user may change, read whole (a reserved one
-    /// only once opened), of a kind Passwordkept knows, not in a collection with a decision under way (see
-    /// <see cref="PendingDecisions"/>), nor shown as leaving its key. What it holds is not checked here: that is done before it
-    /// ever leaves its key, whatever its key (see <see cref="SameSecrets"/>).
+    /// The items the conversion gives a key of their own now: without one, that this user may change, read whole (a reserved
+    /// one only once opened here: never fetched for this), of a kind Passwordkept knows, with its date known, not recorded by
+    /// a decision on the kinds (its fingerprint must stay the one recorded) nor shown as leaving its key. Each keeps the key
+    /// it has (user, organization or reserved key): nothing changes hands. What it holds is not checked here: that is done
+    /// before it ever leaves its key, whatever its key (see <see cref="SameSecrets"/>).
     /// </summary>
-    private (string Uuid, ItemInfo Info)? NextToKey(KeyRound round)
+    private List<(string Uuid, ItemInfo Info)> ToConvert()
     {
+        var decided = Account.Orgs.Keys.SelectMany(o => Account.KindDecisions(o) ?? []).SelectMany(d => d.Items).ToHashSet();
+        var list = new List<(string, ItemInfo)>();
         foreach (var (uuid, info) in _items)
         {
-            // Its date known (never fetched to learn it: nothing opened), see AddItemKeyAsync.
-            if (info is not { ItemKey: null, Partial: false, Deleted: false, Edit: true } || info.OwnerKey is null || !Known(info.Type)
-                || info.Revision == DateTime.MinValue || _keyRefused.ContainsKey(info.Id)
-                || round.Decided.Contains(info.Id) || _shownPrints.ContainsKey(info.Id) || _shownLeaving.ContainsKey(info.Id)) continue;
-            if (info.OrgId is { } o)
-            {
-                if (!round.Pending.TryGetValue(o, out var p) || p is null || info.Collections.Any(p.Contains)) continue;
-            }
-            return (uuid, info);
+            if (info is not { ItemKey: null, Partial: false, Edit: true } || info.OwnerKey is null || !Known(info.Type) || info.Revision == DateTime.MinValue
+                || decided.Contains(info.Id) || _shownPrints.ContainsKey(info.Id) || _shownLeaving.ContainsKey(info.Id)) continue;
+            if (info.OrgId is { } o && (!Account.Orgs.TryGetValue(o, out var org) || !DecisionsKnown(org))) continue;
+            list.Add((uuid, info));
         }
-        return null;
+        return list;
     }
 
     /// <summary>
-    /// Gives up to <paramref name="max"/> items without a key of their own one, within the key they have (see
-    /// <see cref="AddItemKeyAsync"/> and <see cref="NextToKey"/>), one at a time, the server free for anything else in
-    /// between. Through the update of the items: nothing is counted or logged as opened. Only while nothing changed on the
-    /// server since the reading but these writes: otherwise it stops, and the next reading comes first. The copy on the
-    /// computer is written again with the items as they are now. The number of items that got one.
+    /// Gives every item without a key of its own that <see cref="ToConvert"/> lists one, within the key it has (user,
+    /// organization or reserved key: see <see cref="AddItemKeyAsync"/>), one at a time, the server free for anything else
+    /// between batches of <see cref="ConvertBatch"/>. Through the update of the items: nothing is counted or logged as opened.
+    /// Only while nothing changed on the server but these writes: otherwise it stops, and the next reading goes on from
+    /// there. The number of items that got one.
     /// </summary>
     /// <remarks>
-    /// The date of the server is taken as read only after a write of this round that the server confirmed, and only when it was
-    /// still the one read just before that write: a write refused (changed meanwhile elsewhere, for one) leaves it as it was, so
-    /// that the change is read at the next check.
+    /// The first conversion of an account on this computer (until one goes through to the end, see ItemKeyRecord.FirstDone)
+    /// takes the items as the installation holds them: nothing of them is remembered. After it, an item that arrives without a
+    /// key (saved by an app that does not keep item keys) is converted the same way after the next reading and remembered as
+    /// given here (see <see cref="KeyGiven"/>): before it leaves its key, everything it holds is shown as for an item without
+    /// one. The date of the server read with the archive stays as it was: once something was written, the program reads the
+    /// archive again (see <see cref="ChangedOnServerAsync"/>), and nothing changed elsewhere meanwhile is ever taken as read.
     /// </remarks>
-    public async Task<int> AddItemKeysAsync(int max = ItemKeysPerReading)
+    public async Task<int> ConvertKeylessAsync()
     {
-        lock (_itemKeysLock) _itemKeysLast = DateTime.UtcNow;
         var n = 0;
-        var answers = new List<JsonObject>();
         var reading = Interlocked.Read(ref _readings);
-        KeyRound? round = null;
-        try
+        var first = !FirstConversionDone;
+        var stopped = false;
+        var expected = _revision;
+        List<(string Uuid, ItemInfo Info)>? todo = null;
+        while (!stopped)
         {
-            while (n < max)
+            await _gate.WaitAsync();
+            try
             {
-                await _gate.WaitAsync();
-                try
+                if (Account.IsOffline || Account.Disposed || Interlocked.Read(ref _readings) != reading) { stopped = true; break; }
+                todo ??= ToConvert();
+                if (todo.Count == 0) break;
+                for (var k = 0; k < ConvertBatch && todo.Count > 0; k++)
                 {
-                    if (Account.IsOffline || Account.Disposed) break;
-                    round ??= NewKeyRound();
-                    if (NextToKey(round) is not { } next) break;
+                    var (uuid, info) = todo[0];
+                    todo.RemoveAt(0);
+                    // Changed since it was listed (opened, changed, moved here): not this item any more.
+                    if (!_items.TryGetValue(uuid, out var now) || !ReferenceEquals(now, info) || now.ItemKey is not null) continue;
                     // Something else changed on the server since the reading (or since the last key given here): read first.
-                    if (await RevisionAsync() != _revision) break;
-                    try
-                    {
-                        var (info, answer) = await AddItemKeyAsync(next.Uuid, next.Info, "?");
-                        if (!info.Reserved) answers.Add(answer);
-                        n++;
-                    }
-                    catch (ServerRefusedException)
-                    {
-                        // Changed meanwhile, or refused: tried again after a next reading; the date of the server left as read.
-                        _keyRefused[next.Info.Id] = 0;
-                        continue;
-                    }
-                    // Only this write since the reading: the date of the server moves with it.
-                    _revision = await RevisionAsync();
+                    if (await RevisionAsync() != expected) { stopped = true; break; }
+                    // Changed meanwhile, or refused: the next reading goes on from there.
+                    try { await AddItemKeyAsync(uuid, info, Str(info.Plain["name"]), remember: !first); }
+                    catch (ServerRefusedException) { stopped = true; break; }
+                    n++;
+                    expected = await RevisionAsync();
                 }
-                finally { _gate.Release(); }
             }
+            finally { _gate.Release(); }
+            Converting?.Invoke(n, n + (todo?.Count ?? 0));
         }
-        finally
-        {
-            if (answers.Count > 0)
-            {
-                await _gate.WaitAsync();
-                try
-                {
-                    // Read again meanwhile: that reading holds them already, as they are now.
-                    if (Interlocked.Read(ref _readings) == reading)
-                    {
-                        KeepInLastSync(answers);
-                        ScheduleOfflineCopy();
-                    }
-                }
-                finally { _gate.Release(); }
-            }
-        }
+        if (!stopped && first && !Account.Disposed) MarkFirstConversionDone();
+        if (n > 0) Converting?.Invoke(n, n);
         return n;
-    }
-
-    /// <summary>The copy of the last reading (kept for working without the server) with <paramref name="answers"/> in place of the items they are.</summary>
-    private void KeepInLastSync(IReadOnlyList<JsonObject> answers)
-    {
-        if (_lastSync is null || JsonNode.Parse(_lastSync) is not JsonObject sync || sync["ciphers"] is not JsonArray list) return;
-        var byId = answers.Where(a => IdOf(a["id"]) is not null).GroupBy(a => IdOf(a["id"])!.Value).ToDictionary(g => g.Key, g => g.Last());
-        for (var i = 0; i < list.Count; i++)
-            if (list[i] is JsonObject c && IdOf(c["id"]) is { } id && byId.TryGetValue(id, out var a)) list[i] = a.DeepClone();
-        _lastSync = sync.ToJsonString();
     }
 
     /// <summary>
@@ -2587,7 +2524,7 @@ public sealed class ServerVault : IVaultStore
         if (!_recordRead && Account.ReadItemRecord is { } read)
         {
             var kept = ItemKeyRecord.Parse(read(), RecordKeyCore());
-            _recordDirty |= _record.Keyed.Count + _record.WasKeyless.Count > 0;
+            _recordDirty |= _record.FirstDone || _record.WasKeyless.Count > 0;
             kept.Add(_record);
             _record = kept;
             _recordRead = true;
@@ -2603,15 +2540,19 @@ public sealed class ServerVault : IVaultStore
         return _recordKey = ItemKeyRecord.KeyOf(Account.UserKey);
     }
 
-    private bool SeenKeyed(Guid id) { lock (_recordLock) return RecordCore().Keyed.Contains(id); }
+    /// <summary>Whether the first conversion of this account went through to the end on this computer (see <see cref="ConvertKeylessAsync"/>).</summary>
+    public bool FirstConversionDone { get { lock (_recordLock) return RecordCore().FirstDone; } }
 
-    private void NoteKeyed(IEnumerable<Guid> ids)
+    private void MarkFirstConversionDone()
     {
         lock (_recordLock)
         {
             var r = RecordCore();
-            foreach (var id in ids) if (r.Keyed.Add(id)) _recordDirty = true;
+            if (r.FirstDone) return;
+            r.FirstDone = true;
+            _recordDirty = true;
         }
+        SaveRecord();
     }
 
     /// <summary>What the item held when it got its key here (see ItemKeyRecord.WasKeyless); null when it did not get it here.</summary>
@@ -2621,9 +2562,7 @@ public sealed class ServerVault : IVaultStore
     {
         lock (_recordLock)
         {
-            var r = RecordCore();
-            r.Keyed.Add(id);
-            r.WasKeyless[id] = content;
+            RecordCore().WasKeyless[id] = content;
             _recordDirty = true;
         }
     }
@@ -3285,7 +3224,7 @@ public sealed class ServerVault : IVaultStore
         var org = i.OrgId is { } o && Account.Orgs.TryGetValue(o, out var oi) ? oi.Name : null;
         // A kind of item newer than this Passwordkept (Bitwarden adds some): shown, changed only in the Bitwarden apps.
         var other = !Known(i.Type);
-        return new ServerItemRights(i.Edit && !other, i.ViewPassword, i.Reserved, i.OrgId is not null, org, i.Partial, other, i.KeyMissing);
+        return new ServerItemRights(i.Edit && !other, i.ViewPassword, i.Reserved, i.OrgId is not null, org, i.Partial, other);
     }
 
     /// <summary>Where an item taken out of the recycle bin goes back: its folder or collection.</summary>
@@ -3581,7 +3520,6 @@ public sealed class ServerVault : IVaultStore
         info.Content = ContentOf(fresh);
         info.Personal = PersonalOf(fresh);
         _items[e.Uuid] = info;
-        if (info.ItemKey is not null) NoteKeyed([info.Id]);
     }
 
     // ================================================================ exit list

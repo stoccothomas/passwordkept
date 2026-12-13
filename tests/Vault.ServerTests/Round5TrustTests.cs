@@ -394,7 +394,7 @@ public sealed class Round5TrustTests : IDisposable
     // ------------------------------------------------------------------ N6: a pin of an earlier version takes no e-mail
 
     [Fact]
-    public async Task A_pin_of_an_earlier_version_never_takes_the_email_the_server_lists_and_recovery_waits_for_a_new_check()
+    public async Task A_pin_not_in_the_current_form_never_takes_the_email_the_server_lists_and_recovery_waits_for_a_new_check()
     {
         var owner = await Account("titolare@esempio.it");
         await new ServerAdmin(owner).CreateOrganizationAsync("Azienda", "Condivise");
@@ -410,7 +410,7 @@ public sealed class Round5TrustTests : IDisposable
         await admin.SetRecoveryPolicyAsync(org, 1);
         await marco.SetRecoveryAsync(await Reload(marco), true);
         await lucia.SetRecoveryAsync(await Reload(lucia), true);
-        foreach (var k in store.Keys.ToList()) store[k] = store[k].Split('|')[0] + "|2";   // as 0.3.36 wrote them
+        foreach (var k in store.Keys.ToList()) store[k] = store[k].Split('|')[0] + "|2";   // as a test build before 0.4 wrote them: no pin
         var before = store.ToDictionary();
         var seen = new List<(string, string)>();
         var liar = await Account("titolare@esempio.it", register: false, seen: seen, lie: (path, json) =>
@@ -428,7 +428,7 @@ public sealed class Round5TrustTests : IDisposable
         var la = new ServerAdmin(liar, pins);
         var shownAsMarco = (await la.MembersAsync(o)).Single(x => x.Email == "marco@esempio.it");
         Assert.Null(la.PinnedEmail(o, shownAsMarco));
-        Assert.True(la.AwaitsCheck(o, shownAsMarco));   // the new check is offered
+        Assert.False(la.Trusts(o, shownAsMarco));
         var e = await Assert.ThrowsAsync<RecoveryCheckException>(() => la.RecoverAsync(o, shownAsMarco, Temp));
         Assert.True(e.NeverChecked);
         Assert.DoesNotContain(seen, s => s.Item1.Contains("/recovery/users/", StringComparison.Ordinal));

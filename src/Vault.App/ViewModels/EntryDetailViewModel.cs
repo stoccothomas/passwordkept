@@ -106,7 +106,6 @@ public sealed partial class EntryDetailViewModel : ObservableObject
             rights.IsShared && !rights.CanEdit ? loc["Server_ReadOnly"] : null,
             Locked ? loc["Server_PasswordHidden"] : null,
             rights.OtherType ? loc["Server_OtherType"] : null,
-            rights.KeyMissing ? loc["Server_NoOwnKey"] : null,
         }.Where(x => x is not null));
         if (AccessNote?.Length == 0) AccessNote = null;
         var sections = new List<FieldSection>();

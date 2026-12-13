@@ -9,6 +9,8 @@
 //   pk-add   <url> <email> <password>           Passwordkept writes a personal item and one in the collection "Clienti"
 //   pk-get   <url> <email> <password> <title>   Passwordkept reads an item written by bw: its password
 //   pk-keys  <url> <email> <password> <titles>  the items named (comma-separated) that have no key of their own
+//   pk-convert <url> <email> <password>         items written without a key of their own (as Passwordkept 0.3 wrote them,
+//                                               personal and in "Clienti"), then the conversion after the reading: how many
 
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -77,6 +79,21 @@ if (cmd == "pk-keys")
     }
     var missing = wanted.Where(w => !named.Any(n => n.Name == w)).Concat(named.Where(n => !n.Keyed).Select(n => n.Name)).Order().ToList();
     Console.WriteLine(missing.Count == 0 ? "all keyed" : "without a key: " + string.Join(",", missing));
+    return 0;
+}
+if (cmd == "pk-convert")
+{
+    var acc = await Vault.Core.Server.ServerAccount.SignInAsync(url, args[2], args[3], "pk-compat-" + args[2], "bw-compat", Handler());
+    // The keys remembered on this computer, as the program keeps them (first sight here).
+    var pins = new Vault.Core.Server.OrgKeyPins(new Dictionary<string, string>());
+    var vault = new Vault.Core.Server.ServerVault(acc) { KeyCheck = a => pins.Check(url, a)?.Kind.ToString() };
+    await vault.LoadAsync();
+    var org = acc.Orgs.Values.Single();
+    var clienti = org.CollectionNames.Single(c => c.Value == "Clienti").Key;
+    await acc.Api.PostAsync("api/ciphers", Client.LoginItem(acc.UserKey, "Vecchio personale", "vecchio", "vecchia ☃"));
+    await acc.Api.PostAsync("api/ciphers/create", new { cipher = Client.LoginItem(org.Key!, "Vecchio condiviso", "vecchio", "vecchia condivisa ☃", org.Id), collectionIds = new[] { clienti } });
+    await vault.LoadAsync();
+    Console.WriteLine(await vault.ConvertKeylessAsync());
     return 0;
 }
 if (cmd is "pk-add" or "pk-get")

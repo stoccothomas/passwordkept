@@ -370,7 +370,7 @@ Shot("5-dopo");
     var plain = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["UserName", "Password"], 0, 0));
     Check(plain == "• Posta B: nome utente e password (nessuna password precedente, nessun campo nascosto)", "leaving line: " + plain);
     var full = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["Password", "OTP", "Other"], 3, 1, KeyGivenHere: true, CustomFields: ["Password", ""]));
-    Check(full == "• Posta B: password, codice monouso, campo «Password», campo senza nome e altro contenuto (3 password precedenti, 1 campo nascosto, chiave aggiunta da poco su questo computer)",
+    Check(full == "• Posta B: password, codice monouso, campo «Password», campo senza nome e altro contenuto (3 password precedenti, 1 campo nascosto, senza chiave propria all'arrivo, chiave aggiunta su questo computer)",
         "leaving line, extra fields apart: " + full);
     var notRead = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, null, 0, 0, KeyGivenHere: true));
     Check(notRead == "• Posta B: non sono riuscito a leggerlo tutto", "leaving line, not read: " + notRead);

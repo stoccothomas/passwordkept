@@ -35,26 +35,30 @@ public sealed class MemberKeyPins(IDictionary<string, string> store, Action? cha
     private static string? Id(ServerAccount admin, OrgInfo org, OrgMember m) => m.UserId is { } user
         ? $"{OrgKeyPins.Prefix(admin.Api.BaseAddress.ToString(), admin.Email)}{org.Id}|{user}" : null;
 
-    // The post-quantum keys went to these member keys already ("-": not yet; missing in a pin of an earlier version: taken as given).
+    // The post-quantum keys went to these member keys already ("-": not yet).
     private const string PqGiven = "pq", PqNotGiven = "-";
 
     private static string Mail(string email) => email.Trim().ToLowerInvariant();
 
-    // Earlier versions kept the fingerprint alone, then "fingerprint|role" with the role the server told even when the
-    // question did not name it: that role is not taken (no role), and no e-mail is taken from the server either (see Trusts).
-    private (string Fingerprint, int? Role, string? Email, bool PqGiven)? Read(ServerAccount admin, OrgInfo org, OrgMember m)
+    /// <summary>
+    /// The pin of the member, only in the form <see cref="Write"/> gives it ("fingerprint|role|e-mail|pq or -"): anything
+    /// else is no pin (the keys were never checked on this computer), never a refusal.
+    /// </summary>
+    private (string Fingerprint, int? Role, string Email, bool PqGiven)? Read(ServerAccount admin, OrgInfo org, OrgMember m)
     {
         if (Id(admin, org, m) is not { } id || !store.TryGetValue(id, out var pin)) return null;
         var parts = pin.Split('|');
-        var pq = parts.Length < 4 || parts[3] != PqNotGiven;
-        if (parts.Length < 3 || parts[2].Length == 0) return (parts[0], null, null, pq);
-        return (parts[0], int.TryParse(parts[1], out var role) ? role : null, parts[2], pq);
+        if (parts.Length != 4 || parts[0].Length == 0 || parts[2].Length == 0 || parts[3] is not (PqGiven or PqNotGiven)) return null;
+        int? role = null;
+        if (parts[1].Length > 0)
+        {
+            if (!int.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var r)) return null;
+            role = r;
+        }
+        return (parts[0], role, parts[2], parts[3] == PqGiven);
     }
 
-    /// <summary>
-    /// The post-quantum keys may go by themselves to this member: keys checked here, never handed over from here since
-    /// (a pin of an earlier version does not tell: taken as handed over).
-    /// </summary>
+    /// <summary>The post-quantum keys may go by themselves to this member: keys checked here, never handed over from here since.</summary>
     public bool MayCompletePq(ServerAccount admin, OrgInfo org, OrgMember m) => Trusts(admin, org, m) && Read(admin, org, m)?.PqGiven == false;
 
     /// <summary>The post-quantum keys were handed to the pinned keys of this member.</summary>
@@ -63,25 +67,12 @@ public sealed class MemberKeyPins(IDictionary<string, string> store, Action? cha
         if (Trusts(admin, org, m) && Read(admin, org, m) is { Email: { } email } pin) Write(Id(admin, org, m)!, m.Fingerprint!, pin.Role, email, true);
     }
 
-    /// <summary>
-    /// The keys are the checked ones, listed under the e-mail they were checked for. A pin of an earlier version, without
-    /// the e-mail, still vouches for the keys (the post-quantum keys can follow), never for an e-mail: the server would
-    /// choose it at the first reading.
-    /// </summary>
-    public bool Trusts(ServerAccount admin, OrgInfo org, OrgMember m)
-    {
-        if (m.Fingerprint is not { } f || Read(admin, org, m) is not { } pin || pin.Fingerprint != f) return false;
-        return pin.Email is not { } email || email == Mail(m.Email);
-    }
+    /// <summary>The keys are the checked ones, listed under the e-mail they were checked for.</summary>
+    public bool Trusts(ServerAccount admin, OrgInfo org, OrgMember m) =>
+        m.Fingerprint is { } f && Read(admin, org, m) is { } pin && pin.Fingerprint == f && pin.Email == Mail(m.Email);
 
-    /// <summary>
-    /// The e-mail the keys of this member were checked for, when they were checked on this computer with a version that
-    /// remembers it. Null for a pin of an earlier version: the recovery waits for a new check (<see cref="NeedsEmailCheck"/>).
-    /// </summary>
+    /// <summary>The e-mail the keys of this member were checked for on this computer; null when they were not.</summary>
     public string? PinnedEmail(ServerAccount admin, OrgInfo org, OrgMember m) => Trusts(admin, org, m) ? Read(admin, org, m)?.Email : null;
-
-    /// <summary>The keys are pinned by an earlier version, without the e-mail: checked again with the person before a recovery.</summary>
-    public bool NeedsEmailCheck(ServerAccount admin, OrgInfo org, OrgMember m) => Trusts(admin, org, m) && Read(admin, org, m)?.Email is null;
 
     /// <summary>The member was removed from this computer: nothing is handed over by itself to their keys any more.</summary>
     public void Forget(ServerAccount admin, OrgInfo org, OrgMember m)
@@ -105,7 +96,7 @@ public sealed class MemberKeyPins(IDictionary<string, string> store, Action? cha
     {
         if (m.Fingerprint is not { } f || Id(admin, org, m) is not { } id) return;
         // Given once to these keys, it stays given.
-        pqGiven |= Read(admin, org, m) is { PqGiven: true } before && before.Fingerprint == f && store[id].Split('|').Length >= 4;
+        pqGiven |= Read(admin, org, m) is { PqGiven: true } before && before.Fingerprint == f;
         Write(id, f, role, Mail(m.Email), pqGiven);
     }
 
@@ -233,13 +224,9 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
     /// <summary>
     /// The member has keys to receive whose hand-over waits for a check with the person and <see cref="HandOverKeysAsync"/>:
     /// the post-quantum keys when their keys were never checked with this administrator (or changed since), the recovery
-    /// key always (it never goes by itself: a removed or demoted administrator the server lists again would get it). A
-    /// member enrolled in recovery whose keys were pinned by an earlier version, without the e-mail, is checked again too.
+    /// key always (it never goes by itself: a removed or demoted administrator the server lists again would get it).
     /// </summary>
-    public bool AwaitsCheck(OrgInfo org, OrgMember m) =>
-        (LacksPqKeys(org, m) && !CompletesPq(org, m)) || LacksRecoveryKey(org, m)
-        || (org.RecoverySeed is not null && m.Status == 2 && m.RecoveryEnrolled && m.PqPublicKey is not null && m.UserId != account.UserId
-            && pins?.NeedsEmailCheck(account, org, m) == true);
+    public bool AwaitsCheck(OrgInfo org, OrgMember m) => (LacksPqKeys(org, m) && !CompletesPq(org, m)) || LacksRecoveryKey(org, m);
 
     /// <summary>
     /// The post-quantum keys go by themselves to this member: this user with the keys made here, or keys checked on this

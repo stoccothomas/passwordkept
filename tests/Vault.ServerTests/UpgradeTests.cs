@@ -41,6 +41,31 @@ public sealed class UpgradeTests
         return code.Success ? code.Value : null;
     }
 
+    /// <summary>The items written as Passwordkept 0.3.11 wrote them: without a key of their own, sealed with the owner key.</summary>
+    private static readonly string[] Keyless = ["Vecchio personale", "Vecchio condiviso", "Vecchio riservato aperto", "Vecchio riservato chiuso"];
+
+    /// <summary>Every item of the reading by name: whether it has a key of its own (opened with the user, organization or reserved key).</summary>
+    private static async Task<Dictionary<string, bool>> KeyedByName(ServerAccount a)
+    {
+        var result = new Dictionary<string, bool>();
+        foreach (var c in (await a.Api.GetAsync("api/sync"))!["ciphers"]!.AsArray().OfType<System.Text.Json.Nodes.JsonObject>())
+        {
+            var owners = c["organizationId"]?.ToString() is { Length: > 0 } o
+                ? new[] { a.Orgs[Guid.Parse(o)].Key, a.Orgs[Guid.Parse(o)].ReservedKey } : [a.UserKey];
+            if (owners.OfType<Vault.Core.Bitwarden.SymmetricKey>().Select(k => ItemKeys.Name(c.ToJsonString(), k)).FirstOrDefault(n => n is not null) is { } name)
+                result[name] = ItemKeys.HasKey(c.ToJsonString());
+        }
+        return result;
+    }
+
+    /// <summary>What each item holds as the archive shows it, read anew (reserved ones opened first).</summary>
+    private static async Task<Dictionary<string, (string, string, string, string)>> Contents(ServerAccount a)
+    {
+        var v = await Open(a);
+        foreach (var e in v.Database.Entries().ToList()) await v.EnsureFullAsync(e);
+        return v.Database.Entries().ToDictionary(e => e.Title, e => (e.UserName, e.Password, e.Url, e.Notes));
+    }
+
     [Fact]
     public async Task Upgrade_seed_with_the_previous_version()
     {
@@ -61,11 +86,20 @@ public sealed class UpgradeTests
         ov.Database.Groups().Single(g => g.Name == "Condivise").AddEntry("Wiki", "team", "pw-wiki", "https://wiki.example.com", "");
         ov.Database.Groups().Single(g => g.Name == "Banche").AddEntry("Conto", "azienda", "pw-conto", "https://banca.example.com", "");
         ov.Database.Save();
+        // As Passwordkept 0.3.11 wrote items: without a key of their own (personal, ordinary, reserved).
+        org = owner.Orgs.Values.Single();
+        var condivise = cols.Single(c => c.Name == "Condivise").Id;
+        var banche = cols.Single(c => c.Name == "Banche").Id;
+        await owner.Api.PostAsync("api/ciphers", Client.LoginItem(owner.UserKey, "Vecchio personale", "io", "pw-vecchio-personale"));
+        await owner.Api.PostAsync("api/ciphers/create", new { cipher = Client.LoginItem(org.Key!, "Vecchio condiviso", "team", "pw-vecchio-condiviso", org.Id), collectionIds = new[] { condivise } });
+        foreach (var t in new[] { "Vecchio riservato aperto", "Vecchio riservato chiuso" })
+            await owner.Api.PostAsync("api/ciphers/create", new { cipher = Client.LoginItem(org.ReservedKey!, t, "banca", "pw-" + t, org.Id), collectionIds = new[] { banche } });
         var mv = await Open(await SignIn("marco@esempio.it"));
         mv.Database.Root.AddEntry("Personale Marco", "marco", "pw-marco", "https://m.example.com", "");
         mv.Database.Root.AddEntry("Da spostare 1", "marco", "pw-s1", "https://s.example.com", "");
         mv.Database.Root.AddEntry("Da spostare 2", "marco", "pw-s2", "https://s.example.com", "");
         mv.Database.Save();
+        await mv.Account.Api.PostAsync("api/ciphers", Client.LoginItem(mv.Account.UserKey, "Vecchio di Marco", "marco", "pw-vecchio-marco"));
     }
 
     [Fact]
@@ -82,6 +116,31 @@ public sealed class UpgradeTests
         var marco = await SignIn("marco@esempio.it");
         var mv = await Open(marco);
         Assert.Contains(mv.Database.Entries(), e => e is { Title: "Personale Marco", Password: "pw-marco" });
+
+        // The items 0.3.11 wrote without a key of their own: the first full reading after the update gives each one its key
+        // within the key it has, once (reserved ones only once opened here), and every item opens with the same content.
+        var keyed = await KeyedByName(owner);
+        Assert.All(Keyless, t => Assert.False(keyed[t]));
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        var cv = new ServerVault(owner) { KeyCheck = a => pins.Check(Url!, a)?.Kind.ToString() };
+        await cv.LoadAsync();
+        var before = await Contents(owner);
+        await cv.EnsureFullAsync(cv.Database.Entries().Single(e => e.Title == "Vecchio riservato aperto"));
+        Assert.False(cv.FirstConversionDone);
+        Assert.Equal(3, await cv.ConvertKeylessAsync());
+        Assert.True(cv.FirstConversionDone);
+        keyed = await KeyedByName(owner);
+        Assert.True(keyed["Vecchio personale"] && keyed["Vecchio condiviso"] && keyed["Vecchio riservato aperto"]);
+        // Never opened on this computer: never fetched for this, it waits (with every check before it leaves its key).
+        Assert.False(keyed["Vecchio riservato chiuso"]);
+        await cv.LoadAsync();
+        Assert.Equal(0, await cv.ConvertKeylessAsync());
+        Assert.Equal(before, await Contents(owner));
+        var mc = new ServerVault(marco);
+        await mc.LoadAsync();
+        Assert.True(await mc.ConvertKeylessAsync() >= 1);
+        Assert.True((await KeyedByName(marco))["Vecchio di Marco"]);
+        Assert.Contains((await Open(marco)).Database.Entries(), e => e is { Title: "Vecchio di Marco", Password: "pw-vecchio-marco" });
 
         // The new columns work: account recovery for everybody, Marco enrolled at sign-in, recovered by the owner.
         var org = owner.Orgs.Values.Single();
