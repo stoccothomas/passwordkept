@@ -19,7 +19,8 @@
       <SolidColorBrush x:Key="SurfaceRaised" Color="#111827"/>
       <SolidColorBrush x:Key="Line" Color="#1E293B"/>
       <SolidColorBrush x:Key="Border1" Color="#1E293B"/>
-      <SolidColorBrush x:Key="Border2" Color="#273449"/>
+      <!-- 3:1 against the surfaces: field borders and outlined buttons must be seen -->
+      <SolidColorBrush x:Key="Border2" Color="#4A5A72"/>
       <SolidColorBrush x:Key="Text1" Color="#F1F5F9"/>
       <SolidColorBrush x:Key="Text2" Color="#CBD5E1"/>
       <SolidColorBrush x:Key="Muted" Color="#94A3B8"/>
@@ -133,11 +134,26 @@
         </Style>
         <Style Selector="^:focus-visible /template/ Border#PART_Border">
           <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+          <Setter Property="BorderThickness" Value="2"/>
         </Style>
       </ControlTheme>
 
       <ControlTheme x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource PlainButton}">
         <Setter Property="BorderBrush" Value="{StaticResource Border2}"/>
+      </ControlTheme>
+
+      <!-- Something that cannot be undone (delete, remove): red outline and text, no glow, never the main button. -->
+      <ControlTheme x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource PlainButton}">
+        <Setter Property="Foreground" Value="{StaticResource FoundTitle}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource FoundIcon}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style Selector="^:pointerover /template/ Border#PART_Border">
+          <Setter Property="Background" Value="{StaticResource FoundIconBg}"/>
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_Border">
+          <Setter Property="BorderBrush" Value="#FFFFFF"/>
+          <Setter Property="BorderThickness" Value="2"/>
+        </Style>
       </ControlTheme>
 
       <!-- Outlined cyan with a soft glow; filled on hover. -->
@@ -165,6 +181,7 @@
         </Style>
         <Style Selector="^:focus-visible /template/ Border#PART_Border">
           <Setter Property="BorderBrush" Value="#FFFFFF"/>
+          <Setter Property="BorderThickness" Value="2"/>
         </Style>
       </ControlTheme>
 
@@ -212,6 +229,7 @@
         </Style>
         <Style Selector="^:focus-visible /template/ Border#PART_Border">
           <Setter Property="BorderBrush" Value="#FFFFFF"/>
+          <Setter Property="BorderThickness" Value="2"/>
         </Style>
       </ControlTheme>
 
@@ -242,6 +260,8 @@
         </Style>
         <Style Selector="^:focus-visible /template/ Border#PART_Border">
           <Setter Property="Background" Value="{StaticResource SurfaceRaised}"/>
+          <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+          <Setter Property="BorderThickness" Value="2"/>
         </Style>
       </ControlTheme>
     </ResourceDictionary>
