@@ -227,6 +227,10 @@ public static class VaultApi
                 ["pkRecoveryPublicKeyCheck"] = c.IsPasswordkept ? org.RecoveryPublicKeyCheck : null,
                 ["pkRecoveryKey"] = c.IsPasswordkept && m.Status == OrgUserStatus.Confirmed && Access.IsAdmin(m) ? m.RecoveryKey : null,
                 ["pkRecoveryEnrolled"] = c.IsPasswordkept ? m.ResetPasswordKey is not null : null,
+                // The list of the collections and of their kinds (Passwordkept only, confirmed members): sealed with a key
+                // derived from the reserved key, read only by whoever holds it.
+                ["pkManifest"] = c.IsPasswordkept && m.Status == OrgUserStatus.Confirmed ? org.Manifest : null,
+                ["pkManifestVersion"] = c.IsPasswordkept && m.Status == OrgUserStatus.Confirmed ? org.ManifestVersion : null,
                 ["status"] = (int)m.Status, ["type"] = (int)m.Type, ["enabled"] = m.Status != OrgUserStatus.Revoked,
                 ["userId"] = c.User.Id, ["organizationUserId"] = m.Id, ["hasPublicAndPrivateKeys"] = org.PublicKey is not null,
                 ["useGroups"] = false, ["useDirectory"] = false, ["useEvents"] = true, ["useTotp"] = true, ["use2fa"] = true,
@@ -321,8 +325,7 @@ public static class VaultApi
                 var col = await db.Collections.FindAsync(id);
                 if (col is null || (col.Reserved && !c.IsPasswordkept)) continue;
                 collections.Add(new { id = col.Id, organizationId = col.OrganizationId, name = col.Name, externalId = col.ExternalId,
-                    readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage, reserved = col.Reserved,
-                    kindTag = c.IsPasswordkept ? col.KindTag : null, @object = "collectionDetails" });
+                    readOnly = cu.ReadOnly, hidePasswords = cu.HidePasswords, manage = cu.Manage, reserved = col.Reserved, @object = "collectionDetails" });
             }
         }
         await db.SaveChangesAsync();

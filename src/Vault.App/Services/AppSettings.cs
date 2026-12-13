@@ -84,6 +84,41 @@ public sealed class AppSettings
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// Removes this server and e-mail from this computer, after the person was asked: what was remembered of the keys of
+    /// its organization and of its list of collections, the member keys checked there, the questions already asked, the
+    /// browser links and the copy for working without the server. A copy holding changes not sent yet is put aside
+    /// (".offline.old-…", deleted after 30 days like the others), never deleted. The next sign-in is a first one: its
+    /// fingerprints are compared again with whoever administers.
+    /// </summary>
+    public void ForgetServer(string url, string email)
+    {
+        var prefixes = Vault.Core.Server.OrgKeyPins.Prefixes(url, email);
+        new Vault.Core.Server.OrgKeyPins(OrgKeyPins).Forget(url, email);
+        lock (OrgKeyPins)
+            foreach (var k in MemberKeyPins.Keys.Where(k => prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal))).ToList()) MemberKeyPins.Remove(k);
+        var mail = email.Trim().ToLowerInvariant();
+        RecoveryAsked.RemoveAll(k => k.StartsWith(url.Trim().TrimEnd('/') + "|" + mail + "|", StringComparison.OrdinalIgnoreCase)
+                                     || prefixes.Any(p => k.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
+        Save();
+        try
+        {
+            WriteLocalOrThrow(ServerLocalFile(url, email), null);
+            var offline = ServerOfflineFile(url, email);
+            if (File.Exists(offline))
+            {
+                if (Vault.Core.Server.ServerVault.ReadOfflineHeader(File.ReadAllText(offline)) is { Pending: true })
+                {
+                    var aside = offline + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                    File.Move(offline, aside, overwrite: false);
+                    File.SetLastWriteTimeUtc(aside, DateTime.UtcNow);
+                }
+                else File.Delete(offline);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     private static string ServerFile(string url, string email, string extension) =>
         Path.Combine(Directory, "server", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(url.TrimEnd('/').ToLowerInvariant() + "|" + email.Trim().ToLowerInvariant())))[..24] + extension);
@@ -138,8 +173,8 @@ public sealed class AppSettings
 
     /// <summary>
     /// Writes the settings. Under the lock of <see cref="OrgKeyPins"/> (the one Vault.Core.Server.OrgKeyPins takes for every
-    /// read and write of the pins): the tagging in the background writes the pins from another thread, and a save from the
-    /// thread of the interface never reads them half written; two saves never write the file at once.
+    /// read and write of the pins): a list of collections written here is pinned at once, from whichever thread wrote it, and a
+    /// save never reads the pins half written; two saves never write the file at once.
     /// </summary>
     public void Save()
     {

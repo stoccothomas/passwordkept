@@ -103,6 +103,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
         var url = ServerUrl.Trim();
         var email = ServerEmail.Trim().ToLowerInvariant();
         KeysRefused = false;
+        CanRemoveServer = false;
+        RemovingServer = false;
         // Only the address itself is "not valid": an error of the same kind from deeper down is something else.
         try { Vault.Core.Server.ServerApi.Normalize(url); }
         catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; return; }
@@ -228,14 +230,13 @@ public sealed partial class UnlockViewModel : ViewModelBase
     private static string PinPrefix(string url, string email) => Vault.Core.Server.OrgKeyPins.Prefix(url, email);
 
     /// <summary>
-    /// The keys of the server were refused and the person may accept the change after checking with the administrator:
-    /// a new organization (comparing its fingerprint), or a first reserved key (comparing its fingerprint). A reserved
-    /// collection told ordinary is never accepted from here: it is ordinary only with the tag of someone holding the
-    /// reserved key (see OrgKeyPins), and stays reserved until then. Never for the keys of the account itself, nor for a reserved key or a recovery key changed while
-    /// the organization key stays.
+    /// A first reserved key was refused (<see cref="Vault.Core.Server.KeysChange.NewReservedKey"/>) and the person may take it
+    /// after comparing its fingerprint with whoever administers: only that very key. Nothing else is ever accepted with a
+    /// click: changed keys of the organization, a reserved key or a recovery key changed or missing, are refused for good on
+    /// this computer, and the way back is to remove this server from this computer (<see cref="CanRemoveServer"/>).
     /// </summary>
     [ObservableProperty] public partial bool KeysRefused { get; private set; }
-    /// <summary>What to check before accepting, and the button that accepts: they depend on what changed.</summary>
+    /// <summary>What to check before taking the reserved key, and the button that takes it.</summary>
     [ObservableProperty] public partial string KeysAcceptAsk { get; private set; } = "";
     [ObservableProperty] public partial string KeysAcceptLabel { get; private set; } = "";
     private (string Url, string Email, Vault.Core.Server.KeysRefusal Refusal)? _refused;
@@ -251,51 +252,75 @@ public sealed partial class UnlockViewModel : ViewModelBase
     {
         _refused = null;
         KeysRefused = false;
+        _removable = null;
+        CanRemoveServer = false;
+        RemovingServer = false;
         if (!LastRefusals.TryRemove(PinPrefix(url, email), out var last) || last.Text != Error) return;
-        switch (last.Refusal.Kind)
+        if (last.Refusal is { Kind: Vault.Core.Server.KeysChange.NewReservedKey, ReservedPin: not null })
         {
-            // Only with keys to compare: the organization pinned here hidden while others are listed is never accepted.
-            case Vault.Core.Server.KeysChange.OrgKey when last.Refusal.OrgPin is not null:
-                KeysAcceptAsk = Loc.Instance["Server_KeysAcceptAsk"];
-                KeysAcceptLabel = Loc.Instance["Server_KeysAccept"];
-                break;
-            case Vault.Core.Server.KeysChange.NewReservedKey when last.Refusal.ReservedPin is not null:
-                KeysAcceptAsk = Loc.Instance["Server_NewReservedAcceptAsk"];
-                KeysAcceptLabel = Loc.Instance["Server_NewReservedAccept"];
-                break;
-            default: return;
+            KeysAcceptAsk = Loc.Instance["Server_NewReservedAcceptAsk"];
+            KeysAcceptLabel = Loc.Instance["Server_NewReservedAccept"];
+            _refused = (url, email, last.Refusal);
+            KeysRefused = true;
+            return;
         }
-        _refused = (url, email, last.Refusal);
-        KeysRefused = true;
+        // Never accepted from here: the way back, explained, with a question of its own.
+        _removable = (url, email);
+        CanRemoveServer = true;
     }
 
     /// <summary>
-    /// "Ho verificato con chi amministra". For a new organization, the keys whose fingerprints were shown are the ones taken
-    /// at the next reading (what was remembered for this server and account is forgotten); for a first reserved key, the one
-    /// whose fingerprint was shown is remembered. Then the sign-in is tried again.
+    /// "Ho verificato con chi amministra": the first reserved key whose fingerprint was shown is remembered (another one given
+    /// meanwhile is refused again). Then the sign-in is tried again.
     /// </summary>
     [RelayCommand]
     private async Task AcceptNewKeysAsync()
     {
         // The server and account that were refused, not what the fields hold now.
-        if (_refused is not { } refused) return;
-        var pins = new Vault.Core.Server.OrgKeyPins(_shell.Settings.OrgKeyPins, _shell.Settings.Save);
-        switch (refused.Refusal.Kind)
-        {
-            // Only the keys whose fingerprints were on screen: other ones given afterwards are refused again.
-            case Vault.Core.Server.KeysChange.OrgKey when refused.Refusal.OrgPin is { } orgPin:
-                pins.AcceptNewOrganization(refused.Url, refused.Email, refused.Refusal.OrgId, orgPin, refused.Refusal.ReservedPin);
-                break;
-            // Only the reserved key whose fingerprint was on screen: another one given meanwhile is refused again.
-            case Vault.Core.Server.KeysChange.NewReservedKey when refused.Refusal.ReservedPin is { } reservedPin:
-                pins.AcceptReservedKey(refused.Url, refused.Email, refused.Refusal.OrgId, reservedPin);
-                break;
-            default: return;
-        }
+        if (_refused is not { Refusal: { Kind: Vault.Core.Server.KeysChange.NewReservedKey, ReservedPin: { } reservedPin } } refused) return;
+        new Vault.Core.Server.OrgKeyPins(_shell.Settings.OrgKeyPins, _shell.Settings.Save).AcceptReservedKey(refused.Url, refused.Email, refused.Refusal.OrgId, reservedPin);
         _refused = null;
         KeysRefused = false;
         Error = null;
         if (UnlockCommand.CanExecute(null)) await UnlockCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>
+    /// The keys of this server were refused for good: the person may remove this server from this computer (what was
+    /// remembered of its keys and of its collections, the copy for working without the server) and sign in again as the
+    /// first time, comparing the fingerprints with whoever administers. Asked first, saying what is removed.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRemoveServer))]
+    public partial bool CanRemoveServer { get; private set; }
+    /// <summary>The question before removing, on screen.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRemoveServer))]
+    public partial bool RemovingServer { get; private set; }
+    public bool ShowRemoveServer => CanRemoveServer && !RemovingServer;
+    public string RemoveServerAsk => _removable is { } r ? Loc.Instance.Format("Server_RemoveAsk", r.Url, r.Email) : "";
+    private (string Url, string Email)? _removable;
+
+    [RelayCommand]
+    private void AskRemoveServer()
+    {
+        if (_removable is null) return;
+        OnPropertyChanged(nameof(RemoveServerAsk));
+        RemovingServer = true;
+    }
+
+    [RelayCommand] private void CancelRemoveServer() => RemovingServer = false;
+
+    /// <summary>Removes the server refused (not what the fields hold now) from this computer, after the question.</summary>
+    [RelayCommand]
+    private void RemoveServer()
+    {
+        if (_removable is not { } r || !RemovingServer) return;
+        _shell.Settings.ForgetServer(r.Url, r.Email);
+        _removable = null;
+        RemovingServer = false;
+        CanRemoveServer = false;
+        Error = Loc.Instance["Server_Removed"];
     }
 
     internal static Func<Vault.Core.Server.ServerAccount, string?> KeyPins(AppSettings settings, string url) => account =>
@@ -306,16 +331,22 @@ public sealed partial class UnlockViewModel : ViewModelBase
         return text;
     };
 
-    /// <summary>What is said when the keys are refused: for a new organization, the fingerprint of its key to compare.</summary>
+    /// <summary>
+    /// What is said when the keys are refused: for a new organization, the fingerprints of the keys the server gives now; for
+    /// any refusal but a first reserved key, the way back (removing this server from this computer, only once whoever
+    /// administers confirms the change).
+    /// </summary>
     internal static string RefusalText(Vault.Core.Server.KeysRefusal r) => r.Kind switch
     {
-        Vault.Core.Server.KeysChange.OrgKey when r.OrgPin is null => Loc.Instance["Server_PinnedOrganizationMissing"],
+        Vault.Core.Server.KeysChange.OrgKey when r.OrgFingerprint is null => Loc.Instance["Server_PinnedOrganizationMissing"] + "\n\n" + Loc.Instance["Server_KeysWayBack"],
         Vault.Core.Server.KeysChange.OrgKey => Loc.Instance.Format("Server_KeysChanged", r.OrgName)
-                                               + (r.OrgFingerprint is { } f ? "\n\n" + Loc.Instance.Format("Server_OrgFingerprintNow", f) : "")
-                                               + (r.ReservedFingerprint is { } rf ? "\n\n" + Loc.Instance.Format("Server_ReservedFingerprintNow", rf) : ""),
-        Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName) + "\n\n" + Loc.Instance["Server_ReservedKeyWayBack"],
+                                               + "\n\n" + Loc.Instance.Format("Server_OrgFingerprintNow", r.OrgFingerprint)
+                                               + (r.ReservedFingerprint is { } rf ? "\n\n" + Loc.Instance.Format("Server_ReservedFingerprintNow", rf) : "")
+                                               + "\n\n" + Loc.Instance["Server_KeysWayBack"],
+        Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName) + "\n\n" + Loc.Instance["Server_ReservedKeyWayBack"]
+                                                    + "\n\n" + Loc.Instance["Server_KeysWayBack"],
         Vault.Core.Server.KeysChange.NewReservedKey => Loc.Instance.Format("Server_NewReservedKey", r.OrgName, r.ReservedFingerprint ?? "?"),
-        _ => Loc.Instance.Format("Server_RecoveryKeyChanged", r.OrgName),
+        _ => Loc.Instance.Format("Server_RecoveryKeyChanged", r.OrgName) + "\n\n" + Loc.Instance["Server_KeysWayBack"],
     };
 
     private void Opened(Vault.Core.Server.ServerVault vault, string url, string email)

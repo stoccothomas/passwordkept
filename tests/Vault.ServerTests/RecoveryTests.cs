@@ -284,7 +284,7 @@ public sealed class RecoveryTests : IDisposable
 
         // As the database of 0.3.12: without the columns of account recovery and of the forced password change.
         (string Table, string Column)[] added = [("Users", "ForcePasswordReset"), ("Organizations", "RecoveryPolicy"),
-            ("Organizations", "RecoveryPublicKey"), ("Organizations", "RecoveryPublicKeyCheck"), ("OrgUsers", "RecoveryKey"), ("OrgUsers", "ResetPasswordKey"), ("Collections", "KindTag")];
+            ("Organizations", "RecoveryPublicKey"), ("Organizations", "RecoveryPublicKeyCheck"), ("OrgUsers", "RecoveryKey"), ("OrgUsers", "ResetPasswordKey"), ("Organizations", "Manifest"), ("Organizations", "ManifestVersion")];
         foreach (var (table, column) in added)
 #pragma warning disable EF1002 // fixed names of this test, not input
             _server.Db(db => db.Database.ExecuteSqlRaw($"ALTER TABLE \"{table}\" DROP COLUMN \"{column}\""));

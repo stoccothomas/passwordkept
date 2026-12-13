@@ -185,21 +185,22 @@ public sealed partial class CollectionRow : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TypeText), nameof(TypeName), nameof(ChangeTypeName))]
     public partial bool Reserved { get; set; }
-    /// <summary>The kind of the collection, on its tag: "Riservata" (lock), "Normale" (folder), or "Da confermare" (lock).</summary>
+    /// <summary>The kind of the collection, by the list of collections: "Riservata" (lock), "Normale" (folder), or "Da confermare" (lock).</summary>
     public string TypeText => Loc.Instance[Collection.ToConfirm && Reserved ? "Company_TypeToConfirm" : Reserved ? "Company_TypeReserved" : "Company_TypeNormal"];
-    /// <summary>Reserved only for lack of a valid tag: listed for an administrator to confirm as normal (see OrgInfo.KindUnconfirmed).</summary>
+    /// <summary>Not in the list of collections (or listed under another name): for an administrator to confirm (see OrgInfo.KindUnconfirmed).</summary>
     public bool ToConfirm => Collection.ToConfirm;
     /// <summary>
-    /// To confirm, and the server says it is reserved (made so by someone without the reserved key, or by another program):
-    /// said next to its name, confirmed only by itself, as normal or as reserved.
+    /// To confirm: the kind it seems to have now (the server says reserved, or it holds an item sealed with the reserved key),
+    /// said next to its name and taken by "confirm all as shown". The administrator decides.
     /// </summary>
-    public bool ServerSaysReserved => Collection.ServerSaysReserved;
+    public bool SuggestedReserved => Collection.SuggestedReserved;
+    public string SuggestedText => Loc.Instance[SuggestedReserved ? "Company_SuggestedReserved" : "Company_SuggestedNormal"];
     public string ConfirmOrdinaryName => Loc.Instance.Format("Company_ConfirmOrdinaryOf", Name);
     public string ConfirmReservedName => Loc.Instance.Format("Company_ConfirmReservedOf", Name);
     /// <summary>This one confirmed as normal, asked first with its name.</summary>
-    [RelayCommand] private Task ConfirmOrdinaryAsync() => _owner.ConfirmOrdinaryAsync([this]);
-    /// <summary>This one confirmed as reserved, as the server says: tagged reserved, asked first with its name.</summary>
-    [RelayCommand] private Task ConfirmReservedAsync() => _owner.SetReservedAsync(this, true);
+    [RelayCommand] private Task ConfirmOrdinaryAsync() => _owner.ConfirmKindsAsync([(this, false)]);
+    /// <summary>This one confirmed as reserved, asked first with its name.</summary>
+    [RelayCommand] private Task ConfirmReservedAsync() => _owner.ConfirmKindsAsync([(this, true)]);
     public string TypeName => Loc.Instance.Format("Company_TypeOf", Name, TypeText);
     public string ChangeTypeName => Loc.Instance.Format("Company_ChangeTypeOf", Name);
     /// <summary>"3 persone · permessi": how many are in it, and what the button opens.</summary>
@@ -484,13 +485,14 @@ public sealed partial class CompanyViewModel : ObservableObject
     }
     public ObservableCollection<CollectionPick> InvitePicks { get; } = [];
     /// <summary>
-    /// The collections reserved only for lack of a valid tag (see OrgInfo.KindUnconfirmed), shown to an administrator by name:
-    /// only an administrator's decision makes them normal, never Passwordkept by itself.
+    /// The collections the list of collections does not name (see OrgInfo.KindUnconfirmed), shown by name to an administrator
+    /// holding the reserved key, each with the kind it seems to have now: only an administrator's decision puts them in the
+    /// list, never Passwordkept by itself. After the update, before any list, every collection is here.
     /// </summary>
     public ObservableCollection<CollectionRow> ToConfirm { get; } = [];
     public bool HasToConfirm => ToConfirm.Count > 0;
-    /// <summary>"Conferma tutte come normali": only for the ones the server does not say reserved (those go one by one), when more than one.</summary>
-    public bool CanConfirmAll => ToConfirm.Count(r => !r.ServerSaysReserved) > 1;
+    /// <summary>"Conferma tutte come indicato": when more than one waits.</summary>
+    public bool CanConfirmAll => ToConfirm.Count > 1;
 
     [ObservableProperty] public partial string? Message { get; private set; }
     [ObservableProperty] public partial bool Busy { get; private set; }
@@ -629,10 +631,10 @@ public sealed partial class CompanyViewModel : ObservableObject
         // Made ordinary: the items that leave the reserved key are listed by title first. Which items a collection holds
         // is told by the server alone, so the person checks the list; only those items are sealed again.
         IReadOnlyList<Guid>? unseal = null;
-        // Made ordinary only by a tag that holds its name, known only to whoever is in the collection and holds the reserved key.
-        if (!reserved && !_server.Account.Orgs[Org!.Id].CanTagKind(row.Collection.Id, requireAdmin: true))
+        // The list of collections holds the name, known only to whoever is in the collection and holds the reserved key.
+        if (!CanDecide(Org!, [row]))
         {
-            Message = CannotTagText(_server.Account.Orgs[Org!.Id]);
+            Message = CannotDecideText(_server.Account.Orgs[Org!.Id]);
             return;
         }
         if (!reserved)
@@ -649,44 +651,41 @@ public sealed partial class CompanyViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Collections waiting for a confirmation made normal: asked first with every name, and the items added meanwhile with
-    /// the reserved key that leave it (told by the server alone, so the person checks the list; only those are sealed again).
+    /// Collections waiting for a confirmation, each with the kind chosen (true: reserved): asked first with every name and
+    /// kind, and the items added meanwhile with the reserved key that leave it in the ones made normal (told by the server
+    /// alone, so the person checks the list; only those are sealed again). One change of the list of collections.
     /// </summary>
-    internal async Task ConfirmOrdinaryAsync(IReadOnlyList<CollectionRow> rows)
+    internal async Task ConfirmKindsAsync(IReadOnlyList<(CollectionRow Row, bool Reserved)> rows)
     {
         if (rows.Count == 0 || Org is not { } org) return;
-        // As for making one ordinary: the tag holds the name, known only to whoever is in the collection.
-        if (rows.Any(r => !_server.Account.Orgs[org.Id].CanTagKind(r.Collection.Id, requireAdmin: true)))
+        if (!CanDecide(org, rows.Select(r => r.Row)))
         {
-            Message = CannotTagText(_server.Account.Orgs[org.Id]);
+            Message = CannotDecideText(_server.Account.Orgs[org.Id]);
             return;
         }
-        var text = Loc.Instance.Format("Company_ConfirmOrdinaryAsk", string.Join("\n", rows.Select(r => "• " + r.Name)));
-        var ids = rows.Select(r => r.Collection.Id).ToList();
-        // All of them made ordinary together: an item in two of them leaves the reserved key too.
-        var leaving = _server.ItemsLeavingReserved(org.Id, ids);
+        var text = Loc.Instance.Format("Company_ConfirmKindsAsk", string.Join("\n", rows.Select(r =>
+            "• " + Loc.Instance.Format("Company_TypeOf", r.Row.Name, Loc.Instance[r.Reserved ? "Company_TypeReserved" : "Company_TypeNormal"]))));
+        var kinds = rows.ToDictionary(r => r.Row.Collection.Id, r => r.Reserved);
+        // The ones made normal together: an item in two of them leaves the reserved key too.
+        var leaving = _server.ItemsLeavingReserved(org.Id, kinds.Where(k => !k.Value).Select(k => k.Key).ToList());
         if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
-        if (!await Main.AskAsync(text, Loc.Instance[rows.Count == 1 ? "Company_ConfirmOrdinary" : "Company_ConfirmAllOrdinary"])) return;
+        if (!await Main.AskAsync(text, Loc.Instance[rows.Count > 1 ? "Company_ConfirmAllSuggested" : rows[0].Reserved ? "Company_ConfirmReserved" : "Company_ConfirmOrdinary"])) return;
         var unseal = leaving.Select(i => i.Id).ToList();
-        var done = 0;
-        if (await RunAsync(_ => Main.RunOnServerAsync(async s => done = await s.ConfirmOrdinaryAsync(org.Id, ids, unseal)), "Company_ConfirmedOrdinary"))
-            Message = ConfirmedText(done, ids.Count);
+        await RunAsync(_ => Main.RunOnServerAsync(s => s.ConfirmKindsAsync(org.Id, kinds, unseal)), "Company_ConfirmedKinds");
     }
 
+    /// <summary>Whether this user decides the kinds of these collections: an administrator holding the reserved key, in each of them (the list holds their names).</summary>
+    private bool CanDecide(OrgInfo org, IEnumerable<CollectionRow> rows) =>
+        _server.Account.Orgs.TryGetValue(org.Id, out var o) && o.CanDecideKinds && rows.All(r => o.CollectionNames.ContainsKey(r.Collection.Id));
+
     /// <summary>
-    /// Why the kind of a collection cannot be tagged here: the role is missing (only owners and administrators decide it), or
-    /// this person is not in the collection or has no reserved key (the tag holds the name, seen only by its members).
+    /// Why the kind of a collection cannot be decided here: the role or the reserved key is missing (only owners and
+    /// administrators holding it decide), or this person is not in the collection (the list holds the name, seen only by its members).
     /// </summary>
-    private static string CannotTagText(OrgInfo org) =>
-        Loc.Instance[org.IsAdmin ? "Company_UnreserveNotInCollection" : "Company_KindNeedsAdmin"];
+    private static string CannotDecideText(OrgInfo org) =>
+        Loc.Instance[org.CanDecideKinds ? "Company_UnreserveNotInCollection" : "Company_KindNeedsAdmin"];
 
-    /// <summary>What the person reads after confirming: how many were confirmed, when not all (changed meanwhile elsewhere).</summary>
-    public static string ConfirmedText(int done, int asked) =>
-        done >= asked ? Loc.Instance["Company_ConfirmedOrdinary"]
-        : done == 0 ? Loc.Instance["Company_ConfirmedOrdinaryNone"]
-        : Loc.Instance.Format("Company_ConfirmedOrdinaryPartly", done, asked);
-
-    [RelayCommand] private Task ConfirmAllOrdinaryAsync() => ConfirmOrdinaryAsync(ToConfirm.Where(r => !r.ServerSaysReserved).ToList());
+    [RelayCommand] private Task ConfirmAllSuggestedAsync() => ConfirmKindsAsync(ToConfirm.Select(r => (r, r.SuggestedReserved)).ToList());
 
     /// <summary>"Cosa cambia?": the comparison of the two kinds of collection, opened on request.</summary>
     [ObservableProperty] public partial bool ShowTypesHelp { get; set; }

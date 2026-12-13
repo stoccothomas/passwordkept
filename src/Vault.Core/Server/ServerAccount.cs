@@ -51,152 +51,81 @@ public sealed class OrgInfo
     /// <summary>The collections of the last synchronization, and whether the server marks each one reserved.</summary>
     public IReadOnlyDictionary<Guid, bool> CollectionsReserved { get; set; } = new Dictionary<Guid, bool>();
     /// <summary>
-    /// Collections this user made ordinary from this computer since the keys were last checked: not a change made by the
-    /// server (see ServerVault.KeyCheck).
-    /// </summary>
-    public IReadOnlySet<Guid> UnreservedHere { get; set; } = new HashSet<Guid>();
-    /// <summary>
-    /// Collections this user made reserved from this computer since the keys were last checked: remembered as reserved at
-    /// once, whatever the server says of them afterwards (see ServerVault.KeyCheck).
-    /// </summary>
-    public IReadOnlySet<Guid> ReservedHere { get; set; } = new HashSet<Guid>();
-    /// <summary>
-    /// Collections this user deleted from this computer since the keys were last checked: no longer remembered as reserved
-    /// (see OrgKeyPins), so that their absence is not taken for a collection the server hides.
-    /// </summary>
-    public IReadOnlySet<Guid> DeletedHere { get; set; } = new HashSet<Guid>();
-    /// <summary>
-    /// The collections remembered as reserved on this computer at the last check of the keys (see OrgKeyPins.Check): they
-    /// stay reserved whatever the server says of them.
-    /// </summary>
-    public IReadOnlySet<Guid> PinnedReserved { get; set; } = new HashSet<Guid>();
-    /// <summary>
     /// The collections of the last synchronization that list an item sealed with the reserved key (found only with that
-    /// key): a sign that they are reserved, for a collection without a valid ordinary tag (see OrgKeyPins.Classify).
+    /// key): a sign that they are reserved, shown to an administrator as the kind suggested for a collection to confirm.
     /// </summary>
     public IReadOnlySet<Guid> CollectionsHoldingReserved { get; set; } = new HashSet<Guid>();
-    /// <summary>
-    /// The tags of the kind of the collections of the last synchronization, opened with the reserved key (see
-    /// <see cref="CollectionKind"/>): null for a tag that does not open (altered, not made with that key, made for another
-    /// name, or of version 1). A collection without a tag is not listed. Empty without the reserved key.
-    /// </summary>
-    public IReadOnlyDictionary<Guid, CollectionKind.Tag?> CollectionTags { get; set; } = new Dictionary<Guid, CollectionKind.Tag?>();
-    /// <summary>The tags as the server gave them (sent back as the one a new decision replaces, see <see cref="MakeKindTag"/>).</summary>
-    public IReadOnlyDictionary<Guid, string> CollectionRawTags { get; set; } = new Dictionary<Guid, string>();
-    /// <summary>The names of the collections of the last synchronization, in clear (what their tags hold).</summary>
+    /// <summary>The names of the collections of the last synchronization, in clear (what the list of collections holds a hash of).</summary>
     public IReadOnlyDictionary<Guid, string> CollectionNames { get; set; } = new Dictionary<Guid, string>();
-    /// <summary>Collections ordinary by their tag (see OrgKeyPins): ordinary whatever else is seen of them.</summary>
+
+    /// <summary>The list of collections as the server gives it now (sealed), and the number the server keeps with it (0: none).</summary>
+    public string? ServerManifestSealed { get; set; }
+    public long ServerManifestVersion { get; set; }
+    /// <summary>The list the server gives now, opened with the reserved key; null without that key, or when it does not open.</summary>
+    public OrgManifest? ServerManifest { get; set; }
+    /// <summary>
+    /// The list of collections gone by on this computer (see OrgKeyPins): the highest one seen, kept here, never a lower one
+    /// the server hands out again. Null without the reserved key, or before any list was seen.
+    /// </summary>
+    public OrgManifest? Manifest { get; set; }
+
+    /// <summary>Collections ordinary by the list (see <see cref="Classify"/>): with the reserved key, the only ordinary ones.</summary>
     public IReadOnlySet<Guid> KindOrdinary { get; set; } = new HashSet<Guid>();
-    /// <summary>Collections reserved by their tag, or for lack of one (see OrgKeyPins): reserved whatever the server says.</summary>
+    /// <summary>Collections reserved by the list or for lack of it (see <see cref="Classify"/>).</summary>
     public IReadOnlySet<Guid> KindReserved { get; set; } = new HashSet<Guid>();
     /// <summary>
-    /// Collections reserved here only because no valid tag says what they are, and nothing this computer knows says reserved
-    /// (no reserved item, never remembered or made reserved here; the server saying reserved alone is not enough): made before the tags, by a Bitwarden app, by a member
-    /// without the reserved key, or renamed without it. What they already hold stays sealed as it is; only new items get the
-    /// reserved key (and then the collection is reserved, tagged so: it lists an item sealed with it). An administrator
-    /// confirms them as ordinary from the Company page, seeing their names: never by itself.
+    /// Collections reserved here only because the list does not say what they are: not listed (made by a Bitwarden app, by a
+    /// member who cannot write the list, before any list), or listed ordinary under another name (renamed by someone who
+    /// cannot write the list, or by the server). What they already hold stays sealed as it is; only new items get the
+    /// reserved key. An administrator holding the reserved key decides on them from the Company page: never by itself.
     /// </summary>
     public IReadOnlySet<Guid> KindUnconfirmed { get; set; } = new HashSet<Guid>();
-    /// <summary>
-    /// Collections reserved here (made or remembered reserved here, a reserved decision seen, or holding reserved items) without a valid reserved tag: an
-    /// administrator's Passwordkept tags them reserved by itself (only ever reserved, see ServerVault).
-    /// </summary>
-    public IReadOnlySet<Guid> KindToRetag { get; set; } = new HashSet<Guid>();
-    /// <summary>
-    /// The highest decision on the kind of each collection seen on this computer, of either kind (see OrgKeyPins and
-    /// <see cref="CollectionKind.Raise"/>): an ordinary tag counts only when it is this one.
-    /// </summary>
-    public IReadOnlyDictionary<Guid, CollectionKind.Tag> KindTop { get; set; } = new Dictionary<Guid, CollectionKind.Tag>();
 
     /// <summary>
-    /// The tag of a decision on the kind of a collection taken now, numbered one above the highest decision known here: the
-    /// highest remembered on this computer (<see cref="KindTop"/>, of either kind), the number of its tag now when that opens
-    /// with the reserved key, and the number written in a tag that does not open (another computer may remember a decision
-    /// this one never saw), counted at most <see cref="RawAhead"/> above the highest remembered: a number only written by
-    /// the server never uses up the room for later decisions. Null without the reserved key or the name of the collection.
+    /// The kinds of the collections of the last synchronization, with the reserved key, from <see cref="Manifest"/> alone:
+    /// ordinary only when the list names a collection ordinary with the name it has now; reserved when the list names it
+    /// reserved; anything else reserved and waiting for an administrator (<see cref="KindUnconfirmed"/>). Without the
+    /// reserved key the kinds are the server's (see <see cref="ReservedAsSeen"/>).
     /// </summary>
-    internal string? MakeKindTag(Guid collection, bool reserved, string? name = null)
+    public void Classify()
     {
-        if (ReservedKey is not { } r || (name ?? CollectionNames.GetValueOrDefault(collection)) is not { } n) return null;
-        var top = KindTop.TryGetValue(collection, out var t) ? t.Seq : 0;
-        var verified = CollectionTags.GetValueOrDefault(collection);
-        return CollectionKind.Make(r, Id, collection, n, reserved, CollectionKind.Next(Math.Max(Math.Max(top, verified?.Seq ?? 0), RawNumber(collection, top))));
+        HashSet<Guid> ordinary = [], reserved = [], unconfirmed = [];
+        if (ReservedKey is not null)
+            foreach (var c in CollectionsReserved.Keys)
+            {
+                if (Manifest?.IsOrdinary(c, CollectionNames.GetValueOrDefault(c)) == true) { ordinary.Add(c); continue; }
+                reserved.Add(c);
+                if (Manifest?.IsListedReserved(c) != true) unconfirmed.Add(c);
+            }
+        KindOrdinary = ordinary;
+        KindReserved = reserved;
+        KindUnconfirmed = unconfirmed;
     }
 
     /// <summary>
-    /// The number written in the tag of a collection that does not open with the reserved key, counted at most
-    /// <see cref="RawAhead"/> above <paramref name="top"/>; 0 when its tag opens, or has no number.
+    /// Whether this user decides the kinds of the collections (writes the list): an owner or administrator holding the
+    /// reserved key, confirmed.
     /// </summary>
-    private long RawNumber(Guid collection, long top) =>
-        CollectionTags.GetValueOrDefault(collection) is null && CollectionKind.Seq(CollectionRawTags.GetValueOrDefault(collection)) is { } s
-            ? Math.Min(s, top + RawAhead) : 0;
-
-    /// <summary>How far above the highest decision remembered here the number of a tag that does not open is counted (see <see cref="MakeKindTag"/>).</summary>
-    public const long RawAhead = 1000;
+    public bool CanDecideKinds => IsAdmin && IsConfirmed && ReservedKey is not null && Key is not null;
 
     /// <summary>
-    /// The tag of a collection renamed by an administrator, for its new name <paramref name="name"/>: an ordinary one keeps
-    /// its decision, at the same number (a rename is no newer decision, so it never puts the collection above a reserved
-    /// decision other computers remember), and only when its valid ordinary tag is the highest decision known here (also
-    /// when the server says reserved now: the server alone never changes a decision), unless made reserved here; a reserved one (by a valid reserved tag, or by a sign of it) is tagged reserved anew. Anything else gets no
-    /// tag: it waits for an administrator to confirm it. Null too without the reserved key or the role.
+    /// Whether the organization has a list of collections (as the server says: anyone can see that one exists). Then only
+    /// someone who can write it renames a collection from Passwordkept: renamed by anyone else, an ordinary collection
+    /// would turn reserved, waiting for an administrator, for every member holding the reserved key.
     /// </summary>
-    internal string? RenameKindTag(Guid collection, string name)
+    public bool HasManifest => ServerManifestVersion > 0 || Manifest is not null;
+
+    /// <summary>
+    /// Whether a collection is reserved as this computer sees it, the one rule for the archive and the Company page: with
+    /// the reserved key, ordinary only when the list names it ordinary with the name <paramref name="name"/> it has now;
+    /// without that key, as the server says (<paramref name="flag"/>).
+    /// </summary>
+    public bool ReservedAsSeen(Guid collection, bool flag, string? name = null)
     {
-        if (!IsAdmin || ReservedKey is not { } r) return null;
-        var tag = CollectionTags.GetValueOrDefault(collection);
-        // Ordinary by a valid ordinary tag that is the highest decision known here: the same decision for the new name,
-        // whatever the server says of it now (a rename never turns it reserved), unless made reserved here or listing a
-        // reserved item (then it is tagged reserved by itself, see OrgKeyPins.Classify).
-        var madeReserved = ReservedHere.Contains(collection) && !UnreservedHere.Contains(collection);
-        if (tag is { Reserved: false } t && !madeReserved && KindTop.TryGetValue(collection, out var top) && top == t && !KindToRetag.Contains(collection))
-            return CollectionKind.Make(r, Id, collection, name, false, t.Seq);
-        return tag is { Reserved: true } || KindToRetag.Contains(collection) ? MakeKindTag(collection, true, name) : null;
-    }
-
-    /// <summary>
-    /// The reserved tag an administrator's Passwordkept puts by itself on a collection of <see cref="KindToRetag"/>: when
-    /// the highest decision known here is reserved, that same decision at its number (it is no newer decision, so an
-    /// administrator's ordinary decision taken meanwhile, numbered above it, still wins on the server); otherwise a new one
-    /// (see <see cref="MakeKindTag"/>).
-    /// </summary>
-    /// <remarks>
-    /// The same numbers as <see cref="MakeKindTag"/>: a tag that does not open, numbered above that reserved decision (another
-    /// computer may remember a decision this one never saw), is counted the same way, and the tag is then a new decision
-    /// above it.
-    /// </remarks>
-    internal string? RetagKindTag(Guid collection) =>
-        KindTop.TryGetValue(collection, out var top) && top.Reserved && ReservedKey is { } r && CollectionNames.TryGetValue(collection, out var name)
-        && RawNumber(collection, top.Seq) <= top.Seq
-            ? CollectionKind.Make(r, Id, collection, name, true, top.Seq)
-            : MakeKindTag(collection, true);
-
-    /// <summary>
-    /// Whether a decision on the kind of this collection can be tagged here: the reserved key and its name (only of a
-    /// collection this user is in), and with <paramref name="requireAdmin"/> an owner or administrator.
-    /// </summary>
-    public bool CanTagKind(Guid collection, bool requireAdmin) =>
-        ReservedKey is not null && CollectionNames.ContainsKey(collection) && (!requireAdmin || IsAdmin);
-
-    /// <summary>
-    /// Whether this collection is reserved as decided by the tags, for a collection of the last synchronization; null when
-    /// the tags do not decide (no reserved key, or no check of the kinds made).
-    /// </summary>
-    public bool? KindOf(Guid collection) => KindOrdinary.Contains(collection) ? false : KindReserved.Contains(collection) ? true : null;
-
-    /// <summary>
-    /// Whether a collection is reserved as this computer sees it, the one rule for the archive and the Company page: as the
-    /// tags decided at the last reading; for one not read then, with the reserved key, ordinary only by a valid ordinary tag
-    /// (<paramref name="tag"/> for <paramref name="name"/>) that is the highest decision known here, with the server saying
-    /// ordinary too; without the reserved key, as the server says (<paramref name="flag"/>), or remembered as reserved.
-    /// </summary>
-    public bool ReservedAsSeen(Guid collection, bool flag, string? tag = null, string? name = null)
-    {
-        if (KindOf(collection) is { } kind) return kind;
-        if (ReservedKey is { } rk)
-            return flag || CollectionKind.Read(rk, Id, collection, name, tag) is not { Reserved: false } t
-                   || CollectionKind.Raise(KindTop.TryGetValue(collection, out var top) ? top : null, t) != t;
-        return flag || PinnedReserved.Contains(collection);
+        if (ReservedKey is null) return flag;
+        if (KindOrdinary.Contains(collection)) return false;
+        if (KindReserved.Contains(collection)) return true;
+        return Manifest?.IsOrdinary(collection, name) != true;
     }
 
     /// <summary>The recovery key remembered on this computer (a pin, see OrgKeyPins), when one was seen or made here.</summary>
@@ -600,6 +529,11 @@ public sealed class ServerAccount : IDisposable
                     if (MakesPublicKey(openedSeed, org.RecoveryPublicKey)) org.RecoverySeed = openedSeed;
                     else CryptographicOperations.ZeroMemory(openedSeed);
                 }
+                // The list of collections (see OrgManifest): read only with the reserved key, as the server gives it.
+                org.ServerManifestSealed = o["pkManifest"] is JsonValue mv && mv.TryGetValue<string>(out var ms) && ms.Length > 0 ? ms : null;
+                org.ServerManifestVersion = o["pkManifestVersion"] is JsonValue vv && vv.TryGetValue<long>(out var mn) && mn > 0 ? mn : 0;
+                org.ServerManifest = org.ReservedKey is { } rk ? OrgManifest.Open(rk, org.Id, org.ServerManifestSealed) : null;
+                org.Manifest = org.ServerManifest;
                 Orgs[org.Id] = org;
             }
             // An organization whose rule enrolls everybody is NOT joined here: the user key would go to whoever holds the
@@ -629,82 +563,73 @@ public sealed class ServerAccount : IDisposable
     }
 
     /// <summary>
-    /// What this user decided or made from this computer since the keys were last checked, kept for each organization by
-    /// itself (each organization remembers only what was made on its own collections, see OrgKeyPins): the collections made
-    /// reserved (<see cref="OrgInfo.ReservedHere"/>), the decisions on their kinds tagged here, the collections deleted
-    /// (<see cref="OrgInfo.DeletedHere"/>). Written only through the Note… methods, which name the organization; read as
-    /// copies. Guarded by a lock: the tagging in the background writes here too.
+    /// The lists of collections this user wrote from this computer since the keys were last checked (organization → number
+    /// and sealed list): pinned at once (see OrgKeyPins.PinMadeHere), so that a decision made here is never lost because the
+    /// reading after it failed, or the archive was locked before the next one. Guarded by a lock.
     /// </summary>
-    private sealed class MadeHereOfOrg
-    {
-        public readonly HashSet<Guid> Reserved = [];
-        public readonly Dictionary<Guid, CollectionKind.Tag> Tags = [];
-        public readonly HashSet<Guid> Deleted = [];
-    }
-
-    private readonly Dictionary<Guid, MadeHereOfOrg> _madeHere = [];
+    private readonly Dictionary<Guid, (long Version, string Sealed)> _manifestsMadeHere = [];
     private readonly Lock _madeHereLock = new();
 
-    private MadeHereOfOrg MadeOf(Guid org) => _madeHere.TryGetValue(org, out var m) ? m : _madeHere[org] = new MadeHereOfOrg();
+    /// <summary>The list of collections of <paramref name="org"/> written here since the last check of the keys, if any.</summary>
+    internal (long Version, string Sealed)? ManifestMadeHere(Guid org)
+    {
+        lock (_madeHereLock) return _manifestsMadeHere.TryGetValue(org, out var m) ? m : null;
+    }
 
-    /// <summary>Made reserved here, with the number of the tag sent when one was (see <see cref="OrgInfo.ReservedHere"/>).</summary>
-    internal void NoteReservedHere(Guid org, Guid collection, CollectionKind.Tag? tag)
+    private void NoteManifestMadeHere(Guid org, long version, string sealedValue)
     {
         lock (_madeHereLock)
-        {
-            var m = MadeOf(org);
-            m.Reserved.Add(collection);
-            if (tag is { } t) m.Tags[collection] = t;
-        }
-    }
-
-    /// <summary>Made ordinary here, with the tag sent: no longer made reserved here.</summary>
-    internal void NoteOrdinaryHere(Guid org, Guid collection, CollectionKind.Tag tag)
-    {
-        lock (_madeHereLock)
-        {
-            var m = MadeOf(org);
-            m.Reserved.Remove(collection);
-            m.Tags[collection] = tag;
-        }
-    }
-
-    /// <summary>A decision tagged here that changes nothing else (a rename, a collection tagged reserved by itself).</summary>
-    internal void NoteDecisionHere(Guid org, Guid collection, CollectionKind.Tag tag)
-    {
-        lock (_madeHereLock) MadeOf(org).Tags[collection] = tag;
-    }
-
-    /// <summary>Deleted here: no longer made reserved here (see <see cref="OrgInfo.DeletedHere"/>).</summary>
-    internal void NoteDeletedHere(Guid org, Guid collection)
-    {
-        lock (_madeHereLock)
-        {
-            var m = MadeOf(org);
-            m.Deleted.Add(collection);
-            m.Reserved.Remove(collection);
-        }
-    }
-
-    internal HashSet<Guid> ReservedHereOf(Guid org)
-    {
-        lock (_madeHereLock) return _madeHere.TryGetValue(org, out var m) ? [.. m.Reserved] : [];
-    }
-
-    internal Dictionary<Guid, CollectionKind.Tag> KindTagsHereOf(Guid org)
-    {
-        lock (_madeHereLock) return _madeHere.TryGetValue(org, out var m) ? new(m.Tags) : [];
-    }
-
-    internal HashSet<Guid> DeletedHereOf(Guid org)
-    {
-        lock (_madeHereLock) return _madeHere.TryGetValue(org, out var m) ? [.. m.Deleted] : [];
+            if (!_manifestsMadeHere.TryGetValue(org, out var m) || m.Version < version) _manifestsMadeHere[org] = (version, sealedValue);
     }
 
     /// <summary>Forgets what was made here (once the keys were checked with it, see ServerVault).</summary>
     internal void ClearMadeHere()
     {
-        lock (_madeHereLock) _madeHere.Clear();
+        lock (_madeHereLock) _manifestsMadeHere.Clear();
+    }
+
+    /// <summary>
+    /// Changes the list of collections of <paramref name="org"/> (see <see cref="OrgManifest"/>): reads the list the server
+    /// keeps now, starts from the highest of it and of the one this computer goes by, applies <paramref name="edit"/> (false:
+    /// nothing to change, nothing written) and writes it with the next number, only while the server still keeps the list
+    /// read (compare-and-set). Someone else changed it meanwhile: <see cref="KindChangedMeanwhileException"/>, nothing
+    /// changed. Written, it is the list gone by here at once, and pinned. Only an owner or administrator holding the reserved
+    /// key (<see cref="OrgInfo.CanDecideKinds"/>).
+    /// </summary>
+    internal async Task<OrgManifest?> EditManifestAsync(OrgInfo org, Func<Dictionary<Guid, OrgManifest.Entry>, bool> edit)
+    {
+        if (!org.CanDecideKinds || org.ReservedKey is not { } rk)
+            throw new ServerRefusedException("Only an administrator holding the reserved key decides what the collections are.", System.Net.HttpStatusCode.Forbidden);
+        var now = await Api.GetAsync($"api/pk/organizations/{org.Id}/manifest") ?? [];
+        var serverVersion = now["version"] is JsonValue v && v.TryGetValue<long>(out var n) && n >= 0 ? n : 0;
+        var onServer = OrgManifest.Open(rk, org.Id, now["manifest"] is JsonValue m && m.TryGetValue<string>(out var t) ? t : null);
+        var start = OrgManifest.Merge(org.Manifest, onServer, out _);
+        var entries = start?.Collections.ToDictionary() ?? [];
+        if (!edit(entries)) return start;
+        if (entries.Count > OrgManifest.MaxCollections)
+            throw new ServerRefusedException("Too many collections.", System.Net.HttpStatusCode.BadRequest);
+        var version = Math.Max(start?.Version ?? 0, serverVersion) + 1;
+        if (version > OrgManifest.MaxVersion) throw new ServerRefusedException("The list of collections cannot be changed any more.", System.Net.HttpStatusCode.BadRequest);
+        // A kind decided now carries this number; one unchanged (a rename, another collection changed) keeps its own.
+        foreach (var (c, e) in entries.ToList())
+            entries[c] = start?.Collections.TryGetValue(c, out var before) == true && before.Reserved == e.Reserved
+                ? e with { Since = before.Since } : e with { Since = version };
+        var next = new OrgManifest(org.Id, version, entries);
+        var sealedValue = next.Seal(rk);
+        try
+        {
+            await Api.PutAsync($"api/pk/organizations/{org.Id}/manifest", new { expectedVersion = serverVersion, version, manifest = sealedValue });
+        }
+        catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Conflict) { throw new KindChangedMeanwhileException(); }
+        // Written: the list gone by here from now on, and pinned at once.
+        org.Manifest = next;
+        org.ServerManifest = next;
+        org.ServerManifestSealed = sealedValue;
+        org.ServerManifestVersion = version;
+        org.Classify();
+        NoteManifestMadeHere(org.Id, version, sealedValue);
+        NoteMadeHere();
+        return next;
     }
 
     /// <summary>The reserved keys this user made from this computer (organization → pin of the key): pinned at once, see OrgKeyPins.</summary>
@@ -714,14 +639,14 @@ public sealed class ServerAccount : IDisposable
     internal Dictionary<Guid, byte[]> RecoveryMadeHere { get; } = [];
 
     /// <summary>
-    /// Called when this user made something from this computer that must be remembered here at once (a reserved collection,
+    /// Called when this user made something from this computer that must be remembered here at once (a list of collections,
     /// the recovery key): the program writes it with the keys of the organizations (OrgKeyPins.PinMadeHere).
     /// </summary>
     public Action<ServerAccount>? MadeHere { get; set; }
 
     /// <summary>
-    /// Written to the pins under the lock that <see cref="ReadProfileAsync"/> takes to replace the organizations: from the
-    /// thread of the interface, or from the tagging in the background while a reading runs, never on organizations half read.
+    /// Written to the pins under the lock that <see cref="ReadProfileAsync"/> takes to replace the organizations: never on
+    /// organizations half read.
     /// </summary>
     internal void NoteMadeHere()
     {

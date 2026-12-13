@@ -133,6 +133,14 @@ public sealed class Organization
     /// so that a server cannot put a key of its own in place of the organization's.
     /// </summary>
     public string? RecoveryPublicKeyCheck { get; set; }
+    /// <summary>
+    /// Passwordkept only: the list of the collections and of their kinds, sealed by an owner or administrator holding the
+    /// reserved key (see Vault.Core.Server.OrgManifest). Kept and handed back as it came: the server can neither read it nor
+    /// make one. Null before the first one.
+    /// </summary>
+    public string? Manifest { get; set; }
+    /// <summary>The number of <see cref="Manifest"/> as its writer gave it (0: none): a new list is kept only over the one read (compare-and-set).</summary>
+    public long ManifestVersion { get; set; }
     public DateTime CreationDate { get; set; } = DateTime.UtcNow;
     public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
 }
@@ -173,11 +181,6 @@ public sealed class Collection
     public string? ExternalId { get; set; }
     /// <summary>Passwordkept only: never sent to the Bitwarden apps, which keep a synced copy on the device.</summary>
     public bool Reserved { get; set; }
-    /// <summary>
-    /// Passwordkept only: reserved or ordinary as decided by someone holding the reserved key (an HMAC the server cannot
-    /// make, see Vault.Core.Server.CollectionKind). Kept and handed back as it came; null for collections made before it.
-    /// </summary>
-    public string? KindTag { get; set; }
     public DateTime CreationDate { get; set; } = DateTime.UtcNow;
     public DateTime RevisionDate { get; set; } = DateTime.UtcNow;
 }

@@ -176,8 +176,8 @@ public sealed class Round5TrustTests : IDisposable
         await lv.LoadAsync();
         Assert.DoesNotContain(lv.Database.Groups(), g => g.Name.StartsWith("Banche", StringComparison.Ordinal));
         Assert.False(liar.Orgs.Values.Single().CollectionsReserved.ContainsKey(r));
-        // Still remembered as reserved on this computer: what is in it keeps the reserved key.
-        Assert.Contains(r, liar.Orgs.Values.Single().PinnedReserved);
+        // Still named reserved by the list of collections kept on this computer: what is in it keeps the reserved key.
+        Assert.True(liar.Orgs.Values.Single().Manifest!.IsListedReserved(r));
         var banca = lv.Database.Entries().Single(x => x.Title == "Banca");
         await lv.EnsureFullAsync(banca);
         lv.Database.Entries().Single(x => x.Title == "Banca").Edit(ed => ed.Notes = "changed");
@@ -505,11 +505,17 @@ public sealed class Round5TrustTests : IDisposable
         await new ServerVault(owner) { KeyCheck = Check(pins) }.LoadAsync();
         owner.MadeHere = a => pins.PinMadeHere(a);
         var r = await new ServerAdmin(owner).CreateCollectionAsync(owner.Orgs.Values.Single(), "Banche", reserved: true);
-        Assert.Contains(r.ToString(), Assert.Single(store.Values));
+        // The list written here (number 2: the first one came with the organization) is kept at once.
+        Assert.Equal("2", Assert.Single(store.Values).Split('|')[10]);
         owner.Dispose();   // locked before any new reading
 
-        // The server says it is ordinary at the next sign-in, and drops its tag: still reserved, not taken as the first sight.
-        _server.Db(db => { var c = db.Collections.Single(c => c.Id == r); c.Reserved = false; c.KindTag = null; return db.SaveChanges(); });
+        // The server says it is ordinary at the next sign-in, and drops the list: still reserved, not taken as the first sight.
+        _server.Db(db =>
+        {
+            var c = db.Collections.Single(c => c.Id == r); c.Reserved = false;
+            var o = db.Organizations.Single(); o.Manifest = null; o.ManifestVersion = 0;
+            return db.SaveChanges();
+        });
         var again = await Account("titolare@esempio.it", register: false);
         var v = new ServerVault(again) { KeyCheck = Check(pins) };
         await v.LoadAsync();

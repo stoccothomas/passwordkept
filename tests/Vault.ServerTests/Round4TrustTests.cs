@@ -323,16 +323,14 @@ public sealed class Round4TrustTests : IDisposable
         // The insider unreserves on the server directly, without unsealing anything (as a co-administrator elsewhere would first).
         await owner.Api.PutAsync($"api/organizations/{org.Id}/collections/{r}", new { reserved = false });
 
-        // Without the tag of someone holding the reserved key: no question, nothing to acknowledge, it stays reserved.
+        // Without a new list of collections from someone holding the reserved key: no question, nothing to acknowledge, it
+        // stays reserved (the list names it reserved).
         var pins2 = new OrgKeyPins(store2);
         var still = new ServerVault(second) { KeyCheck = Check(pins2) };
         await still.LoadAsync();
         Assert.True(still.IsReservedGroup(still.Database.Groups().Single(g => g.Name == "Banche")));
         Assert.Equal(pinBefore.Split('|')[..3], store2.Values.Single().Split('|')[..3]);
-        // An administrator holding the reserved key makes it ordinary from Passwordkept (nothing unsealed): the tag says so.
-        // Read again first (after its own tagging in the background): a decision is taken only on the tag the server holds now.
-        await v1.LoadAsync();
-        await v1.Retagging;
+        // An administrator holding the reserved key makes it ordinary from Passwordkept (nothing unsealed): the list says so.
         await v1.LoadAsync();
         await v1.SetCollectionReservedAsync(org.Id, r, false, []);
         var after = new ServerVault(second) { KeyCheck = Check(pins2) };
@@ -361,21 +359,18 @@ public sealed class Round4TrustTests : IDisposable
         Assert.Equal(org.KeyFingerprint, refusal.OrgFingerprint);
         Assert.Equal(ServerAccount.OrgFingerprint(org.Key!), refusal.OrgFingerprint);
         Assert.Matches("^[0-9A-F]{4}(-[0-9A-F]{4}){5}$", refusal.OrgFingerprint!);
-        // Accepted: bound to the keys whose fingerprints were shown (the organization key and the reserved key), taken at
-        // the next check only if they are those.
         Assert.Equal(reserved is null ? null : org.ReservedKeyFingerprint, refusal.ReservedFingerprint);
-        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email, org.Id, refusal.OrgPin!, refusal.ReservedPin);
-        Assert.Equal($"?|{key}|{reserved}", store[id]);
+        // Never accepted with a click: refused again at every check, the pin as it was.
+        Assert.Equal(KeysChange.OrgKey, new OrgKeyPins(store).Check(Url, owner)!.Kind);
+        Assert.Equal("0000|" + reserved, store[id]);
+        // The way back: this server removed from this computer (everything of this server and e-mail, nothing else), then
+        // the next sign-in is a first one.
+        var otherServer = OrgKeyPins.Prefix("https://altro.esempio.it", owner.Email) + Guid.NewGuid();
+        store[otherServer] = "abcd|ef01";
+        Assert.True(new OrgKeyPins(store).Forget(Url, owner.Email));
+        Assert.Equal([otherServer], store.Keys);
         Assert.Null(new OrgKeyPins(store).Check(Url, owner));
         Assert.Equal(key, store[id].Split('|')[0]);
-
-        // Another organization pinned for this server and e-mail: accepting one forgets it (one organization per server).
-        // What is accepted is bound to the keys compared, so a server adding one can only have keys that were compared.
-        var other = Guid.NewGuid();
-        var otherId = OrgKeyPins.Prefix(Url, owner.Email) + other;
-        store[otherId] = "abcd|ef01|" + Guid.NewGuid();
-        new OrgKeyPins(store).AcceptNewOrganization(Url, owner.Email, org.Id, refusal.OrgPin!, refusal.ReservedPin);
-        Assert.False(store.ContainsKey(otherId));
 
         // The reserved key differs (or is missing) while the organization key is the same: a change of its own kind.
         store = new Dictionary<string, string> { [id] = key + "|1111" };
@@ -443,7 +438,7 @@ public sealed class Round4TrustTests : IDisposable
         lie = true;
         // Made reserved from the vault: the reading right after it keeps it reserved, and pinned.
         await v.SetCollectionReservedAsync(org.Id, clienti, true);
-        Assert.Contains(clienti.ToString(), store.Values.Single());
+        Assert.Equal("2", store.Values.Single().Split('|')[10]);   // the list written here, kept at once
         Assert.True(v.IsReservedGroup(v.Database.Groups().Single(g => g.Name == "Clienti")));
         // Made reserved from the Company page: the same at the next reading.
         var made = await new ServerAdmin(liar).CreateCollectionAsync(liar.Orgs.Values.Single(), "Banche", reserved: true);
@@ -451,7 +446,8 @@ public sealed class Round4TrustTests : IDisposable
         await next.LoadAsync();
         Assert.True(next.IsReservedGroup(next.Database.Groups().Single(g => g.Name == "Banche")));
         Assert.True(next.IsReservedGroup(next.Database.Groups().Single(g => g.Name == "Clienti")));
-        Assert.Contains(made.ToString(), store.Values.Single());
+        Assert.Equal("3", store.Values.Single().Split('|')[10]);
+        Assert.True(liar.Orgs.Values.Single().Manifest!.IsListedReserved(made));
     }
 
     // ------------------------------------------------------------------ an item without a name

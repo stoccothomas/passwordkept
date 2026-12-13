@@ -50,6 +50,15 @@
         <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
         <TextBlock Text="{Binding KeysAcceptAsk}" IsVisible="{Binding KeysRefused}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
         <Button Theme="{StaticResource LinkButton}" Command="{Binding AcceptNewKeysCommand}" IsVisible="{Binding KeysRefused}" Content="{Binding KeysAcceptLabel}" FontSize="13" HorizontalAlignment="Left"/>
+        <!-- Keys refused for good: the way back is to remove this server from this computer, asked first -->
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding AskRemoveServerCommand}" IsVisible="{Binding ShowRemoveServer}" Content="{l:T Server_Remove}" FontSize="13" HorizontalAlignment="Left"/>
+        <StackPanel Spacing="8" IsVisible="{Binding RemovingServer}">
+          <TextBlock Text="{Binding RemoveServerAsk}" FontSize="13" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Theme="{StaticResource SecondaryButton}" Command="{Binding RemoveServerCommand}" Content="{l:T Server_RemoveConfirm}"/>
+            <Button Theme="{StaticResource LinkButton}" Command="{Binding CancelRemoveServerCommand}" Content="{l:T Common_Cancel}" FontSize="13" VerticalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
         <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleCreateAccountCommand}" IsVisible="{Binding NotChoosingNewPassword}" FontSize="13" HorizontalAlignment="Left" Foreground="{StaticResource Muted2}">
           <Panel>
             <TextBlock Text="{l:T Server_CreateAccount}" IsVisible="{Binding !CreatingAccount}"/>

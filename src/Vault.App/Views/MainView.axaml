@@ -1081,7 +1081,7 @@
                     <TextBlock Grid.Row="3" Grid.Column="2" Text="{l:T Company_CmpLogReserved}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                   </Grid>
                 </Border>
-                <!-- Collections reserved only for lack of a valid tag: named, each confirmed as normal only by an administrator -->
+                <!-- Collections the list of collections does not name: each with the kind it seems to have, decided by an administrator -->
                 <Border IsVisible="{Binding HasToConfirm}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
                   <StackPanel Spacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1096,18 +1096,18 @@
                           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                             <StackPanel VerticalAlignment="Center" Spacing="2">
                               <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-                              <!-- Made reserved by someone without the reserved key, or by another program: confirmed one by one -->
-                              <TextBlock Text="{l:T Company_ServerSaysReserved}" IsVisible="{Binding ServerSaysReserved}" FontSize="12" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                              <!-- The kind it seems to have now: the server's flag, or reserved items in it -->
+                              <TextBlock Text="{Binding SuggestedText}" FontSize="12" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding ConfirmReservedCommand}" Content="{l:T Company_ConfirmReserved}" FontSize="13"
-                                    IsVisible="{Binding ServerSaysReserved}" VerticalAlignment="Center" AutomationProperties.Name="{Binding ConfirmReservedName}"/>
+                                    VerticalAlignment="Center" AutomationProperties.Name="{Binding ConfirmReservedName}"/>
                             <Button Grid.Column="2" Theme="{StaticResource LinkButton}" Command="{Binding ConfirmOrdinaryCommand}" Content="{l:T Company_ConfirmOrdinary}" FontSize="13"
                                     VerticalAlignment="Center" AutomationProperties.Name="{Binding ConfirmOrdinaryName}"/>
                           </Grid>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ConfirmAllOrdinaryCommand}" Content="{l:T Company_ConfirmAllOrdinary}" HorizontalAlignment="Left"
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ConfirmAllSuggestedCommand}" Content="{l:T Company_ConfirmAllSuggested}" HorizontalAlignment="Left"
                             IsVisible="{Binding CanConfirmAll}"/>
                   </StackPanel>
                 </Border>
@@ -1398,6 +1398,13 @@
                   </Grid>
                   <TextBlock Text="{Binding RecoveryHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                   <TextBlock Text="{Binding RecoveryMessage}" IsVisible="{Binding RecoveryMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+              <Border Classes="card" Padding="20" IsVisible="{Binding IsServer}">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Settings_RemoveServerTitle}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Settings_RemoveServerHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding RemoveServerCommand}" Content="{l:T Server_Remove}" HorizontalAlignment="Left"/>
                 </StackPanel>
               </Border>
             </StackPanel>

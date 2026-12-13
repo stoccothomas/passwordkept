@@ -38,10 +38,6 @@ public sealed class VaultDb(DbContextOptions<VaultDb> options) : DbContext(optio
         b.Entity<OrgUser>().HasIndex(o => o.UserId);
         b.Entity<CollectionCipher>().HasKey(x => new { x.CollectionId, x.CipherId });
         b.Entity<CollectionUser>().HasKey(x => new { x.CollectionId, x.OrgUserId });
-        // A collection is written (or deleted) only while its kind tag is still the one read with it: two decisions on its
-        // kind sent at once are never both kept (the second is told the collection changed meanwhile). Nothing changes
-        // in the tables.
-        b.Entity<Collection>().Property(c => c.KindTag).IsConcurrencyToken();
         b.Entity<Event>().HasIndex(e => e.Date);
         b.Entity<Event>().HasIndex(e => new { e.UserId, e.Date });
         b.Entity<AccessHistory>().HasIndex(h => new { h.OrgUserId, h.CollectionId });

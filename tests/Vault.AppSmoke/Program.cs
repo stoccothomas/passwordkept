@@ -760,31 +760,28 @@ else
         var clientiRow = co.Collections.First(c => c.Name == "Clienti");
         Check(banche.TypeText == Loc.Instance["Company_TypeReserved"] && clientiRow.TypeText == Loc.Instance["Company_TypeNormal"],
             "each collection shows its kind: " + banche.TypeText + ", " + clientiRow.TypeText);
-        // Both tagged with their kind when made: nothing waits for a confirmation as normal.
+        // Both listed with their kind when made: nothing waits for a confirmation.
         Check(!co.HasToConfirm, "collections made from Passwordkept need no confirmation: " + string.Join(", ", co.ToConfirm.Select(r => r.Name)));
-        // One to confirm that the server says reserved (made so without the reserved key): said so, offered "as reserved"
-        // too, and left out of "confirm all as normal" (shown as rows here, then taken away).
-        var flagged = new CollectionRow(co, new Vault.Core.Server.OrgCollection(banche.Collection.Id, "Banche", true, true, 1, ToConfirm: true, ServerSaysReserved: true));
+        // Collections to confirm (shown as rows here, then taken away): each says the kind it seems to have, offers both
+        // kinds, and "confirm all as shown" asks first with every name and the kind it gets.
+        var flagged = new CollectionRow(co, new Vault.Core.Server.OrgCollection(banche.Collection.Id, "Banche", true, true, 1, ToConfirm: true, SuggestedReserved: true));
         var plainRow = new CollectionRow(co, new Vault.Core.Server.OrgCollection(clientiRow.Collection.Id, "Clienti", true, true, 1, ToConfirm: true));
-        co.ToConfirm.Add(flagged); co.ToConfirm.Add(plainRow);
-        Check(flagged.ServerSaysReserved && !plainRow.ServerSaysReserved && !co.CanConfirmAll
-              && flagged.ConfirmReservedName == Loc.Instance.Format("Company_ConfirmReservedOf", "Banche"),
-            "a collection the server says reserved is confirmed one by one, as normal or as reserved");
-        co.ToConfirm.Add(new CollectionRow(co, new Vault.Core.Server.OrgCollection(clientiRow.Collection.Id, "Clienti", true, true, 1, ToConfirm: true)));
-        Check(co.CanConfirmAll, "confirm all is offered for two or more not said reserved by the server");
-        co.ToConfirm.Remove(co.ToConfirm[^1]);
-        co.ConfirmAllOrdinaryCommand.Execute(null);
+        co.ToConfirm.Add(flagged);
+        Check(!co.CanConfirmAll, "one to confirm: no confirm all");
+        co.ToConfirm.Add(plainRow);
+        Check(flagged.SuggestedText == Loc.Instance["Company_SuggestedReserved"] && plainRow.SuggestedText == Loc.Instance["Company_SuggestedNormal"] && co.CanConfirmAll
+              && flagged.ConfirmReservedName == Loc.Instance.Format("Company_ConfirmReservedOf", "Banche")
+              && plainRow.ConfirmOrdinaryName == Loc.Instance.Format("Company_ConfirmOrdinaryOf", "Clienti"),
+            "each collection to confirm says the kind it seems to have, and offers both");
+        co.ConfirmAllSuggestedCommand.Execute(null);
         WaitFor(() => sm.ConfirmDialogOpen, 1500);
-        Check(sm.ConfirmDialogOpen && sm.ConfirmText.Contains("• Clienti", StringComparison.Ordinal) && !sm.ConfirmText.Contains("Banche", StringComparison.Ordinal),
-            "confirm all as normal leaves out the one the server says reserved: " + sm.ConfirmText);
+        Check(sm.ConfirmDialogOpen && sm.ConfirmText.Contains(Loc.Instance.Format("Company_TypeOf", "Banche", Loc.Instance["Company_TypeReserved"]), StringComparison.Ordinal)
+              && sm.ConfirmText.Contains(Loc.Instance.Format("Company_TypeOf", "Clienti", Loc.Instance["Company_TypeNormal"]), StringComparison.Ordinal)
+              && sm.ConfirmButton == Loc.Instance["Company_ConfirmAllSuggested"],
+            "confirm all as shown names every collection with its kind: " + sm.ConfirmText);
         sm.ConfirmNoCommand.Execute(null);
         WaitFor(() => !co.Busy);
         co.ToConfirm.Clear();
-        // After "confirm all": how many were confirmed, when some changed meanwhile.
-        Check(CompanyViewModel.ConfirmedText(2, 2) == Loc.Instance["Company_ConfirmedOrdinary"]
-              && CompanyViewModel.ConfirmedText(1, 2) == Loc.Instance.Format("Company_ConfirmedOrdinaryPartly", 1, 2)
-              && CompanyViewModel.ConfirmedText(0, 2) == Loc.Instance["Company_ConfirmedOrdinaryNone"],
-            "the confirmation says how many were confirmed: " + CompanyViewModel.ConfirmedText(1, 2));
         Check(clientiRow.PeopleText == Loc.Instance.Format("Company_PeopleOne", 1) && clientiRow.PeopleName.Contains("Clienti"),
             "the people button says how many and what it opens: " + clientiRow.PeopleText);
         // Changing the kind says what changes, and nothing happens when cancelled.
@@ -1226,8 +1223,8 @@ else
         RunTask(() => ClientUpdates(true));
         shell.Lock();
 
-        // Keys refused at the sign-in: a new organization key is offered with its fingerprint to compare with the
-        // Company page; the kind of a collection is never a question (its tag decides).
+        // Keys refused at the sign-in: the fingerprint of the key given now is shown, nothing is accepted with a click; the
+        // way back is to remove the server from this computer (asked first), then the sign-in is a first one.
         {
             var pinPrefix = Vault.Core.Server.OrgKeyPins.Prefix(url, "marco@esempio.it");
             var pinId = shell.Settings.OrgKeyPins.Keys.Single(k => k.StartsWith(pinPrefix, StringComparison.Ordinal));
@@ -1237,33 +1234,34 @@ else
             sk1.ServerEmail = "marco@esempio.it"; sk1.Password = fresh;
             sk1.UnlockCommand.Execute(null);
             WaitFor(() => shell.CurrentPage is MainViewModel || (!sk1.IsBusy && sk1.Error is not null), 3000);
-            Check(shell.CurrentPage == sk1 && sk1.KeysRefused && sk1.KeysAcceptLabel == Loc.Instance["Server_KeysAccept"]
+            Check(shell.CurrentPage == sk1 && !sk1.KeysRefused && sk1.CanRemoveServer && sk1.ShowRemoveServer
+                  && (sk1.Error ?? "").Contains(Loc.Instance["Server_KeysWayBack"], StringComparison.Ordinal)
                   && System.Text.RegularExpressions.Regex.IsMatch(sk1.Error ?? "", "[0-9A-F]{4}(-[0-9A-F]{4}){5}"),
-                "a changed organization key: refused, its fingerprint shown to compare: " + sk1.Error);
-            sk1.AcceptNewKeysCommand.Execute(null);
+                "a changed organization key: refused, its fingerprint shown, no button that accepts it: " + sk1.Error);
+            Pump();
+            Check(!win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().Any(b => b.IsEffectivelyVisible && b.Command == sk1.AcceptNewKeysCommand),
+                "no accept button on screen");
+            Shot("29-chiavi-rifiutate");
+            // Asked first: cancelled, nothing removed.
+            sk1.AskRemoveServerCommand.Execute(null);
+            Check(sk1.RemovingServer && sk1.RemoveServerAsk.Contains("marco@esempio.it", StringComparison.Ordinal), "removing the server asks first: " + sk1.RemoveServerAsk);
+            Pump();
+            Shot("29b-rimuovi-server");
+            sk1.CancelRemoveServerCommand.Execute(null);
+            Check(!sk1.RemovingServer && shell.Settings.OrgKeyPins.ContainsKey(pinId), "cancelled: nothing removed");
+            sk1.AskRemoveServerCommand.Execute(null);
+            sk1.RemoveServerCommand.Execute(null);
+            Check(!shell.Settings.OrgKeyPins.Keys.Any(k => k.StartsWith(pinPrefix, StringComparison.Ordinal)) && sk1.Error == Loc.Instance["Server_Removed"],
+                "removed: nothing of this server is remembered here any more: " + sk1.Error);
+            sk1.Password = fresh;
+            sk1.UnlockCommand.Execute(null);
             WaitFor(() => shell.CurrentPage is MainViewModel || (!sk1.IsBusy && sk1.Error is not null), 3000);
             var km = shell.CurrentPage as MainViewModel;
-            Check(km is not null && shell.Settings.OrgKeyPins[pinId].Split('|')[0] == realParts[0], "accepted: signed in, the organization key pinned again");
-            var fpText = km?.Server is { } ks ? ks.Account.Orgs.Values.Single().KeyFingerprint : null;
-            var ordinary = km?.Server?.Account.Orgs.Values.Single().CollectionsReserved.First(c => !c.Value).Key ?? Guid.Empty;
-            shell.Lock();
-            var pinNow = shell.Settings.OrgKeyPins[pinId];
-            // "key|reserved|collections|...": an ordinary collection (tagged so by the administrator's Passwordkept) added to
-            // the reserved ones, as a server would like it remembered after telling it reserved once.
-            var pinParts = pinNow.Split('|').ToList();
-            while (pinParts.Count < 3) pinParts.Add("");
-            pinParts[2] = pinParts[2].Length > 0 ? pinParts[2] + "," + ordinary : ordinary.ToString();
-            shell.Settings.OrgKeyPins[pinId] = string.Join("|", pinParts);
-            var sk2 = (UnlockViewModel)shell.CurrentPage;
-            sk2.ServerEmail = "marco@esempio.it"; sk2.Password = fresh;
-            sk2.UnlockCommand.Execute(null);
-            WaitFor(() => shell.CurrentPage is MainViewModel || (!sk2.IsBusy && sk2.Error is not null), 3000);
-            // Its tag says ordinary: no question to accept, and it is ordinary again (the kind comes from the tag, never from a click).
-            var km2 = shell.CurrentPage as MainViewModel;
-            Check(fpText is not null && realParts[1].Length > 0 && km2 is not null && !sk2.KeysRefused
-                  && km2.Server!.Account.Orgs.Values.Single().KindOf(ordinary) == false
-                  && !shell.Settings.OrgKeyPins[pinId].Split('|')[2].Contains(ordinary.ToString(), StringComparison.Ordinal),
-                "an ordinary collection pinned as reserved: its tag decides, no question: " + sk2.Error + " " + shell.Settings.OrgKeyPins[pinId]);
+            var org = km?.Server?.Account.Orgs.Values.Single();
+            var ordinary = org?.CollectionsReserved.First(c => !c.Value).Key ?? Guid.Empty;
+            Check(km is not null && shell.Settings.OrgKeyPins[pinId].Split('|')[0] == realParts[0] && org!.Manifest is not null && org.KindOrdinary.Contains(ordinary)
+                  && shell.Settings.OrgKeyPins[pinId].Split('|').Length > 11,
+                "signed in again as the first time: the keys and the list of collections pinned again: " + shell.Settings.OrgKeyPins[pinId][..Math.Min(80, shell.Settings.OrgKeyPins[pinId].Length)]);
             shell.Lock();
         }
 

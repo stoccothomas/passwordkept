@@ -967,7 +967,7 @@ public sealed class PasswordkeptClientTests : IDisposable
         Assert.True(await mv.ChangedOnServerAsync());
         await mv.LoadAsync();
         Assert.True(member.Orgs.Values.Single().CanCreateCollections);
-        var ev = _server.Db(db => db.Events.Single(e => e.Type == Vault.Server.Services.EventTypes.OrganizationUpdated));
+        var ev = _server.Db(db => db.Events.Single(e => e.Type == Vault.Server.Services.EventTypes.OrganizationUpdated && e.Detail!.StartsWith("nuove raccolte")));
         Assert.Equal("nuove raccolte: tutti i membri · gli amministratori vedono tutte le raccolte: sì", ev.Detail);
         Assert.Equal("ha cambiato le regole delle raccolte", Vault.Server.Services.EventTypes.Describe(ev.Type));
     }
