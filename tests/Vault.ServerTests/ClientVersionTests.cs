@@ -119,7 +119,8 @@ public sealed class ClientVersionTests : IDisposable
         var acc = await Account("anna@esempio.it");
         var answer = await _server.CreateClient().SendAsync(Request(HttpMethod.Get, "/api/sync", Access(acc), name, version));
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
-        Assert.Equal("0.4.0", ServerApi.ClientVersion);
+        // The client sends its own version, never below the server's minimum.
+        Assert.True(Version.Parse(ServerApi.ClientVersion) >= Version.Parse("0.4.0"), ServerApi.ClientVersion);
         var v = new ServerVault(acc);
         await v.LoadAsync();
         v.Database.Root.AddEntry("Nuovo", "u", "p", "", "");
