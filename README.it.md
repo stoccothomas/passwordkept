@@ -36,10 +36,10 @@ tiene il server in funzione, quindi non avviarne due copie sugli stessi dati.
 
 ## Assistenza
 
-Passwordkept è realizzato da Thomas Stocco. L'assistenza ufficiale in Italia, a pagamento, è di TECH.TEAM Informatica.
+Passwordkept è realizzato da TECH.TEAM Informatica - Stocco Thomas. TECH.TEAM Informatica dà l'assistenza ufficiale in Italia, a pagamento, e coordina i partner che danno assistenza nei loro paesi.
 
 ## Licenza
 
-GNU GPL v3 o successiva, con un termine aggiuntivo di attribuzione (sezione 7b): vedi `LICENSE` e `LICENSE-ADDITIONAL-TERMS.md`. In breve: usalo, studialo, modificalo, condividilo, purché il codice resti aperto e la dicitura *"Original project by Thomas Stocco"* resti visibile.
+GNU GPL v3 o successiva, con un termine aggiuntivo di attribuzione (sezione 7b): vedi `LICENSE` e `LICENSE-ADDITIONAL-TERMS.md`. In breve: usalo, studialo, modificalo, condividilo, purché il codice resti aperto e la dicitura *"Original project by TECH.TEAM Informatica - Stocco Thomas"* resti visibile.
 
 Documentazione completa in inglese: [README.md](README.md).

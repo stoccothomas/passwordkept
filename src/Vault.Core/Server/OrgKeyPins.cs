@@ -1,5 +1,5 @@
 // Passwordkept - password manager
-// Original project by Thomas Stocco
+// Original project by TECH.TEAM Informatica - Stocco Thomas
 // SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
 
 namespace Vault.Core.Server;

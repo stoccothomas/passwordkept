@@ -1,6 +1,6 @@
 #!/bin/bash
 # Passwordkept - password manager
-# Original project by Thomas Stocco
+# Original project by TECH.TEAM Informatica - Stocco Thomas
 # SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
 #
 # Compatibility with the official Bitwarden CLI (bw), open source like the Bitwarden apps.
