@@ -752,5 +752,6 @@
   "Leaving_Suspect_AddressIsSecret": "l'indirizzo è uguale alla password o al nome utente",
   "Leaving_Suspect_SealedName": "il titolo è salvato come uno dei suoi campi",
   "Leaving_Suspect_NotCanonical": "salvato da un'altra app in un formato diverso",
-  "Leaving_Suspect_SharedKey": "ha la stessa chiave di un altro elemento, che resta dov'è"
+  "Leaving_Suspect_SharedKey": "ha la stessa chiave di un altro elemento, che resta dov'è",
+  "Gen_Copy": "Copia la password"
 }

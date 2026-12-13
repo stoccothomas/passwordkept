@@ -18,14 +18,18 @@
   <UserControl.Resources>
     <!-- One generated password with its "Use" button -->
     <DataTemplate x:Key="Generated" x:DataType="vm:GeneratedPassword">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
         <Border Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border1}" BorderThickness="1" CornerRadius="4" Padding="12,8">
           <SelectableTextBlock Text="{Binding Password}" Classes="mono" FontSize="14" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
         </Border>
         <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="36" Height="36" Padding="0" Command="{Binding GenerateCommand}" AutomationProperties.Name="{l:T Gen_Again}" ToolTip.Tip="{l:T Gen_Again}">
           <c:StrokeIcon Data="{x:Static c:Icons.Generate}" Stroke="{StaticResource Muted}" Width="16" Height="16"/>
         </Button>
-        <Button Grid.Column="2" Theme="{StaticResource SecondaryButton}" Height="36" Padding="14,0" Command="{Binding UseCommand}" Content="{l:T Gen_Use}"/>
+        <Button Grid.Column="2" Theme="{StaticResource PlainButton}" Width="36" Height="36" Padding="0" Command="{Binding CopyCommand}" IsVisible="{Binding CanCopy}"
+                AutomationProperties.Name="{l:T Gen_Copy}" ToolTip.Tip="{l:T Gen_Copy}">
+          <c:StrokeIcon Data="{x:Static c:Icons.Copy}" Stroke="{StaticResource Muted}" Width="16" Height="16"/>
+        </Button>
+        <Button Grid.Column="3" Theme="{StaticResource SecondaryButton}" Height="36" Padding="14,0" Command="{Binding UseCommand}" Content="{l:T Gen_Use}"/>
       </Grid>
     </DataTemplate>
   </UserControl.Resources>

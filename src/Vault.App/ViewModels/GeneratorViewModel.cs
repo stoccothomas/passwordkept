@@ -18,6 +18,9 @@ public sealed partial class GeneratedPassword(GeneratorViewModel owner, Generate
     [ObservableProperty] public partial string Password { get; private set; } = "";
     [RelayCommand] public void Generate() => Password = owner.Draw(Kind);
     [RelayCommand] private void Use() => owner.Use(Password);
+    /// <summary>Copies it, cleared from the clipboard like any copied password.</summary>
+    [RelayCommand] private Task CopyAsync() => owner.Copy(Password);
+    public bool CanCopy => owner.CanCopy;
 }
 
 /// <summary>
@@ -30,12 +33,14 @@ public sealed partial class GeneratorViewModel : ObservableObject
     private readonly AppSettings _settings;
     private readonly LeakService _leaks;
     private readonly Action<string> _use;
+    private readonly Func<string, Task>? _copy;
 
-    public GeneratorViewModel(AppSettings settings, LeakService leaks, Action<string> use)
+    public GeneratorViewModel(AppSettings settings, LeakService leaks, Action<string> use, Func<string, Task>? copy = null)
     {
         _settings = settings;
         _leaks = leaks;
         _use = use;
+        _copy = copy;
         var o = settings.Generator;
         WordCount = Math.Clamp(o.WordCount, 4, 10);
         WordLanguageIndex = Math.Max(0, Array.IndexOf(WordListCodes, o.WordLanguage.Length > 0 ? o.WordLanguage : Loc.Instance.CurrentCode.Split('-')[0]));
@@ -159,6 +164,8 @@ public sealed partial class GeneratorViewModel : ObservableObject
     [RelayCommand] private void ToggleOptions() => ShowOptions = !ShowOptions;
 
     internal void Use(string password) => _use(password);
+    internal bool CanCopy => _copy is not null;
+    internal Task Copy(string password) => _copy?.Invoke(password) ?? Task.CompletedTask;
 
     internal string Draw(GeneratedKind kind)
     {

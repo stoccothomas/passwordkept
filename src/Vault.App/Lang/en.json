@@ -752,5 +752,6 @@
   "Leaving_Suspect_AddressIsSecret": "its address is the same as its password or user name",
   "Leaving_Suspect_SealedName": "its title is saved as one of its fields",
   "Leaving_Suspect_NotCanonical": "saved by another app in a different format",
-  "Leaving_Suspect_SharedKey": "it has the same key as another item, which stays where it is"
+  "Leaving_Suspect_SharedKey": "it has the same key as another item, which stays where it is",
+  "Gen_Copy": "Copy the password"
 }

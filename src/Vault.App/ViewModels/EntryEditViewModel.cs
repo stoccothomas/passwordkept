@@ -55,7 +55,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
             PasskeyText = entry.Passkey is { } pk ? Loc.Instance.Format("Edit_Passkey", pk.UserName.Length > 0 ? $"{pk.RpId} · {pk.UserName}" : pk.RpId) : null;
             foreach (var a in entry.Attachments) Attachments.Add(a.Name);
         }
-        Generator = new GeneratorViewModel(main.Settings, main.Leaks, p => { Password = p; ShowGenerator = false; });
+        Generator = new GeneratorViewModel(main.Settings, main.Leaks, p => { Password = p; ShowGenerator = false; }, p => main.CopyAsync(p, true));
     }
 
     /// <summary>The server keeps no attachments: on a server account they cannot be added.</summary>
