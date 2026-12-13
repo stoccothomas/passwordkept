@@ -73,19 +73,26 @@ public sealed partial class MemberRow : ObservableObject
     [RelayCommand]
     private async Task<bool> ConfirmAsync()
     {
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmAsk", Title, Member.Fingerprint ?? "") + RecoveryKeyNote, Loc.Instance["Company_Confirm"])) return false;
-        return await _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member), "Company_Confirmed");
+        var roleShown = RoleShown;
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_ConfirmAsk", Who, Member.Fingerprint ?? "") + RecoveryKeyNote, Loc.Instance["Company_Confirm"])) return false;
+        return await _owner.RunAsync(a => a.ConfirmAsync(_owner.Org!, Member, roleShown), "Company_Confirmed");
     }
+
+    /// <summary>The person as the questions name them: with the e-mail, which is remembered with the keys checked.</summary>
+    private string Who => HasName ? $"{Member.Name} ({Member.Email})" : Member.Email;
+
+    /// <summary>The question names the role (see <see cref="RecoveryKeyNote"/>): only then is it remembered with the keys.</summary>
+    private bool RoleShown => Member.Type is 0 or 1;
 
     /// <summary>
     /// The recovery key goes to owners and administrators by itself only after a confirmation or hand-over that names the
     /// role: the role the server tells is said in the question.
     /// </summary>
     private string RecoveryKeyNote => _owner.Org is { } org && _owner.Admin.GetsRecoveryKey(org, Member)
-        ? "\n\n" + Loc.Instance.Format("Company_RecoveryKeyNote", Title, RoleText)
+        ? "\n\n" + Loc.Instance.Format("Company_RecoveryKeyNote", Who, RoleText)
         // An owner or administrator is remembered as such with the keys (the recovery key may follow by itself later):
         // the role is said in the question anyway.
-        : Member.Type is 0 or 1 ? "\n\n" + Loc.Instance.Format("Company_RoleNote", Title, RoleText) : "";
+        : RoleShown ? "\n\n" + Loc.Instance.Format("Company_RoleNote", Who, RoleText) : "";
 
     /// <summary>Confirmed, has keys to receive, but their keys were never checked with this administrator (or changed since).</summary>
     public bool AwaitsCheck => _owner.Org is { } org && _owner.Admin.AwaitsCheck(org, Member);
@@ -94,8 +101,9 @@ public sealed partial class MemberRow : ObservableObject
     [RelayCommand]
     private async Task HandOverAsync()
     {
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_HandOverAsk", Title, Member.Fingerprint ?? "") + RecoveryKeyNote, Loc.Instance["Company_HandOver"])) return;
-        await _owner.RunAsync(a => a.HandOverKeysAsync(_owner.Org!, Member), "Company_HandedOver");
+        var roleShown = RoleShown;
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Company_HandOverAsk", Who, Member.Fingerprint ?? "") + RecoveryKeyNote, Loc.Instance["Company_HandOver"])) return;
+        await _owner.RunAsync(a => a.HandOverKeysAsync(_owner.Org!, Member, roleShown), "Company_HandedOver");
     }
     // The role is changed only between user and administrator: an owner or a manager (set by a Bitwarden app) keeps theirs.
     private int Role => IsAdmin ? (Member.Type is 0 or 1 ? Member.Type : 1) : (Member.Type == 3 ? 3 : 2);
@@ -134,7 +142,10 @@ public sealed partial class MemberRow : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRecoverNow))]
     private async Task RecoverAsync()
     {
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Recovery_ConfirmRecover", Title), Loc.Instance["Recovery_Recover"])) return;
+        // The e-mail the keys were checked for on this computer: the recovery is done for that person only.
+        var pinned = _owner.Org is { } org ? _owner.Admin.PinnedEmail(org, Member) : null;
+        var note = pinned is not null ? "\n\n" + Loc.Instance.Format("Recovery_PinnedIdentity", pinned) : "";
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Recovery_ConfirmRecover", Who) + note, Loc.Instance["Recovery_Recover"])) return;
         var temp = TempPassword;
         TempPassword = RepeatTempPassword = "";
         await _owner.RunAsync(a => a.RecoverAsync(_owner.Org!, Member, temp), "Recovery_Recovered");
@@ -374,6 +385,12 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// the keys derived on this computer, never the ones the server tells: both sides show the same only when the server
     /// swapped nothing.
     /// </summary>
+    /// <summary>
+    /// The fingerprint of the organization key, the same for every member: a member whose Passwordkept refuses new keys
+    /// compares the one it shows with this one before accepting them.
+    /// </summary>
+    public string? OrgFingerprintText => Org?.KeyFingerprint is { } f ? Loc.Instance.Format("Company_OrgFingerprint", f) : null;
+
     public string? MyFingerprint => _server.Account.MyFingerprint is not { } f ? null
         : Org is null ? Loc.Instance.Format("Company_YourFingerprint", f) : Loc.Instance.Format("Company_YourFingerprintLater", f);
 

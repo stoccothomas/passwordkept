@@ -42,7 +42,7 @@ public sealed class AppSettings
     public List<string> RecoveryAsked { get; set; } = [];
     /// <summary>Domains with one address per customer, added on this computer ("azienda.it"): their addresses are separate sites.</summary>
     public List<string> TenantDomains { get; set; } = [];
-    /// <summary>The keys of each organization seen on this computer ("server|e-mail|organization" → fingerprints): see UnlockViewModel.KeyPins.</summary>
+    /// <summary>The keys of each organization seen on this computer ("server|e-mail|organization" → fingerprints): see Vault.Core.Server.OrgKeyPins.</summary>
     public Dictionary<string, string> OrgKeyPins { get; set; } = [];
     /// <summary>
     /// The member keys an administrator checked with the person ("server|administrator e-mail|organization|member user" →

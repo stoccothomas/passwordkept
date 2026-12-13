@@ -1359,6 +1359,9 @@ public sealed partial class MainViewModel : ViewModelBase
         var account = server.Account;
         // A new key pair made at this sign-in (the server had none for the account): said once.
         if (account.TakeNewKeysNotice()) await AskAsync(Loc.Instance["Server_NewKeysMade"], Loc.Instance["Recovery_Understood"]);
+        // A reserved key made at this sign-in (the server said nobody had one): said once, a split must not go unnoticed.
+        foreach (var name in account.TakeReservedKeyNotice())
+            await AskAsync(Loc.Instance.Format("Server_ReservedKeyMade", name), Loc.Instance["Recovery_Understood"]);
         // An organization asks everybody to join account recovery: asked here, with the fingerprint of the recovery key to
         // check with the administrator (never joined without asking: the user key goes to whoever holds that key).
         foreach (var org in account.RecoveryRequired)

@@ -200,36 +200,68 @@ public sealed partial class UnlockViewModel : ViewModelBase
     private (string Url, string Email, string Text)? _keptAside;
     private bool _quietDamaged;
 
-    /// <summary>
-    /// The keys of each organization, remembered on this computer the first time they are seen: a server that hands out
-    /// keys of its own afterwards (to read what is written next) is refused with a message.
-    /// </summary>
     /// <summary>The address as the program uses it: written another way it is still the same server, never a fresh start.</summary>
-    private static string PinPrefix(string url, string email) =>
-        $"{Vault.Core.Server.ServerApi.Normalize(url).ToString().TrimEnd('/').ToLowerInvariant()}|{email.Trim().ToLowerInvariant()}|";
+    private static string PinPrefix(string url, string email) => Vault.Core.Server.OrgKeyPins.Prefix(url, email);
 
-    /// <summary>The keys of the server were refused: the person may accept the new ones after checking with the administrator.</summary>
+    /// <summary>
+    /// The keys of the server were refused and the person may accept the change after checking with the administrator:
+    /// a new organization (comparing its fingerprint), or reserved collections made ordinary. Never for the keys of the
+    /// account itself, nor for a reserved key changed while the organization key stays.
+    /// </summary>
     [ObservableProperty] public partial bool KeysRefused { get; private set; }
-    private (string Url, string Email)? _refused;
+    /// <summary>What to check before accepting, and the button that accepts: they depend on what changed.</summary>
+    [ObservableProperty] public partial string KeysAcceptAsk { get; private set; } = "";
+    [ObservableProperty] public partial string KeysAcceptLabel { get; private set; } = "";
+    private (string Url, string Email, Vault.Core.Server.KeysRefusal Refusal)? _refused;
+
+    /// <summary>
+    /// The last refusal of the key check for each server and account, with the text shown for it: a refusal is offered
+    /// for acceptance only when it is the one whose text is on screen (the keys of the account itself are refused
+    /// elsewhere, with no way to accept them).
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Text, Vault.Core.Server.KeysRefusal Refusal)> LastRefusals = new();
 
     private void Refused(string url, string email)
     {
-        _refused = (url, email);
+        _refused = null;
+        KeysRefused = false;
+        if (!LastRefusals.TryRemove(PinPrefix(url, email), out var last) || last.Text != Error) return;
+        switch (last.Refusal.Kind)
+        {
+            case Vault.Core.Server.KeysChange.OrgKey:
+                KeysAcceptAsk = Loc.Instance["Server_KeysAcceptAsk"];
+                KeysAcceptLabel = Loc.Instance["Server_KeysAccept"];
+                break;
+            case Vault.Core.Server.KeysChange.ReservedCollection:
+                KeysAcceptAsk = Loc.Instance["Server_ReservedAcceptAsk"];
+                KeysAcceptLabel = Loc.Instance["Server_ReservedAccept"];
+                break;
+            default: return;
+        }
+        _refused = (url, email, last.Refusal);
         KeysRefused = true;
     }
 
     /// <summary>
-    /// "Ho verificato con chi amministra": the keys remembered for this server and account are forgotten (an organization
-    /// made again, for one) and the sign-in is tried again; the new keys are remembered from now on.
+    /// "Ho verificato con chi amministra". For a new organization the keys remembered for this server and account are
+    /// forgotten; for reserved collections made ordinary only those collections stop being remembered as reserved (the
+    /// keys stay, items sealed with the reserved key keep it). Then the sign-in is tried again.
     /// </summary>
     [RelayCommand]
     private async Task AcceptNewKeysAsync()
     {
         // The server and account that were refused, not what the fields hold now.
         if (_refused is not { } refused) return;
-        var prefix = PinPrefix(refused.Url, refused.Email);
-        foreach (var k in _shell.Settings.OrgKeyPins.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList()) _shell.Settings.OrgKeyPins.Remove(k);
-        _shell.Settings.Save();
+        var pins = new Vault.Core.Server.OrgKeyPins(_shell.Settings.OrgKeyPins, _shell.Settings.Save);
+        switch (refused.Refusal.Kind)
+        {
+            case Vault.Core.Server.KeysChange.OrgKey: pins.AcceptNewOrganization(refused.Url, refused.Email); break;
+            case Vault.Core.Server.KeysChange.ReservedCollection:
+                pins.AcceptUnreserved(refused.Url, refused.Email, refused.Refusal.OrgId, refused.Refusal.Collections);
+                break;
+            default: return;
+        }
+        _refused = null;
         KeysRefused = false;
         Error = null;
         if (UnlockCommand.CanExecute(null)) await UnlockCommand.ExecuteAsync(null);
@@ -237,58 +269,19 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     internal static Func<Vault.Core.Server.ServerAccount, string?> KeyPins(AppSettings settings, string url) => account =>
     {
-        var changed = false;
-        var prefix = PinPrefix(url, account.Email);
-        // Pins of earlier versions, kept under the address as typed: moved under the address as the program uses it,
-        // so that they are not lost (and the first use does not start again).
-        var typed = $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{account.Email}|";
-        if (typed != prefix)
-            foreach (var old in settings.OrgKeyPins.Keys.Where(k => k.StartsWith(typed, StringComparison.Ordinal)).ToList())
-            {
-                settings.OrgKeyPins.TryAdd(prefix + old[typed.Length..], settings.OrgKeyPins[old]);
-                settings.OrgKeyPins.Remove(old);
-                changed = true;
-            }
-        var fingerprints = account.OrgKeyFingerprints();
-        // A Passwordkept server has one organization: once one is pinned for this account, another one appearing (with
-        // keys of the server's own, in place of the pinned one or next to it) is refused like changed keys.
-        var pinned = settings.OrgKeyPins.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToHashSet();
-        if (pinned.Count > 0 && fingerprints.Keys.FirstOrDefault(o => !pinned.Contains(prefix + o)) is var other && other != Guid.Empty)
-            return Loc.Instance.Format("Server_KeysChanged", account.Orgs.TryGetValue(other, out var oo) ? oo.Name : other.ToString());
-        foreach (var (org, (key, reserved)) in fingerprints)
-        {
-            var id = prefix + org;
-            var info = account.Orgs[org];
-            // "organization key|reserved key|reserved collections": the reserved collections seen so far stay pinned
-            // (only with the reserved key: a member without it never sees their items).
-            var reservedNow = reserved is null ? [] : info.CollectionsReserved.Where(c => c.Value).Select(c => c.Key);
-            if (settings.OrgKeyPins.TryGetValue(id, out var pin))
-            {
-                var parts = pin.Split('|');
-                var pinnedReserved = parts.Length > 1 ? parts[1] : "";
-                var pinnedCollections = (parts.Length > 2 ? parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries) : [])
-                    .Select(c => Guid.TryParse(c, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
-                // A reserved key seen before and missing now is a change too: the server hides it (to fall back on the
-                // key the Bitwarden apps get, or to have a new reserved key made).
-                if (parts[0] != key || (pinnedReserved.Length > 0 && pinnedReserved != reserved) || (reserved is null && pinnedCollections.Count > 0))
-                    return Loc.Instance.Format("Server_KeysChanged", info.Name);
-                // A reserved collection seen before and ordinary now, not changed from this computer: its items would go
-                // to the organization key, the one the Bitwarden apps get.
-                if (pinnedCollections.Any(c => info.CollectionsReserved.TryGetValue(c, out var r) && !r && !info.UnreservedHere.Contains(c)))
-                    return Loc.Instance.Format("Server_ReservedChanged", info.Name);
-                var value = OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Where(c => !info.UnreservedHere.Contains(c)).Concat(reservedNow));
-                if (value != pin) { settings.OrgKeyPins[id] = value; changed = true; }
-            }
-            else { settings.OrgKeyPins[id] = OrgPin(key, reserved ?? "", reservedNow); changed = true; }
-        }
-        if (changed) settings.Save();
-        return null;
+        if (new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).Check(url, account) is not { } refusal) return null;
+        var text = RefusalText(refusal);
+        LastRefusals[PinPrefix(url, account.Email)] = (text, refusal);
+        return text;
+    };
 
-        static string OrgPin(string key, string reserved, IEnumerable<Guid> collections)
-        {
-            var list = string.Join(",", collections.Distinct().Select(c => c.ToString()).Order(StringComparer.Ordinal));
-            return list.Length == 0 ? key + "|" + reserved : key + "|" + reserved + "|" + list;
-        }
+    /// <summary>What is said when the keys are refused: for a new organization, the fingerprint of its key to compare.</summary>
+    internal static string RefusalText(Vault.Core.Server.KeysRefusal r) => r.Kind switch
+    {
+        Vault.Core.Server.KeysChange.OrgKey => Loc.Instance.Format("Server_KeysChanged", r.OrgName)
+                                               + (r.OrgFingerprint is { } f ? "\n\n" + Loc.Instance.Format("Server_OrgFingerprintNow", f) : ""),
+        Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName),
+        _ => Loc.Instance.Format("Server_ReservedChanged", r.OrgName),
     };
 
     private void Opened(Vault.Core.Server.ServerVault vault, string url, string email)
