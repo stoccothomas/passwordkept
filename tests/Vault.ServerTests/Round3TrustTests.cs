@@ -209,8 +209,8 @@ public sealed class Round3TrustTests : IDisposable
         var v = new ServerVault(owner); await v.LoadAsync();
         v.Database.Groups().Single(g => g.Name == "Banche").AddEntry("Banca", "tt", "pw-banca", "https://banca.example.com", "n");
         v.Database.Save();
-        string Name() => JsonNode.Parse(_server.Db(x => x.Ciphers.Single(c => c.OrganizationId != null)).Data)!["name"]!.ToString();
-        Assert.Equal("Banca", BwCrypto.DecryptString(Name(), org.ReservedKey!));
+        string Name() => _server.Db(x => x.Ciphers.Single(c => c.OrganizationId != null)).Data;
+        Assert.Equal("Banca", ItemKeys.Name(Name(), org.ReservedKey!));
         return (owner, org, reserved, Name);
     }
 
@@ -236,10 +236,10 @@ public sealed class Round3TrustTests : IDisposable
             return true;
         });
         await Edit(liar);
-        Assert.Equal("Banca", BwCrypto.DecryptString(name(), org.ReservedKey!));   // still the reserved key
+        Assert.Equal("Banca", ItemKeys.Name(name(), org.ReservedKey!));   // still the reserved key
         var v = new ServerVault(liar); await v.LoadAsync();
         Assert.Equal(0, await v.RekeyAsync());
-        Assert.Equal("Banca", BwCrypto.DecryptString(name(), org.ReservedKey!));
+        Assert.Equal("Banca", ItemKeys.Name(name(), org.ReservedKey!));
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public sealed class Round3TrustTests : IDisposable
             return true;
         });
         await Edit(liar);
-        Assert.Equal("Banca", BwCrypto.DecryptString(name(), org.ReservedKey!));
+        Assert.Equal("Banca", ItemKeys.Name(name(), org.ReservedKey!));
     }
 
     [Fact]
@@ -264,16 +264,16 @@ public sealed class Round3TrustTests : IDisposable
         // Made ordinary from here: its items go to the organization key.
         var v = new ServerVault(owner); await v.LoadAsync();
         await v.SetCollectionReservedAsync(org.Id, reserved, false);
-        Assert.Equal("Banca", BwCrypto.DecryptString(name(), org.Key!));
+        Assert.Equal("Banca", ItemKeys.Name(name(), org.Key!));
         // Reserved again, then the item moved by hand into the ordinary collection: the organization key.
         await v.SetCollectionReservedAsync(org.Id, reserved, true);
-        Assert.Equal("Banca", BwCrypto.DecryptString(name(), org.ReservedKey!));
+        Assert.Equal("Banca", ItemKeys.Name(name(), org.ReservedKey!));
         await v.LoadAsync();
         var e = v.Database.Entries().Single(x => x.Title == "Banca");
         await v.EnsureFullAsync(e);
         var moved = await v.MoveAsync([v.Database.Entries().Single(x => x.Title == "Banca")], v.Database.Groups().Single(g => g.Name == "Clienti"));
         Assert.Single(moved.Moved);
-        Assert.Equal("Banca", BwCrypto.DecryptString(name(), org.Key!));
+        Assert.Equal("Banca", ItemKeys.Name(name(), org.Key!));
     }
 
     [Fact]

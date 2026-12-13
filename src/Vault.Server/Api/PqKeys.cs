@@ -44,23 +44,48 @@ public static class PqKeys
         // An administrator seals the organization keys for a member already confirmed (one who had no post-quantum key then).
         api.MapPut("/organizations/{orgId:guid}/users/{id:guid}/pq-key", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async c =>
         {
+            // The body read and checked, and the rights of the caller, before anything is locked: a slow or refused request
+            // never holds the lock of the organization (nor the gate below) while it is read.
+            var (refused, pqKey) = await CheckHandOverAsync(orgId, id, ctx, db, c);
+            if (refused is not null) return refused;
             // One hand-over at a time: the check that nobody holds the keys yet and the writing of the first ones are one
             // step, so that two owners (or two computers of one) making the first reserved key together never both succeed.
             // Here within this process; across processes, by the lock of the organization's row (see HandOverAsync).
             await HandOverGate.WaitAsync();
-            try { return await HandOverAsync(orgId, id, ctx, db, c); }
+            try { return await HandOverAsync(orgId, id, pqKey!, db, c); }
             finally { HandOverGate.Release(); }
         }));
     }
 
     private static readonly SemaphoreSlim HandOverGate = new(1, 1);
 
-    private static async Task<IResult> HandOverAsync(Guid orgId, Guid id, HttpContext ctx, VaultDb db, Caller c)
+    /// <summary>
+    /// What can be checked without any lock: the body (the keys sealed for the member), and that the caller is an owner or
+    /// administrator of the organization handing the keys to a confirmed member of it. Checked again under the lock where
+    /// it could change meanwhile (see <see cref="HandOverAsync"/>).
+    /// </summary>
+    private static async Task<(IResult? Error, string? PqKey)> CheckHandOverAsync(Guid orgId, Guid id, HttpContext ctx, VaultDb db, Caller c)
+    {
+        JsonObject body;
+        try { body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? []; }
+        catch (System.Text.Json.JsonException) { return (Json.Error("The keys must be sealed with the member's post-quantum key."), null); }
+        if (!PqCrypto.IsSealed(body.Str("pqKey"))) return (Json.Error("The keys must be sealed with the member's post-quantum key."), null);
+        var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == orgId);
+        if (m is null || !Access.IsAdmin(m)) return (Json.Error("Not allowed.", 403), null);
+        var ou = await db.OrgUsers.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+        if (ou is null || ou.Status != OrgUserStatus.Confirmed) return (Json.Error("Only a confirmed member gets the keys."), null);
+        if (ou.Id == m.Id ? m.Type != OrgUserType.Owner : m.PqKey is null) return (Json.Error("Only an administrator holding the keys hands them over.", 403), null);
+        return (null, body.Str("pqKey"));
+    }
+
+    private static async Task<IResult> HandOverAsync(Guid orgId, Guid id, string pqKey, VaultDb db, Caller c)
     {
         // Across server processes too (the gate above is one process only): the hand-overs of one organization go one after
         // the other, the row of the organization locked for the whole transaction (an update of it, on PostgreSQL a row lock
         // that a second transaction waits on, on SQLite the write lock of the database). Each check below is a new statement
-        // after the lock: under PostgreSQL's READ COMMITTED it sees the keys written by a hand-over committed meanwhile.
+        // after the lock: under PostgreSQL's READ COMMITTED it sees the keys written by a hand-over committed meanwhile. The
+        // body and the rights were checked before the lock (see CheckHandOverAsync): the lock is held only for these few
+        // statements, the rights read again under it (a role or a key taken away meanwhile).
         await using var tx = await db.Database.BeginTransactionAsync();
         if (await db.Organizations.Where(o => o.Id == orgId).ExecuteUpdateAsync(u => u.SetProperty(o => o.RevisionDate, o => o.RevisionDate)) == 0)
             return Json.Error("Not allowed.", 403);
@@ -84,11 +109,6 @@ public static class PqKeys
         else if (m.PqKey is null) return Json.Error("Only an administrator holding the keys hands them over.", 403);
         // Only to complete a hand-over, never to replace keys a member has: that would split the organization.
         if (ou.PqKey is not null) return Json.Error("This member has the post-quantum keys already.");
-        JsonObject body;
-        try { body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? []; }
-        catch (System.Text.Json.JsonException) { return Json.Error("The keys must be sealed with the member's post-quantum key."); }
-        if (!PqCrypto.IsSealed(body.Str("pqKey"))) return Json.Error("The keys must be sealed with the member's post-quantum key.");
-        var pqKey = body.Str("pqKey");
         // Written only while still missing (and, the first reserved key, while nobody in the organization holds one): one
         // statement, so that a second server process or a request racing this one never writes over it.
         var rows = self

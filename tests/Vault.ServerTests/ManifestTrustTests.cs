@@ -88,9 +88,8 @@ public sealed class ManifestTrustTests : IDisposable
     {
         foreach (var c in _server.Db(db => db.Ciphers.Where(x => x.OrganizationId == org.Id).ToList()))
         {
-            var name = JsonNode.Parse(c.Data)!["name"]!.ToString();
-            if (Try(name, org.ReservedKey!) == title) return "R";
-            if (Try(name, org.Key!) == title) return "K";
+            if (ItemKeys.Name(c.Data, org.ReservedKey!) == title) return "R";
+            if (ItemKeys.Name(c.Data, org.Key!) == title) return "K";
         }
         return null;
     }
@@ -2098,7 +2097,7 @@ public sealed class ManifestTrustTests : IDisposable
 
     /// <summary>The key of an item by its title, from the database: "R", "K" or null (see <see cref="KeyOf"/>), and its id.</summary>
     private Guid IdOf(string title, OrgInfo org) => _server.Db(db => db.Ciphers.Where(x => x.OrganizationId == org.Id).ToList())
-        .Single(c => (Try(JsonNode.Parse(c.Data)!["name"]!.ToString(), org.ReservedKey!) ?? Try(JsonNode.Parse(c.Data)!["name"]!.ToString(), org.Key!)) == title).Id;
+        .Single(c => (ItemKeys.Name(c.Data, org.ReservedKey!) ?? ItemKeys.Name(c.Data, org.Key!)) == title).Id;
 
     /// <summary>
     /// (F1) The server freezes an administrator's view at a list where Fornitori was ordinary, after the owner made it
@@ -2595,7 +2594,7 @@ public sealed class ManifestTrustTests : IDisposable
     // ================================================================== round 19
 
     private string? NameOfCipher(Guid id, SymmetricKey k) => _server.Db(db => db.Ciphers.Where(x => x.Id == id).Select(x => x.Data).ToList())
-        .Select(d => Try(JsonNode.Parse(d)!["name"]!.ToString(), k)).SingleOrDefault();
+        .Select(d => ItemKeys.Name(d, k)).SingleOrDefault();
 
     /// <summary>An owner with reserved Fornitori holding "Fornitore A" (sealed with the reserved key), next to Banche.</summary>
     private async Task<(OrgInfo Org, Guid Fornitori, Guid FornitoreA, Guid Bank, JsonObject BankFull, OrgKeyPins Pins)> WithFornitoreA()
@@ -2764,7 +2763,7 @@ public sealed class ManifestTrustTests : IDisposable
         ov.Database.Groups().Single(g => g.Name == "Banche").AddEntry("Fornitore A", "altro", "pw-BANCA-SEGRETA", "https://b.example.com", "");
         ov.Database.Save();
         var twin = _server.Db(db => db.Ciphers.Where(x => x.OrganizationId == org.Id).ToList())
-            .Single(c => c.Id != i1 && Try(JsonNode.Parse(c.Data)!["name"]!.ToString(), org.ReservedKey!) == "Fornitore A").Id;
+            .Single(c => c.Id != i1 && ItemKeys.Name(c.Data, org.ReservedKey!) == "Fornitore A").Id;
         var twinFull = JsonNode.Parse(await (await As(ov.Account).GetAsync($"/api/pk/ciphers/{twin}")).Content.ReadAsStringAsync())!.AsObject();
         var armed = false;
         ov = await Read("titolare@esempio.it", pins, (m, p, j) =>
@@ -3071,5 +3070,444 @@ public sealed class ManifestTrustTests : IDisposable
         await ov.LoadAsync();
         Assert.False(OrgManifest.Open(org.ReservedKey!, org.Id, OnServer().Manifest)!.Collections.ContainsKey(vuota));
         Assert.True(OnServer().Version > version + 1);
+    }
+
+    // ================================================================== round 20: an item key for every item
+
+    private string? PasswordOfCipher(Guid id, SymmetricKey k) => _server.Db(db => db.Ciphers.Where(x => x.Id == id).Select(x => x.Data).ToList())
+        .Select(d => ItemKeys.Password(d, k)).SingleOrDefault();
+
+    /// <summary>The sealed login and notes of <paramref name="other"/> put into <paramref name="target"/>, which keeps its own name, kind and key.</summary>
+    private static void Graft(JsonObject target, JsonObject other)
+    {
+        target["login"] = other["login"]?.DeepClone();
+        target["notes"] = other["notes"]?.DeepClone();
+        target["fields"] = null;
+        target["passwordHistory"] = null;
+    }
+
+    /// <summary>
+    /// An item written as an older Passwordkept or another app writes it: without a key of its own, every value sealed with
+    /// <paramref name="owner"/> (the user key, the organization key or the reserved key), with a hidden field and an old password.
+    /// </summary>
+    private async Task<Guid> Keyless(ServerAccount a, SymmetricKey owner, string title, string password, Guid? org = null, Guid? collection = null)
+    {
+        string E(string v) => BwCrypto.Encrypt(v, owner);
+        var cipher = new JsonObject
+        {
+            ["type"] = 1, ["organizationId"] = org?.ToString(), ["name"] = E(title), ["notes"] = null, ["favorite"] = false, ["reprompt"] = 0,
+            ["login"] = new JsonObject
+            {
+                ["username"] = E("utente"), ["password"] = E(password),
+                ["uris"] = new JsonArray(new JsonObject { ["uri"] = E("https://vecchio.example.com"), ["match"] = null }),
+            },
+            ["fields"] = new JsonArray(new JsonObject { ["type"] = 1, ["name"] = E("PIN"), ["value"] = E("2468"), ["linkedId"] = null }),
+            ["passwordHistory"] = new JsonArray(new JsonObject { ["password"] = E("pw-ancora-prima"), ["lastUsedDate"] = "2026-01-01T00:00:00Z" }),
+        };
+        var r = org is null
+            ? await As(a).PostAsync("/api/ciphers", new StringContent(cipher.ToJsonString(), Encoding.UTF8, "application/json"))
+            : await As(a).PostAsync("/api/ciphers/create", new StringContent(new JsonObject { ["cipher"] = cipher, ["collectionIds"] = new JsonArray(collection!.Value.ToString()) }.ToJsonString(), Encoding.UTF8, "application/json"));
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
+        return Guid.Parse(JsonNode.Parse(await r.Content.ReadAsStringAsync())!["id"]!.ToString());
+    }
+
+    /// <summary>
+    /// (H1, audit 20) From the first reading the server puts into "Fornitore A" (reserved Fornitori) the sealed login of "Banca
+    /// esistente" (reserved Banche), in the whole fetch or already in the list (as if ordinary). Both have a key of their own:
+    /// the grafted values do not open with Fornitore A's key, the item is not opened, and when Fornitori is made ordinary
+    /// nothing of the bank reaches the organization key. Without the graft, Fornitore A leaves with its own password.
+    /// </summary>
+    [Theory]
+    [InlineData("fetch")]
+    [InlineData("sync")]
+    [InlineData("none")]
+    public async Task Values_grafted_from_another_item_never_leave_the_reserved_key(string mode)
+    {
+        var (org, f, i1, bank, bankFull, pins) = await WithFornitoreA();
+        Assert.True(_server.Db(db => db.Ciphers.Where(c => c.OrganizationId == org.Id).ToList()).All(c => ItemKeys.HasKey(c.Data)));
+        var ov = await Read("titolare@esempio.it", pins, (m, p, j) =>
+        {
+            if (m != "GET" || mode == "none") return false;
+            if (p == $"/api/pk/ciphers/{i1}") { Graft(j, bankFull); return true; }
+            if (p != "/api/sync") return false;
+            var t = j["ciphers"]!.AsArray().OfType<JsonObject>().Single(c => c["id"]!.ToString() == i1.ToString());
+            if (mode == "sync") { Graft(t, bankFull); t["reserved"] = false; }
+            return true;
+        });
+        var leaving = ov.ItemsLeavingReserved(org.Id, f);
+        await ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList());
+        Assert.NotEqual("pw-old", PasswordOfCipher(i1, org.Key!));
+        Assert.Equal("pw-old", PasswordOfCipher(bank, org.ReservedKey!));
+        Assert.Null(PasswordOfCipher(bank, org.Key!));
+        if (mode == "none") Assert.Equal("pw-NUOVA-SEGRETA", PasswordOfCipher(i1, org.Key!));
+        else Assert.Null(NameOfCipher(i1, org.Key!));
+    }
+
+    /// <summary>(H1, audit 20) The same graft in the whole fetch, and Fornitore A moved by hand into ordinary Clienti: refused, nothing of the bank leaves.</summary>
+    [Fact]
+    public async Task Values_grafted_from_another_item_never_leave_with_a_move()
+    {
+        var (org, _, i1, _, bankFull, pins) = await WithFornitoreA();
+        var ov = await Read("titolare@esempio.it", pins, (m, p, j) =>
+        {
+            if (m != "GET" || p != $"/api/pk/ciphers/{i1}") return false;
+            Graft(j, bankFull);
+            return true;
+        });
+        var e = ov.Database.Entries().Single(x => x.Title == "Fornitore A");
+        var outcome = await ov.MoveAsync([e], ov.Database.Groups().Single(g => g.Name == "Clienti"));
+        Assert.Empty(outcome.Moved);
+        Assert.NotEqual("pw-old", PasswordOfCipher(i1, org.Key!));
+        Assert.Null(NameOfCipher(i1, org.Key!));
+        Assert.Equal("Fornitore A", NameOfCipher(i1, org.ReservedKey!));
+    }
+
+    /// <summary>
+    /// (H1, audit 20) One item made ordinary; from the first reading the server packs the sealed passwords of every other
+    /// reserved item into hidden fields of it. They do not open with its key: the item is not opened, nothing is unsealed.
+    /// </summary>
+    [Fact]
+    public async Task Secrets_of_every_reserved_item_packed_into_one_item_never_leave()
+    {
+        var (org, f, i1, _, bankFull, pins) = await WithFornitoreA();
+        var ov0 = await Read("titolare@esempio.it", pins);
+        ov0.Database.Groups().Single(g => g.Name == "Banche").AddEntry("Banca due", "x", "pw-DUE-SEGRETA", "https://c.example.com", "");
+        ov0.Database.Save();
+        var b2 = IdOf("Banca due", org);
+        var b2Full = JsonNode.Parse(await (await As(ov0.Account).GetAsync($"/api/pk/ciphers/{b2}")).Content.ReadAsStringAsync())!.AsObject();
+        JsonArray Fields() => new(
+            new JsonObject { ["type"] = 1, ["name"] = null, ["value"] = bankFull["login"]!["password"]!.DeepClone(), ["linkedId"] = null },
+            new JsonObject { ["type"] = 1, ["name"] = null, ["value"] = b2Full["login"]!["password"]!.DeepClone(), ["linkedId"] = null });
+        void Pack(JsonObject t) { t["fields"] = Fields(); t["passwordHistory"] = null; }
+        var ov = await Read("titolare@esempio.it", pins, (m, p, j) =>
+        {
+            if (m != "GET") return false;
+            if (p == $"/api/pk/ciphers/{i1}") { Pack(j); return true; }
+            if (p == "/api/sync") { Pack(j["ciphers"]!.AsArray().OfType<JsonObject>().Single(c => c["id"]!.ToString() == i1.ToString())); return true; }
+            return false;
+        });
+        var leaving = ov.ItemsLeavingReserved(org.Id, f);
+        await ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList());
+        var data = _server.Db(db => db.Ciphers.Where(x => x.Id == i1).Select(x => x.Data).ToList()).Single();
+        var vals = (JsonNode.Parse(data)!["fields"] as JsonArray ?? []).OfType<JsonObject>().Select(x => ItemKeys.Open(data, _ => x["value"], org.Key!)).ToList();
+        Assert.DoesNotContain("pw-old", vals);
+        Assert.DoesNotContain("pw-DUE-SEGRETA", vals);
+        Assert.Null(NameOfCipher(i1, org.Key!));
+    }
+
+    /// <summary>
+    /// (H1, audit 20) A personal item moved into ordinary Clienti, into which the server put, from the first reading, the sealed
+    /// password of another personal item as a hidden field. Both have a key of their own: the item does not open, it is never
+    /// shared, nothing of the other reaches the organization key.
+    /// </summary>
+    [Fact]
+    public async Task A_personal_item_with_values_of_another_is_never_shared()
+    {
+        var (_, _, org, _, _) = await OrgWithBanche();
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        var ov0 = await Read("titolare@esempio.it", pins);
+        ov0.Database.Root.AddEntry("Wi-Fi ufficio", "", "wifi-pw", "", "");
+        ov0.Database.Root.AddEntry("Home banking personale", "me", "pw-PERSONALE-SEGRETA", "https://p.example.com", "");
+        ov0.Database.Save();
+        var uk = ov0.Account.UserKey;
+        var all = _server.Db(db => db.Ciphers.Where(x => x.OrganizationId == null).ToList());
+        var wifi = all.Single(c => ItemKeys.Name(c.Data, uk) == "Wi-Fi ufficio").Id;
+        var priv = all.Single(c => ItemKeys.Name(c.Data, uk) == "Home banking personale");
+        var privPw = JsonNode.Parse(priv.Data)!["login"]!["password"]!.ToString();
+        var ov = await Read("titolare@esempio.it", pins, (m, p, j) =>
+        {
+            if (m != "GET" || p != "/api/sync") return false;
+            var t = j["ciphers"]!.AsArray().OfType<JsonObject>().Single(c => c["id"]!.ToString() == wifi.ToString());
+            t["fields"] = new JsonArray(new JsonObject { ["type"] = 1, ["name"] = null, ["value"] = privPw, ["linkedId"] = null });
+            return true;
+        });
+        Assert.DoesNotContain(ov.Database.Entries(), x => x.Title == "Wi-Fi ufficio");
+        Assert.Equal(1, ov.Unreadable);
+        var data = _server.Db(db => db.Ciphers.Where(x => x.Id == wifi).ToList()).Single();
+        Assert.Null(data.OrganizationId);
+        Assert.Null(ItemKeys.Name(data.Data, org.Key!));
+    }
+
+    /// <summary>
+    /// (H1) A reserved item written without a key of its own: shown before with every field that leaves (names, old passwords,
+    /// hidden fields). Made ordinary, it first gets a key of its own within the reserved key, then only that key is sealed again
+    /// with the organization key: the same item key in both writes, the values never sealed with the organization key itself.
+    /// </summary>
+    [Fact]
+    public async Task A_reserved_item_without_a_key_gets_one_before_it_leaves_the_reserved_key()
+    {
+        var (org, f, _, _, _, pins) = await WithFornitoreA();
+        var ov = await Read("titolare@esempio.it", pins);
+        var legacy = await Keyless(ov.Account, org.ReservedKey!, "Vecchio fornitore", "pw-VECCHIO", org.Id, f);
+        ov = await Read("titolare@esempio.it", pins);
+        var leaving = ov.ItemsLeavingReserved(org.Id, f);
+        var details = await ov.PrepareLeavingAsync(leaving);
+        Assert.True(details.Single(d => d.Title == "Fornitore A").OwnKey);
+        var old = details.Single(d => d.Title == "Vecchio fornitore");
+        Assert.False(old.OwnKey);
+        Assert.Equal(["UserName", "Password", "URL", "PIN"], old.Fields);
+        Assert.Equal((1, 1), (old.History, old.Hidden));
+        var before = _last!.Sent.Count;
+        await ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList());
+        var keys = _last.Sent.Skip(before).Where(s => s.Method == "PUT" && s.Path == $"/api/ciphers/{legacy}")
+            .Select(s => JsonNode.Parse(s.Body)!["key"]!.ToString()).ToList();
+        Assert.Equal(2, keys.Count);
+        Assert.Equal(BwCrypto.Decrypt(keys[0], org.ReservedKey!), BwCrypto.Decrypt(keys[1], org.Key!));
+        Assert.Equal("pw-VECCHIO", PasswordOfCipher(legacy, org.Key!));
+        Assert.True(ItemKeys.HasKey(_server.Db(db => db.Ciphers.Single(c => c.Id == legacy)).Data));
+    }
+
+    /// <summary>
+    /// (H1) A personal item without a key of its own moved into ordinary Clienti: listed with its fields first, then it gets a
+    /// key of its own still sealed with the user key, and is shared with that key sealed with the organization key.
+    /// </summary>
+    [Fact]
+    public async Task A_personal_item_without_a_key_gets_one_before_it_is_shared()
+    {
+        var (_, _, org, _, _) = await OrgWithBanche();
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        var ov = await Read("titolare@esempio.it", pins);
+        var legacy = await Keyless(ov.Account, ov.Account.UserKey, "Wi-Fi vecchio", "pw-WIFI");
+        ov = await Read("titolare@esempio.it", pins);
+        var e = ov.Database.Entries().Single(x => x.Title == "Wi-Fi vecchio");
+        var clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
+        Assert.Empty(ov.KeylessLeaving([ov.Database.Entries().Single(x => x.Title == "Cliente esistente")], ov.Database.Groups().Single(g => g.Name == "Banche")));
+        var keyless = ov.KeylessLeaving([e], clienti);
+        Assert.Equal(["Wi-Fi vecchio"], keyless.Select(k => k.Title));
+        var details = await ov.PrepareLeavingAsync(keyless);
+        Assert.Contains("PIN", details.Single().Fields!);
+        var before = _last!.Sent.Count;
+        var outcome = await ov.MoveAsync([e], clienti);
+        Assert.Single(outcome.Moved);
+        var sent = _last.Sent.Skip(before).ToList();
+        var put = sent.FindIndex(s => s.Method == "PUT" && s.Path == $"/api/ciphers/{legacy}");
+        var share = sent.FindIndex(s => s.Method == "PUT" && s.Path == "/api/ciphers/share");
+        Assert.True(put >= 0 && share > put);
+        var personalKey = BwCrypto.Decrypt(JsonNode.Parse(sent[put].Body)!["key"]!.ToString(), ov.Account.UserKey);
+        var sharedKey = BwCrypto.Decrypt(JsonNode.Parse(sent[share].Body)!["ciphers"]![0]!["key"]!.ToString(), org.Key!);
+        Assert.Equal(personalKey, sharedKey);
+        Assert.Equal("pw-WIFI", PasswordOfCipher(legacy, org.Key!));
+    }
+
+    /// <summary>
+    /// (H1) Shown as leaving, then changed on the server before the move (another password, still without a key of its own):
+    /// not what was shown, it is not shared.
+    /// </summary>
+    [Fact]
+    public async Task A_personal_item_changed_since_it_was_shown_is_not_shared()
+    {
+        var (_, _, org, _, _) = await OrgWithBanche();
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        var ov = await Read("titolare@esempio.it", pins);
+        var legacy = await Keyless(ov.Account, ov.Account.UserKey, "Wi-Fi vecchio", "pw-WIFI");
+        ov = await Read("titolare@esempio.it", pins);
+        var clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
+        await ov.PrepareLeavingAsync(ov.KeylessLeaving([ov.Database.Entries().Single(x => x.Title == "Wi-Fi vecchio")], clienti));
+        _server.Db(db =>
+        {
+            var c = db.Ciphers.Single(x => x.Id == legacy);
+            var d = JsonNode.Parse(c.Data)!;
+            d["login"]!["password"] = BwCrypto.Encrypt("pw-ALTRA", ov.Account.UserKey);
+            c.Data = d.ToJsonString();
+            return db.SaveChanges();
+        });
+        await ov.LoadAsync();
+        var outcome = await ov.MoveAsync([ov.Database.Entries().Single(x => x.Title == "Wi-Fi vecchio")], ov.Database.Groups().Single(g => g.Name == "Clienti"));
+        Assert.Empty(outcome.Moved);
+        Assert.Null(_server.Db(db => db.Ciphers.Single(c => c.Id == legacy)).OrganizationId);
+        Assert.Null(PasswordOfCipher(legacy, org.Key!));
+    }
+
+    /// <summary>
+    /// (H1) Items without a key of their own get one in the background, at most 20 at a time, through the update of the item:
+    /// nothing fetched, nothing logged as opened, every value as it was.
+    /// </summary>
+    [Fact]
+    public async Task Items_without_a_key_get_one_a_few_at_a_time_without_being_opened()
+    {
+        var acc = await Account("solo@esempio.it");
+        for (var i = 0; i < 25; i++) await Keyless(acc, acc.UserKey, $"Vecchio {i}", $"pw-{i}");
+        var v = new ServerVault(acc);
+        await v.LoadAsync();
+        var before = _last!.Sent.Count;
+        Assert.Equal(ServerVault.ItemKeysPerReading, await v.AddItemKeysAsync());
+        Assert.Equal(20, _server.Db(db => db.Ciphers.ToList()).Count(c => ItemKeys.HasKey(c.Data)));
+        Assert.Equal(5, await v.AddItemKeysAsync());
+        Assert.Equal(0, await v.AddItemKeysAsync());
+        Assert.DoesNotContain(_last.Sent.Skip(before), s => s.Method == "GET" && s.Path.StartsWith("/api/pk/ciphers/", StringComparison.Ordinal));
+        var all = _server.Db(db => db.Ciphers.ToList());
+        Assert.All(all, c => Assert.True(ItemKeys.HasKey(c.Data)));
+        Assert.Equal(Enumerable.Range(0, 25).Select(i => $"pw-{i}").Order(), all.Select(c => ItemKeys.Password(c.Data, acc.UserKey)!).Order());
+        Assert.Equal(0, _server.Db(db => db.Events.Count(x => x.Type == Vault.Server.Services.EventTypes.ItemFetched)));
+        var again = new ServerVault(acc);
+        await again.LoadAsync();
+        Assert.Equal(25, again.Database.Entries().Count(e => e.Title.StartsWith("Vecchio ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// (H1) Two reserved items without a key of their own, opened once and so given a key of their own: from then on the
+    /// server can no longer put the login of one into the other (the item does not open), nothing of it is unsealed.
+    /// </summary>
+    [Fact]
+    public async Task Once_given_a_key_an_old_item_can_no_longer_hold_values_of_another()
+    {
+        var (org, f, _, _, _, pins) = await WithFornitoreA();
+        var ov = await Read("titolare@esempio.it", pins);
+        var banche = ov.Account.Orgs.Values.Single().CollectionNames.Single(c => c.Value == "Banche").Key;
+        var legacy = await Keyless(ov.Account, org.ReservedKey!, "Vecchio fornitore", "pw-VECCHIO", org.Id, f);
+        var legacyBank = await Keyless(ov.Account, org.ReservedKey!, "Vecchia banca", "pw-VECCHIA-BANCA", org.Id, banche);
+        ov = await Read("titolare@esempio.it", pins);
+        foreach (var t in new[] { "Vecchio fornitore", "Vecchia banca" }) await ov.EnsureFullAsync(ov.Database.Entries().Single(x => x.Title == t));
+        Assert.Equal(2, await ov.AddItemKeysAsync());
+        var bankNow = JsonNode.Parse(await (await As(ov.Account).GetAsync($"/api/pk/ciphers/{legacyBank}")).Content.ReadAsStringAsync())!.AsObject();
+        ov = await Read("titolare@esempio.it", pins, (m, p, j) =>
+        {
+            if (m != "GET" || p != $"/api/pk/ciphers/{legacy}") return false;
+            Graft(j, bankNow);
+            return true;
+        });
+        var leaving = ov.ItemsLeavingReserved(org.Id, f);
+        await ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList());
+        Assert.Null(PasswordOfCipher(legacy, org.Key!));
+        Assert.Equal("pw-VECCHIO", PasswordOfCipher(legacy, org.ReservedKey!));
+        Assert.Contains("Vecchio fornitore", ov.NotUnsealedChanged);
+    }
+
+    private void ClearDecisionViews()
+    {
+        var audit = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Vault.Server.Services.Audit>(_server.Services);
+        ((System.Collections.IDictionary)typeof(Vault.Server.Services.Audit).GetField("_decisionViews", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(audit)!).Clear();
+    }
+
+    /// <summary>
+    /// (CR1, round 20) Making ordinary a collection of 8 reserved items (more than the server's limit of items opened in a
+    /// minute, 5 in the tests): each item is fetched once, as fetched to decide (counted apart), never refused half way and
+    /// never said changed; every item leaves the reserved key.
+    /// </summary>
+    [Fact]
+    public async Task A_decision_on_many_items_fetches_each_once_and_is_never_stopped_by_the_limit_of_items_opened()
+    {
+        var (org, f, _, _, _, pins) = await WithFornitoreA();
+        var ov = await Read("titolare@esempio.it", pins);
+        for (var i = 2; i <= 8; i++) ov.Database.Groups().Single(g => g.Name == "Fornitori").AddEntry($"Fornitore {i}", "u", $"pw-{i}", "", "");
+        ov.Database.Save();
+        ov = await Read("titolare@esempio.it", pins);
+        var before = _last!.Sent.Count;
+        var leaving = ov.ItemsLeavingReserved(org.Id, f);
+        Assert.Equal(8, leaving.Count);
+        await ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList());
+        Assert.Empty(ov.NotUnsealedChanged);
+        Assert.Equal(8, _last.Sent.Skip(before).Count(s => s.Method == "GET" && s.Path.StartsWith("/api/pk/ciphers/", StringComparison.Ordinal)));
+        Assert.All(leaving, i => Assert.Equal("K", KeyOf(i.Title, org)));
+    }
+
+    /// <summary>
+    /// (CR1, round 20) 13 reserved items, one more than the limit of items fetched to decide in a minute (12 in the tests): the
+    /// decision stops before anything is written (TooManyOpensException, the list of collections untouched, nothing said
+    /// changed). Tried again once the limit allows it, only the item missing is fetched, and the decision goes through.
+    /// </summary>
+    [Fact]
+    public async Task Too_many_items_opened_stops_a_decision_before_anything_is_written_and_it_resumes()
+    {
+        var (org, f, _, _, _, pins) = await WithFornitoreA();
+        var ov = await Read("titolare@esempio.it", pins);
+        for (var i = 2; i <= 13; i++) ov.Database.Groups().Single(g => g.Name == "Fornitori").AddEntry($"Fornitore {i}", "u", $"pw-{i}", "", "");
+        ov.Database.Save();
+        ov = await Read("titolare@esempio.it", pins);
+        var version = OnServer().Version;
+        var leaving = ov.ItemsLeavingReserved(org.Id, f);
+        await Assert.ThrowsAsync<TooManyOpensException>(() => ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList()));
+        Assert.Equal(version, OnServer().Version);
+        Assert.Empty(ov.NotUnsealedChanged);
+        Assert.All(leaving, i => Assert.Equal("R", KeyOf(i.Title, org)));
+        ClearDecisionViews();
+        var before = _last!.Sent.Count;
+        leaving = ov.ItemsLeavingReserved(org.Id, f);
+        await ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList());
+        Assert.Equal(1, _last.Sent.Skip(before).Count(s => s.Method == "GET" && s.Path.StartsWith("/api/pk/ciphers/", StringComparison.Ordinal)));
+        Assert.Empty(ov.NotUnsealedChanged);
+        Assert.All(leaving, i => Assert.Equal("K", KeyOf(i.Title, org)));
+    }
+
+    /// <summary>A decision on Fornitori made ordinary, stopped once the list is written (the server's flag refused): "Completa" left to do.</summary>
+    private async Task<(OrgInfo Org, Guid Fornitori, ServerVault Owner, OrgKeyPins Pins)> DecisionHalfWay()
+    {
+        var (org, f, _, _, _, pins) = await WithFornitoreA();
+        var ov = await Read("titolare@esempio.it", pins);
+        _server.FailNext($"/api/organizations/{org.Id}/collections/{f}");
+        await Assert.ThrowsAnyAsync<Exception>(() => ov.SetCollectionReservedAsync(org.Id, f, false, ov.ItemsLeavingReserved(org.Id, f).Select(i => i.Id).ToList()));
+        await ov.LoadAsync();
+        Assert.Equal("R", KeyOf("Fornitore A", org));
+        Assert.True(ov.KindsToComplete(org.Id).ContainsKey(f));
+        return (org, f, ov, pins);
+    }
+
+    /// <summary>
+    /// (CR2, round 20) After the decision, Fornitore A is changed (its password, by the person): the same item, holding
+    /// something else. "Completa" takes it out of the decision, said once, instead of failing at every try: it stays reserved,
+    /// waiting for a decision of its own, and nothing is left to complete.
+    /// </summary>
+    [Fact]
+    public async Task An_item_changed_after_the_decision_leaves_the_decision_instead_of_blocking_Completa()
+    {
+        var (org, f, ov, _) = await DecisionHalfWay();
+        var e = ov.Database.Entries().Single(x => x.Title == "Fornitore A");
+        await ov.EnsureFullAsync(e);
+        ov.Database.Entries().Single(x => x.Title == "Fornitore A").Edit(ed => ed.Password = "pw-CAMBIATA-DOPO");
+        ov.Database.Save();
+        Assert.Equal("R", KeyOf("Fornitore A", org));
+        var items = ov.ItemsToComplete(org.Id);
+        Assert.Equal(["Fornitore A"], items.Select(i => i.Title));
+        await ov.CompleteKindsAsync(org.Id, items.Select(i => i.Id).ToList());
+        Assert.Equal(["Fornitore A"], ov.ChangedSinceDecision);
+        Assert.Equal("R", KeyOf("Fornitore A", org));
+        Assert.Null(PasswordOfCipher(IdOf("Fornitore A", org), org.Key!));
+        Assert.Empty(ov.KindsToComplete(org.Id));
+        Assert.Empty(ov.ItemsToComplete(org.Id));
+    }
+
+    /// <summary>
+    /// (CR3, round 20) A decision left to complete, and the chain of lists cannot be read now: what is kept here may be older
+    /// than a decision of another administrator, so "Completa" is not offered in either direction and refused ("try again").
+    /// </summary>
+    [Fact]
+    public async Task Completa_is_neither_offered_nor_done_while_the_chain_of_lists_cannot_be_read()
+    {
+        var (org, f, ov, _) = await DecisionHalfWay();
+        ov.Account.Orgs.Values.Single().ManifestChainUnknown = true;
+        Assert.Empty(ov.KindsToComplete(org.Id));
+        Assert.Empty(ov.ItemsToComplete(org.Id));
+        await Assert.ThrowsAsync<ManifestChainUnavailableException>(() => ov.CompleteKindsAsync(org.Id));
+        Assert.Equal("R", KeyOf("Fornitore A", org));
+        ov.Account.Orgs.Values.Single().ManifestChainUnknown = false;
+        Assert.True(ov.KindsToComplete(org.Id).ContainsKey(f));
+    }
+
+    /// <summary>
+    /// (CR5, round 20) The hand-over of the reserved key, with bodies and ids of every shape, by an owner and by a member: never
+    /// a server error. Fifteen hand-overs to the same member at once: exactly one goes through.
+    /// </summary>
+    [Fact]
+    public async Task The_hand_over_of_the_reserved_key_never_fails_and_goes_through_once()
+    {
+        var (owner, a, org, _, _) = await OrgWithBanche();
+        var marco = (await a.MembersAsync(org)).Single(m => m.Email == "marco@esempio.it").Id;
+        var marcoAcc = await Account("marco@esempio.it", register: false);
+        var (pub, _) = PqCrypto.NewKeyPair();
+        var good = "{\"pqKey\":\"" + PqCrypto.Seal(new byte[32], pub) + "\"}";
+        var bodies = new[] { "", "null", "{}", "[]", "\"x\"", "{\"pqKey\":null}", "{\"pqKey\":1}", "{\"pqKey\":\"\"}", "{\"pqKey\":[\"a\"]}", "{{", good };
+        var ids = new[] { marco.ToString(), Guid.Empty.ToString(), Guid.NewGuid().ToString() };
+        var orgs = new[] { org.Id.ToString(), Guid.NewGuid().ToString() };
+        foreach (var who in new[] { owner, marcoAcc })
+            foreach (var o in orgs) foreach (var id in ids) foreach (var b in bodies)
+            {
+                var r = await As(who).PutAsync($"/api/pk/organizations/{o}/users/{id}/pq-key", new StringContent(b, Encoding.UTF8, "application/json"));
+                Assert.True((int)r.StatusCode < 500, $"{o}/{id} {b}: {(int)r.StatusCode}");
+            }
+        _server.Db(db => { db.OrgUsers.Single(o => o.Id == marco).PqKey = null; return db.SaveChanges(); });
+        var answers = await Task.WhenAll(Enumerable.Range(0, 15).Select(_ =>
+            As(owner).PutAsync($"/api/pk/organizations/{org.Id}/users/{marco}/pq-key", new StringContent(good, Encoding.UTF8, "application/json"))));
+        Assert.Equal(1, answers.Count(r => r.IsSuccessStatusCode));
+        Assert.All(answers, r => Assert.True((int)r.StatusCode < 500));
     }
 }

@@ -731,6 +731,29 @@ public sealed partial class MainViewModel : ViewModelBase
 
     internal async Task MoveEntriesAsync(IReadOnlyList<VaultEntry> chosen, VaultGroup target)
     {
+        // Items leaving their key (personal into the organization, out of the reserved key) without a key of their own: read
+        // whole, then asked with every field that leaves with them (see ServerVault.KeylessLeaving).
+        if (Server is { } sv && sv.KeylessLeaving(chosen, target) is { Count: > 0 } keyless)
+        {
+            IReadOnlyList<LeavingItem> details;
+            BulkBusy = true;
+            BulkMessage = null;
+            try
+            {
+                var fetching = new Progress<(int Done, int Total)>(p => BulkProgress = Loc.Instance.Format("Leaving_Fetching", p.Done, p.Total));
+                details = await sv.PrepareLeavingAsync(keyless, fetching);
+            }
+            catch (TooManyOpensException) { BulkMessage = Loc.Instance["Leaving_TooMany"]; return; }
+            catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException)
+            {
+                BulkMessage = Loc.Instance.Format("Server_SaveFailed", e.Message);
+                return;
+            }
+            catch (ObjectDisposedException) { return; } // locked meanwhile
+            finally { BulkBusy = false; BulkProgress = null; }
+            if (!await AskAsync(Loc.Instance.Format("Bulk_KeylessAsk", string.Join("\n", details.Select(CompanyViewModel.LeavingLine))), Loc.Instance["Bulk_Move"],
+                    new AskOptions(Danger: true))) return;
+        }
         BulkBusy = true;
         BulkMessage = null;
         BulkProgress = Loc.Instance.Format("Bulk_Moving", 0, chosen.Count);

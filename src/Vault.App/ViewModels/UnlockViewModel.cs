@@ -163,6 +163,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 OfflineCopyChanged = text => AppSettings.WriteLocalOrThrow(offlineFile, text),
                 KeyCheck = KeyPins(_shell.Settings, url),
                 ErrorLogged = Services.ErrorLog.Write,
+                // Items without a key of their own get one in the background, a few at each reading (see ServerVault.AddItemKeysAsync).
+                AddItemKeysAfterReading = true,
             };
             MadeHereWrittenAtOnce(account);
             // A copy with changes that this password cannot open any more (changed on another computer): kept aside,
@@ -444,6 +446,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
             vault = await Vault.Core.Server.ServerVault.OpenOfflineAsync(text, url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName,
                 File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null, keyCheck: KeyPins(_shell.Settings, url),
                 pinnedOrganizations: PinnedOrganizations(_shell.Settings, url, email));
+            vault.AddItemKeysAfterReading = true;
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
