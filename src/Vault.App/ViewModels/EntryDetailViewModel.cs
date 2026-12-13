@@ -108,6 +108,8 @@ public sealed partial class EntryDetailViewModel : ObservableObject
             rights.OtherType ? loc["Server_OtherType"] : null,
         }.Where(x => x is not null));
         if (AccessNote?.Length == 0) AccessNote = null;
+        // Looks odd (see SuspectReason): shown all the same, with a calm word on why it asks before it moves.
+        SuspectNote = rights?.Suspect is { } why ? loc["Suspect_" + why] : null;
         var sections = new List<FieldSection>();
         var fields = new List<FieldRow>();
         var kind = entry.Kind;
@@ -115,10 +117,11 @@ public sealed partial class EntryDetailViewModel : ObservableObject
         if (kind is ItemKind.Card or ItemKind.Identity or ItemKind.SshKey) sections.AddRange(PartSections(main, entry, kind, Locked));
         if (entry.UserName.Length > 0) fields.Add(new FieldRow(main, loc["Field_UserName"], entry.UserName, secret: false, mono: true));
         if (entry.Password.Length > 0) fields.Add(new FieldRow(main, loc["Field_Password"], entry.Password, secret: true, locked: Locked));
-        // Never opened as an address when it is the password (or another secret of the item): it would go to a search engine.
+        // Never opened as an address when it is the password, the user name or another secret of the item (it would go to a
+        // search engine, or a value moved there would be sent out): only copied.
         if (entry.Url.Length > 0)
             fields.Add(new FieldRow(main, loc["Field_Url"], entry.Url, secret: false,
-                link: entry.Url != entry.Password && !entry.CustomFields.Any(c => c.Protected && c.Value == entry.Url)));
+                link: entry.Url != entry.Password && entry.Url != entry.UserName && !entry.CustomFields.Any(c => c.Protected && c.Value == entry.Url)));
         foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith("KP2A_", StringComparison.Ordinal) && !c.Name.StartsWith("KPXC_", StringComparison.Ordinal)
                      && !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
             fields.Add(new FieldRow(main, c.Name, c.Value, c.Protected, locked: Locked));
@@ -158,6 +161,9 @@ public sealed partial class EntryDetailViewModel : ObservableObject
     /// <summary>"TECH.TEAM · solo in Passwordkept · sola lettura", for an item of a server.</summary>
     public string? AccessNote { get; }
     public bool HasAccessNote => AccessNote is not null;
+    /// <summary>Why the item looks odd, in plain words (see SuspectReason): it is shown, and asks before it moves.</summary>
+    public string? SuspectNote { get; }
+    public bool HasSuspectNote => SuspectNote is not null;
     public string HistoryLabel => Loc.Instance.Format("Detail_History", History.Count);
     [ObservableProperty] public partial bool ShowHistory { get; set; }
     [RelayCommand] private void ToggleHistory() => ShowHistory = !ShowHistory;

@@ -21,7 +21,7 @@ public static class LeavingQuestion
     public static string? Text(IReadOnlyList<LeavingItem> details, bool move)
     {
         var parts = new List<string>();
-        var unchecked_ = details.Where(d => !d.OwnKey || d.KeyGivenHere).ToList();
+        var unchecked_ = details.Where(d => !d.OwnKey || d.KeyGivenHere || d.Suspect is not null).ToList();
         if (unchecked_.Count > 0) parts.Add(Loc.Instance.Format("Bulk_KeylessAsk", string.Join("\n", unchecked_.Select(Line))));
         if (Same(details, move) is { } same) parts.Add(same);
         return parts.Count == 0 ? null : string.Join("\n\n", parts);
@@ -35,8 +35,10 @@ public static class LeavingQuestion
     public static string Line(LeavingItem i)
     {
         var loc = Loc.Instance;
-        if (i.OwnKey && !i.KeyGivenHere) return "• " + i.Title;
-        if (i.Fields is not { } fields) return "• " + loc.Format("Leaving_NotRead", i.Title);
+        if (i.OwnKey && !i.KeyGivenHere && i.Suspect is null) return "• " + i.Title;
+        // Why it looks odd, on a line of its own under it.
+        var why = i.Suspect is { } s ? "\n  " + loc["Leaving_Suspect_" + s] : "";
+        if (i.Fields is not { } fields) return "• " + loc.Format("Leaving_NotRead", i.Title) + why;
         var words = fields.Where(f => f != "Other").Select(Word).ToList();
         // The extra fields by their own names, never mixed with the standard parts whatever they are called.
         words.AddRange((i.CustomFields ?? []).Select(n => n.Length == 0 ? loc["Leaving_Unnamed"] : loc.Format("Leaving_Field", n)));
@@ -48,7 +50,7 @@ public static class LeavingQuestion
             loc.Count("Leaving_Hidden", i.Hidden),
         };
         if (i.KeyGivenHere) notes.Add(loc["Leaving_KeyGivenHere"]);
-        return "• " + loc.Format("Leaving_Line", i.Title, list, string.Join(", ", notes));
+        return "• " + loc.Format("Leaving_Line", i.Title, list, string.Join(", ", notes)) + why;
     }
 
     /// <summary>

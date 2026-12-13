@@ -71,6 +71,8 @@
           </Button>
           <TextBlock Text="{Binding ConvertingNotice}" IsVisible="{Binding ConvertingNotice, Converter={x:Static ObjectConverters.IsNotNull}}"
                      FontSize="12" Foreground="{StaticResource Muted}" Margin="8,0,0,0" TextWrapping="Wrap" MaxWidth="200"/>
+          <Button Theme="{StaticResource LinkButton}" Command="{Binding ShowUnreadableCommand}" IsVisible="{Binding UnreadableText, Converter={x:Static ObjectConverters.IsNotNull}}"
+                  Content="{Binding UnreadableText}" FontSize="12.5" Foreground="{StaticResource Warn}" Margin="8,0,0,0" HorizontalAlignment="Left"/>
           <TextBlock Text="{x:Static l:AppInfo.NameAndVersion}" FontSize="12" Foreground="{StaticResource Muted}" Margin="8,0,0,0"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="8,2,0,18">
@@ -354,6 +356,7 @@
               <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
               <TextBlock Text="{Binding GroupName}" FontSize="13" Foreground="{StaticResource Muted2}"/>
               <TextBlock Text="{Binding AccessNote}" IsVisible="{Binding HasAccessNote}" FontSize="12.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding SuspectNote}" IsVisible="{Binding HasSuspectNote}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Button Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding ToggleFavoriteCommand}" IsVisible="{Binding NotInTrash}"
