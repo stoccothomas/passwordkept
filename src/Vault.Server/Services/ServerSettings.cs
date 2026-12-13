@@ -26,6 +26,13 @@ public sealed class ServerSettings
     /// <summary>Items opened one by one by a user in a minute before the server slows them down and warns the admin.</summary>
     public int MaxItemViewsPerMinute { get; init; } = 30;
     public int MaxItemViewsPerHour { get; init; } = 200;
+    /// <summary>
+    /// Items an owner or administrator holding the reserved key fetches whole to decide the kind of a collection (each logged
+    /// as opened, with the reason): counted apart from the limit above, which would refuse a decision on a large collection
+    /// half way, with a limit of their own (PK_MAX_DECISION_VIEWS_PER_MINUTE, PK_MAX_DECISION_VIEWS_PER_HOUR).
+    /// </summary>
+    public int MaxDecisionViewsPerMinute { get; init; } = 300;
+    public int MaxDecisionViewsPerHour { get; init; } = 2000;
     public int MaxFailedLogins { get; init; } = 10;
     /// <summary>Failed password sign-ins accepted per minute from one address (PK_MAX_LOGINS_PER_MINUTE); then 429 for the rest of the minute.</summary>
     public int MaxLoginsPerMinutePerAddress { get; init; } = 60;
@@ -73,6 +80,8 @@ public sealed class ServerSettings
             RefreshTokenDays = I("PK_REFRESH_TOKEN_DAYS", 30),
             MaxItemViewsPerMinute = I("PK_MAX_VIEWS_PER_MINUTE", 30),
             MaxItemViewsPerHour = I("PK_MAX_VIEWS_PER_HOUR", 200),
+            MaxDecisionViewsPerMinute = I("PK_MAX_DECISION_VIEWS_PER_MINUTE", 300),
+            MaxDecisionViewsPerHour = I("PK_MAX_DECISION_VIEWS_PER_HOUR", 2000),
             MaxFailedLogins = I("PK_MAX_FAILED_LOGINS", 10),
             MaxLoginsPerMinutePerAddress = I("PK_MAX_LOGINS_PER_MINUTE", 60),
             EventRetentionDays = I("PK_EVENT_RETENTION_DAYS", 365),
@@ -92,7 +101,7 @@ public sealed class ServerSettings
     {
         // The tests sign in many times from one address: the limit per address only where a test sets it.
         var s = new ServerSettings { DataDirectory = dataDirectory, AdminToken = "test-admin-token", PublicUrl = Origin(publicUrl ?? "http://localhost"),
-            MaxItemViewsPerMinute = 5, MaxItemViewsPerHour = 50, BitwardenApps = bitwardenApps, UpdateCheck = false, LeakStartDelaySeconds = 0, LeakUpdateDays = 0,
+            MaxItemViewsPerMinute = 5, MaxItemViewsPerHour = 50, MaxDecisionViewsPerMinute = 12, MaxDecisionViewsPerHour = 100, BitwardenApps = bitwardenApps, UpdateCheck = false, LeakStartDelaySeconds = 0, LeakUpdateDays = 0,
             TrustedProxies = List(trustedProxies), MaxLoginsPerMinutePerAddress = loginsPerMinute ?? 100_000, MaxWrongInviteCodesPerAddress = 100_000 };
         s.LoadSigningKey();
         return s;

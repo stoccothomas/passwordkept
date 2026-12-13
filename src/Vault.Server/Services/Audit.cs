@@ -11,6 +11,7 @@ namespace Vault.Server.Services;
 public sealed class Audit(ServerSettings settings)
 {
     private readonly ConcurrentDictionary<Guid, Queue<DateTime>> _views = new();
+    private readonly ConcurrentDictionary<Guid, Queue<DateTime>> _decisionViews = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _alerted = new();
     private readonly ConcurrentDictionary<Guid, DateTime> _limitedLogged = new();
 
@@ -33,15 +34,25 @@ public sealed class Audit(ServerSettings settings)
     /// Counts one item opened by a user. False when the user is over the limit: the request is refused,
     /// and the first time the admin gets an alert in the log.
     /// </summary>
-    public bool AllowView(VaultDb db, Caller caller, Guid? orgId)
+    public bool AllowView(VaultDb db, Caller caller, Guid? orgId) =>
+        Allow(db, caller, orgId, _views, settings.MaxItemViewsPerMinute, settings.MaxItemViewsPerHour);
+
+    /// <summary>
+    /// Counts one item fetched whole by an owner or administrator to decide the kind of a collection (see
+    /// ServerSettings.MaxDecisionViewsPerMinute): a limit of its own, reported like the other when reached.
+    /// </summary>
+    public bool AllowDecisionView(VaultDb db, Caller caller, Guid? orgId) =>
+        Allow(db, caller, orgId, _decisionViews, settings.MaxDecisionViewsPerMinute, settings.MaxDecisionViewsPerHour);
+
+    private bool Allow(VaultDb db, Caller caller, Guid? orgId, ConcurrentDictionary<Guid, Queue<DateTime>> views, int perMinute, int perHour)
     {
         var now = DateTime.UtcNow;
-        var q = _views.GetOrAdd(caller.User.Id, _ => new Queue<DateTime>());
+        var q = views.GetOrAdd(caller.User.Id, _ => new Queue<DateTime>());
         lock (q)
         {
             while (q.Count > 0 && now - q.Peek() > TimeSpan.FromHours(1)) q.Dequeue();
             var lastMinute = q.Count(t => now - t < TimeSpan.FromMinutes(1));
-            if (lastMinute >= settings.MaxItemViewsPerMinute || q.Count >= settings.MaxItemViewsPerHour)
+            if (lastMinute >= perMinute || q.Count >= perHour)
             {
                 // Written once a minute per user: refused requests must not push the real events out of view.
                 if (!_limitedLogged.TryGetValue(caller.User.Id, out var logged) || now - logged > TimeSpan.FromMinutes(1))

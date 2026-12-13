@@ -179,16 +179,16 @@ public static class VaultApi
     /// One item opened alone, through the Bitwarden path or Passwordkept's: an item of the organization counts against
     /// the limit of items opened in little time, and a reserved one (any, with <paramref name="logEveryItem"/>) is logged.
     /// </summary>
-    internal static async Task<IResult> OpenOneAsync(VaultDb db, Audit audit, Caller c, CipherAccess a, bool logEveryItem)
+    internal static async Task<IResult> OpenOneAsync(VaultDb db, Audit audit, Caller c, CipherAccess a, bool logEveryItem, bool decision = false)
     {
         if (a.Cipher.OrganizationId is { } org)
         {
-            if (!audit.AllowView(db, c, org))
+            if (!(decision ? audit.AllowDecisionView(db, c, org) : audit.AllowView(db, c, org)))
             {
                 await db.SaveChangesAsync();
                 return Json.Error("Too many items opened in little time: wait a minute. The administrator has been told.", 429);
             }
-            if (a.Reserved || logEveryItem) Audit.Log(db, EventTypes.ItemFetched, c, org, a.Cipher.Id);
+            if (a.Reserved || logEveryItem) Audit.Log(db, EventTypes.ItemFetched, c, org, a.Cipher.Id, detail: decision ? "per decidere il tipo di una raccolta" : null);
             await db.SaveChangesAsync();
         }
         return Results.Json(CipherJson(a, db, c, full: true), Json.Options);
