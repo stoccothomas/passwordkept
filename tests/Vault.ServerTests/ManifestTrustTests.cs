@@ -98,6 +98,24 @@ public sealed class ManifestTrustTests : IDisposable
     private (string? Manifest, long Version) OnServer() => _server.Db(db => db.Organizations.Select(o => new { o.Manifest, o.ManifestVersion }).ToList()
         .Select(o => (o.Manifest, o.ManifestVersion)).Single());
 
+    /// <summary>A list written as another administrator would: made from the one on the server, one above, kept in the chain.</summary>
+    private void NextOnServer(OrgInfo org, Func<Dictionary<Guid, OrgManifest.Entry>, Dictionary<Guid, OrgManifest.Entry>>? change = null)
+    {
+        var (sealedNow, version) = OnServer();
+        var now = OrgManifest.Open(org.ReservedKey!, org.Id, sealedNow)!;
+        var entries = now.Collections.ToDictionary();
+        if (change is not null) entries = change(entries);
+        var next = new OrgManifest(org.Id, version + 1, entries, OrgManifest.Link(sealedNow!)).Seal(org.ReservedKey!);
+        _server.Db(db =>
+        {
+            var o = db.Organizations.Single();
+            o.Manifest = next;
+            o.ManifestVersion = version + 1;
+            db.ManifestHistory.Add(new ManifestHistory { OrganizationId = o.Id, Version = version + 1, Manifest = next });
+            return db.SaveChanges();
+        });
+    }
+
     private void SetOnServer(string? manifest, long version) => _server.Db(db =>
     {
         var o = db.Organizations.Single();
@@ -131,6 +149,7 @@ public sealed class ManifestTrustTests : IDisposable
         var acc = await Account(email, register: false, lie: lie, before: before);
         acc.MadeHere = pins.PinMadeHere;
         acc.PinnedOrganizations = () => pins.PinnedOrganizations(Url, email);
+        acc.KeptManifestVersion = org => pins.KeptManifestVersion(Url, email, org);
         var v = new ServerVault(acc) { KeyCheck = Check(pins) };
         await v.LoadAsync();
         return v;
@@ -279,11 +298,9 @@ public sealed class ManifestTrustTests : IDisposable
 
     /// <summary>
     /// The server hides list 3 (Clienti made reserved by the owner) from Anna, another administrator, and shows her list 2
-    /// under the number 3: her next change of something else (a new collection) is written as list 4 over list 2, Clienti
-    /// ordinary in it by its old decision. Every computer that saw list 3 keeps Clienti reserved (the decision it knows is
-    /// newer than the one list 4 carries for Clienti) and a new item there gets the reserved key; the owner's next change
-    /// writes it back. A later explicit decision of Anna's on Clienti is taken. A computer that never saw list 3 takes list
-    /// 4 as it is: the limit of a first use.
+    /// under the number 3: her next change of something else (a new collection) is refused, the list read not being the
+    /// list it says, and nothing is written. Every computer that saw list 3 keeps Clienti reserved. A later explicit
+    /// decision of Anna's on Clienti, made on the list as it is, is taken.
     /// </summary>
     [Fact]
     public async Task An_administrator_shown_an_old_list_never_undoes_a_reserved_decision_with_a_change_of_something_else()
@@ -310,11 +327,11 @@ public sealed class ManifestTrustTests : IDisposable
         });
         var av = await Read("anna@esempio.it", annaPins, stale);
         Assert.False(Reserved(av, "Clienti"));
-        var fornitori = await new ServerAdmin(av.Account).CreateCollectionAsync(av.Account.Orgs.Values.Single(), "Fornitori", reserved: false);
-        Assert.Equal(4, OnServer().Version);
+        // The list read says another number than the one it holds: nothing is written (the collection is made, not listed).
+        await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(av.Account).CreateCollectionAsync(av.Account.Orgs.Values.Single(), "Fornitori", reserved: false));
+        Assert.Equal(3, OnServer().Version);
         var mv = await Read("marco@esempio.it", marcoPins);
         Assert.True(Reserved(mv, "Clienti"));
-        Assert.True(mv.Account.Orgs.Values.Single().Manifest!.IsOrdinary(fornitori, "Fornitori"));   // the rest of list 4 is taken
         Add(mv, "Clienti", "Dopo la lista vecchia");
         Assert.Equal("R", KeyOf("Dopo la lista vecchia", org));
         // The owner's next change carries the reserved decision again.
@@ -490,8 +507,8 @@ public sealed class ManifestTrustTests : IDisposable
         {
             if (m != "PUT" || !p.EndsWith("/manifest", StringComparison.Ordinal) || !once) return;
             once = false;
-            // Another administrator's list goes in first.
-            _server.Db(db => { db.Organizations.Single().ManifestVersion++; return db.SaveChanges(); });
+            // Another administrator's list goes in first (made from the one there, one above).
+            NextOnServer(org);
         });
         await Assert.ThrowsAsync<KindChangedMeanwhileException>(() => ov.SetCollectionReservedAsync(org.Id, d, true));
         Assert.Equal("K", KeyOf("Cliente esistente", org));
@@ -504,7 +521,7 @@ public sealed class ManifestTrustTests : IDisposable
         var http = As(owner);
         var (sealedValue, version) = OnServer();
         var answers = await Task.WhenAll(Enumerable.Range(0, 20).Select(i => http.PutAsync($"/api/pk/organizations/{org.Id}/manifest",
-            new StringContent($"{{\"expectedVersion\":{version},\"version\":{version + 1 + i},\"manifest\":\"{sealedValue}\"}}", Encoding.UTF8, "application/json"))));
+            new StringContent($"{{\"expectedVersion\":{version},\"version\":{version + 1},\"manifest\":\"{sealedValue}\"}}", Encoding.UTF8, "application/json"))));
         Assert.Equal(1, answers.Count(x => x.StatusCode == HttpStatusCode.OK));
         Assert.All(answers, x => Assert.True(x.StatusCode is HttpStatusCode.OK or HttpStatusCode.Conflict, x.StatusCode.ToString()));
     }
@@ -865,11 +882,16 @@ public sealed class ManifestTrustTests : IDisposable
             await Send(HttpMethod.Put, $"/api/organizations/{org.Id}/collections/{r}", b);
             await Send(HttpMethod.Post, $"/api/organizations/{org.Id}/collections", b);
         }
-        // The id and the tag of earlier versions are no longer taken: the server chooses the id.
+        // An id chosen by the client is taken only when free (the tag of earlier versions is ignored); one taken, or of the
+        // organization, is refused; one that does not read too.
         var chosen = Guid.NewGuid();
         var made = await http.PostAsync($"/api/organizations/{org.Id}/collections", new StringContent($"{{\"name\":\"{name}\",\"id\":\"{chosen}\",\"kindTag\":\"v2.1.x\"}}", Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.OK, made.StatusCode);
-        Assert.NotEqual(chosen.ToString(), JsonNode.Parse(await made.Content.ReadAsStringAsync())!["id"]!.ToString());
+        Assert.Equal(chosen.ToString(), JsonNode.Parse(await made.Content.ReadAsStringAsync())!["id"]!.ToString());
+        foreach (var taken in new[] { chosen, r, org.Id })
+            Assert.Equal(HttpStatusCode.Conflict, await Send(HttpMethod.Post, $"/api/organizations/{org.Id}/collections", $"{{\"name\":\"{name}\",\"id\":\"{taken}\"}}"));
+        foreach (var bad in new[] { "\"x\"", "\"00000000-0000-0000-0000-000000000000\"" })
+            Assert.Equal(HttpStatusCode.BadRequest, await Send(HttpMethod.Post, $"/api/organizations/{org.Id}/collections", $"{{\"name\":\"{name}\",\"id\":{bad}}}"));
         Assert.False((await http.PostAsync($"/api/pk/organizations/{org.Id}/collection-kinds", new StringContent("{}", Encoding.UTF8, "application/json"))).IsSuccessStatusCode);
         var together = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Send(HttpMethod.Put, $"/api/organizations/{org.Id}/collections/{d}", $"{{\"users\":{users}}}")));
         Assert.All(together, s => Assert.True(s is HttpStatusCode.OK or HttpStatusCode.Conflict, s.ToString()));
@@ -1044,5 +1066,535 @@ public sealed class ManifestTrustTests : IDisposable
         Assert.Contains(again.Database.Root.Groups.Single(g => g.Name == "Sotto").Entries, e => e.Title == "Personale");
         again.Database.Save();
         Assert.DoesNotContain(sent.Sent, s => s.Method is "PUT" or "POST" && (s.Path.Contains("/collections", StringComparison.Ordinal) || s.Path.Contains("/folders", StringComparison.Ordinal)));
+    }
+
+    // ================================================================== round 16: numbers, chain, ids, half-way changes
+
+    /// <summary>Anna (another administrator) and a collection Fornitori (only Marco in it); everybody has read list 2.</summary>
+    private async Task<(ServerAccount Owner, ServerAdmin A, OrgInfo Org, Guid X, OrgKeyPins MarcoPins, OrgKeyPins AnnaPins, OrgKeyPins OwnerPins)> WithAnnaAndFornitori()
+    {
+        var (owner, a, org, _, _) = await OrgWithBanche();
+        await a.InviteAsync(org, ["anna@esempio.it"], 1, []);
+        await Account("anna@esempio.it");
+        foreach (var m in (await a.MembersAsync(org)).Where(m => m.Status == 1)) await a.ConfirmAsync(org, m, roleShown: true);
+        var marcoMember = (await a.MembersAsync(org)).Single(m => m.Email == "marco@esempio.it").Id;
+        var x = Guid.NewGuid();
+        _server.Db(db =>
+        {
+            db.Collections.Add(new Collection { Id = x, OrganizationId = org.Id, Name = BwCrypto.Encrypt("Fornitori", org.Key!) });
+            db.CollectionUsers.Add(new CollectionUser { CollectionId = x, OrgUserId = marcoMember });
+            return db.SaveChanges();
+        });
+        var marco = new OrgKeyPins(new Dictionary<string, string>());
+        var anna = new OrgKeyPins(new Dictionary<string, string>());
+        var ownerPins = new OrgKeyPins(new Dictionary<string, string>());
+        await Read("marco@esempio.it", marco);
+        await Read("anna@esempio.it", anna);
+        await Read("titolare@esempio.it", ownerPins);
+        return (owner, a, org, x, marco, anna, ownerPins);
+    }
+
+    /// <summary>
+    /// (M1, audit) The owner decides Fornitori reserved (list 3). The server shows Anna list 2 under the true number 3: her
+    /// decision is refused (the list read is not the one the number says), nothing is written; Marco and the owner keep
+    /// Fornitori reserved, a new item there gets the reserved key.
+    /// </summary>
+    [Fact]
+    public async Task A_list_shown_under_another_number_is_never_built_on()
+    {
+        var (_, _, org, x, marcoPins, annaPins, ownerPins) = await WithAnnaAndFornitori();
+        var list2 = OnServer();
+        var ov = await Read("titolare@esempio.it", ownerPins);
+        Assert.Equal(1, await ov.ConfirmKindsAsync(org.Id, new Dictionary<Guid, bool> { [x] = true }));
+        var v3 = OnServer();
+        Assert.True(Reserved(await Read("marco@esempio.it", marcoPins), "Fornitori"));
+        var stale = (Func<string, string, JsonObject, bool>)((m, p, j) =>
+        {
+            if (m == "GET" && p == "/api/sync") { OrgOf(j)["pkManifest"] = list2.Manifest; OrgOf(j)["pkManifestVersion"] = v3.Version; return true; }
+            if (m == "GET" && p.EndsWith("/manifest", StringComparison.Ordinal)) { j["manifest"] = list2.Manifest; j["version"] = v3.Version; return true; }
+            return false;
+        });
+        var av = await Read("anna@esempio.it", annaPins, stale);
+        Assert.Contains(x, av.Account.Orgs.Values.Single().KindUnconfirmed);
+        var refused = await Assert.ThrowsAsync<ServerRefusedException>(() => av.ConfirmKindsAsync(org.Id, new Dictionary<Guid, bool> { [x] = false }));
+        Assert.IsNotType<KindChangedMeanwhileException>(refused);
+        Assert.Equal(v3, OnServer());
+        var mv = await Read("marco@esempio.it", marcoPins);
+        Assert.True(Reserved(mv, "Fornitori"));
+        Add(mv, "Fornitori", "Segreto dopo");
+        Assert.Equal("R", KeyOf("Segreto dopo", org));
+        Assert.True(Reserved(await Read("titolare@esempio.it", ownerPins), "Fornitori"));
+    }
+
+    /// <summary>
+    /// (M1, CR6) The server forks for real: it takes list 3 back (list 2 again, with its own number) and lets Anna, shown
+    /// it, write another list 3 making Fornitori ordinary, then a list 4 on it. Marco and the owner, who kept the first list
+    /// 3, see another list with the same number, then a newer one with no chain from theirs: Fornitori stays reserved (held),
+    /// a new item gets the reserved key, the owner is warned and finds it to confirm, suggested reserved (it holds an item
+    /// sealed with the reserved key). The owner confirms it reserved: written over the server's list, the fork is over on
+    /// the owner's computer, and Marco keeps it reserved.
+    /// </summary>
+    [Fact]
+    public async Task A_fork_of_the_server_keeps_every_reserved_decision_and_is_said()
+    {
+        var (_, _, org, x, marcoPins, annaPins, ownerPins) = await WithAnnaAndFornitori();
+        var list2 = OnServer();
+        var ov = await Read("titolare@esempio.it", ownerPins);
+        await ov.ConfirmKindsAsync(org.Id, new Dictionary<Guid, bool> { [x] = true });
+        var mv = await Read("marco@esempio.it", marcoPins);
+        Add(mv, "Fornitori", "Segreto prima");
+        Assert.Equal("R", KeyOf("Segreto prima", org));
+        // Taken back by the server: list 2 again. Anna decides on what she is shown.
+        SetOnServer(list2.Manifest, list2.Version);
+        var av = await Read("anna@esempio.it", annaPins);
+        Assert.Equal(1, await av.ConfirmKindsAsync(org.Id, new Dictionary<Guid, bool> { [x] = false }));
+        Assert.Equal(3, OnServer().Version);
+        // Same number, another list.
+        mv = await Read("marco@esempio.it", marcoPins);
+        var mo = mv.Account.Orgs.Values.Single();
+        Assert.True(Reserved(mv, "Fornitori"));
+        Assert.True(mo.ManifestForked);
+        Assert.True(mo.Manifest!.IsHeld(x));
+        Add(mv, "Fornitori", "Segreto durante");
+        Assert.Equal("R", KeyOf("Segreto durante", org));
+        // A newer one on Anna's branch: no chain from the list kept here.
+        av = await Read("anna@esempio.it", annaPins);
+        await new ServerAdmin(av.Account).CreateCollectionAsync(av.Account.Orgs.Values.Single(), "Nuova di Anna", reserved: false);
+        Assert.Equal(4, OnServer().Version);
+        mv = await Read("marco@esempio.it", marcoPins);
+        Assert.True(Reserved(mv, "Fornitori"));
+        Assert.True(mv.Account.Orgs.Values.Single().Manifest!.IsHeld(x));
+        Add(mv, "Fornitori", "Segreto dopo");
+        Assert.Equal("R", KeyOf("Segreto dopo", org));
+        // The owner: warned, Fornitori to confirm, suggested reserved.
+        ov = await Read("titolare@esempio.it", ownerPins);
+        var oo = ov.Account.Orgs.Values.Single();
+        Assert.True(oo.ManifestForked);
+        Assert.True(Reserved(ov, "Fornitori"));
+        var row = (await new ServerAdmin(ov.Account).CollectionsAsync(oo)).Single(c => c.Id == x);
+        Assert.True(row.ToConfirm);
+        Assert.True(row.SuggestedReserved);
+        Assert.Equal(1, await ov.ConfirmKindsAsync(org.Id, new Dictionary<Guid, bool> { [x] = true }));
+        Assert.Equal(5, OnServer().Version);
+        ov = await Read("titolare@esempio.it", ownerPins);
+        Assert.False(ov.Account.Orgs.Values.Single().ManifestForked);
+        Assert.DoesNotContain(x, ov.Account.Orgs.Values.Single().KindUnconfirmed);
+        Assert.True(Reserved(await Read("marco@esempio.it", marcoPins), "Fornitori"));
+    }
+
+    /// <summary>
+    /// (M1) A newer list that makes a collection kept reserved here ordinary is taken only with its chain: the owner makes
+    /// Banche ordinary (list 3, made from list 2). Marco, who kept list 2, is given list 3 without the chain (or with a link
+    /// broken, or a link missing): Banche stays reserved, held, and he is warned. With the chain: Banche is ordinary.
+    /// </summary>
+    [Theory]
+    [InlineData("none")]
+    [InlineData("broken")]
+    [InlineData("gap")]
+    [InlineData("first")]
+    public async Task A_reserved_collection_turns_ordinary_only_through_an_unbroken_chain(string how)
+    {
+        var (owner, _, org, r, _) = await OrgWithBanche();
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        await Read("marco@esempio.it", pins);
+        var ov = new ServerVault(owner); await ov.LoadAsync();
+        await ov.SetCollectionReservedAsync(org.Id, r, false, ov.ItemsLeavingReserved(org.Id, r).Select(i => i.Id).ToList());
+        NextOnServer(org);   // list 4 too, from another administrator
+        var lie = (Func<string, string, JsonObject, bool>)((m, p, j) =>
+        {
+            if (m != "GET" || !p.EndsWith("/manifest", StringComparison.Ordinal) || j["chain"] is not JsonArray chain) return false;
+            switch (how)
+            {
+                case "none": j.Remove("chain"); break;
+                case "broken":
+                    var mid = OrgManifest.Open(org.ReservedKey!, org.Id, chain[1]!["manifest"]!.ToString())!;
+                    chain[1]!["manifest"] = new OrgManifest(org.Id, mid.Version, mid.Collections, new string('a', 64)).Seal(org.ReservedKey!);
+                    break;
+                case "gap": chain.RemoveAt(1); break;
+                case "first": chain.RemoveAt(0); break;
+            }
+            return true;
+        });
+        var v = await Read("marco@esempio.it", pins, lie);
+        Assert.True(Reserved(v, "Banche"));
+        Assert.True(v.Account.Orgs.Values.Single().ManifestForked);
+        Assert.True(v.Account.Orgs.Values.Single().Manifest!.IsHeld(r));
+        Add(v, "Banche", "Nuova " + how);
+        Assert.Equal("R", KeyOf("Nuova " + how, org));
+        // Held: stays so through a later list with a sound chain (only a decision from this computer ends it).
+        v = await Read("marco@esempio.it", pins);
+        Assert.True(Reserved(v, "Banche"));
+        // A computer that kept list 2 and gets the whole chain: ordinary.
+        var other = new OrgKeyPins(new Dictionary<string, string>());
+        SetOnServerKeepingHistory(2);
+        await Read("marco@esempio.it", other);
+        SetOnServerKeepingHistory(4);
+        var w = await Read("marco@esempio.it", other);
+        Assert.False(Reserved(w, "Banche"));
+        Assert.False(w.Account.Orgs.Values.Single().ManifestForked);
+    }
+
+    /// <summary>The server's current list set back to the one it kept with <paramref name="version"/> (the chain stays as it is).</summary>
+    private void SetOnServerKeepingHistory(long version) => _server.Db(db =>
+    {
+        var o = db.Organizations.Single();
+        o.Manifest = db.ManifestHistory.Single(h => h.OrganizationId == o.Id && h.Version == version).Manifest;
+        o.ManifestVersion = version;
+        return db.SaveChanges();
+    });
+
+    /// <summary>
+    /// The chain itself: from the list kept, each link opening, numbered one after the other, naming the one before, ending
+    /// on the list given. Anything else does not hold.
+    /// </summary>
+    [Fact]
+    public void A_chain_holds_only_link_by_link_from_the_list_kept_to_the_one_given()
+    {
+        var r = SymmetricKey.New();
+        var org = Guid.NewGuid();
+        var lists = new List<string>();
+        string? prev = null;
+        for (var i = 1; i <= 4; i++)
+        {
+            var s = new OrgManifest(org, i, new Dictionary<Guid, OrgManifest.Entry>(), prev).Seal(r);
+            lists.Add(s);
+            prev = OrgManifest.Link(s);
+        }
+        Assert.True(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[0]), 1, lists, lists[3]));
+        Assert.True(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[1]), 2, lists[1..], lists[3]));
+        Assert.False(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[0]), 1, null, lists[3]));
+        Assert.False(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[0]), 1, [lists[0], lists[1], lists[3]], lists[3]));    // a gap
+        Assert.False(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[0]), 1, lists[1..], lists[3]));                       // not from the one kept
+        Assert.False(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[0]), 1, lists[..3], lists[3]));                       // not to the one given
+        Assert.False(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[0]), 2, lists, lists[3]));                            // numbers off
+        Assert.False(OrgManifest.ChainHolds(SymmetricKey.New(), org, OrgManifest.Link(lists[0]), 1, lists, lists[3]));             // another key
+        var forged = new OrgManifest(org, 3, new Dictionary<Guid, OrgManifest.Entry>(), new string('b', 64)).Seal(r);
+        Assert.False(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[0]), 1, [lists[0], lists[1], forged, lists[3]], lists[3]));
+        var tooLong = Enumerable.Repeat(lists[0], OrgManifest.HistoryKept + 2).ToList();
+        Assert.False(OrgManifest.ChainHolds(r, org, OrgManifest.Link(lists[0]), 1, tooLong, lists[0]));
+    }
+
+    /// <summary>
+    /// (CR6) Another list with the same number: one by one, a collection is reserved when either names it so, and held when
+    /// they disagree; one only the other names is taken as it says. The very same list changes nothing.
+    /// </summary>
+    [Fact]
+    public void The_same_number_with_another_list_is_a_fork_and_reserved_wins_one_by_one()
+    {
+        var r = SymmetricKey.New();
+        var org = Guid.NewGuid();
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid(), d = Guid.NewGuid();
+        var kept = new OrgManifest(org, 5, new Dictionary<Guid, OrgManifest.Entry>
+            { [a] = new(true, OrgManifest.NameHash("A"), 3), [b] = new(false, OrgManifest.NameHash("B"), 2), [d] = new(false, OrgManifest.NameHash("D"), 1) });
+        var keptSealed = kept.Seal(r);
+        var other = new OrgManifest(org, 5, new Dictionary<Guid, OrgManifest.Entry>
+            { [a] = new(false, OrgManifest.NameHash("A"), 5), [b] = new(true, OrgManifest.NameHash("B"), 5), [c] = new(false, OrgManifest.NameHash("C"), 5),
+              [d] = new(false, OrgManifest.NameHash("D"), 1) });
+        var now = OrgManifest.Advance(kept, OrgManifest.Link(keptSealed), other, other.Seal(r), chainHolds: false, out var link, out var forked);
+        Assert.True(forked);
+        Assert.Equal(OrgManifest.Link(keptSealed), link);
+        Assert.True(now.IsListedReserved(a) && now.IsHeld(a));
+        Assert.True(now.IsListedReserved(b) && now.IsHeld(b));
+        Assert.True(now.IsOrdinary(c, "C"));
+        Assert.True(now.IsOrdinary(d, "D"));
+        Assert.Same(kept, OrgManifest.Advance(kept, OrgManifest.Link(keptSealed), kept, keptSealed, false, out _, out var same));
+        Assert.False(same);
+        // Held, sealed here and opened again: still held.
+        Assert.True(OrgManifest.Open(r, org, now.Seal(r))!.IsHeld(a));
+    }
+
+    /// <summary>
+    /// (M1c, audit) The server answers Anna's new collection with the id of reserved Banche 2 (hidden from her) and renames
+    /// Banche 2 with the name she sent: nothing is listed (the id is not the one chosen), the server's list stays as it was,
+    /// Marco and the owner keep Banche 2 reserved, a new item there gets the reserved key.
+    /// </summary>
+    [Fact]
+    public async Task The_server_answering_with_another_id_than_the_one_chosen_gets_nothing_listed()
+    {
+        var (_, _, org, _, marcoPins, annaPins, ownerPins) = await WithAnnaAndFornitori();
+        var marcoMember = _server.Db(db => db.OrgUsers.Single(m => m.Email == "marco@esempio.it").Id);
+        var ov = await Read("titolare@esempio.it", ownerPins);
+        var b2 = await new ServerAdmin(ov.Account).CreateCollectionAsync(ov.Account.Orgs.Values.Single(), "Banche2", reserved: true);
+        _server.Db(db => { db.CollectionUsers.Add(new CollectionUser { CollectionId = b2, OrgUserId = marcoMember }); return db.SaveChanges(); });
+        var v3 = OnServer();
+        var mv0 = await Read("marco@esempio.it", marcoPins);
+        Add(mv0, "Banche2", "Segreto prima");
+        Guid? created = null;
+        var lie = (Func<string, string, JsonObject, bool>)((m, p, j) =>
+        {
+            if (m == "GET" && p == "/api/sync")
+            {
+                foreach (var c in Collections(j, b2).ToList()) j["collections"]!.AsArray().Remove(c);
+                j["ciphers"] = new JsonArray(j["ciphers"]!.AsArray().OfType<JsonObject>()
+                    .Where(c => !(c["collectionIds"] as JsonArray ?? []).Any(x => x!.ToString() == b2.ToString())).Select(c => (JsonNode)c.DeepClone()).ToArray());
+                return true;
+            }
+            if (m == "POST" && p.EndsWith("/collections", StringComparison.Ordinal)) { created = Guid.Parse(j["id"]!.ToString()); j["id"] = b2.ToString(); return true; }
+            return false;
+        });
+        var av = await Read("anna@esempio.it", annaPins, lie);
+        await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(av.Account).CreateCollectionAsync(av.Account.Orgs.Values.Single(), "Nuova", reserved: false));
+        Assert.Equal(v3, OnServer());
+        _server.Db(db =>
+        {
+            var n = db.Collections.Single(c => c.Id == created);
+            db.Collections.Single(c => c.Id == b2).Name = n.Name;
+            db.Collections.Remove(n);
+            return db.SaveChanges();
+        });
+        var mv = await Read("marco@esempio.it", marcoPins);
+        Assert.True(Reserved(mv, "Nuova"));
+        Add(mv, "Nuova", "Segreto dopo");
+        Assert.Equal("R", KeyOf("Segreto dopo", org));
+        Assert.Equal("R", KeyOf("Segreto prima", org));
+        Assert.True(Reserved(await Read("titolare@esempio.it", ownerPins), "Nuova"));
+    }
+
+    /// <summary>
+    /// (M1c) The server takes back the list naming reserved Banche 2 (list 2 again, its own number) and answers Anna's new
+    /// collection with the id of Banche 2: Anna lists nothing (not the id she chose), and Marco, who never saw Banche 2
+    /// listed, does not find it ordinary by a list of Anna's.
+    /// </summary>
+    [Fact]
+    public async Task A_collection_is_listed_only_under_the_id_chosen_for_it()
+    {
+        var (_, _, org, _, marcoPins, annaPins, ownerPins) = await WithAnnaAndFornitori();
+        var list2 = OnServer();
+        var marcoMember = _server.Db(db => db.OrgUsers.Single(m => m.Email == "marco@esempio.it").Id);
+        var ov = await Read("titolare@esempio.it", ownerPins);
+        var b2 = await new ServerAdmin(ov.Account).CreateCollectionAsync(ov.Account.Orgs.Values.Single(), "Banche2", reserved: true);
+        _server.Db(db => { db.CollectionUsers.Add(new CollectionUser { CollectionId = b2, OrgUserId = marcoMember }); return db.SaveChanges(); });
+        ov = await Read("titolare@esempio.it", ownerPins);
+        Add(ov, "Banche2", "Segreto del titolare");
+        SetOnServer(list2.Manifest, list2.Version);
+        var lie = (Func<string, string, JsonObject, bool>)((m, p, j) =>
+        {
+            if (m == "GET" && p == "/api/sync")
+            {
+                foreach (var c in Collections(j, b2).ToList()) j["collections"]!.AsArray().Remove(c);
+                return true;
+            }
+            if (m == "POST" && p.EndsWith("/collections", StringComparison.Ordinal)) { j["id"] = b2.ToString(); return true; }
+            return false;
+        });
+        var av = await Read("anna@esempio.it", annaPins, lie);
+        await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(av.Account).CreateCollectionAsync(av.Account.Orgs.Values.Single(), "Nuova", reserved: false));
+        Assert.Equal(list2, OnServer());
+        var mv = await Read("marco@esempio.it", marcoPins);
+        Assert.True(Reserved(mv, "Banche2"));
+        Add(mv, "Banche2", "Segreto di Marco");
+        Assert.Equal("R", KeyOf("Segreto di Marco", org));
+    }
+
+    /// <summary>
+    /// (M1a) An administrator who kept list 3 is shown list 2 again (taken back by the server, its own number): a change is
+    /// refused, nothing written, and the list kept stays 3.
+    /// </summary>
+    [Fact]
+    public async Task A_list_older_than_the_one_kept_is_never_built_on()
+    {
+        var (owner, _, org, _, d) = await OrgWithBanche();
+        var list2 = OnServer();
+        var ownerPins = new OrgKeyPins(new Dictionary<string, string>());
+        var ov = await Read("titolare@esempio.it", ownerPins);
+        await ov.SetCollectionReservedAsync(org.Id, d, true);
+        ov = await Read("titolare@esempio.it", ownerPins);
+        SetOnServer(list2.Manifest, list2.Version);
+        var refused = await Assert.ThrowsAsync<ServerRefusedException>(() => new ServerAdmin(ov.Account).CreateCollectionAsync(ov.Account.Orgs.Values.Single(), "Altra", reserved: false));
+        Assert.IsNotType<KindChangedMeanwhileException>(refused);
+        Assert.Equal(list2, OnServer());
+        Assert.Equal(3, (await Read("titolare@esempio.it", ownerPins)).Account.Orgs.Values.Single().Manifest!.Version);
+        // A list on the server that does not open: refused too.
+        SetOnServer(BwCrypto.Encrypt("x", org.Key!), 3);
+        ov = await Read("titolare@esempio.it", ownerPins);
+        await Assert.ThrowsAsync<ServerRefusedException>(() => ov.SetCollectionReservedAsync(org.Id, d, false));
+        _ = owner;
+    }
+
+    /// <summary>
+    /// (CR4, history bound) The server takes a list only with the number after the one it replaces, never a jump, and keeps
+    /// only the last lists: a computer that kept one older than those finds no chain, and keeps what it knows reserved.
+    /// </summary>
+    [Fact]
+    public async Task The_server_takes_only_the_next_number_and_keeps_the_last_lists()
+    {
+        var (owner, _, org, r, _) = await OrgWithBanche();
+        var http = As(owner);
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        await Read("marco@esempio.it", pins);   // keeps list 2, Banche reserved
+        var (sealedNow, version) = OnServer();
+        var list = OrgManifest.Open(org.ReservedKey!, org.Id, sealedNow)!;
+        async Task<HttpStatusCode> Put(long expected, long next, string value) => (await http.PutAsync($"/api/pk/organizations/{org.Id}/manifest",
+            new StringContent($"{{\"expectedVersion\":{expected},\"version\":{next},\"manifest\":\"{value}\"}}", Encoding.UTF8, "application/json"))).StatusCode;
+        Assert.Equal(HttpStatusCode.BadRequest, await Put(version, version + 2, sealedNow!));
+        Assert.Equal(HttpStatusCode.BadRequest, await Put(version, version, sealedNow!));
+        Assert.Equal(version, OnServer().Version);
+        // Banche made ordinary, then many lists after it.
+        var entries = list.Collections.ToDictionary();
+        entries[r] = entries[r] with { Reserved = false, NameHash = OrgManifest.NameHash("Banche"), Since = version + 1 };
+        var prev = sealedNow!;
+        for (var n = version + 1; n <= version + OrgManifest.HistoryKept + 5; n++)
+        {
+            var next = new OrgManifest(org.Id, n, entries, OrgManifest.Link(prev)).Seal(org.ReservedKey!);
+            Assert.Equal(HttpStatusCode.OK, await Put(n - 1, n, next));
+            prev = next;
+        }
+        var kept = _server.Db(db => db.ManifestHistory.Where(h => h.OrganizationId == org.Id).Select(h => h.Version).ToList());
+        Assert.True(kept.Count <= OrgManifest.HistoryKept + 1, kept.Count.ToString());
+        Assert.DoesNotContain(version, kept);
+        var v = await Read("marco@esempio.it", pins);
+        Assert.True(Reserved(v, "Banche"));
+        Assert.True(v.Account.Orgs.Values.Single().ManifestForked);
+    }
+
+    /// <summary>
+    /// (CR1) A decision stopped half way (the list written, the server's flag refused): the Company page finds the
+    /// collection to complete, and completing it sets the flag and seals the items as the list says, both ways. A flag the
+    /// server turns ordinary by itself while the list says reserved is completed as reserved: nothing leaves the reserved key.
+    /// </summary>
+    [Fact]
+    public async Task A_decision_stopped_half_way_is_completed_from_the_Company_page()
+    {
+        var (_, _, org, r, d) = await OrgWithBanche();
+        var ov = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()));
+        Assert.Empty(ov.KindsToComplete(org.Id));
+        _server.FailNext($"/api/organizations/{org.Id}/collections/{d}");
+        await Assert.ThrowsAnyAsync<Exception>(() => ov.SetCollectionReservedAsync(org.Id, d, true));
+        await ov.LoadAsync();
+        Assert.Equal(new Dictionary<Guid, bool> { [d] = true }, ov.KindsToComplete(org.Id));
+        Assert.Equal(1, await ov.CompleteKindsAsync(org.Id));
+        Assert.True(_server.Db(db => db.Collections.Single(c => c.Id == d).Reserved));
+        Assert.Equal("R", KeyOf("Cliente esistente", org));
+        Assert.Empty(ov.KindsToComplete(org.Id));
+        // Made ordinary, stopped after the flag: the item still sealed with the reserved key is completed, as shown.
+        var leaving = ov.ItemsLeavingReserved(org.Id, r).Select(i => i.Id).ToList();
+        _server.FailNext($"/api/organizations/{org.Id}/collections/{r}");
+        await Assert.ThrowsAnyAsync<Exception>(() => ov.SetCollectionReservedAsync(org.Id, r, false, leaving));
+        await ov.LoadAsync();
+        Assert.Equal(new Dictionary<Guid, bool> { [r] = false }, ov.KindsToComplete(org.Id));
+        Assert.Equal("R", KeyOf("Banca esistente", org));
+        Assert.Equal(1, await ov.CompleteKindsAsync(org.Id, ov.ItemsLeavingReserved(org.Id, r).Select(i => i.Id).ToList()));
+        Assert.Equal("K", KeyOf("Banca esistente", org));
+        Assert.Empty(ov.KindsToComplete(org.Id));
+        // The server turns reserved Clienti ordinary by itself: completed as reserved, the items stay sealed with it.
+        _server.Db(db => { db.Collections.Single(c => c.Id == d).Reserved = false; return db.SaveChanges(); });
+        await ov.LoadAsync();
+        Assert.Equal(new Dictionary<Guid, bool> { [d] = true }, ov.KindsToComplete(org.Id));
+        await ov.CompleteKindsAsync(org.Id);
+        Assert.True(_server.Db(db => db.Collections.Single(c => c.Id == d).Reserved));
+        Assert.Equal("R", KeyOf("Cliente esistente", org));
+    }
+
+    /// <summary>(CR2) The server refusing the deletion of a collection: it stays in the list with its kind.</summary>
+    [Fact]
+    public async Task A_collection_the_server_does_not_delete_stays_in_the_list()
+    {
+        var (owner, a, org, _, _) = await OrgWithBanche();
+        var e = await a.CreateCollectionAsync(org, "Vuota", reserved: true);
+        var ov = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()));
+        var version = OnServer().Version;
+        _server.FailNext($"/api/organizations/{org.Id}/collections/{e}");
+        ov.Database.Groups().Single(g => g.Name == "Vuota").Delete();
+        try { ov.Database.Save(); } catch (ServerSaveException) { }
+        Assert.Equal(version, OnServer().Version);
+        Assert.True((await Reload(owner)).Manifest!.IsListedReserved(e));
+        Assert.True(_server.Db(db => db.Collections.Any(c => c.Id == e)));
+    }
+
+    /// <summary>(CR5) A decision that changes nothing (the same kind, the same name) writes nothing.</summary>
+    [Fact]
+    public async Task A_decision_that_changes_nothing_writes_nothing()
+    {
+        var (_, _, org, r, d) = await OrgWithBanche();
+        var ov = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()));
+        var before = OnServer();
+        await ov.SetCollectionReservedAsync(org.Id, r, true);
+        await ov.SetCollectionReservedAsync(org.Id, d, false);
+        Assert.Equal(before, OnServer());
+        Assert.DoesNotContain(_last!.Sent, s => s.Method == "PUT" && s.Path.EndsWith("/manifest", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// (CR8, CR9) An administrator not in a collection makes it reserved in the list (its name does not matter for that;
+    /// the server's flag, of a collection this administrator does not reach, stays as it is); making it ordinary needs the
+    /// name. Confirming several where some no longer wait: the number confirmed is the real one.
+    /// </summary>
+    [Fact]
+    public async Task Making_a_collection_reserved_needs_no_name_and_the_count_confirmed_is_the_real_one()
+    {
+        var (_, a, org, r, d) = await OrgWithBanche();
+        await a.SetCollectionRulesAsync(org, onlyAdminsCreate: true, adminsSeeAll: false);
+        var x = Guid.NewGuid();
+        _server.Db(db => { db.Collections.Add(new Collection { Id = x, OrganizationId = org.Id, Name = BwCrypto.Encrypt("Altrui", org.Key!) }); return db.SaveChanges(); });
+        var ov = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()));
+        Assert.False(ov.Account.Orgs.Values.Single().CollectionNames.ContainsKey(x));
+        await ov.SetCollectionReservedAsync(org.Id, x, true);
+        Assert.True((await Reload(ov.Account)).Manifest!.IsListedReserved(x));
+        Assert.True((await Read("marco@esempio.it", new OrgKeyPins(new Dictionary<string, string>()))).Account.Orgs.Values.Single().Manifest!.IsListedReserved(x));
+        await Assert.ThrowsAsync<ServerRefusedException>(() => ov.SetCollectionReservedAsync(org.Id, x, false));
+        // Two asked, one waiting: one confirmed.
+        var y = Guid.NewGuid();
+        var ownerMember = _server.Db(db => db.OrgUsers.Single(m => m.Email == "titolare@esempio.it").Id);
+        _server.Db(db =>
+        {
+            db.Collections.Add(new Collection { Id = y, OrganizationId = org.Id, Name = BwCrypto.Encrypt("Da confermare", org.Key!) });
+            db.CollectionUsers.Add(new CollectionUser { CollectionId = y, OrgUserId = ownerMember, Manage = true });
+            return db.SaveChanges();
+        });
+        await ov.LoadAsync();
+        Assert.Equal(1, await ov.ConfirmKindsAsync(org.Id, new Dictionary<Guid, bool> { [y] = true, [d] = true }));
+        Assert.Equal(0, await ov.ConfirmKindsAsync(org.Id, new Dictionary<Guid, bool> { [y] = false }));
+        _ = r;
+    }
+
+    /// <summary>(audit) Every shape of request on the list, by everyone: never a 5xx, never taken, the list as it was.</summary>
+    [Fact]
+    public async Task Requests_of_every_shape_on_the_list_are_refused_without_failing()
+    {
+        var (owner, _, org, _, _) = await OrgWithBanche();
+        var marco = await Account("marco@esempio.it", register: false);
+        var other = await Account("altro@esempio.it");
+        var before = OnServer();
+        var sv = before.Manifest!;
+        var bodies = new[] {
+            "", "null", "[]", "{}", "\"x\"", "{\"expectedVersion\":\"2\",\"version\":3,\"manifest\":\"" + sv + "\"}",
+            "{\"expectedVersion\":-1,\"version\":3,\"manifest\":\"" + sv + "\"}",
+            "{\"expectedVersion\":2,\"version\":1e30,\"manifest\":\"" + sv + "\"}",
+            "{\"expectedVersion\":2,\"version\":9223372036854775807,\"manifest\":\"" + sv + "\"}",
+            "{\"expectedVersion\":2,\"version\":3,\"manifest\":null}",
+            "{\"expectedVersion\":2,\"version\":3,\"manifest\":123}",
+            "{\"expectedVersion\":2,\"version\":3,\"manifest\":\"junk\"}",
+            "{\"expectedVersion\":2,\"version\":3,\"manifest\":\"2.\" }",
+            "{\"expectedVersion\":2,\"version\":3,\"manifest\":\"2." + new string('A', 4_100_000) + "\"}",
+            "{\"expectedVersion\":2,\"version\":3,\"manifest\":[1]}",
+            "{\"expectedVersion\":2.5,\"version\":3,\"manifest\":\"" + sv + "\"}",
+            "{\"expectedVersion\":2,\"version\":2,\"manifest\":\"" + sv + "\"}",
+            "{\"expectedVersion\":2,\"version\":4,\"manifest\":\"" + sv + "\"}",
+            "{{{",
+        };
+        var wrong = new List<string>();
+        foreach (var (who, acc) in new[] { ("owner", owner), ("marco", marco), ("other", other) })
+        {
+            var http = As(acc);
+            foreach (var target in new[] { org.Id, Guid.NewGuid() })
+            {
+                foreach (var q in new[] { "", "?since=1", "?since=0", "?since=-5", "?since=x", "?since=99999999999999999999", "?since=1&since=2" })
+                {
+                    var g = await http.GetAsync($"/api/pk/organizations/{target}/manifest{q}");
+                    if ((int)g.StatusCode >= 500) wrong.Add($"GET {who} {q} {(int)g.StatusCode}");
+                }
+                var i = 0;
+                foreach (var b in bodies)
+                {
+                    var r = await http.PutAsync($"/api/pk/organizations/{target}/manifest", new StringContent(b, Encoding.UTF8, "application/json"));
+                    if ((int)r.StatusCode >= 500 || r.IsSuccessStatusCode) wrong.Add($"PUT {who} body#{i} {(int)r.StatusCode}");
+                    i++;
+                }
+                var d = await http.DeleteAsync($"/api/pk/organizations/{target}/manifest");
+                if ((int)d.StatusCode >= 500 || d.IsSuccessStatusCode) wrong.Add($"DELETE {who} {(int)d.StatusCode}");
+            }
+        }
+        Assert.Empty(wrong);
+        Assert.Equal(before, OnServer());
     }
 }

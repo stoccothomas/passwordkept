@@ -1564,6 +1564,9 @@ public sealed partial class MainViewModel : ViewModelBase
     }
     public void CloseSettings() => SettingsPanel = null;
 
+    /// <summary>Done once the save under way when the archive was closed (if any) ended and the connection closed.</summary>
+    public Task Closed { get; private set; } = Task.CompletedTask;
+
     public void Close()
     {
         _watch.Dispose();
@@ -1574,7 +1577,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _linkAnswer?.TrySetResult(null);
         // The connection closes after a save still under way (a lock can come in the middle of one).
         if (Server is { } server)
-            _ = Task.Run(async () =>
+            Closed = Task.Run(async () =>
             {
                 await _saving.WaitAsync();
                 server.Account.Dispose();

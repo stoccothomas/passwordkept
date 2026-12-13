@@ -24,6 +24,7 @@ public sealed class VaultDb(DbContextOptions<VaultDb> options) : DbContext(optio
     public DbSet<AccessHistory> AccessHistory => Set<AccessHistory>();
     public DbSet<MemberExit> MemberExits => Set<MemberExit>();
     public DbSet<ExitMark> ExitMarks => Set<ExitMark>();
+    public DbSet<ManifestHistory> ManifestHistory => Set<ManifestHistory>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -44,6 +45,7 @@ public sealed class VaultDb(DbContextOptions<VaultDb> options) : DbContext(optio
         b.Entity<AccessHistory>().HasIndex(h => h.OrganizationId);
         b.Entity<MemberExit>().HasKey(x => new { x.OrganizationId, x.OrgUserId });
         b.Entity<ExitMark>().HasKey(x => new { x.OrganizationId, x.OrgUserId, x.CipherId });
+        b.Entity<ManifestHistory>().HasKey(x => new { x.OrganizationId, x.Version });
 
         // Every date is UTC, and is read back as UTC: the apps want "...Z" (SQLite would forget the kind).
         var utc = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(

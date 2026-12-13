@@ -5,6 +5,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Vault.Core.Bitwarden;
+using Vault.Core.Server;
 using Vault.Server.Data;
 using Vault.Server.Services;
 
@@ -322,6 +323,16 @@ public static partial class Organizations
             if (reserved && !Access.IsAdmin(m)) return Json.Error("Only owners and administrators make reserved collections.", 403);
             if (body.Str("externalId") is { Length: > 300 }) return Json.Error("The external id is too long.");
             var col = new Collection { OrganizationId = orgId, Name = body.Str("name")!, ExternalId = body.Str("externalId"), Reserved = reserved };
+            // An id chosen by the client (Passwordkept lists a new collection only under the id it chose): taken only when
+            // nothing has it yet, never one of a collection that exists (it would be handed back as the new one).
+            if (body.Get("id") is JsonValue idv && idv.TryGetValue<string>(out var idText))
+            {
+                if (!Guid.TryParse(idText, out var wanted) || wanted == Guid.Empty) return Json.Error("The id of the collection is not valid.");
+                if (await db.Collections.AnyAsync(x => x.Id == wanted) || await db.Organizations.AnyAsync(x => x.Id == wanted)
+                    || await db.Folders.AnyAsync(x => x.Id == wanted))
+                    return Json.Error("A collection with this id exists already.", 409);
+                col.Id = wanted;
+            }
             db.Collections.Add(col);
             await SetCollectionUsers(db, orgId, col.Id, body);
             // Whoever makes a collection manages it, administrators too: the access stays if the rules change.
@@ -404,6 +415,22 @@ public static partial class Organizations
         app.MapGet("/api/pk/organizations/{orgId:guid}/manifest", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
         {
             var org = (await db.Organizations.FindAsync(orgId))!;
+            // With since=k: the lists kept from number k on, the last one included (what a computer that kept number k checks
+            // link by link). Missing (too old, or kept before this version): from the first one kept; the computer then
+            // finds the chain broken and keeps what it knows reserved.
+            if (ctx.Request.Query["since"] is { Count: 1 } q && long.TryParse(q[0], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var since) && since >= 1 && since <= org.ManifestVersion)
+            {
+                var chain = new List<object>();
+                long size = 0;
+                foreach (var h in await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version >= since && h.Version <= org.ManifestVersion)
+                             .OrderBy(h => h.Version).Take(OrgManifest.HistoryKept + 1).ToListAsync())
+                {
+                    if ((size += h.Manifest.Length) > MaxChainLength) break;
+                    chain.Add(new { version = h.Version, manifest = h.Manifest });
+                }
+                return Results.Json(new { version = org.ManifestVersion, manifest = org.Manifest, chain }, Json.Options);
+            }
             return Results.Json(new { version = org.ManifestVersion, manifest = org.Manifest }, Json.Options);
         }, adminOnly: false)).RequireAuthorization();
 
@@ -415,21 +442,41 @@ public static partial class Organizations
             JsonObject body;
             try { body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? []; }
             catch (System.Text.Json.JsonException) { return Json.Error("The list of collections must be JSON."); }
-            if (!ReadNumber(body, "expectedVersion", out var expected) || !ReadNumber(body, "version", out var version) || version < 1 || version > MaxManifestVersion)
+            if (!ReadNumber(body, "expectedVersion", out var expected) || !ReadNumber(body, "version", out var version) || version < 1 || version > OrgManifest.MaxVersion)
                 return Json.Error("The numbers of the list are not valid.");
-            if (body.Get("manifest") is not JsonValue mv || !mv.TryGetValue<string>(out var manifest) || manifest.Length > MaxManifestLength
+            if (body.Get("manifest") is not JsonValue mv || !mv.TryGetValue<string>(out var manifest) || manifest.Length > OrgManifest.MaxSealedLength
                 || !BwCrypto.IsEncString(manifest))
                 return Json.Error("The list of collections must be sealed.");
-            if (version <= expected) return Json.Error("A new list has a higher number than the one it replaces.");
+            // One above the list it replaces, never a jump: the numbers are the links of the chain the computers check.
+            if (version != expected + 1) return Json.Error("A new list has the number after the one it replaces.");
+            var before = await db.Organizations.Where(o => o.Id == orgId).Select(o => new { o.Manifest, o.ManifestVersion }).SingleAsync();
             // Written only while the list kept is still the one its writer read: two administrators at once, the second is
-            // told to read again (on SQLite and PostgreSQL alike, one statement).
+            // told to read again (on SQLite and PostgreSQL alike, one statement), and the list joins the ones kept, in one
+            // transaction.
+            await using var tx = await db.Database.BeginTransactionAsync();
             var rows = await db.Organizations.Where(o => o.Id == orgId && o.ManifestVersion == expected)
                 .ExecuteUpdateAsync(u => u.SetProperty(o => o.Manifest, manifest).SetProperty(o => o.ManifestVersion, version)
                     .SetProperty(o => o.RevisionDate, DateTime.UtcNow));
             if (rows == 0) return Json.Error("The list of collections was changed meanwhile: read it again and try again.", 409);
+            // Lists kept with this number or above belong to no chain any more (the list was taken back by whoever runs
+            // the server, for one): the chain goes on from the one replaced.
+            await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version >= version).ExecuteDeleteAsync();
+            // The list replaced, kept before this version had none kept: the first link.
+            if (expected > 0 && before.ManifestVersion == expected && before.Manifest is { } replaced
+                && !await db.ManifestHistory.AnyAsync(h => h.OrganizationId == orgId && h.Version == expected))
+                db.ManifestHistory.Add(new ManifestHistory { OrganizationId = orgId, Version = expected, Manifest = replaced });
+            db.ManifestHistory.Add(new ManifestHistory { OrganizationId = orgId, Version = version, Manifest = manifest });
             Audit.Log(db, EventTypes.OrganizationUpdated, c, orgId, detail: $"elenco delle raccolte, versione {version}");
             await TouchOrg(db, orgId);
-            await db.SaveChangesAsync();
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException e) when (IsDuplicateKey(e))
+            {
+                db.ChangeTracker.Clear();
+                return Json.Error("The list of collections was changed meanwhile: read it again and try again.", 409);
+            }
+            // Only the last ones are kept.
+            await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version < version - OrgManifest.HistoryKept).ExecuteDeleteAsync();
+            await tx.CommitAsync();
             return Results.Json(new { version }, Json.Options);
         })).RequireAuthorization();
 
@@ -496,11 +543,8 @@ public static partial class Organizations
 
     private static object CollectionJson(Collection c, bool manage = false, int? people = null) => new { id = c.Id, organizationId = c.OrganizationId, name = c.Name, externalId = c.ExternalId, reserved = c.Reserved, manage, peopleCount = people, @object = "collection" };
 
-    /// <summary>The longest sealed list of collections kept: far above a list of thousands of collections.</summary>
-    internal const int MaxManifestLength = 4_000_000;
-
-    /// <summary>The highest number of a list (as Vault.Core.Server.OrgManifest.MaxVersion).</summary>
-    internal const long MaxManifestVersion = 1_000_000_000_000;
+    /// <summary>The most a chain of lists of collections answered at once weighs (a computer finds a shorter one broken).</summary>
+    private const long MaxChainLength = 64L * 1024 * 1024;
 
     /// <summary>A whole number of a request, 0 or more; false when it is missing or is not one.</summary>
     private static bool ReadNumber(JsonObject body, string name, out long value)

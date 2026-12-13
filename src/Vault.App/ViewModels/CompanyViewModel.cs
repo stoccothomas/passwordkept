@@ -491,6 +491,39 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// </summary>
     public ObservableCollection<CollectionRow> ToConfirm { get; } = [];
     public bool HasToConfirm => ToConfirm.Count > 0;
+    /// <summary>
+    /// The server showed this computer a list of collections that does not follow from the one kept here (see
+    /// OrgInfo.ManifestForked): said to administrators holding the reserved key, the collections concerned waiting with the
+    /// ones to confirm.
+    /// </summary>
+    public bool ManifestForked => Org is { CanDecideKinds: true, ManifestForked: true };
+
+    /// <summary>
+    /// Collections whose kind was decided in the list but not completed (the server's flag, or items sealed with the other
+    /// key): a change stopped half way, completed with one button (see ServerVault.KindsToComplete).
+    /// </summary>
+    public string ToCompleteNames => Org is { } o ? string.Join(", ", ToCompleteKinds(o).Keys
+        .Select(c => Collections.FirstOrDefault(r => r.Collection.Id == c)?.Name ?? o.CollectionNames.GetValueOrDefault(c) ?? "?")
+        .Order(StringComparer.CurrentCultureIgnoreCase)) : "";
+    public bool HasToComplete => Org is { } o && ToCompleteKinds(o).Count > 0;
+    private IReadOnlyDictionary<Guid, bool> ToCompleteKinds(OrgInfo o) => _server.KindsToComplete(o.Id);
+
+    /// <summary>Completes the kinds stopped half way: asked first, with the items that would leave the reserved key.</summary>
+    [RelayCommand]
+    private async Task CompleteKindsAsync()
+    {
+        if (Org is not { } org) return;
+        var kinds = ToCompleteKinds(org);
+        if (kinds.Count == 0) return;
+        var text = Loc.Instance.Format("Company_CompleteAsk", string.Join("\n", kinds.Select(k =>
+            "• " + Loc.Instance.Format("Company_TypeOf", Collections.FirstOrDefault(r => r.Collection.Id == k.Key)?.Name ?? org.CollectionNames.GetValueOrDefault(k.Key) ?? "?",
+                Loc.Instance[k.Value ? "Company_TypeReserved" : "Company_TypeNormal"]))));
+        var leaving = _server.ItemsLeavingReserved(org.Id, kinds.Where(k => !k.Value).Select(k => k.Key).ToList());
+        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
+        if (!await Main.AskAsync(text, Loc.Instance["Company_Complete"])) return;
+        var unseal = leaving.Select(i => i.Id).ToList();
+        await RunAsync(_ => Main.RunOnServerAsync(s => s.CompleteKindsAsync(org.Id, unseal)), "Company_Completed");
+    }
     /// <summary>"Conferma tutte come indicato": when more than one waits.</summary>
     public bool CanConfirmAll => ToConfirm.Count > 1;
 
@@ -631,8 +664,9 @@ public sealed partial class CompanyViewModel : ObservableObject
         // Made ordinary: the items that leave the reserved key are listed by title first. Which items a collection holds
         // is told by the server alone, so the person checks the list; only those items are sealed again.
         IReadOnlyList<Guid>? unseal = null;
-        // The list of collections holds the name, known only to whoever is in the collection and holds the reserved key.
-        if (!CanDecide(Org!, [row]))
+        // Made normal, the list of collections holds the name, known only to whoever is in the collection and holds the
+        // reserved key; made reserved, the name does not matter.
+        if (!CanDecide(Org!, reserved ? [] : [row]))
         {
             Message = CannotDecideText(_server.Account.Orgs[Org!.Id]);
             return;
@@ -658,7 +692,7 @@ public sealed partial class CompanyViewModel : ObservableObject
     internal async Task ConfirmKindsAsync(IReadOnlyList<(CollectionRow Row, bool Reserved)> rows)
     {
         if (rows.Count == 0 || Org is not { } org) return;
-        if (!CanDecide(org, rows.Select(r => r.Row)))
+        if (!CanDecide(org, rows.Where(r => !r.Reserved).Select(r => r.Row)))
         {
             Message = CannotDecideText(_server.Account.Orgs[org.Id]);
             return;
@@ -671,10 +705,14 @@ public sealed partial class CompanyViewModel : ObservableObject
         if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
         if (!await Main.AskAsync(text, Loc.Instance[rows.Count > 1 ? "Company_ConfirmAllSuggested" : rows[0].Reserved ? "Company_ConfirmReserved" : "Company_ConfirmOrdinary"])) return;
         var unseal = leaving.Select(i => i.Id).ToList();
-        await RunAsync(_ => Main.RunOnServerAsync(s => s.ConfirmKindsAsync(org.Id, kinds, unseal)), "Company_ConfirmedKinds");
+        var confirmed = 0;
+        if (await RunAsync(_ => Main.RunOnServerAsync(async s => confirmed = await s.ConfirmKindsAsync(org.Id, kinds, unseal)), "Company_ConfirmedKinds")
+            && confirmed < kinds.Count)
+            // Some were no longer waiting (decided meanwhile elsewhere): said, with how many went through.
+            Message = confirmed == 0 ? Loc.Instance["Company_ConfirmedKindsNone"] : Loc.Instance.Format("Company_ConfirmedKindsPartly", confirmed, kinds.Count);
     }
 
-    /// <summary>Whether this user decides the kinds of these collections: an administrator holding the reserved key, in each of them (the list holds their names).</summary>
+    /// <summary>Whether this user decides the kinds of these collections: an administrator holding the reserved key, in each of them (the list holds their names; none for one made reserved).</summary>
     private bool CanDecide(OrgInfo org, IEnumerable<CollectionRow> rows) =>
         _server.Account.Orgs.TryGetValue(org.Id, out var o) && o.CanDecideKinds && rows.All(r => o.CollectionNames.ContainsKey(r.Collection.Id));
 

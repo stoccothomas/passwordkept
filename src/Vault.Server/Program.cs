@@ -142,8 +142,9 @@ app.Use(async (ctx, next) =>
     long? limit = p.StartsWithSegments("/api/ciphers") || p.StartsWithSegments("/api/pk/leaks")
                   || p.StartsWithSegments("/api/organizations") && (p.Value?.Contains("/collections", StringComparison.Ordinal) ?? false) ? null
         : p.StartsWithSegments("/events") ? 1024 * 1024
-        // The sealed list of the collections of an organization: thousands of collections fit (see Api.Organizations.MaxManifestLength).
-        : p.StartsWithSegments("/api/pk/organizations") && (p.Value?.EndsWith("/manifest", StringComparison.Ordinal) ?? false) ? 4_500_000
+        // The sealed list of the collections of an organization: thousands of collections fit (see Vault.Core.Server.OrgManifest.MaxSealedLength).
+        : p.StartsWithSegments("/api/pk/organizations") && (p.Value?.EndsWith("/manifest", StringComparison.Ordinal) ?? false)
+            ? Vault.Core.Server.OrgManifest.MaxSealedLength + 64 * 1024
         : 64 * 1024;
     if (limit is { } max)
     {
