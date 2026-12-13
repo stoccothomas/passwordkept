@@ -73,10 +73,10 @@ public sealed class PasswordkeptClientTests : IDisposable
         var bw = new Client(_server.CreateClient(), "anna@esempio.it", Pw);
         await LoginBw(bw);
         var c = (await bw.Sync())["ciphers"]![0]!;
-        Assert.Equal("Pàss€ 2", Client.Open(c["login"]!["password"], bw.UserKey!));
-        Assert.Equal("https://app.banca.it", Client.Open(c["login"]!["uris"]![1]!["uri"], bw.UserKey!));
-        Assert.Equal("Pàss€ 1", Client.Open(c["passwordHistory"]![0]!["password"], bw.UserKey!));
-        Assert.Equal(1, (int)c["fields"]!.AsArray().Single(f => Client.Open(f!["name"], bw.UserKey!) == "PIN")!["type"]!);
+        Assert.Equal("Pàss€ 2", Client.Open(c, c["login"]!["password"], bw.UserKey!));
+        Assert.Equal("https://app.banca.it", Client.Open(c, c["login"]!["uris"]![1]!["uri"], bw.UserKey!));
+        Assert.Equal("Pàss€ 1", Client.Open(c, c["passwordHistory"]![0]!["password"], bw.UserKey!));
+        Assert.Equal(1, (int)c["fields"]!.AsArray().Single(f => Client.Open(c, f!["name"], bw.UserKey!) == "PIN")!["type"]!);
     }
 
     /// <summary>The test client of the Bitwarden apps knows PBKDF2 only: its login with an Argon2id account is done here.</summary>
@@ -247,9 +247,8 @@ public sealed class PasswordkeptClientTests : IDisposable
 
         // The reserved item is sealed with the post-quantum key: the organization key (the one RSA hands out) does not open it.
         var sealedBank = _server.Db(x => x.Ciphers.Single(c => c.Data.Length > 0 && x.CollectionCiphers.Any(cc => cc.CipherId == c.Id && x.Collections.Any(k => k.Id == cc.CollectionId && k.Reserved))));
-        var name = JsonNode.Parse(sealedBank.Data)!["name"]!.ToString();
-        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => BwCrypto.DecryptString(name, org.Key!));
-        Assert.Equal("Banca aziendale", BwCrypto.DecryptString(name, org.ReservedKey!));
+        Assert.Null(ItemKeys.Name(sealedBank.Data, org.Key!));
+        Assert.Equal("Banca aziendale", ItemKeys.Name(sealedBank.Data, org.ReservedKey!));
 
         // A Bitwarden app of the colleague never receives it.
         var bw = new Client(_server.CreateClient(), "marco@esempio.it", Pw);
@@ -272,12 +271,12 @@ public sealed class PasswordkeptClientTests : IDisposable
         clienti.AddEntry("Gestionale", "admin", "pw-gest");
         ov.Database.Save();
         var colId = new Guid(Convert.FromBase64String(clienti.Uuid));
-        string Name() => JsonNode.Parse(_server.Db(x => x.Ciphers.Single(c => c.OrganizationId != null)).Data)!["name"]!.ToString();
+        string Data() => _server.Db(x => x.Ciphers.Single(c => c.OrganizationId != null)).Data;
 
         await ov.SetCollectionReservedAsync(org.Id, colId, true);
-        Assert.Equal("Gestionale", BwCrypto.DecryptString(Name(), org.ReservedKey!));
+        Assert.Equal("Gestionale", ItemKeys.Name(Data(), org.ReservedKey!));
         await ov.SetCollectionReservedAsync(org.Id, colId, false);
-        Assert.Equal("Gestionale", BwCrypto.DecryptString(Name(), org.Key!));
+        Assert.Equal("Gestionale", ItemKeys.Name(Data(), org.Key!));
         var mv = await Open(member);
         Assert.Equal("pw-gest", Find(mv.Database, "Gestionale").Password);
     }
@@ -457,19 +456,19 @@ public sealed class PasswordkeptClientTests : IDisposable
         var clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
         clienti.AddEntry("Gestionale", "admin", "pw-gest", "https://gest.it");
         ov.Database.Save();
-        string Name() => JsonNode.Parse(_server.Db(x => x.Ciphers.Single(c => c.OrganizationId != null)).Data)!["name"]!.ToString();
+        string Data() => _server.Db(x => x.Ciphers.Single(c => c.OrganizationId != null)).Data;
 
         var e = Find(ov.Database, "Gestionale");
         e.MoveTo(ov.Database.Groups().Single(g => g.Name == "Banche"));
         e.Edit(ed => ed.Notes = "spostato e cambiato");
         ov.Database.Save();
-        Assert.Equal("Gestionale", BwCrypto.DecryptString(Name(), org.ReservedKey!));
+        Assert.Equal("Gestionale", ItemKeys.Name(Data(), org.ReservedKey!));
 
         // Read again (the item is now listed without secrets), then moved back out.
         await ov.LoadAsync();
         Find(ov.Database, "Gestionale").MoveTo(ov.Database.Groups().Single(g => g.Name == "Clienti"));
         ov.Database.Save();
-        Assert.Equal("Gestionale", BwCrypto.DecryptString(Name(), org.Key!));
+        Assert.Equal("Gestionale", ItemKeys.Name(Data(), org.Key!));
         var mv = await Open(member);
         Assert.Equal(("pw-gest", "spostato e cambiato"), (Find(mv.Database, "Gestionale").Password, Find(mv.Database, "Gestionale").Notes));
     }
@@ -552,11 +551,11 @@ public sealed class PasswordkeptClientTests : IDisposable
         // Changed here: the passkey stays as Bitwarden wrote it (same id, counter, date), no extra fields.
         banca.Edit(ed => ed.Notes = "con passkey");
         vault.Database.Save();
-        var c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!["name"], k) == "Banca")!;
+        var c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!, x!["name"], k) == "Banca")!;
         var f = c["login"]!["fido2Credentials"]![0]!;
-        Assert.Equal(guid.ToString(), Client.Open(f["credentialId"], k));
-        Assert.Equal("7", Client.Open(f["counter"], k));
-        Assert.Equal("Anna", Client.Open(f["userDisplayName"], k));
+        Assert.Equal(guid.ToString(), Client.Open(c, f["credentialId"], k));
+        Assert.Equal("7", Client.Open(c, f["counter"], k));
+        Assert.Equal("Anna", Client.Open(c, f["userDisplayName"], k));
         Assert.Null(c["fields"]);
 
         // A passkey made by Passwordkept: written for the Bitwarden apps, read back the same.
@@ -565,13 +564,13 @@ public sealed class PasswordkeptClientTests : IDisposable
         var posta = vault.Database.Root.AddEntry("Posta (passkey)", "anna@posta.it", "", "https://posta.it");
         posta.Edit(ed => ed.SetPasskey(mine));
         vault.Database.Save();
-        c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!["name"], k) == "Posta (passkey)")!;
+        c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!, x!["name"], k) == "Posta (passkey)")!;
         f = c["login"]!["fido2Credentials"]![0]!;
-        Assert.Equal("b64." + mine.CredentialId, Client.Open(f["credentialId"], k));
-        Assert.Equal(("ECDSA", "P-256", "posta.it", "true", "0"), (Client.Open(f["keyAlgorithm"], k), Client.Open(f["keyCurve"], k),
-            Client.Open(f["rpId"], k), Client.Open(f["discoverable"], k), Client.Open(f["counter"], k)));
+        Assert.Equal("b64." + mine.CredentialId, Client.Open(c, f["credentialId"], k));
+        Assert.Equal(("ECDSA", "P-256", "posta.it", "true", "0"), (Client.Open(c, f["keyAlgorithm"], k), Client.Open(c, f["keyCurve"], k),
+            Client.Open(c, f["rpId"], k), Client.Open(c, f["discoverable"], k), Client.Open(c, f["counter"], k)));
         using (var check = System.Security.Cryptography.ECDsa.Create())
-            check.ImportPkcs8PrivateKey(WebAuthn.TryDecode(Client.Open(f["keyValue"], k))!, out _);
+            check.ImportPkcs8PrivateKey(WebAuthn.TryDecode(Client.Open(c, f["keyValue"], k))!, out _);
         Assert.Null(c["fields"]);
         var again = await Open(await Account("anna@esempio.it", register: false));
         Assert.Equal(mine.CredentialId, Find(again.Database, "Posta (passkey)").Passkey?.CredentialId);
@@ -579,7 +578,7 @@ public sealed class PasswordkeptClientTests : IDisposable
         // Removed here: gone on the server.
         posta.Edit(ed => ed.RemovePasskey());
         vault.Database.Save();
-        c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!["name"], k) == "Posta (passkey)")!;
+        c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!, x!["name"], k) == "Posta (passkey)")!;
         Assert.Null(c["login"]!["fido2Credentials"]);
     }
 
@@ -627,12 +626,12 @@ public sealed class PasswordkeptClientTests : IDisposable
         Find(vault.Database, "Solo campi").Edit(ed => ed.Notes = "x");
         vault.Database.Save();
         var ciphers = (await bw.Sync())["ciphers"]!.AsArray();
-        var alone = ciphers.Single(x => Client.Open(x!["name"], k) == "Solo campi")!;
+        var alone = ciphers.Single(x => Client.Open(x!, x!["name"], k) == "Solo campi")!;
         Assert.Null(alone["fields"]);
-        Assert.Equal("b64." + key.CredentialId, Client.Open(alone["login"]!["fido2Credentials"]![0]!["credentialId"], k));
-        var two = ciphers.Single(x => Client.Open(x!["name"], k) == "Tutte e due")!;
-        Assert.Equal(key.Fields().Select(f => f.Name), two["fields"]!.AsArray().Select(f => Client.Open(f!["name"], k)));
-        Assert.Equal("posta.it", Client.Open(two["login"]!["fido2Credentials"]![0]!["rpId"], k));
+        Assert.Equal("b64." + key.CredentialId, Client.Open(alone, alone["login"]!["fido2Credentials"]![0]!["credentialId"], k));
+        var two = ciphers.Single(x => Client.Open(x!, x!["name"], k) == "Tutte e due")!;
+        Assert.Equal(key.Fields().Select(f => f.Name), two["fields"]!.AsArray().Select(f => Client.Open(two, f!["name"], k)));
+        Assert.Equal("posta.it", Client.Open(two, two["login"]!["fido2Credentials"]![0]!["rpId"], k));
     }
 
     [Fact]
@@ -708,9 +707,10 @@ public sealed class PasswordkeptClientTests : IDisposable
 
         // The Bitwarden app reads every part, the changed ones changed, the unknown one still there.
         var sync = await bw.Sync();
-        JsonNode Item(string name) => sync["ciphers"]!.AsArray().Single(c => Client.Open(c!["name"], k) == name)!;
-        string? O(JsonNode? n) => n is null ? null : Client.Open(n, k);
-        var c = Item("Carta aziendale");
+        JsonNode Item(string name) => sync["ciphers"]!.AsArray().Single(c => Client.Open(c!, c!["name"], k) == name)!;
+        JsonNode? current = null;
+        string? O(JsonNode? n) => n is null ? null : Client.Open(current!, n, k);
+        var c = current = Item("Carta aziendale");
         Assert.Equal(3, (int)c["type"]!);
         Assert.Equal(("Mario Rossi", "4111111111111111", "3", "2027", "456", (string?)null),
             (O(c["card"]!["cardholderName"]), O(c["card"]!["number"]), O(c["card"]!["expMonth"]), O(c["card"]!["expYear"]), O(c["card"]!["code"]), O(c["card"]!["brand"])));
@@ -719,7 +719,7 @@ public sealed class PasswordkeptClientTests : IDisposable
         Assert.Null(c["login"]);
         var fields = c["fields"]!.AsArray().Select(f => (O(f!["name"]), O(f["value"]), (int)f["type"]!)).ToList();
         Assert.Equal([("card_number", "un campo, non il numero", 0), ("PIN", "9999", 1), ("Banca", "Banca Esempio", 0)], fields);
-        var i = Item("Documenti Mario");
+        var i = current = Item("Documenti Mario");
         Assert.Equal(4, (int)i["type"]!);
         Assert.True((bool)i["favorite"]!);
         foreach (var (part, value) in new[] { ("title", "Dott."), ("firstName", "Mario"), ("lastName", "Rossi"), ("address1", "Via Roma 1"), ("city", "Venezia"),
@@ -727,7 +727,7 @@ public sealed class PasswordkeptClientTests : IDisposable
                      ("phone", "+39 0422 000000"), ("ssn", "RSSMRA80A01H501U"), ("username", "mrossi"), ("passportNumber", "YA0000000"), ("licenseNumber", "TV0000000X") })
             Assert.Equal(value, O(i["identity"]![part]));
         Assert.Null(i["identity"]!["middleName"]);
-        var s = Item("Server di prova");
+        var s = current = Item("Server di prova");
         Assert.Equal(5, (int)s["type"]!);
         Assert.Equal((newer.PrivateKey, newer.PublicKey, newer.Fingerprint), (O(s["sshKey"]!["privateKey"]), O(s["sshKey"]!["publicKey"]), O(s["sshKey"]!["keyFingerprint"])));
     }
@@ -753,15 +753,15 @@ public sealed class PasswordkeptClientTests : IDisposable
         await LoginBw(bw);
         var sync = await bw.Sync(); // also checks the fields the mobile apps cannot do without
         var k = bw.UserKey!;
-        JsonNode Item(string name) => sync["ciphers"]!.AsArray().Single(c => Client.Open(c!["name"], k) == name)!;
+        JsonNode Item(string name) => sync["ciphers"]!.AsArray().Single(c => Client.Open(c!, c!["name"], k) == name)!;
         Assert.Equal(3, (int)Item("Bancomat")["type"]!);
-        Assert.Equal("5555555555554444", Client.Open(Item("Bancomat")["card"]!["number"], k));
+        Assert.Equal("5555555555554444", Client.Open(Item("Bancomat"), Item("Bancomat")["card"]!["number"], k));
         Assert.Null(Item("Bancomat")["card"]!["cardholderName"]);
         Assert.Null(Item("Bancomat")["login"]);
         Assert.Equal(4, (int)Item("Io")["type"]!);
-        Assert.Equal("anna@esempio.it", Client.Open(Item("Io")["identity"]!["email"], k));
+        Assert.Equal("anna@esempio.it", Client.Open(Item("Io"), Item("Io")["identity"]!["email"], k));
         Assert.Equal(5, (int)Item("Chiave NAS")["type"]!);
-        Assert.Equal(key.PublicKey, Client.Open(Item("Chiave NAS")["sshKey"]!["publicKey"], k));
+        Assert.Equal(key.PublicKey, Client.Open(Item("Chiave NAS"), Item("Chiave NAS")["sshKey"]!["publicKey"], k));
         Assert.Equal(3, (int)Item("Carta da riempire")["type"]!);
 
         // Read again: the same kinds, also the empty one.
@@ -816,7 +816,7 @@ public sealed class PasswordkeptClientTests : IDisposable
         Find(vault.Database, "Campi strani").Edit(ed => ed.Notes = "cambiata");
         vault.Database.Save();
         var c = (await bw.Sync())["ciphers"]![0]!;
-        var names = c["fields"]!.AsArray().Select(f => Client.Open(f!["name"], k)).ToList();
+        var names = c["fields"]!.AsArray().Select(f => Client.Open(c, f!["name"], k)).ToList();
         Assert.Equal(["otp", "KP2A_URL", "PIN", "PIN"], names);
         Assert.Null(c["login"]!["totp"]);
         Assert.Empty(c["login"]!["uris"]?.AsArray() ?? []);   // no site was made of the field

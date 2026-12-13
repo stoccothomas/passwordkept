@@ -185,8 +185,16 @@ public sealed class Client(HttpClient http, string email, string password, strin
         }
     }
 
+    /// <summary>The key the values of <paramref name="cipher"/> are sealed with: its own item key when it has one, else the owner key.</summary>
     public SymmetricKey KeyFor(JsonNode cipher) =>
-        cipher["organizationId"]?.ToString() is { Length: > 0 } org ? OrgKeys[Guid.Parse(org)] : UserKey!;
+        ValuesKey(cipher, cipher["organizationId"]?.ToString() is { Length: > 0 } org ? OrgKeys[Guid.Parse(org)] : UserKey!);
+
+    /// <summary>The item key of <paramref name="cipher"/> opened with <paramref name="owner"/> (as the Bitwarden apps do), or the owner key for an item without one.</summary>
+    public static SymmetricKey ValuesKey(JsonNode cipher, SymmetricKey owner) =>
+        cipher["key"]?.ToString() is { Length: > 0 } k ? new SymmetricKey(BwCrypto.Decrypt(k, owner)) : owner;
+
+    /// <summary>A value of <paramref name="cipher"/>, opened through its item key when it has one.</summary>
+    public static string Open(JsonNode cipher, JsonNode? value, SymmetricKey owner) => Open(value, ValuesKey(cipher, owner));
 
     public static object LoginItem(SymmetricKey key, string name, string user, string pw, Guid? org = null) => new
     {

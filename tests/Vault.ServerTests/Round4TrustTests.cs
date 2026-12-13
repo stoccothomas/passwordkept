@@ -149,7 +149,7 @@ public sealed class Round4TrustTests : IDisposable
         v.Database.Groups().Single(g => g.Name == "Archivio").AddEntry("Vecchio", "tt", "pw-vecchio", "https://vecchio.example.com", "n");
         v.Database.Save();
         var bancaId = _server.Db(db => db.CollectionCiphers.Single(cc => cc.CollectionId == r2).CipherId);
-        string Name(Guid id) => JsonNode.Parse(_server.Db(x => x.Ciphers.Single(c => c.Id == id)).Data)!["name"]!.ToString();
+        string Name(Guid id) => _server.Db(x => x.Ciphers.Single(c => c.Id == id)).Data;
         var vecchioId = _server.Db(db => db.CollectionCiphers.Single(cc => cc.CollectionId == r1).CipherId);
 
         // The server adds Archivio to Banca's collections in every synchronization.
@@ -164,9 +164,9 @@ public sealed class Round4TrustTests : IDisposable
         await lv.SetCollectionReservedAsync(org.Id, r1, false);
         var keys = liar.Orgs.Values.Single();
         // Banca, really only in the reserved Banche, keeps the reserved key; Vecchio, really in Archivio, goes to the organization key.
-        Assert.Equal("Banca", BwCrypto.DecryptString(Name(bancaId), keys.ReservedKey!));
-        Assert.Throws<CryptographicException>(() => BwCrypto.DecryptString(Name(bancaId), keys.Key!));
-        Assert.Equal("Vecchio", BwCrypto.DecryptString(Name(vecchioId), keys.Key!));
+        Assert.Equal("Banca", ItemKeys.Name(Name(bancaId), keys.ReservedKey!));
+        Assert.Null(ItemKeys.Name(Name(bancaId), keys.Key!));
+        Assert.Equal("Vecchio", ItemKeys.Name(Name(vecchioId), keys.Key!));
     }
 
     [Fact]
@@ -195,8 +195,7 @@ public sealed class Round4TrustTests : IDisposable
         var lv = new ServerVault(liar); await lv.LoadAsync();
         after = true;
         await lv.SetCollectionReservedAsync(org.Id, r1, false);
-        var name = JsonNode.Parse(_server.Db(x => x.Ciphers.Single(c => c.Id == bancaId)).Data)!["name"]!.ToString();
-        Assert.Equal("Banca", BwCrypto.DecryptString(name, liar.Orgs.Values.Single().ReservedKey!));
+        Assert.Equal("Banca", ItemKeys.Name(_server.Db(x => x.Ciphers.Single(c => c.Id == bancaId)).Data, liar.Orgs.Values.Single().ReservedKey!));
     }
 
     // ------------------------------------------------------------------ R4-3: no old item key after a move to the reserved key
@@ -234,9 +233,13 @@ public sealed class Round4TrustTests : IDisposable
         var now = JsonNode.Parse(cipher.Data)!;
         var password = now["login"]!["password"]!.ToString();
         var reserved = v.Account.Orgs.Values.Single().ReservedKey!;
-        // Sealed with the reserved key itself: the old item key (known to whoever had the organization key) opens nothing.
-        Assert.Null(cipher.Key);
-        Assert.Equal("NEW-secret-after-reserving", BwCrypto.DecryptString(password, reserved));
+        // A new item key of its own, sealed with the reserved key: the old item key (known to whoever had the organization
+        // key) opens nothing, neither does the organization key.
+        Assert.NotNull(cipher.Key);
+        var newKey = new SymmetricKey(BwCrypto.Decrypt(cipher.Key!, reserved));
+        Assert.NotEqual(itemKey.Bytes, newKey.Bytes);
+        Assert.Null(ItemKeys.Password(cipher.Data, v.Account.Orgs.Values.Single().Key!));
+        Assert.Equal("NEW-secret-after-reserving", ItemKeys.Password(cipher.Data, reserved));
         Assert.Throws<CryptographicException>(() => BwCrypto.DecryptString(password, itemKey));
         Assert.Throws<CryptographicException>(() => BwCrypto.DecryptString(now["name"]!.ToString(), itemKey));
         // Changes that keep the owner key keep the item key (an item of the Bitwarden apps stays as they made it).
@@ -345,8 +348,7 @@ public sealed class Round4TrustTests : IDisposable
         Assert.DoesNotContain(r.ToString(), store2.Values.Single().Split('|')[2]);
         // Banca keeps the reserved key: being in an ordinary collection now is not this computer's doing.
         Assert.Equal(0, await after.RekeyAsync());
-        var name = JsonNode.Parse(_server.Db(db => db.Ciphers.Single(c => c.OrganizationId != null)).Data)!["name"]!.ToString();
-        Assert.Equal("Banca", BwCrypto.DecryptString(name, second.Orgs.Values.Single().ReservedKey!));
+        Assert.Equal("Banca", ItemKeys.Name(_server.Db(db => db.Ciphers.Single(c => c.OrganizationId != null)).Data, second.Orgs.Values.Single().ReservedKey!));
     }
 
     [Fact]

@@ -86,6 +86,13 @@ check "bw reads the one-time code" "$(A get item "$PK" | J "d['login']['totp'][:
 check "bw reads the passkey Passwordkept made" "$(A get item "$PK" | J "(lambda f: f['rpId']+' '+f['keyCurve']+' '+f['credentialId'][:4]+' '+str(len(d.get('fields') or [])))(d['login']['fido2Credentials'][0])")" "pk.esempio.it P-256 b64. 1"
 M sync >/dev/null
 check "colleague's bw reads the shared item Passwordkept wrote" "$(M list items | J "[i['login']['password'] for i in d if i['name']=='Da Passwordkept azienda'][0]")" "pk condivisa ☃"
+# Every item Passwordkept writes has a key of its own (Bitwarden's cipher key): bw reads them all.
+check "Passwordkept writes every item with a key of its own" "$(HELP pk-keys "$URL" anna@esempio.it "$PWA" "Da Passwordkept,Da Passwordkept azienda,PEC clienti,Da condividere")" "all keyed"
+check "colleague's bw reads the bw item Passwordkept changed" "$(M list items | J "[i['notes'] for i in d if i['name']=='PEC clienti'][0]")" "cambiata da Passwordkept"
+check "colleague's bw reads its password" "$(M list items | J "[i['login']['password'] for i in d if i['name']=='PEC clienti'][0]")" "condivisa ☃"
+check "colleague's bw reads the personal item Passwordkept moved into the collection" "$(M list items | J "[i['login']['password'] for i in d if i['name']=='Da condividere'][0]")" "pk spostata ☃"
+A sync >/dev/null
+check "bw reads the moved item with its key" "$(A list items | J "[i['login']['username'] for i in d if i['name']=='Da condividere'][0]")" "pk-condiviso"
 
 if grep -q "UNKNOWN" "$T/server.log"; then echo "Calls the server does not know:"; grep "UNKNOWN" "$T/server.log"; fi
 [ $FAILS -eq 0 ] && echo "ALL OK" || echo "$FAILS FAILED"

@@ -267,8 +267,7 @@ public sealed class Round6TrustTests : IDisposable
         var listed = lv.ItemsLeavingReserved(org.Id, r1);
         Assert.Contains(listed, i => i.Title == "Banca");   // shown to the person
         await lv.SetCollectionReservedAsync(org.Id, r1, false, unseal: []);   // person did not accept it (list empty)
-        var name = JsonNode.Parse(_server.Db(x => x.Ciphers.Single(c => c.Id == bancaId)).Data)!["name"]!.ToString();
-        Assert.Null(Try(name, org.Key!));
+        Assert.Null(ItemKeys.Name(_server.Db(x => x.Ciphers.Single(c => c.Id == bancaId)).Data, org.Key!));
     }
 
     // ================================================================== N6 re-test
@@ -343,7 +342,7 @@ public sealed class Round6TrustTests : IDisposable
         e.Edit(ed => ed.Password = "pw-3-SEGRETA");
         try { await lv.PushAsync(lv.Database); } catch (ServerSaveException) { }
         foreach (var put in seen.Where(p => p.Item1 == $"/api/ciphers/{bancaId}"))
-            Assert.Null(Try(JsonNode.Parse(put.Item2)!["login"]!["password"]!.ToString(), orgKey));
+            Assert.Null(ItemKeys.Password(put.Item2, orgKey));
     }
 
     [Fact]
@@ -463,7 +462,7 @@ public sealed class Round6TrustTests : IDisposable
         mv.Database.Save();
         var made = _server.Db(db => db.Ciphers.ToList()).Where(c => _server.Db(db => db.CollectionCiphers.Any(cc => cc.CollectionId == r && cc.CipherId == c.Id))).ToList();
         Assert.Equal(2, made.Count);
-        Assert.All(made, c => Assert.Null(Try(JsonNode.Parse(c.Data)!["name"]!.ToString(), org.Key!)));
+        Assert.All(made, c => Assert.Null(ItemKeys.Name(c.Data, org.Key!)));
         // Pinned: the server hiding the item afterwards does not turn it ordinary.
         var hider = await Account("marco@esempio.it", register: false, lie: OnGet((path, json) =>
         {
@@ -678,9 +677,9 @@ public sealed class Round6TrustTests : IDisposable
         off.Database.Save();
         try { await off.SyncAfterOfflineAsync(); } catch (ServerSaveException) { }
         var all = _server.Db(db => db.Ciphers.ToList());
-        Assert.DoesNotContain(all, c => c.OrganizationId == org.Id && Try(JsonNode.Parse(c.Data)!["login"]!["password"]!.ToString(), org.Key!) == "pw-OFFLINE-PERSONALE");
+        Assert.DoesNotContain(all, c => c.OrganizationId == org.Id && ItemKeys.Password(c.Data, org.Key!) == "pw-OFFLINE-PERSONALE");
         // Made again as a personal item, in a personal folder.
-        var mine = Assert.Single(all, c => c.OrganizationId is null && Try(JsonNode.Parse(c.Data)!["name"]!.ToString(), owner.UserKey) == "Conto personale");
+        var mine = Assert.Single(all, c => c.OrganizationId is null && ItemKeys.Name(c.Data, owner.UserKey) == "Conto personale");
         Assert.NotNull(_server.Db(db => db.CipherUserData.Single(d => d.CipherId == mine.Id).FolderId));
     }
 

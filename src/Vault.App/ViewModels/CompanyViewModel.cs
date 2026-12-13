@@ -594,9 +594,10 @@ public sealed partial class CompanyViewModel : ObservableObject
         var text = Loc.Instance.Format("Company_CompleteAsk", string.Join("\n", kinds.Select(k =>
             "• " + Loc.Instance.Format("Company_TypeOf", Collections.FirstOrDefault(r => r.Collection.Id == k.Key)?.Name ?? org.CollectionNames.GetValueOrDefault(k.Key) ?? "?",
                 Loc.Instance[k.Value ? "Company_TypeReserved" : "Company_TypeNormal"]))));
-        // Only the items the decisions made on this computer recorded (see ServerVault.ItemsToComplete).
+        // Only the items the decisions made on this computer recorded (see ServerVault.ItemsToComplete), read whole first.
         var leaving = _server.ItemsToComplete(org.Id);
-        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
+        if (await PrepareLeavingAsync(leaving) is not { } details) return;
+        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", details.Select(LeavingLine)));
         // It seals again or unseals: Enter never says yes by itself (the focus on "Annulla").
         if (!await Main.AskAsync(text, Loc.Instance["Company_Complete"], new AskOptions(Danger: true))) return;
         var unseal = leaving.Select(i => i.Id).ToList();
@@ -608,6 +609,7 @@ public sealed partial class CompanyViewModel : ObservableObject
             // Reserved items that were there already and that no decision made here covers: they need a confirmation of their own.
             if (_server.CompleteNeedsOwnConfirmation is { Count: > 0 } own) notes.Add(Loc.Instance.Format("Company_CompletedOwnConfirmation", string.Join(", ", own)));
             if (NotUnsealedNote() is { } changed) notes.Add(changed);
+            if (ChangedSinceDecisionNote() is { } since) notes.Add(since);
             if (notes.Count > 0) Message = Loc.Instance["Company_Completed"] + " " + string.Join(" ", notes);
         }
     }
@@ -618,6 +620,60 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// </summary>
     private string? NotUnsealedNote() => _server.NotUnsealedChanged is { Count: > 0 } changed
         ? Loc.Instance.Format("Company_NotUnsealedChanged", string.Join(", ", changed)) : null;
+
+    /// <summary>
+    /// Items of a decision that held something else when they were to be sealed again (see ServerVault.ChangedSinceDecision):
+    /// out of the decision, said once by title, null when none.
+    /// </summary>
+    private string? ChangedSinceDecisionNote() => _server.ChangedSinceDecision is { Count: > 0 } changed
+        ? Loc.Instance.Format("Company_ChangedSinceDecision", string.Join(", ", changed)) : null;
+
+    /// <summary>
+    /// Before the question on items leaving the reserved key: the ones not read whole yet are fetched (the progress in the
+    /// message), then each is described (see ServerVault.PrepareLeavingAsync). Null when it stopped, said in the message: too
+    /// many opened in little time (tried again, only the rest is fetched), or the server refused.
+    /// </summary>
+    private async Task<IReadOnlyList<LeavingItem>?> PrepareLeavingAsync(IReadOnlyList<(Guid Id, string Title)> items)
+    {
+        if (items.Count == 0) return [];
+        if (Busy) return null;
+        Busy = true;
+        Message = null;
+        try
+        {
+            var progress = new Progress<(int Done, int Total)>(p => Message = p.Total == 0 ? null : Loc.Instance.Format("Leaving_Fetching", p.Done, p.Total));
+            var details = await _server.PrepareLeavingAsync(items, progress);
+            Message = null;
+            return details;
+        }
+        catch (TooManyOpensException) { Message = Loc.Instance["Leaving_TooMany"]; }
+        catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException) { Message = Loc.Instance.Format("Company_Failed", e.Message); }
+        catch (ObjectDisposedException) { } // locked meanwhile
+        finally { Busy = false; }
+        return null;
+    }
+
+    /// <summary>
+    /// One item leaving its key, as listed in the question: its title, and for one without a key of its own everything that
+    /// leaves with it (the names of its fields, how many old passwords and hidden fields), read whole.
+    /// </summary>
+    internal static string LeavingLine(LeavingItem i)
+    {
+        if (i.OwnKey) return "• " + i.Title;
+        if (i.Fields is not { } fields) return "• " + i.Title + " — " + Loc.Instance["Leaving_NotRead"];
+        static string Label(string name) => name switch
+        {
+            "UserName" => Plain(Loc.Instance["Field_UserName"]),
+            "Password" => Plain(Loc.Instance["Field_Password"]),
+            "URL" => Plain(Loc.Instance["Field_Url"]),
+            "Notes" => Plain(Loc.Instance["Field_Notes"]),
+            _ => name,
+        };
+        // The labels of the detail are written in capitals: here in a sentence.
+        static string Plain(string label) => label.Length == 0 ? label
+            : char.ToUpper(label[0], System.Globalization.CultureInfo.CurrentCulture) + label[1..].ToLower(System.Globalization.CultureInfo.CurrentCulture);
+        return "• " + i.Title + " — " + Loc.Instance.Format("Leaving_Fields", fields.Count == 0 ? "—" : string.Join(", ", fields.Select(Label)), i.History, i.Hidden);
+    }
 
     /// <summary>
     /// A collection the list names ordinary holds reserved items nobody decided on this computer to unseal (see
@@ -703,6 +759,8 @@ public sealed partial class CompanyViewModel : ObservableObject
         catch (KindChangedMeanwhileException) { Message = Loc.Instance["Company_KindChangedMeanwhile"]; }
         catch (KindsNotCompletedException e) { Message = Loc.Instance.Format("Company_NotCompleted", string.Join(", ", e.Names)); }
         catch (ManifestChainUnavailableException) { Message = Loc.Instance["Company_ManifestChainUnavailable"]; }
+        // Too many items fetched in little time: what was decided is kept ("Completa" does the rest), nothing taken as changed.
+        catch (TooManyOpensException) { Message = Loc.Instance["Leaving_TooMany"]; }
         // The organization gone from the reading meanwhile, or a state the core does not expect: said, never the end of the page.
         catch (KeyNotFoundException e)
         {
@@ -787,9 +845,11 @@ public sealed partial class CompanyViewModel : ObservableObject
         if (!reserved)
         {
             var leaving = _server.ItemsLeavingReserved(Org!.Id, row.Collection.Id);
+            // Read whole first (see PrepareLeavingAsync): the ones without a key of their own are shown with every field.
+            if (await PrepareLeavingAsync(leaving) is not { } details) return;
             unseal = leaving.Select(i => i.Id).ToList();
             // Every title: the person accepts exactly this list (the dialog scrolls when it is long).
-            var titles = string.Join("\n", leaving.Select(i => "• " + i.Title));
+            var titles = string.Join("\n", details.Select(LeavingLine));
             text += "\n\n" + (leaving.Count == 0 ? Loc.Instance["Company_UnreserveNoItems"] : Loc.Instance.Format("Company_UnreserveItems", titles));
         }
         if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"],
@@ -797,7 +857,8 @@ public sealed partial class CompanyViewModel : ObservableObject
         if (await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved, unseal)), reserved ? "Company_Reserved" : "Company_Unreserved"))
         {
             row.Reset(reserved);
-            if (NotUnsealedNote() is { } changed) Message = Loc.Instance["Company_Unreserved"] + " " + changed;
+            var notes = new[] { NotUnsealedNote(), ChangedSinceDecisionNote() }.OfType<string>().ToList();
+            if (notes.Count > 0) Message = Loc.Instance["Company_Unreserved"] + " " + string.Join(" ", notes);
         }
     }
 
@@ -819,7 +880,8 @@ public sealed partial class CompanyViewModel : ObservableObject
         var kinds = rows.ToDictionary(r => r.Row.Collection.Id, r => r.Reserved);
         // The ones made normal together: an item in two of them leaves the reserved key too.
         var leaving = _server.ItemsLeavingReserved(org.Id, kinds.Where(k => !k.Value).Select(k => k.Key).ToList());
-        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
+        if (await PrepareLeavingAsync(leaving) is not { } details) return;
+        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", details.Select(LeavingLine)));
         // Items leaving the reserved key: Enter never says yes by itself (the focus on "Annulla").
         if (!await Main.AskAsync(text, Loc.Instance[rows.Count > 1 ? "Company_ConfirmAllSuggested" : rows[0].Reserved ? "Company_ConfirmReserved" : "Company_ConfirmOrdinary"],
                 new AskOptions(Danger: leaving.Count > 0))) return;
@@ -831,6 +893,7 @@ public sealed partial class CompanyViewModel : ObservableObject
                 // Some were no longer waiting (decided meanwhile elsewhere): said, with how many went through.
                 Message = confirmed == 0 ? Loc.Instance["Company_ConfirmedKindsNone"] : Loc.Instance.Format("Company_ConfirmedKindsPartly", confirmed, kinds.Count);
             if (NotUnsealedNote() is { } changed) Message += " " + changed;
+            if (ChangedSinceDecisionNote() is { } since) Message += " " + since;
         }
     }
 

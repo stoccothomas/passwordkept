@@ -81,7 +81,7 @@ public sealed class Round5TrustTests : IDisposable
         return (owner, await Reload(owner), clienti, r, bancaId);
     }
 
-    private string ServerPassword(Guid id) => JsonNode.Parse(_server.Db(x => x.Ciphers.Single(c => c.Id == id)).Data)!["login"]!["password"]!.ToString();
+    private string ServerPassword(Guid id) => _server.Db(x => x.Ciphers.Single(c => c.Id == id)).Data;
 
     // ------------------------------------------------------------------ N1: an item listed twice
 
@@ -116,7 +116,7 @@ public sealed class Round5TrustTests : IDisposable
         lv.Database.Root.AddEntry("Posta", "tt", "pw-posta", "https://posta.example.com", "");
         lv.Database.Save();
         Assert.DoesNotContain(seen, p => p.Item1.Contains(bancaId.ToString(), StringComparison.Ordinal));
-        Assert.Equal("pw-banca-SEGRETA", BwCrypto.DecryptString(ServerPassword(bancaId), org.ReservedKey!));
+        Assert.Equal("pw-banca-SEGRETA", ItemKeys.Password(ServerPassword(bancaId), org.ReservedKey!));
     }
 
     [Fact]
@@ -149,8 +149,8 @@ public sealed class Round5TrustTests : IDisposable
         e.Edit(ed => ed.Password = "NEW-secret");
         lv.Database.Save();
         var put = JsonNode.Parse(seen.Last(p => p.Item1 == $"/api/ciphers/{bancaId}").Item2)!;
-        Assert.Throws<CryptographicException>(() => BwCrypto.DecryptString(put["login"]!["password"]!.ToString(), orgKey));
-        Assert.Equal("NEW-secret", BwCrypto.DecryptString(ServerPassword(bancaId), org.ReservedKey!));
+        Assert.Null(ItemKeys.Password(put.ToJsonString(), orgKey));
+        Assert.Equal("NEW-secret", ItemKeys.Password(ServerPassword(bancaId), org.ReservedKey!));
     }
 
     // ------------------------------------------------------------------ N2: a collection listed twice
@@ -182,7 +182,7 @@ public sealed class Round5TrustTests : IDisposable
         await lv.EnsureFullAsync(banca);
         lv.Database.Entries().Single(x => x.Title == "Banca").Edit(ed => ed.Notes = "changed");
         try { lv.Database.Save(); } catch (ServerSaveException) { }   // outside any collection shown: refused, never re-sealed
-        Assert.Equal("pw-banca-SEGRETA", BwCrypto.DecryptString(ServerPassword(bancaId), org.ReservedKey!));
+        Assert.Equal("pw-banca-SEGRETA", ItemKeys.Password(ServerPassword(bancaId), org.ReservedKey!));
     }
 
     [Fact]
@@ -382,9 +382,9 @@ public sealed class Round5TrustTests : IDisposable
         Assert.Contains(lv.ItemsLeavingReserved(org.Id, r1), i => i.Title == "Banca");   // a new question would show it
         await lv.SetCollectionReservedAsync(org.Id, r1, false, listed.Select(i => i.Id).ToList());
         var reserved = liar.Orgs.Values.Single().ReservedKey!;
-        Assert.Equal("pw-banca", BwCrypto.DecryptString(ServerPassword(bancaId), reserved));
+        Assert.Equal("pw-banca", ItemKeys.Password(ServerPassword(bancaId), reserved));
         var vecchio = _server.Db(db => db.Ciphers.Single(c => c.Id == listed[0].Id));
-        Assert.Equal("pw-vecchio", BwCrypto.DecryptString(JsonNode.Parse(vecchio.Data)!["login"]!["password"]!.ToString(), org.Key!));
+        Assert.Equal("pw-vecchio", ItemKeys.Password(vecchio.Data, org.Key!));
     }
 
     // ------------------------------------------------------------------ N6: a pin of an earlier version takes no e-mail

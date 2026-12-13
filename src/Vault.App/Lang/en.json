@@ -652,5 +652,11 @@
   "Company_ManifestChainUnavailable": "The list of collections could not be read from the server: nothing was changed here. Try again in a moment.",
   "Company_ReadAgain": "The organization changed meanwhile: nothing was changed here. Reload the page and try again.",
   "Company_UnexpectedTitle": "Reserved items in normal collections",
-  "Company_UnexpectedWarning": "The server lists, in one or more normal collections, reserved items that nobody decided from this computer to make normal. To be safe those collections stay reserved and are among the ones to confirm: check the items listed before confirming them."
+  "Company_UnexpectedWarning": "The server lists, in one or more normal collections, reserved items that nobody decided from this computer to make normal. To be safe those collections stay reserved and are among the ones to confirm: check the items listed before confirming them.",
+  "Leaving_Fetching": "Reading the items: {0} of {1}…",
+  "Leaving_TooMany": "Too many items opened in little time: nothing was changed here. Try again in a minute: the items already read are not read again.",
+  "Leaving_Fields": "without a key of its own, leaves with: {0}; old passwords: {1}; hidden fields: {2}",
+  "Leaving_NotRead": "without a key of its own, it could not be read whole: it stays where it is",
+  "Bulk_KeylessAsk": "These items leave their key and have no key of their own: everything they hold leaves with them, as the server gave it.\n{0}\n\nGo on only if you recognise these fields.",
+  "Company_ChangedSinceDecision": "Changed after the decision, they stay reserved: {0}. Decide again for these items."
 }

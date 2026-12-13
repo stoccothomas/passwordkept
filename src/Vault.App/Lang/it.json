@@ -652,5 +652,11 @@
   "Company_ManifestChainUnavailable": "Non è stato possibile leggere dal server l'elenco delle raccolte: qui non è cambiato nulla. Riprova tra poco.",
   "Company_ReadAgain": "L'organizzazione è cambiata nel frattempo: qui non è cambiato nulla. Ricarica la pagina e riprova.",
   "Company_UnexpectedTitle": "Elementi riservati in raccolte normali",
-  "Company_UnexpectedWarning": "Il server elenca in una o più raccolte normali degli elementi riservati che nessuno ha deciso di rendere normali da questo computer. Per sicurezza quelle raccolte restano riservate e sono tra quelle da confermare: controlla gli elementi elencati prima di confermarle."
+  "Company_UnexpectedWarning": "Il server elenca in una o più raccolte normali degli elementi riservati che nessuno ha deciso di rendere normali da questo computer. Per sicurezza quelle raccolte restano riservate e sono tra quelle da confermare: controlla gli elementi elencati prima di confermarle.",
+  "Leaving_Fetching": "Lettura degli elementi: {0} di {1}…",
+  "Leaving_TooMany": "Troppi elementi aperti in poco tempo: qui non è cambiato nulla. Riprova tra un minuto: gli elementi già letti non vengono letti di nuovo.",
+  "Leaving_Fields": "senza una chiave propria, esce con: {0}; vecchie password: {1}; campi nascosti: {2}",
+  "Leaving_NotRead": "senza una chiave propria, non è stato possibile leggerlo per intero: resta dov'è",
+  "Bulk_KeylessAsk": "Questi elementi escono dalla loro chiave e non hanno una chiave propria: tutto quello che contengono esce con loro, così come l'ha dato il server.\n{0}\n\nContinua solo se riconosci questi campi.",
+  "Company_ChangedSinceDecision": "Cambiati dopo la decisione, restano riservati: {0}. Decidi di nuovo per questi elementi."
 }

@@ -8,6 +8,7 @@
 //   org      <url> <owner-email> <owner-password> <member-email>
 //   pk-add   <url> <email> <password>           Passwordkept writes a personal item and one in the collection "Clienti"
 //   pk-get   <url> <email> <password> <title>   Passwordkept reads an item written by bw: its password
+//   pk-keys  <url> <email> <password> <titles>  the items named (comma-separated) that have no key of their own
 
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -57,6 +58,27 @@ if (cmd == "org")
     Console.WriteLine($"{org} {clienti} {banche}");
     return 0;
 }
+if (cmd == "pk-keys")
+{
+    var acc = await Vault.Core.Server.ServerAccount.SignInAsync(url, args[2], args[3], "pk-compat-" + args[2], "bw-compat", Handler());
+    var sync = (await acc.Api.GetAsync("api/sync"))!;
+    var wanted = args[4].Split(',').ToHashSet();
+    var named = new List<(string Name, bool Keyed)>();
+    foreach (var c in sync["ciphers"]!.AsArray().OfType<JsonObject>())
+    {
+        // The user key, the organization key, or the reserved key (a reserved item is not among the ones asked about).
+        var owners = c["organizationId"]?.ToString() is { Length: > 0 } o ? new[] { acc.Orgs[Guid.Parse(o)].Key, acc.Orgs[Guid.Parse(o)].ReservedKey } : [acc.UserKey];
+        string? name = null;
+        foreach (var owner in owners.OfType<SymmetricKey>())
+            try { name = Client.Open(c, c["name"], owner); break; }
+            catch (CryptographicException) { }
+        if (name is null) continue;
+        if (wanted.Contains(name)) named.Add((name, c["key"]?.ToString() is { Length: > 0 }));
+    }
+    var missing = wanted.Where(w => !named.Any(n => n.Name == w)).Concat(named.Where(n => !n.Keyed).Select(n => n.Name)).Order().ToList();
+    Console.WriteLine(missing.Count == 0 ? "all keyed" : "without a key: " + string.Join(",", missing));
+    return 0;
+}
 if (cmd is "pk-add" or "pk-get")
 {
     var acc = await Vault.Core.Server.ServerAccount.SignInAsync(url, args[2], args[3], "pk-compat-" + args[2], "bw-compat", Handler());
@@ -84,7 +106,15 @@ if (cmd is "pk-add" or "pk-get")
             "pk.esempio.it", "PK", "pk-utente", "cGstdXRlbnRl", [], true, "{}", [])).Key);
     });
     db.Groups().First(g => g.Name == "Clienti").AddEntry("Da Passwordkept azienda", "pk-azienda", "pk condivisa ☃", "https://azienda.esempio.it");
+    // An item bw wrote, changed here: it gets a key of its own (Bitwarden reads it as its own cipher key).
+    var pec = db.Entries().First(x => x.Title == "PEC clienti");
+    await vault.EnsureFullAsync(pec);
+    db.Entries().First(x => x.Title == "PEC clienti").Edit(ed => ed.Notes = "cambiata da Passwordkept");
+    db.Root.AddEntry("Da condividere", "pk-condiviso", "pk spostata ☃", "https://spostata.esempio.it");
     await Task.Run(() => db.Save());
+    // A personal item moved into the collection: its own key, sealed again with the organization key.
+    var moved = await vault.MoveAsync([db.Entries().First(x => x.Title == "Da condividere")], db.Groups().First(g => g.Name == "Clienti"));
+    if (moved.Moved.Count != 1) { Console.WriteLine("not moved: " + string.Join(", ", moved.NotMoved.Select(n => n.Reason + " " + n.Detail))); return 1; }
     Console.WriteLine("saved");
     return 0;
 }
