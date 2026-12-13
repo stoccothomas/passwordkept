@@ -200,10 +200,15 @@ public sealed class KeyTrustTests : IDisposable
         await admin.ConfirmAsync(org, (await admin.MembersAsync(org)).Single(x => x.Email == "marco@esempio.it"));
         Assert.NotNull(_server.Db(db => db.OrgUsers.Single(o => o.Email == "marco@esempio.it").PqKey));
 
-        // The keys go missing (a member who signed up with a Bitwarden app, say), the key pair is the checked one: handed over.
+        // The keys go missing, the key pair is the checked one: they were handed over from here already, so they go again
+        // only with an explicit hand-over (a member removed elsewhere and listed again would otherwise get them).
         _server.Db(db => { db.OrgUsers.Single(o => o.Email == "marco@esempio.it").PqKey = null; return db.SaveChanges(); });
         Assert.Equal(0, await new ServerAdmin(owner).CompletePqKeysAsync(org));   // nothing pinned on that computer
-        Assert.Equal(1, await admin.CompletePqKeysAsync(org));
+        Assert.Equal(0, await admin.CompletePqKeysAsync(org));
+        var again = (await admin.MembersAsync(org)).Single(x => x.Email == "marco@esempio.it");
+        Assert.True(admin.AwaitsCheck(org, again));
+        await admin.HandOverKeysAsync(org, again);
+        Assert.NotNull(_server.Db(db => db.OrgUsers.Single(o => o.Email == "marco@esempio.it").PqKey));
 
         // Again, this time the server puts a key of its own in the member's place: never handed over by itself.
         _server.Db(db =>

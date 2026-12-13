@@ -292,7 +292,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task SetRecoveryAsync(Vault.Core.Server.OrgInfo org, bool value)
     {
         // Joining hands the user key to whoever holds the recovery key: its fingerprint is checked with the administrator first.
-        if (value && !await _main.AskAsync(Loc.Instance.Format("Recovery_CheckFingerprint", Vault.Core.Server.ServerAccount.Fingerprint(org.RecoveryPublicKey!)),
+        if (value && !await _main.AskAsync(Loc.Instance.Format("Recovery_CheckFingerprintOrigin", Vault.Core.Server.ServerAccount.Fingerprint(org.RecoveryPublicKey!)),
                 Loc.Instance["Recovery_Join"]))
         {
             _recoveryLoading = true;

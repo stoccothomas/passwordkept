@@ -549,5 +549,15 @@
   "Server_RecoveryKeyChanged": "Ključ za oporavak naloga za {0} nije onaj viđen do sada na ovom računaru. Passwordkept ne otvara arhivu: server je možda lažan ili izmenjen, a ko ima taj ključ mogao bi da otvori naloge upisane u oporavak. Odmah javite administratoru.",
   "Company_UnreserveItems": "Ove stavke će napustiti rezervisani ključ i biće zapečaćene ključem organizacije, koji čitaju i Bitwarden aplikacije:\n{0}\n\nKoje stavke su u kolekciji kaže server: nastavite samo ako su to zaista stavke ove kolekcije. Sve ostale stavke ostaju rezervisane.",
   "Company_UnreserveNoItems": "Nijedna stavka neće napustiti rezervisani ključ.",
-  "Company_UnreserveMore": "…i još {0}"
+  "Company_UnreserveMore": "…i još {0}",
+  "Server_NewReservedKey": "Server sada ovom računaru daje ključ rezervisanih kolekcija za {0}, kojeg do sada nije bilo. Pre nego što ga upotrebite, proverite sa administratorom da je otisak isti kao onaj koji vidi na stranici Firma:\n{1}\n\nAko je drugačiji, ili niko ne zna za to, nemojte nastaviti: server je možda lažan ili izmenjen.",
+  "Server_NewReservedAcceptAsk": "Nastavite samo ako je otisak isti kao onaj koji administrator vidi na stranici Firma.",
+  "Server_NewReservedAccept": "Provereno sa administratorom: koristi ovaj ključ",
+  "Server_ReservedKeyWayBack": "Da biste ponovo koristili arhivu, administrator mora ponovo da vam preda ključeve iz Passwordkept-a, na stranici Firma.",
+  "Company_ReservedFingerprint": "Otisak ključa rezervisanih kolekcija: {0}.",
+  "Company_RecoveryKeyReadBack": "Posle predaje, na stranici Firma osobe {0} mora da se pojavi ovaj otisak ključa za oporavak:\n{1}",
+  "Recovery_AdminFingerprintUnchecked": "Otisak primljenog ključa za oporavak: {0}. Još ga niste uporedili: pročitajte ga sa osobom koja je uključila oporavak pre nego što ga kolege provere sa vama.",
+  "Recovery_ComparedButton": "Upoređeno: isti je",
+  "Recovery_RequiredAskOrigin": "{0} traži od svih da se prijave za oporavak naloga. Ako izgubite glavnu lozinku, vlasnik ili administrator može da vam da privremenu i tada može da čita i vaše lične stavke.\n\nPre prijave proverite sa osobom koja je uključila oporavak da je otisak ključa za oporavak ovaj:\n{1}",
+  "Recovery_CheckFingerprintOrigin": "Pre upisa proverite sa osobom koja je uključila oporavak da je otisak ključa za oporavak ovaj:\n{0}"
 }

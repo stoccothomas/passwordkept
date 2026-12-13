@@ -1372,7 +1372,7 @@ public sealed partial class MainViewModel : ViewModelBase
         // check with the administrator (never joined without asking: the user key goes to whoever holds that key).
         foreach (var org in account.RecoveryRequired)
         {
-            if (!await AskAsync(Loc.Instance.Format("Recovery_RequiredAsk", org.Name, ServerAccount.Fingerprint(org.RecoveryPublicKey!)), Loc.Instance["Recovery_Join"])) continue;
+            if (!await AskAsync(Loc.Instance.Format("Recovery_RequiredAskOrigin", org.Name, ServerAccount.Fingerprint(org.RecoveryPublicKey!)), Loc.Instance["Recovery_Join"])) continue;
             try { await account.SetRecoveryAsync(org, true); }
             catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException) { }
         }
@@ -1384,7 +1384,7 @@ public sealed partial class MainViewModel : ViewModelBase
             settings.RecoveryAsked.Add(key);
             settings.Save();
             // The fingerprint of the recovery key here too: the user key goes to whoever holds that key.
-            if (!await AskAsync(Loc.Instance.Format("Recovery_Offer", org.Name) + "\n\n" + Loc.Instance.Format("Recovery_CheckFingerprint", ServerAccount.Fingerprint(org.RecoveryPublicKey!)),
+            if (!await AskAsync(Loc.Instance.Format("Recovery_Offer", org.Name) + "\n\n" + Loc.Instance.Format("Recovery_CheckFingerprintOrigin", ServerAccount.Fingerprint(org.RecoveryPublicKey!)),
                     Loc.Instance["Recovery_Join"])) continue;
             try { await account.SetRecoveryAsync(org, true); }
             catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException) { }

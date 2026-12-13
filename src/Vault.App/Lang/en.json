@@ -549,5 +549,15 @@
   "Server_RecoveryKeyChanged": "The account recovery key of {0} is not the one seen so far on this computer. Passwordkept does not open the archive: the server may be fake or tampered with, and whoever holds that key could open the accounts enrolled in recovery. Tell your administrator now.",
   "Company_UnreserveItems": "These items will leave the reserved key and be sealed with the organization key, which the Bitwarden apps read too:\n{0}\n\nThe server tells which items a collection holds: go on only if these really are the items of this collection. Every other item stays reserved.",
   "Company_UnreserveNoItems": "No item will leave the reserved key.",
-  "Company_UnreserveMore": "…and {0} more"
+  "Company_UnreserveMore": "…and {0} more",
+  "Server_NewReservedKey": "The server now gives this computer the key of the reserved collections of {0}, which it did not have before. Before using it, check with your administrator that the fingerprint is the same as the one they see in the Company page:\n{1}\n\nIf it is different, or nobody knows about it, do not continue: the server may be fake or tampered with.",
+  "Server_NewReservedAcceptAsk": "Continue only if the fingerprint is the same as the one your administrator sees in the Company page.",
+  "Server_NewReservedAccept": "I checked with the administrator: use this key",
+  "Server_ReservedKeyWayBack": "To use the archive again, an administrator must hand you the keys again from Passwordkept, in the Company page.",
+  "Company_ReservedFingerprint": "Fingerprint of the reserved collections key: {0}.",
+  "Company_RecoveryKeyReadBack": "After the hand-over, the Company page of {0} must show this fingerprint of the recovery key:\n{1}",
+  "Recovery_AdminFingerprintUnchecked": "Fingerprint of the recovery key you received: {0}. You have not compared it yet: read it with whoever turned recovery on before colleagues check it with you.",
+  "Recovery_ComparedButton": "I compared it: it is the same",
+  "Recovery_RequiredAskOrigin": "{0} asks everybody to turn on account recovery. If you lose your master password, an owner or administrator can give you a temporary one, and at that moment can also read your personal items.\n\nBefore turning it on, check with whoever turned recovery on that the fingerprint of the recovery key is this one:\n{1}",
+  "Recovery_CheckFingerprintOrigin": "Before enrolling, check with whoever turned recovery on that the fingerprint of the recovery key is this one:\n{0}"
 }

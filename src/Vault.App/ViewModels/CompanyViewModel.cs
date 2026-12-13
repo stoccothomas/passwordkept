@@ -90,6 +90,8 @@ public sealed partial class MemberRow : ObservableObject
     /// </summary>
     private string RecoveryKeyNote => _owner.Org is { } org && _owner.Admin.GetsRecoveryKey(org, Member)
         ? "\n\n" + Loc.Instance.Format("Company_RecoveryKeyNote", Who, RoleText)
+          // The fingerprint of the recovery key handed over: the person who receives it reads it back from their page.
+          + "\n\n" + Loc.Instance.Format("Company_RecoveryKeyReadBack", Who, ServerAccount.Fingerprint(Vault.Core.Bitwarden.PqCrypto.PublicKeyOf(org.RecoverySeed!)))
         // An owner or administrator is remembered as such with the keys: the role is said in the question anyway.
         : RoleShown ? "\n\n" + Loc.Instance.Format("Company_RoleNote", Who, RoleText) : "";
 
@@ -254,7 +256,7 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// <summary>What the page depends on: the organization, this user's place in it and its rules.</summary>
     private string State() => string.Join("|", _server.Account.OrganizationExists, string.Join(",",
         _server.Account.Orgs.Values.OrderBy(o => o.Id).Select(o =>
-            $"{o.Id}:{o.Status}:{o.Type}:{o.Key is not null}:{o.LimitCollectionCreation}:{o.AdminSeesAll}:{o.RecoveryPolicy}:{o.RecoverySeed is not null}")));
+            $"{o.Id}:{o.Status}:{o.Type}:{o.Key is not null}:{o.LimitCollectionCreation}:{o.AdminSeesAll}:{o.RecoveryPolicy}:{o.RecoverySeed is not null}:{o.RecoveryCompared}")));
 
     internal Guid MyUserId => _server.Account.UserId;
     internal ServerAdmin Admin => _admin;
@@ -263,8 +265,29 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// The fingerprint of the organization's recovery key: members check it with an administrator before joining. Made from
     /// the private key this administrator holds (the public key the server gives is pinned and must be the same).
     /// </summary>
-    public string? RecoveryFingerprintText => Org is { IsAdmin: true, RecoveryPolicy: 1 or 2, RecoverySeed: { } seed }
-        ? Loc.Instance.Format("Recovery_AdminFingerprint", ServerAccount.Fingerprint(Vault.Core.Bitwarden.PqCrypto.PublicKeyOf(seed))) : null;
+    /// <remarks>
+    /// A recovery key received from another administrator and not compared yet with whoever turned recovery on is said so:
+    /// a server and an insider could have handed this computer a key pair of their own, and its fingerprint would then be
+    /// the one members compare with.
+    /// </remarks>
+    public string? RecoveryFingerprintText => Org is { IsAdmin: true, RecoveryPolicy: 1 or 2, RecoverySeed: { } seed } org
+        ? Loc.Instance.Format(org.RecoveryCompared ? "Recovery_AdminFingerprint" : "Recovery_AdminFingerprintUnchecked",
+            ServerAccount.Fingerprint(Vault.Core.Bitwarden.PqCrypto.PublicKeyOf(seed))) : null;
+
+    /// <summary>The recovery key held here was received and not compared yet: the button that says it was.</summary>
+    public bool RecoveryNotCompared => Org is { IsAdmin: true, RecoveryPolicy: 1 or 2, RecoverySeed: not null, RecoveryPublicKey: not null, RecoveryCompared: false };
+
+    /// <summary>"L'ho confrontata: è uguale": remembered on this computer with the recovery key it was compared for.</summary>
+    [RelayCommand]
+    private void RecoveryCompared()
+    {
+        if (Org is not { RecoveryPublicKey: { } pub } org) return;
+        var settings = Main.Shell.Settings;
+        if (!new OrgKeyPins(settings.OrgKeyPins, settings.Save).ConfirmRecoveryCompared(_server.Account.Api.BaseAddress.ToString(), _server.Account.Email, org.Id, pub))
+            return;
+        org.RecoveryCompared = true;
+        Refresh();
+    }
     /// <summary>Members whose keys wait to be checked: said above the list.</summary>
     public bool HasAwaitingCheck => Members.Any(m => m.AwaitsCheck);
 
@@ -386,7 +409,14 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// The fingerprint of the organization key, the same for every member: a member whose Passwordkept refuses new keys
     /// compares the one it shows with this one before accepting them.
     /// </summary>
-    public string? OrgFingerprintText => Org?.KeyFingerprint is { } f ? Loc.Instance.Format("Company_OrgFingerprint", f) : null;
+    /// <remarks>
+    /// The fingerprint of the reserved key follows, for who holds it: a member asked to take a reserved key for the first
+    /// time compares it with this one.
+    /// </remarks>
+    public string? OrgFingerprintText => Org?.KeyFingerprint is { } f
+        ? Loc.Instance.Format("Company_OrgFingerprint", f)
+          + (Org.ReservedKeyFingerprint is { } r ? "\n" + Loc.Instance.Format("Company_ReservedFingerprint", r) : "")
+        : null;
 
     /// <summary>
     /// This user's fingerprint, read to the administrator who confirms, and again before keys given later. It comes from
@@ -577,9 +607,8 @@ public sealed partial class CompanyViewModel : ObservableObject
         {
             var leaving = _server.ItemsLeavingReserved(Org!.Id, row.Collection.Id);
             unseal = leaving.Select(i => i.Id).ToList();
-            const int shown = 30;
-            var titles = string.Join("\n", leaving.Take(shown).Select(i => "• " + i.Title));
-            if (leaving.Count > shown) titles += "\n" + Loc.Instance.Format("Company_UnreserveMore", leaving.Count - shown);
+            // Every title: the person accepts exactly this list (the dialog scrolls when it is long).
+            var titles = string.Join("\n", leaving.Select(i => "• " + i.Title));
             text += "\n\n" + (leaving.Count == 0 ? Loc.Instance["Company_UnreserveNoItems"] : Loc.Instance.Format("Company_UnreserveItems", titles));
         }
         if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"])) return;
