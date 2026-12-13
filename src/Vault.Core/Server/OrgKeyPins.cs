@@ -13,6 +13,11 @@ public enum KeysChange
     ReservedKey,
     /// <summary>Collections remembered as reserved are ordinary now, and nobody changed them from this computer.</summary>
     ReservedCollection,
+    /// <summary>
+    /// The recovery public key is another one than the one seen (or made) on this computer: whoever holds its private key
+    /// would open the user key of every member who joins recovery. Never accepted from here.
+    /// </summary>
+    RecoveryKey,
 }
 
 /// <summary>
@@ -23,8 +28,9 @@ public sealed record KeysRefusal(KeysChange Kind, Guid OrgId, string OrgName, st
 
 /// <summary>
 /// The keys of each organization, remembered on this computer the first time they are seen
-/// ("server|e-mail|organization" → "organization key|reserved key|reserved collections"): a server that hands out keys of
-/// its own afterwards (to read what is written next) is refused.
+/// ("server|e-mail|organization" → "organization key|reserved key|reserved collections|recovery key"): a server that hands
+/// out keys of its own afterwards (to read what is written next) is refused. The recovery key is pinned too: its check is
+/// sealed with the organization key, which any member or former member holds, so that check alone proves nothing.
 /// </summary>
 public sealed class OrgKeyPins(IDictionary<string, string> store, Action? changed = null)
 {
@@ -69,13 +75,14 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 .Concat(info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c))).ToList();
             HashSet<Guid> pinnedCollections = [];
             var pinnedReserved = "";
+            var pinnedRecovery = "";
             // "?": an organization accepted after a check with an administrator, remembered from this first reading on.
             if (store.TryGetValue(id, out var pin) && pin != AcceptedNew)
             {
                 var parts = pin.Split('|');
                 pinnedReserved = parts.Length > 1 ? parts[1] : "";
-                pinnedCollections = (parts.Length > 2 ? parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries) : [])
-                    .Select(c => Guid.TryParse(c, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
+                pinnedCollections = Collections(parts);
+                pinnedRecovery = parts.Length > 3 ? parts[3] : "";
                 if (parts[0] != key)
                     return new KeysRefusal(KeysChange.OrgKey, org, info.Name, info.KeyFingerprint, []);
                 // A reserved key seen before and missing now is a change too: the server hides it (to fall back on the
@@ -83,6 +90,13 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 if ((pinnedReserved.Length > 0 && pinnedReserved != reserved) || (reserved is null && pinnedCollections.Count > 0))
                     return new KeysRefusal(KeysChange.ReservedKey, org, info.Name, null, []);
             }
+            // The recovery key made here is the one remembered (written at once by PinMadeHere); any other one the server
+            // gives afterwards is refused. One that is missing now is no change: nothing is sealed for a missing key.
+            if (account.RecoveryMadeHere.TryGetValue(org, out var made)) pinnedRecovery = RecoveryPin(made);
+            var recoveryNow = info.RecoveryPublicKey is { } rp ? RecoveryPin(rp) : null;
+            if (pinnedRecovery.Length > 0 && recoveryNow is not null && recoveryNow != pinnedRecovery)
+                return new KeysRefusal(KeysChange.RecoveryKey, org, info.Name, null, []);
+            if (pinnedRecovery.Length == 0) pinnedRecovery = recoveryNow ?? "";
             if (reserved is not null) pinnedCollections.UnionWith(info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c)));
             // A reserved collection seen before and ordinary now, not changed from this computer: its items would go to
             // the organization key, the one the Bitwarden apps get.
@@ -92,13 +106,56 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             {
                 // What was made reserved here is remembered all the same (and what was made ordinary here is not): the
                 // refusal comes back until it is acknowledged.
-                Store(id, pin, OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Where(c => !info.UnreservedHere.Contains(c))), ref dirty);
+                Store(id, pin, OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Where(c => !info.UnreservedHere.Contains(c)), pinnedRecovery), ref dirty);
                 return new KeysRefusal(KeysChange.ReservedCollection, org, info.Name, null, turned);
             }
-            Store(id, pin, OrgPin(key, reserved ?? pinnedReserved, pinnedCollections.Where(c => !info.UnreservedHere.Contains(c)).Concat(reservedNow)), ref dirty);
+            var keep = pinnedCollections.Where(c => !info.UnreservedHere.Contains(c)).Concat(reservedNow).ToHashSet();
+            Store(id, pin, OrgPin(key, reserved ?? pinnedReserved, keep, pinnedRecovery), ref dirty);
+            // What the reading is built with: a collection remembered as reserved stays reserved whatever the server says
+            // of it (a copy listed twice, one of them ordinary, for one), and the recovery key remembered.
+            info.PinnedReserved = keep;
+            info.PinnedRecovery = pinnedRecovery.Length > 0 ? pinnedRecovery : null;
         }
         return null;
     }
+
+    /// <summary>
+    /// Remembers at once what this user made from this computer: reserved collections (<see cref="ServerAccount.ReservedHere"/>)
+    /// and the recovery key (<see cref="ServerAccount.RecoveryMadeHere"/>), so that they are not lost when the archive is
+    /// locked before the next reading. The keys checked at the last reading are the ones written for an organization not
+    /// pinned yet.
+    /// </summary>
+    public void PinMadeHere(ServerAccount account)
+    {
+        var prefix = Prefix(account.Api.BaseAddress.ToString(), account.Email);
+        var fingerprints = account.OrgKeyFingerprints();
+        var dirty = false;
+        foreach (var (org, info) in account.Orgs)
+        {
+            var id = prefix + org;
+            var made = account.RecoveryMadeHere.TryGetValue(org, out var rk) ? RecoveryPin(rk) : null;
+            List<Guid> collections = info.ReservedKey is null ? [] : account.ReservedHere.ToList();
+            if (made is null && collections.Count == 0) continue;
+            string[] parts;
+            if (store.TryGetValue(id, out var pin) && pin != AcceptedNew) parts = pin.Split('|');
+            else if (fingerprints.TryGetValue(org, out var f)) parts = [f.Key, f.Reserved ?? ""];
+            else continue;
+            var value = OrgPin(parts[0], parts.Length > 1 ? parts[1] : "", Collections(parts).Concat(collections),
+                made ?? (parts.Length > 3 ? parts[3] : ""));
+            if (value == pin) continue;
+            store[id] = value;
+            dirty = true;
+        }
+        if (dirty) changed?.Invoke();
+    }
+
+    private static HashSet<Guid> Collections(string[] parts) =>
+        (parts.Length > 2 ? parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries) : [])
+        .Select(c => Guid.TryParse(c, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
+
+    /// <summary>What identifies a recovery public key in a pin (the whole key is hashed, not the short fingerprint people read).</summary>
+    internal static string RecoveryPin(byte[] publicKey) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData([.. "passwordkept recovery key pin v1"u8, .. publicKey]))[..32];
 
     private void Store(string id, string? pin, string value, ref bool dirty)
     {
@@ -107,9 +164,10 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         dirty = true;
     }
 
-    private static string OrgPin(string key, string reserved, IEnumerable<Guid> collections)
+    private static string OrgPin(string key, string reserved, IEnumerable<Guid> collections, string recovery)
     {
         var list = string.Join(",", collections.Distinct().Select(c => c.ToString()).Order(StringComparer.Ordinal));
+        if (recovery.Length > 0) return key + "|" + reserved + "|" + list + "|" + recovery;
         return list.Length == 0 ? key + "|" + reserved : key + "|" + reserved + "|" + list;
     }
 
@@ -141,9 +199,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         var parts = pin.Split('|');
         if (parts.Length < 3) return;
         var drop = collections.ToHashSet();
-        var keep = parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(c => Guid.TryParse(c, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty && !drop.Contains(g));
-        var value = OrgPin(parts[0], parts[1], keep);
+        var keep = Collections(parts).Where(g => !drop.Contains(g));
+        var value = OrgPin(parts[0], parts[1], keep, parts.Length > 3 ? parts[3] : "");
         if (value == pin) return;
         store[id] = value;
         changed?.Invoke();

@@ -181,17 +181,19 @@ public sealed class Round3TrustTests : IDisposable
         });
         var o = await Reload(liar);
         var admin = new ServerAdmin(liar, pins);
-        Assert.Equal(0, await admin.CompleteRecoveryKeysAsync(o));
         Assert.DoesNotContain(seen, s => s.Item1.EndsWith("/recovery/keys", StringComparison.Ordinal));
         // Shown as waiting: the question names the person and the role before anything is handed over.
         var m = (await admin.MembersAsync(o)).Single(x => x.Email == "marco@esempio.it");
         Assert.True(admin.AwaitsCheck(o, m));
         Assert.True(admin.GetsRecoveryKey(o, m));
-        // A role set by this administrator is pinned: then the key goes by itself.
+        // Even with the role set by this administrator, the key goes only with a hand-over that names person and role.
         var honest = new ServerAdmin(owner, pins);
         var ownerOrg = await Reload(owner);
         await honest.UpdateMemberAsync(ownerOrg, (await honest.MembersAsync(ownerOrg)).Single(x => x.Email == "marco@esempio.it"), 1, []);
-        Assert.Equal(1, await honest.CompleteRecoveryKeysAsync(ownerOrg));
+        Assert.Null(_server.Db(db => db.OrgUsers.Single(x => x.Email == "marco@esempio.it").RecoveryKey));
+        var promoted = (await honest.MembersAsync(ownerOrg)).Single(x => x.Email == "marco@esempio.it");
+        Assert.True(honest.AwaitsCheck(ownerOrg, promoted));
+        await honest.HandOverKeysAsync(ownerOrg, promoted, roleShown: true);
         Assert.NotNull((await Account("marco@esempio.it", register: false)).Orgs.Values.Single().RecoverySeed);
     }
 

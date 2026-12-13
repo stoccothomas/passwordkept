@@ -545,5 +545,9 @@
   "Company_OrgFingerprint": "Impronta della chiave dell'organizzazione: {0}. È uguale per tutte le persone dell'organizzazione.",
   "Recovery_PinnedIdentity": "Su questo computer le chiavi di questa persona sono state controllate per l'indirizzo {0}: la password provvisoria vale per quell'indirizzo. Continua solo se è la persona giusta.",
   "Offline_CannotPutAside": "La copia di questo computer con modifiche non inviate non si riesce a mettere da parte ({0}). Chiudi i programmi che potrebbero usarla, per esempio il backup o l'antivirus, e riprova.",
-  "Server_TooManySignUps": "Troppi tentativi di creare un account da questa rete: riprova fra 15 minuti."
+  "Server_TooManySignUps": "Troppi tentativi di creare un account da questa rete: riprova fra 15 minuti.",
+  "Server_RecoveryKeyChanged": "La chiave di recupero degli account di {0} non è quella vista finora su questo computer. Passwordkept non apre l'archivio: il server potrebbe essere falso o manomesso, e chi ha quella chiave potrebbe aprire gli account iscritti al recupero. Avvisa subito chi amministra.",
+  "Company_UnreserveItems": "Questi elementi lasceranno la chiave riservata e saranno sigillati con la chiave dell'organizzazione, che leggono anche le app Bitwarden:\n{0}\n\nQuali elementi stanno in una raccolta lo dice il server: continua solo se sono proprio gli elementi di questa raccolta. Tutti gli altri restano riservati.",
+  "Company_UnreserveNoItems": "Nessun elemento lascerà la chiave riservata.",
+  "Company_UnreserveMore": "…e altri {0}"
 }

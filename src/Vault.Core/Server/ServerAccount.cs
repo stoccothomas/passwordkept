@@ -39,7 +39,10 @@ public sealed class OrgInfo
     public bool IsConfirmed => Status == 2;
     /// <summary>Account recovery: 0 off, 1 each member chooses, 2 everybody.</summary>
     public int RecoveryPolicy { get; init; }
-    /// <summary>The recovery public key, only when its check opened with the organization key (the server did not swap it).</summary>
+    /// <summary>
+    /// The recovery public key, only when its check opened with the organization key. Any member or former member holds that
+    /// key and could make such a check: the key is trusted only once OrgKeyPins compared it with the one remembered here.
+    /// </summary>
     public byte[]? RecoveryPublicKey { get; set; }
     /// <summary>This member's user key is sealed for recovery.</summary>
     public bool RecoveryEnrolled { get; set; }
@@ -57,6 +60,13 @@ public sealed class OrgInfo
     /// once, whatever the server says of them afterwards (see ServerVault.KeyCheck).
     /// </summary>
     public IReadOnlySet<Guid> ReservedHere { get; set; } = new HashSet<Guid>();
+    /// <summary>
+    /// The collections remembered as reserved on this computer at the last check of the keys (see OrgKeyPins.Check): they
+    /// stay reserved whatever the server says of them.
+    /// </summary>
+    public IReadOnlySet<Guid> PinnedReserved { get; set; } = new HashSet<Guid>();
+    /// <summary>The recovery key remembered on this computer (a pin, see OrgKeyPins), when one was seen or made here.</summary>
+    public string? PinnedRecovery { get; set; }
     /// <summary>The fingerprint of the organization key, read to each other by members and administrators (see <see cref="ServerAccount.OrgFingerprint"/>).</summary>
     public string? KeyFingerprint => Key is { } k ? ServerAccount.OrgFingerprint(k) : null;
 }
@@ -371,12 +381,16 @@ public sealed class ServerAccount : IDisposable
 
         OrganizationExists = (bool?)profile["pkOrganizationExists"] ?? false;
         Orgs.Clear();
-        foreach (var o in profile["organizations"]?.AsArray() ?? [])
+        // An organization listed twice (with other keys or other rules in one copy) is left out: which copy is the real
+        // one cannot be told, and one of them could be made to look like the other. One without a valid id too.
+        var listed = (profile["organizations"]?.AsArray() ?? []).OfType<JsonObject>()
+            .Select(o => (Json: o, Id: Guid.TryParse(o["id"]?.ToString(), out var g) ? g : Guid.Empty)).Where(o => o.Id != Guid.Empty).ToList();
+        var twice = listed.GroupBy(o => o.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        foreach (var (o, orgId) in listed.Where(o => !twice.Contains(o.Id)))
         {
-            if (o is null) continue;
             var org = new OrgInfo
             {
-                Id = Guid.Parse(o["id"]!.ToString()),
+                Id = orgId,
                 MemberId = Guid.TryParse(o["organizationUserId"]?.ToString(), out var mid) ? mid : Guid.Empty,
                 Name = o["name"]?.ToString() ?? "",
                 Type = (int?)o["type"] ?? 2,
@@ -440,6 +454,17 @@ public sealed class ServerAccount : IDisposable
     /// Collections made reserved from this computer since the keys were last checked (see <see cref="OrgInfo.ReservedHere"/>).
     /// </summary>
     internal HashSet<Guid> ReservedHere { get; } = [];
+
+    /// <summary>The recovery public keys this user made from this computer (organization → key): pinned at once, see OrgKeyPins.</summary>
+    internal Dictionary<Guid, byte[]> RecoveryMadeHere { get; } = [];
+
+    /// <summary>
+    /// Called when this user made something from this computer that must be remembered here at once (a reserved collection,
+    /// the recovery key): the program writes it with the keys of the organizations (OrgKeyPins.PinMadeHere).
+    /// </summary>
+    public Action<ServerAccount>? MadeHere { get; set; }
+
+    internal void NoteMadeHere() => MadeHere?.Invoke(this);
 
     private readonly List<string> _madeReservedKeys = [];
 

@@ -20,11 +20,12 @@ public sealed class MemberKeysChangedException(string message) : InvalidOperatio
 
 /// <summary>
 /// The member keys an administrator checked with the person (the fingerprint read to each other), kept on this computer
-/// ("server|administrator e-mail|organization|member user" → "fingerprint|role|e-mail"). Keys are handed over by themselves
-/// only to member keys pinned here: a key the server lists and nobody checked never gets anything. The role is the one this
-/// administrator was shown and confirmed or set (empty when it was not shown): the recovery key goes by itself only to
-/// members pinned as owner or administrator. The e-mail is the one the keys were checked for: the same keys listed under
-/// another address are not trusted (a recovery would seal one member's user key under a password made for another).
+/// ("server|administrator e-mail|organization|member user" → "fingerprint|role|e-mail"). The post-quantum keys are handed
+/// over by themselves only to member keys pinned here: a key the server lists and nobody checked never gets anything. The
+/// recovery key never goes by itself. The role is the one this administrator was shown and confirmed or set (empty when it
+/// was not shown). The e-mail is the one the keys were checked for: the same keys listed under another address are not
+/// trusted (a recovery would seal one member's user key under a password made for another). A member removed from here
+/// is forgotten.
 /// </summary>
 public sealed class MemberKeyPins(IDictionary<string, string> store, Action? changed = null)
 {
@@ -34,7 +35,7 @@ public sealed class MemberKeyPins(IDictionary<string, string> store, Action? cha
     private static string Mail(string email) => email.Trim().ToLowerInvariant();
 
     // Earlier versions kept the fingerprint alone, then "fingerprint|role" with the role the server told even when the
-    // question did not name it: that role is not taken (no role), the e-mail is added on the first reading (see Trusts).
+    // question did not name it: that role is not taken (no role), and no e-mail is taken from the server either (see Trusts).
     private (string Fingerprint, int? Role, string? Email)? Read(ServerAccount admin, OrgInfo org, OrgMember m)
     {
         if (Id(admin, org, m) is not { } id || !store.TryGetValue(id, out var pin)) return null;
@@ -45,23 +46,29 @@ public sealed class MemberKeyPins(IDictionary<string, string> store, Action? cha
 
     /// <summary>
     /// The keys are the checked ones, listed under the e-mail they were checked for. A pin of an earlier version, without
-    /// the e-mail, takes the one the server lists now the first time it is read (never one another pin of the
-    /// organization has already).
+    /// the e-mail, still vouches for the keys (the post-quantum keys can follow), never for an e-mail: the server would
+    /// choose it at the first reading.
     /// </summary>
     public bool Trusts(ServerAccount admin, OrgInfo org, OrgMember m)
     {
         if (m.Fingerprint is not { } f || Read(admin, org, m) is not { } pin || pin.Fingerprint != f) return false;
-        if (pin.Email is { } email) return email == Mail(m.Email);
-        if (Mail(m.Email) is not { Length: > 0 } now) return false;
-        var orgPrefix = $"{admin.Api.BaseAddress.ToString().TrimEnd('/').ToLowerInvariant()}|{admin.Email}|{org.Id}|";
-        if (store.Where(p => p.Key.StartsWith(orgPrefix, StringComparison.Ordinal)).Any(p => p.Value.Split('|', 3) is { Length: 3 } x && x[2] == now))
-            return false;
-        Write(Id(admin, org, m)!, f, pin.Role, now);
-        return true;
+        return pin.Email is not { } email || email == Mail(m.Email);
     }
 
-    /// <summary>The e-mail the keys of this member were checked for, when they were checked on this computer.</summary>
+    /// <summary>
+    /// The e-mail the keys of this member were checked for, when they were checked on this computer with a version that
+    /// remembers it. Null for a pin of an earlier version: the recovery waits for a new check (<see cref="NeedsEmailCheck"/>).
+    /// </summary>
     public string? PinnedEmail(ServerAccount admin, OrgInfo org, OrgMember m) => Trusts(admin, org, m) ? Read(admin, org, m)?.Email : null;
+
+    /// <summary>The keys are pinned by an earlier version, without the e-mail: checked again with the person before a recovery.</summary>
+    public bool NeedsEmailCheck(ServerAccount admin, OrgInfo org, OrgMember m) => Trusts(admin, org, m) && Read(admin, org, m)?.Email is null;
+
+    /// <summary>The member was removed from this computer: nothing is handed over by itself to their keys any more.</summary>
+    public void Forget(ServerAccount admin, OrgInfo org, OrgMember m)
+    {
+        if (Id(admin, org, m) is { } id && store.Remove(id)) changed?.Invoke();
+    }
 
     private void Write(string id, string fingerprint, int? role, string email)
     {
@@ -70,10 +77,6 @@ public sealed class MemberKeyPins(IDictionary<string, string> store, Action? cha
         store[id] = value;
         changed?.Invoke();
     }
-
-    /// <summary>The keys are the checked ones and this administrator confirmed the member as owner or administrator.</summary>
-    public bool TrustsAsAdmin(ServerAccount admin, OrgInfo org, OrgMember m) =>
-        Trusts(admin, org, m) && Read(admin, org, m)?.Role is 0 or 1;
 
     /// <summary>
     /// Pins the keys of the member, checked with the person, with their e-mail and the role this administrator was shown
@@ -119,7 +122,9 @@ public sealed record InviteCode(string Email, string Code);
 /// </summary>
 /// <remarks>
 /// Keys are sealed only for keys whose fingerprint the administrator saw and checked with the person: at the confirmation,
-/// with <see cref="HandOverKeysAsync"/>, or by themselves for the keys pinned then in <paramref name="pins"/>.
+/// with <see cref="HandOverKeysAsync"/>, or by themselves (the post-quantum organization keys only) for the keys pinned then
+/// in <paramref name="pins"/>. The private key of recovery goes only with <see cref="HandOverKeysAsync"/>, after a question
+/// that names the person and the role.
 /// </remarks>
 public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = null)
 {
@@ -188,17 +193,16 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
     public bool GetsRecoveryKey(OrgInfo org, OrgMember m) =>
         org.RecoverySeed is not null && org.IsAdmin && m.Type is 0 or 1 && !m.HasRecoveryKey;
 
-    // The role the server tells is not enough for the recovery key: the role must be the one this administrator confirmed.
-    private bool TrustsAsAdmin(OrgInfo org, OrgMember m) =>
-        Trusts(org, m) && (m.UserId == account.UserId || pins?.TrustsAsAdmin(account, org, m) == true);
-
     /// <summary>
-    /// The member has keys to receive, but their keys were never checked with this administrator (or changed since), or the
-    /// recovery key is due to a role this administrator never confirmed: nothing is handed over until the fingerprint is
-    /// checked with the person and <see cref="HandOverKeysAsync"/> is called.
+    /// The member has keys to receive whose hand-over waits for a check with the person and <see cref="HandOverKeysAsync"/>:
+    /// the post-quantum keys when their keys were never checked with this administrator (or changed since), the recovery
+    /// key always (it never goes by itself: a removed or demoted administrator the server lists again would get it). A
+    /// member enrolled in recovery whose keys were pinned by an earlier version, without the e-mail, is checked again too.
     /// </summary>
     public bool AwaitsCheck(OrgInfo org, OrgMember m) =>
-        (LacksPqKeys(org, m) && !Trusts(org, m)) || (LacksRecoveryKey(org, m) && !TrustsAsAdmin(org, m));
+        (LacksPqKeys(org, m) && !Trusts(org, m)) || LacksRecoveryKey(org, m)
+        || (org.RecoverySeed is not null && m.Status == 2 && m.RecoveryEnrolled && m.PqPublicKey is not null && m.UserId != account.UserId
+            && pins?.NeedsEmailCheck(account, org, m) == true);
 
     /// <summary>The keys the server gives now for a member must be the ones whose fingerprint was shown.</summary>
     private async Task CheckStillTheSameAsync(OrgInfo org, OrgMember member)
@@ -241,8 +245,8 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
     /// Confirms a member who accepted, after the administrator checked <see cref="OrgMember.Fingerprint"/> with them:
     /// the organization keys are sealed for exactly the keys of that fingerprint, with ML-KEM for Passwordkept and,
     /// when the Bitwarden apps are allowed, with RSA for those apps (only the key they can see). The keys are pinned, with
-    /// the role only when the question named it (<paramref name="roleShown"/>): a role the server tells and nobody saw
-    /// never lets the recovery key go by itself later.
+    /// the role only when the question named it (<paramref name="roleShown"/>). The recovery key is not part of it: it
+    /// follows with <see cref="HandOverKeysAsync"/>.
     /// </summary>
     public async Task ConfirmAsync(OrgInfo org, OrgMember member, bool roleShown = false)
     {
@@ -332,17 +336,27 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         Api.PutAsync($"api/organizations/{org.Id}/collection-management",
             new { limitCollectionCreation = onlyAdminsCreate, allowAdminAccessToAllCollectionItems = adminsSeeAll });
 
-    public Task RemoveMemberAsync(OrgInfo org, OrgMember member) => Api.DeleteAsync($"api/organizations/{org.Id}/users/{member.Id}");
+    /// <summary>Removes a member; their pinned keys are forgotten, so that nothing goes to them by itself if the server lists them again.</summary>
+    public async Task RemoveMemberAsync(OrgInfo org, OrgMember member)
+    {
+        await Api.DeleteAsync($"api/organizations/{org.Id}/users/{member.Id}");
+        pins?.Forget(account, org, member);
+    }
 
     /// <summary>
     /// Sets the rule of account recovery. Turned on the first time, the recovery key pair is made here (ML-KEM-1024):
     /// the public key goes to the server with a check sealed with the organization key, the private key only sealed
-    /// for this administrator; the other owners and administrators get it with <see cref="CompleteRecoveryKeysAsync"/>.
+    /// for this administrator, and the public key is pinned on this computer at once (<see cref="ServerAccount.MadeHere"/>).
+    /// The other owners and administrators get it only with <see cref="HandOverKeysAsync"/>, one by one.
     /// </summary>
     public async Task SetRecoveryPolicyAsync(OrgInfo org, int policy)
     {
         if (policy != 0 && org.RecoveryPublicKey is null && org.RecoverySeed is null)
         {
+            // A recovery key was seen on this computer and the server no longer gives it: a new one is not made (the
+            // server would keep the old one, or take a key pair it chose for the members who join from now on).
+            if (org.PinnedRecovery is not null)
+                throw new ServerRefusedException("The server no longer gives the recovery key seen before on this computer: nothing was changed.", System.Net.HttpStatusCode.Conflict);
             var (pub, seed) = PqCrypto.NewKeyPair();
             try
             {
@@ -354,6 +368,8 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
                 });
                 org.RecoveryPublicKey = pub;
                 org.RecoverySeed = seed;
+                account.RecoveryMadeHere[org.Id] = pub;
+                account.NoteMadeHere();
             }
             catch
             {
@@ -362,23 +378,6 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
             }
         }
         else await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/policy", new { policy });
-        await CompleteRecoveryKeysAsync(org);
-    }
-
-    /// <summary>
-    /// Hands the private key of recovery to the confirmed owners and administrators who lack it, only for the keys
-    /// checked with them and the role this administrator confirmed (pinned): the others wait for <see cref="HandOverKeysAsync"/>.
-    /// </summary>
-    public async Task<int> CompleteRecoveryKeysAsync(OrgInfo org)
-    {
-        if (org.RecoverySeed is null || !org.IsAdmin) return 0;
-        var keys = (await MembersAsync(org))
-            .Where(m => LacksRecoveryKey(org, m) && TrustsAsAdmin(org, m))
-            .Select(m => new { id = m.Id, recoveryKey = PqCrypto.Seal(org.RecoverySeed, Convert.FromBase64String(m.PqPublicKey!)) })
-            .ToArray();
-        if (keys.Length == 0) return 0;
-        var r = await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/keys", new { keys });
-        return (int?)r?["given"] ?? 0;
     }
 
     /// <summary>
@@ -454,8 +453,12 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
     {
         var r = await Api.PostAsync($"api/organizations/{org.Id}/collections", new { name = BwCrypto.Encrypt(name.Trim(), org.Key!), reserved });
         var id = Guid.Parse(r!["id"]!.ToString());
-        // Made reserved here: remembered as reserved at the next check of the keys, whatever the server says of it then.
-        if (reserved) account.ReservedHere.Add(id);
+        // Made reserved here: remembered as reserved at once, whatever the server says of it from now on.
+        if (reserved)
+        {
+            account.ReservedHere.Add(id);
+            account.NoteMadeHere();
+        }
         return id;
     }
 

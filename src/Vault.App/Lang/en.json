@@ -545,5 +545,9 @@
   "Company_OrgFingerprint": "Fingerprint of the organization key: {0}. It is the same for everyone in the organization.",
   "Recovery_PinnedIdentity": "On this computer the keys of this person were checked for the address {0}: the temporary password is for that address. Go on only if it is the right person.",
   "Offline_CannotPutAside": "The copy of this computer with changes not sent cannot be put aside ({0}). Close the programs that may be using it, such as the backup or the antivirus, and try again.",
-  "Server_TooManySignUps": "Too many attempts to create an account from this network: try again in 15 minutes."
+  "Server_TooManySignUps": "Too many attempts to create an account from this network: try again in 15 minutes.",
+  "Server_RecoveryKeyChanged": "The account recovery key of {0} is not the one seen so far on this computer. Passwordkept does not open the archive: the server may be fake or tampered with, and whoever holds that key could open the accounts enrolled in recovery. Tell your administrator now.",
+  "Company_UnreserveItems": "These items will leave the reserved key and be sealed with the organization key, which the Bitwarden apps read too:\n{0}\n\nThe server tells which items a collection holds: go on only if these really are the items of this collection. Every other item stays reserved.",
+  "Company_UnreserveNoItems": "No item will leave the reserved key.",
+  "Company_UnreserveMore": "…and {0} more"
 }

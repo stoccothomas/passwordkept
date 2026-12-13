@@ -130,7 +130,11 @@ public sealed class RecoveryTests : IDisposable
     {
         var (owner, org, members) = await Company(("admin@esempio.it", 1), ("luca@esempio.it", 2));
         await Admin(owner).SetRecoveryPolicyAsync(org, 2);
-        // The other administrator received the recovery key when the owner turned the rule on.
+        // The other administrator receives the recovery key only with a hand-over naming person and role, never by itself.
+        Assert.Null(_server.Db(db => db.OrgUsers.Single(o => o.Email == "admin@esempio.it").RecoveryKey));
+        var other = (await Admin(owner).MembersAsync(await Reload(owner))).Single(m => m.Email == "admin@esempio.it");
+        Assert.True(Admin(owner).AwaitsCheck(await Reload(owner), other));
+        await Admin(owner).HandOverKeysAsync(await Reload(owner), other, roleShown: true);
         var adminAcc = await Join(await Account("admin@esempio.it", register: false));
         var adminOrg = adminAcc.Orgs.Values.Single();
         Assert.NotNull(adminOrg.RecoverySeed);
@@ -155,10 +159,13 @@ public sealed class RecoveryTests : IDisposable
         await Admin(owner).UpdateMemberAsync(ownerOrg, adminMember, 2, []);
         Assert.Null(_server.Db(db => db.OrgUsers.Single(o => o.Email == "admin@esempio.it").RecoveryKey));
         Assert.Null((await Account("admin@esempio.it", register: false)).Orgs.Values.Single().RecoverySeed);
-        // Made an administrator again: the owner's Passwordkept hands the key over once more.
+        // Made an administrator again: the key goes once more only with a hand-over naming person and role.
         await Admin(owner).UpdateMemberAsync(ownerOrg, adminMember, 1, []);
-        Assert.Equal(1, await Admin(owner).CompleteRecoveryKeysAsync(ownerOrg));
-        Assert.Equal(0, await Admin(owner).CompleteRecoveryKeysAsync(ownerOrg));
+        Assert.Null(_server.Db(db => db.OrgUsers.Single(o => o.Email == "admin@esempio.it").RecoveryKey));
+        var again = (await Admin(owner).MembersAsync(ownerOrg)).Single(m => m.Email == "admin@esempio.it");
+        Assert.True(Admin(owner).AwaitsCheck(ownerOrg, again));
+        await Admin(owner).HandOverKeysAsync(ownerOrg, again, roleShown: true);
+        Assert.False(Admin(owner).AwaitsCheck(ownerOrg, (await Admin(owner).MembersAsync(ownerOrg)).Single(m => m.Email == "admin@esempio.it")));
         Assert.NotNull((await Account("admin@esempio.it", register: false)).Orgs.Values.Single().RecoverySeed);
     }
 

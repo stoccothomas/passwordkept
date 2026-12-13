@@ -85,13 +85,12 @@ public sealed partial class MemberRow : ObservableObject
     private bool RoleShown => Member.Type is 0 or 1;
 
     /// <summary>
-    /// The recovery key goes to owners and administrators by itself only after a confirmation or hand-over that names the
+    /// The recovery key goes to owners and administrators only with a hand-over whose question names the person and the
     /// role: the role the server tells is said in the question.
     /// </summary>
     private string RecoveryKeyNote => _owner.Org is { } org && _owner.Admin.GetsRecoveryKey(org, Member)
         ? "\n\n" + Loc.Instance.Format("Company_RecoveryKeyNote", Who, RoleText)
-        // An owner or administrator is remembered as such with the keys (the recovery key may follow by itself later):
-        // the role is said in the question anyway.
+        // An owner or administrator is remembered as such with the keys: the role is said in the question anyway.
         : RoleShown ? "\n\n" + Loc.Instance.Format("Company_RoleNote", Who, RoleText) : "";
 
     /// <summary>Confirmed, has keys to receive, but their keys were never checked with this administrator (or changed since).</summary>
@@ -245,6 +244,10 @@ public sealed partial class CompanyViewModel : ObservableObject
         _server = server;
         // The member keys checked with the person are remembered on this computer: only those get keys by themselves.
         _admin = new ServerAdmin(server.Account, new MemberKeyPins(main.Shell.Settings.MemberKeyPins, main.Shell.Settings.Save));
+        // A reserved collection or the recovery key made from here is remembered with the keys at once, also if the
+        // archive is locked before it is read again.
+        var settings = main.Shell.Settings;
+        server.Account.MadeHere = a => new OrgKeyPins(settings.OrgKeyPins, settings.Save).PinMadeHere(a);
         _ = OpenAsync();
     }
 
@@ -260,9 +263,12 @@ public sealed partial class CompanyViewModel : ObservableObject
     internal Guid MyUserId => _server.Account.UserId;
     internal ServerAdmin Admin => _admin;
 
-    /// <summary>The fingerprint of the organization's recovery key: members check it with an administrator before joining.</summary>
-    public string? RecoveryFingerprintText => Org is { IsAdmin: true, RecoveryPolicy: 1 or 2, RecoveryPublicKey: { } k }
-        ? Loc.Instance.Format("Recovery_AdminFingerprint", ServerAccount.Fingerprint(k)) : null;
+    /// <summary>
+    /// The fingerprint of the organization's recovery key: members check it with an administrator before joining. Made from
+    /// the private key this administrator holds (the public key the server gives is pinned and must be the same).
+    /// </summary>
+    public string? RecoveryFingerprintText => Org is { IsAdmin: true, RecoveryPolicy: 1 or 2, RecoverySeed: { } seed }
+        ? Loc.Instance.Format("Recovery_AdminFingerprint", ServerAccount.Fingerprint(Vault.Core.Bitwarden.PqCrypto.PublicKeyOf(seed))) : null;
     /// <summary>Members whose keys wait to be checked: said above the list.</summary>
     public bool HasAwaitingCheck => Members.Any(m => m.AwaitsCheck);
 
@@ -465,8 +471,8 @@ public sealed partial class CompanyViewModel : ObservableObject
                 // Members confirmed before they had a post-quantum key get it now, when that key was checked with them;
                 // the others are shown with their fingerprint, waiting for the check.
                 if (await _admin.CompletePqKeysAsync(Org!) > 0) Message = Loc.Instance["Company_PqCompleted"];
-                // Owners and administrators without the key of account recovery get it from this one (checked keys only).
-                await _admin.CompleteRecoveryKeysAsync(Org!);
+                // The recovery key never goes by itself: owners and administrators without it wait for a hand-over that
+                // names the person and the role (shown as waiting in the list).
                 // Rights are given only on the collections this administrator manages; the others stay as they are.
                 var manageable = cols.Where(c => c.Manage).ToList();
                 var members = await _admin.MembersAsync(Org!);
@@ -568,8 +574,20 @@ public sealed partial class CompanyViewModel : ObservableObject
     internal async Task SetReservedAsync(CollectionRow row, bool reserved)
     {
         var text = Loc.Instance.Format(reserved ? "Company_ConfirmReserve" : "Company_ConfirmUnreserve", row.Name);
+        // Made ordinary: the items that leave the reserved key are listed by title first. Which items a collection holds
+        // is told by the server alone, so the person checks the list; only those items are sealed again.
+        IReadOnlyList<Guid>? unseal = null;
+        if (!reserved)
+        {
+            var leaving = _server.ItemsLeavingReserved(Org!.Id, row.Collection.Id);
+            unseal = leaving.Select(i => i.Id).ToList();
+            const int shown = 30;
+            var titles = string.Join("\n", leaving.Take(shown).Select(i => "• " + i.Title));
+            if (leaving.Count > shown) titles += "\n" + Loc.Instance.Format("Company_UnreserveMore", leaving.Count - shown);
+            text += "\n\n" + (leaving.Count == 0 ? Loc.Instance["Company_UnreserveNoItems"] : Loc.Instance.Format("Company_UnreserveItems", titles));
+        }
         if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"])) return;
-        if (await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved)), reserved ? "Company_Reserved" : "Company_Unreserved"))
+        if (await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved, unseal)), reserved ? "Company_Reserved" : "Company_Unreserved"))
             row.Reset(reserved);
     }
 

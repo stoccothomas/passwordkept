@@ -212,7 +212,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// <summary>
     /// The keys of the server were refused and the person may accept the change after checking with the administrator:
     /// a new organization (comparing its fingerprint), or reserved collections made ordinary. Never for the keys of the
-    /// account itself, nor for a reserved key changed while the organization key stays.
+    /// account itself, nor for a reserved key or a recovery key changed while the organization key stays.
     /// </summary>
     [ObservableProperty] public partial bool KeysRefused { get; private set; }
     /// <summary>What to check before accepting, and the button that accepts: they depend on what changed.</summary>
@@ -287,6 +287,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         Vault.Core.Server.KeysChange.OrgKey => Loc.Instance.Format("Server_KeysChanged", r.OrgName)
                                                + (r.OrgFingerprint is { } f ? "\n\n" + Loc.Instance.Format("Server_OrgFingerprintNow", f) : ""),
         Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName),
+        Vault.Core.Server.KeysChange.RecoveryKey => Loc.Instance.Format("Server_RecoveryKeyChanged", r.OrgName),
         _ => Loc.Instance.Format("Server_ReservedChanged", r.OrgName),
     };
 
