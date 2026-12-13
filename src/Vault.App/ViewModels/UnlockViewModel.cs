@@ -103,9 +103,11 @@ public sealed partial class UnlockViewModel : ViewModelBase
         var url = ServerUrl.Trim();
         var email = ServerEmail.Trim().ToLowerInvariant();
         KeysRefused = false;
+        // Only the address itself is "not valid": an error of the same kind from deeper down is something else.
+        try { Vault.Core.Server.ServerApi.Normalize(url); }
+        catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; return; }
         try
         {
-            Vault.Core.Server.ServerApi.Normalize(url);
             if (CreatingAccount)
             {
                 await Vault.Core.Server.ServerAccount.RegisterAsync(url, email, Password, ServerName, InviteCode);
@@ -165,9 +167,10 @@ public sealed partial class UnlockViewModel : ViewModelBase
                     var aside = offlineFile + ".old-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
                     File.Move(offlineFile, aside, overwrite: false);
                     File.SetLastWriteTimeUtc(aside, DateTime.UtcNow); // the 30 days count from today, not from its last change
+                    keptAside = true;
                 }
+                // Not moved: the copy is left where it is and nothing is overwritten (KeepOfflineCopy keeps a pending copy).
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                keptAside = true;
             }
             // Remembered for this account until it opens (also through later tries if this reading fails), with its reason.
             if (keptAside) _keptAside = (url, email, _quietDamaged ? "Offline_KeptAsideDamaged" : "Offline_KeptAside");
@@ -176,7 +179,6 @@ public sealed partial class UnlockViewModel : ViewModelBase
             catch { account.Dispose(); throw; }
             Opened(vault, url, email);
         }
-        catch (Exception e) when (e is ArgumentException or FormatException) { Error = Loc.Instance["Server_BadAddress"]; }
         catch (Vault.Core.Server.ServerRefusedException e) { Error = ServerErrorText(e.Message); }
         catch (HttpRequestException e) when (e.InnerException is System.Security.Authentication.AuthenticationException)
         {
@@ -188,8 +190,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         catch (Vault.Core.Server.ServerVault.KeysChangedException e) { Error = e.Message; Refused(url, email); }
         // Anything else (a page that is not the server's answer, a copy on the computer that cannot be read): said, and
         // written in the error log, never a button that silently does nothing.
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException
-                                  or InvalidOperationException or NullReferenceException or System.Xml.XmlException)
+        catch (Exception e)
         {
             Services.ErrorLog.Write(e);
             Error = Loc.Instance.Format("Server_Unexpected", e.Message);
@@ -343,8 +344,6 @@ public sealed partial class UnlockViewModel : ViewModelBase
             try { await vault.SyncAfterOfflineAsync(); }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
             catch (Vault.Core.Server.ServerSaveException) { } // what could not be sent stays in the copy, tried again later
-            // A server in trouble (5xx, too many requests) is like no server: the work goes on with the copy.
-            catch (Vault.Core.Server.ServerRefusedException r) when ((int)r.Status >= 500 || r.Status == System.Net.HttpStatusCode.TooManyRequests) { }
             // Any other refusal (a proxy or firewall answering 403 or 404) is like no server too.
             catch (Vault.Core.Server.ServerRefusedException r) when (!IsAuthRefusal(r)) { }
             catch (Exception e) when (e is Vault.Core.Server.ServerRefusedException or Vault.Core.Server.ServerVault.KeysChangedException)
@@ -378,9 +377,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// not just an answer of a proxy in between.
     /// </summary>
     internal static bool IsAuthRefusal(Vault.Core.Server.ServerRefusedException e) =>
-        e.Status == System.Net.HttpStatusCode.Unauthorized
-        || e.Status == System.Net.HttpStatusCode.BadRequest && (e.Message.StartsWith("Username or password is incorrect", StringComparison.Ordinal)
-            || e.Message.StartsWith("This account is disabled", StringComparison.Ordinal) || e.Message.StartsWith("Too many failed attempts", StringComparison.Ordinal));
+        // Named by the sign-in itself; any other refusal (a proxy with its own password, a firewall) is not.
+        e.Code == "invalid_username_or_password";
 
     /// <summary>The server's messages are in English: the known ones in the user's language.</summary>
     internal static string ServerErrorText(string message) => message switch

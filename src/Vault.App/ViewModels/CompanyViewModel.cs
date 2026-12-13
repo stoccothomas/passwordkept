@@ -493,6 +493,12 @@ public sealed partial class CompanyViewModel : ObservableObject
             Message = Loc.Instance.Format("Company_Failed", e.Message);
         }
         catch (ObjectDisposedException) { return false; } // locked meanwhile
+        // Anything else (keys refused while reading again, an answer that cannot be read): said and logged, never lost.
+        catch (Exception e)
+        {
+            Services.ErrorLog.Write(e);
+            Message = Loc.Instance.Format("Company_Failed", e.Message);
+        }
         finally { Busy = false; }
         var result = Message;
         await LoadAsync();

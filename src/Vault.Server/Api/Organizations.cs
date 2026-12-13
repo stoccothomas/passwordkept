@@ -33,6 +33,9 @@ public static class Organizations
             if (key is null ? pqKey is null : !BwCrypto.IsEncString(key)) return Json.Error("The organization key must be sealed for its owner.");
             var keys = body.Get("keys") as JsonObject;
             if (body.Str("name") is { Length: > 200 } || body.Str("billingEmail") is { Length: > 256 }) return Json.Error("The name is too long.");
+            if (keys?.Str("publicKey") is { Length: > 4096 } || keys?.Str("encryptedPrivateKey") is { Length: > 16384 }
+                || key is { Length: > 2048 } || pqKey is { Length: > 8192 } || body.Str("collectionName") is { Length: > MaxNameLength })
+                return Json.Error("A key or name is too large.");
             var org = new Organization { Name = body.Str("name") ?? "Organization", BillingEmail = body.Str("billingEmail") ?? c.User.Email,
                 PublicKey = keys?.Str("publicKey"), PrivateKey = keys?.Str("encryptedPrivateKey") };
             db.Organizations.Add(org);
@@ -89,8 +92,9 @@ public static class Organizations
         api.MapPost("/{orgId:guid}/users/invite", async (Guid orgId, HttpContext ctx, VaultDb db) => await Admin(ctx, db, orgId, async (c, m) =>
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-            var emails = (body.Get("emails") as JsonArray)?.Select(e => e?.ToString().Trim().ToLowerInvariant() ?? "")
-                .Where(e => e.Contains('@') && e.Length <= 256).ToList() ?? [];
+            // Only texts that look like an address: an object or a number in the list is not one.
+            var emails = (body.Get("emails") as JsonArray)?.OfType<JsonValue>().Select(e => e.TryGetValue<string>(out var t) ? t.Trim().ToLowerInvariant() : "")
+                .Where(e => e.Length <= 256 && AdminConsole.LooksLikeEmail(e)).ToList() ?? [];
             if (!ReadType(body, OrgUserType.User, out var type)) return Json.Error("Unknown member type.");
             if (type == OrgUserType.Owner && m.Type != OrgUserType.Owner) return Json.Error("Only an owner can invite an owner.", 403);
             var manageable = await Access.Manageable(db, m);

@@ -58,7 +58,7 @@ public static class EventTypes
         UserEnabled => "utente riattivato dalla console",
         ConsoleLoggedIn => "accesso alla console",
         ConsoleFailedLogIn => "accesso alla console negato: token sbagliato",
-        InvitationCodesWrong => "molti codici di invito sbagliati per questo indirizzo",
+        InvitationCodesWrong => "molti codici sbagliati per l'invito di",
         _ => $"evento {type}",
     };
 }

@@ -11,9 +11,11 @@ using System.Text.Json.Nodes;
 namespace Vault.Core.Server;
 
 /// <summary>The server said no (a refusal, not a network problem): the message is the server's.</summary>
-public class ServerRefusedException(string message, HttpStatusCode status) : Exception(message)
+public class ServerRefusedException(string message, HttpStatusCode status, string? code = null) : Exception(message)
 {
     public HttpStatusCode Status { get; } = status;
+    /// <summary>The kind of refusal the server names ("invalid_username_or_password" for a refused sign-in), when it does.</summary>
+    public string? Code { get; } = code;
 }
 
 /// <summary>
@@ -100,7 +102,8 @@ public sealed class ServerApi : IDisposable
     {
         using var res = await _http.PostAsync("identity/connect/token", form);
         var body = await ReadAsync(res);
-        if (!res.IsSuccessStatusCode) throw new ServerRefusedException(ErrorText(body) ?? res.ReasonPhrase ?? "Refused", res.StatusCode);
+        if (!res.IsSuccessStatusCode)
+            throw new ServerRefusedException(ErrorText(body) ?? res.ReasonPhrase ?? "Refused", res.StatusCode, body?["error_description"]?.ToString());
         if (body?["access_token"] is null || body["Key"] is null) throw NotAServer();
         _access = body["access_token"]!.ToString();
         _refresh = body["refresh_token"]?.ToString() ?? _refresh;

@@ -60,8 +60,9 @@ public static class Identity
     private static readonly Lazy<string> Dummy = new(() => Secrets.HashLogin(Secrets.NewToken()));
 
     /// <summary>
-    /// Failed password sign-ins per address of the caller, in the current minute. Only failures count: a whole office
-    /// behind one address signs in at nine without being stopped, a guesser is.
+    /// Password sign-ins per address of the caller (an IPv6 /64), in the current minute: each one takes a place before
+    /// the check and a right password gives it back, so only failures use them up. A whole office behind one address
+    /// signs in at nine without being stopped, a guesser is.
     /// </summary>
     private static readonly ConcurrentDictionary<string, (int Count, DateTime Since)> PerAddress = new();
 
@@ -253,7 +254,7 @@ public static class Identity
             foreach (var old in WrongCodes.Where(p => now - p.Value.Since > TimeSpan.FromMinutes(15)).Select(p => p.Key).ToList()) WrongCodes.TryRemove(old, out _);
         var tries = WrongCodes.AddOrUpdate(from, _ => (1, now), (_, u) => now - u.Since > TimeSpan.FromMinutes(15) ? (1, now) : (u.Count + 1, u.Since));
         if (tries.Count > settings.MaxWrongInviteCodesPerAddress)
-            return Json.Error("Too many sign-in attempts from this address: try again later.", 429);
+            return Json.Error("Too many sign-in attempts from this address: try again later (sign-up).", 429);
         if (invitation?.CodeHash is null || !InviteCodes.Matches(body.Str("pkInviteCode"), invitation.CodeHash))
         {
             // Told to the administrator once, when the wrong codes for an invitation reach the threshold.
@@ -275,6 +276,10 @@ public static class Identity
         int? memory = int.TryParse(body.Str("kdfMemory"), out var m) ? m : null;
         int? parallelism = int.TryParse(body.Str("kdfParallelism"), out var p) ? p : null;
         if (string.IsNullOrEmpty(hash) || !BwCrypto.IsEncString(key)) return Json.Error("Incomplete registration.");
+        // Keys of the usual sizes only: an oversized one would travel in every answer to the account.
+        if (key!.Length > 2048 || hash.Length > 512 || keys?.Str("publicKey") is { Length: > 4096 } || keys?.Str("encryptedPrivateKey") is { Length: > 16384 }
+            || (body.Get("pqKeys") as JsonObject)?.Str("encryptedPrivateKey") is { Length: > 16384 } || (body.Get("pqKeys") as JsonObject)?.Str("publicKey") is { Length: > 4096 })
+            return Json.Error("A key is too large.");
         if (kdf == 0 && iterations < 600_000) return Json.Error("The key derivation is too weak: at least 600,000 PBKDF2 iterations.");
         if (kdf == 1 && (iterations < 2 || memory is not >= MinArgon2MemoryMiB || parallelism is not >= 1))
             return Json.Error($"The key derivation is too weak: Argon2id needs at least 2 iterations, {MinArgon2MemoryMiB} MiB of memory and 1 thread.");
@@ -286,8 +291,8 @@ public static class Identity
             MasterPasswordHash = Secrets.HashLogin(hash),
             MasterPasswordHint = null, // hints are refused (NIST SP 800-63B-4)
             Key = key!,
-            PublicKey = keys?.Str("publicKey") is { Length: <= 4096 } publicKey ? publicKey : null,
-            PrivateKey = keys?.Str("encryptedPrivateKey") is { Length: <= 16384 } privateKey ? privateKey : null,
+            PublicKey = keys?.Str("publicKey"),
+            PrivateKey = keys?.Str("encryptedPrivateKey"),
             Kdf = kdf,
             KdfIterations = iterations,
             KdfMemory = kdf == 1 ? memory : null,

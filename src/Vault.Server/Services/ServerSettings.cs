@@ -27,7 +27,6 @@ public sealed class ServerSettings
     public int MaxItemViewsPerMinute { get; init; } = 30;
     public int MaxItemViewsPerHour { get; init; } = 200;
     public int MaxFailedLogins { get; init; } = 10;
-    /// <summary>Sign-ins with a password from one address in a minute, whatever the account: against guessing on many accounts.</summary>
     /// <summary>Failed password sign-ins accepted per minute from one address (PK_MAX_LOGINS_PER_MINUTE); then 429 for the rest of the minute.</summary>
     public int MaxLoginsPerMinutePerAddress { get; init; } = 60;
     /// <summary>Wrong invitation codes accepted from one address in 15 minutes; then refused until the 15 minutes are over.</summary>

@@ -93,14 +93,18 @@ public static class AdminConsole
             var now = DateTime.UtcNow;
             Purge(now);
             // The try is counted before the token is looked at, in one step: tries sent together cannot all pass as the first.
-            var a = Attempts.AddOrUpdate(ip, _ => (1, now), (_, v) => now - v.Since > AttemptWindow ? (1, now) : (v.Count + 1, v.Since));
+            var tryKey = s.DataDirectory + "|" + ip;
+            var a = Attempts.AddOrUpdate(tryKey, _ => (1, now), (_, v) => now - v.Since > AttemptWindow ? (1, now) : (v.Count + 1, v.Since));
             if (a.Count > MaxAttempts) return Page("Accesso", "<p class='err'>Troppi tentativi: riprova fra 15 minuti.</p>");
             var form = await ctx.Request.ReadFormAsync();
             if (s.AdminToken is null || !Secrets.SameText(form["token"].ToString(), s.AdminToken))
             {
                 // In the log once a minute per network: a flood must not push the real events out of view.
                 var logKey = s.DataDirectory + "|" + ip;
-                if (!WrongLogged.TryGetValue(logKey, out var logged) || now - logged > TimeSpan.FromMinutes(1))
+                // ... and at most a few rows a minute for all networks together.
+                var minute = s.DataDirectory + "|minute|" + now.ToString("yyyyMMddHHmm");
+                var rowsThisMinute = LoggedRows.AddOrUpdate(minute, 1, (_, n) => n + 1);
+                if (rowsThisMinute <= MaxLoggedRowsPerMinute && (!WrongLogged.TryGetValue(logKey, out var logged) || now - logged > TimeSpan.FromMinutes(1)))
                 {
                     WrongLogged[logKey] = now;
                     Audit.Log(db, EventTypes.ConsoleFailedLogIn, null, ip: ip);
@@ -109,7 +113,7 @@ public static class AdminConsole
                 return Page("Accesso", "<p class='err'>Token sbagliato.</p>" + LoginForm(false));
             }
             // The right token does not count as a wrong try.
-            Attempts.AddOrUpdate(ip, _ => (0, now), (_, v) => (Math.Max(0, v.Count - 1), v.Since));
+            Attempts.AddOrUpdate(tryKey, _ => (0, now), (_, v) => (Math.Max(0, v.Count - 1), v.Since));
             Audit.Log(db, EventTypes.ConsoleLoggedIn, null, ip: ip);
             await db.SaveChangesAsync();
             var id = Secrets.NewToken();
@@ -246,11 +250,14 @@ public static class AdminConsole
     // No ceiling for all networks together: it would let anyone lock the real administrator out. Guessing from many
     // networks is held back by the length of the token (a warning at start when it is short).
     private static readonly ConcurrentDictionary<string, DateTime> WrongLogged = new();
+    private static readonly ConcurrentDictionary<string, int> LoggedRows = new();
+    private const int MaxLoggedRowsPerMinute = 20;
     private static readonly TimeSpan AttemptWindow = TimeSpan.FromMinutes(15);
 
     /// <summary>Sessions ended, tries too old to count, messages never read: out of memory.</summary>
     internal static void Purge(DateTime now)
     {
+        foreach (var k in LoggedRows.Keys.Where(k => !k.EndsWith(now.ToString("yyyyMMddHHmm"), StringComparison.Ordinal)).ToList()) LoggedRows.TryRemove(k, out _);
         foreach (var k in WrongLogged.Where(p => now - p.Value > TimeSpan.FromMinutes(5)).Select(p => p.Key).ToList()) WrongLogged.TryRemove(k, out _);
         foreach (var k in Sessions.Where(x => x.Value <= now).Select(x => x.Key).ToList()) Sessions.TryRemove(k, out _);
         foreach (var k in Attempts.Where(x => now - x.Value.Since > AttemptWindow).Select(x => x.Key).ToList()) Attempts.TryRemove(k, out _);
@@ -293,7 +300,7 @@ public static class AdminConsole
 
     private static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
 
-    private static bool LooksLikeEmail(string email)
+    internal static bool LooksLikeEmail(string email)
     {
         var at = email.IndexOf('@');
         return at > 0 && at == email.LastIndexOf('@') && at < email.Length - 1 && email.Length <= 256 && !email.Any(char.IsWhiteSpace);

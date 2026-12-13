@@ -151,6 +151,20 @@ public sealed class SecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task An_oversized_key_at_sign_up_is_refused_not_dropped()
+    {
+        var email = "grande@esempio.it";
+        var r = await _server.CreateClient().PostAsJsonAsync("/identity/accounts/register", new
+        {
+            email, pkInviteCode = _server.Invite(email), masterPasswordHash = "aGFzaA==",
+            key = BwCrypto.Encrypt(new byte[64], SymmetricKey.New()), kdf = 0, kdfIterations = 600_000,
+            keys = new { publicKey = new string('A', 5000), encryptedPrivateKey = "2.x|y|z" },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.False(_server.Db(db => db.Users.Any(u => u.Email == email)));
+    }
+
+    [Fact]
     public async Task Ten_wrong_codes_are_told_to_the_administrator_and_the_invitation_stays()
     {
         var code = _server.Invite("anna@esempio.it");
@@ -235,6 +249,11 @@ public sealed class SecurityTests : IDisposable
         var item = System.Text.Json.JsonSerializer.SerializeToNode(Client.LoginItem(co.Key, "x", "u", "p"))!.AsObject();
         item["organizationId"] = "zz";
         Assert.Equal(HttpStatusCode.BadRequest, (await co.Owner.Http.PostAsJsonAsync("/api/ciphers", item)).StatusCode);
+        // Something that is not an address in the list of invitations is left out, not taken as one.
+        var odd = await co.Owner.Http.PostAsync($"/api/organizations/{co.OrgId}/users/invite",
+            new StringContent("{\"emails\":[{\"a\":\"@\"},5,\"non-un-indirizzo\"],\"type\":2}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.True(odd.IsSuccessStatusCode);
+        Assert.False(_server.Db(db => db.OrgUsers.Any(o => o.Email.Contains('{') || o.Email == "non-un-indirizzo")));
         // Half a surrogate pair inside a list: 400 too, never a 500.
         var broken = await co.Owner.Http.PostAsync($"/api/organizations/{co.OrgId}/users/invite",
             new StringContent("{\"emails\":[\"\\ud800@esempio.it\"],\"type\":2}", System.Text.Encoding.UTF8, "application/json"));
