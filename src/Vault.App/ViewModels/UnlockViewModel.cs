@@ -272,6 +272,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
             return;
         }
         // Never accepted from here: the way back, explained, with a question of its own.
+        _alarm = last.Refusal;
         _removable = (url, email);
         CanRemoveServer = true;
     }
@@ -317,6 +318,54 @@ public sealed partial class UnlockViewModel : ViewModelBase
     }
 
     [RelayCommand] private void CancelRemoveServer() => RemovingServer = false;
+
+    // ---- how a refusal for good is shown: a panel of its own in place of the form
+
+    /// <summary>The refusal on screen, for its parts (organization, fingerprints) shown one by one.</summary>
+    private Vault.Core.Server.KeysRefusal? _alarm;
+    /// <summary>The keys were refused for good: the form gives way to the alarm until the person says they told whoever administers.</summary>
+    public bool KeysAlarm => CanRemoveServer || RemovingServer;
+    public bool NoKeysAlarm => !KeysAlarm;
+    public bool ShowServerForm => ServerMode && !KeysAlarm;
+    public bool ShowKeysAlarm => ServerMode && KeysAlarm;
+    public string AlarmText => _alarm is not { } r ? "" : r.Kind switch
+    {
+        Vault.Core.Server.KeysChange.OrgKey when r.OrgFingerprint is null => Loc.Instance["Server_PinnedOrganizationMissing"],
+        Vault.Core.Server.KeysChange.OrgKey => Loc.Instance.Format("Server_KeysAlarmText", r.OrgName),
+        Vault.Core.Server.KeysChange.ReservedKey => Loc.Instance.Format("Server_ReservedKeyChanged", r.OrgName) + "\n\n" + Loc.Instance["Server_ReservedKeyWayBack"],
+        _ => Loc.Instance.Format("Server_RecoveryKeyChanged", r.OrgName),
+    };
+    public string? AlarmOrgFingerprint => _alarm is { Kind: Vault.Core.Server.KeysChange.OrgKey } r ? r.OrgFingerprint : null;
+    public string? AlarmReservedFingerprint => _alarm is { Kind: Vault.Core.Server.KeysChange.OrgKey } r ? r.ReservedFingerprint : null;
+    /// <summary>"Chi amministra ha rifatto l'organizzazione?": the way back, closed until asked.</summary>
+    [ObservableProperty] public partial bool ShowWayBack { get; set; }
+    [RelayCommand] private void ToggleWayBack() => ShowWayBack = !ShowWayBack;
+
+    /// <summary>"Ho avvisato chi amministra": back to the sign-in form, nothing accepted or removed.</summary>
+    [RelayCommand]
+    private void AlarmDone()
+    {
+        RemovingServer = false;
+        CanRemoveServer = false;
+        _removable = null;
+        _alarm = null;
+        ShowWayBack = false;
+        Error = null;
+    }
+
+    partial void OnCanRemoveServerChanged(bool value) => AlarmChanged();
+    partial void OnRemovingServerChanged(bool value) => AlarmChanged();
+    partial void OnServerModeChanged(bool value) => AlarmChanged();
+    private void AlarmChanged()
+    {
+        OnPropertyChanged(nameof(KeysAlarm));
+        OnPropertyChanged(nameof(NoKeysAlarm));
+        OnPropertyChanged(nameof(ShowServerForm));
+        OnPropertyChanged(nameof(ShowKeysAlarm));
+        OnPropertyChanged(nameof(AlarmText));
+        OnPropertyChanged(nameof(AlarmOrgFingerprint));
+        OnPropertyChanged(nameof(AlarmReservedFingerprint));
+    }
 
     /// <summary>Removes the server refused (not what the fields hold now) from this computer, after the question.</summary>
     [RelayCommand]

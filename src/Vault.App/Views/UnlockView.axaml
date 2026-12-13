@@ -2,88 +2,182 @@
              xmlns:vm="using:Vault.App.ViewModels" xmlns:c="using:Vault.App.Controls" xmlns:l="using:Vault.App.Services"
              x:Class="Vault.App.Views.UnlockView" x:DataType="vm:UnlockViewModel">
   <UserControl.Styles>
-    <Style Selector="Button.mode"><Setter Property="Foreground" Value="{StaticResource Muted}"/></Style>
-    <Style Selector="Button.mode.on"><Setter Property="Foreground" Value="{StaticResource Accent}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <!-- File or server: one segmented control, the chosen side filled with the accent tint -->
+    <Style Selector="Button.seg">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="Padding" Value="18,0"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="CornerRadius" Value="3"/>
+    </Style>
+    <Style Selector="Button.seg.on">
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="Background" Value="{StaticResource AccentTint}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
   </UserControl.Styles>
   <Panel>
-    <StackPanel Width="400" Spacing="22" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Width="420" Spacing="22" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,40,0,80">
       <Border Classes="iconbox" Width="64" Height="64" HorizontalAlignment="Center">
         <c:StrokeIcon Data="{x:Static c:Icons.Lock}" Stroke="{StaticResource Accent}" Width="32" Height="32" StrokeThickness="1.8"/>
       </Border>
       <!-- File or company server -->
-      <StackPanel Orientation="Horizontal" Spacing="18" HorizontalAlignment="Center">
-        <Button Theme="{StaticResource LinkButton}" Classes="mode" Classes.on="{Binding FileMode}" Command="{Binding UseFileCommand}" Content="{l:T Unlock_ModeFile}" FontSize="13.5"/>
-        <Button Theme="{StaticResource LinkButton}" Classes="mode" Classes.on="{Binding ServerMode}" Command="{Binding UseServerCommand}" Content="{l:T Unlock_ModeServer}" FontSize="13.5"/>
-      </StackPanel>
-      <!-- Company server -->
-      <StackPanel Spacing="10" IsVisible="{Binding ServerMode}">
-        <TextBox Classes="edit" Text="{Binding ServerUrl}" PlaceholderText="{l:T Server_Address}" AutomationProperties.Name="{l:T Server_Address}"/>
-        <TextBox Classes="edit" Text="{Binding ServerEmail}" PlaceholderText="{l:T Server_Email}" AutomationProperties.Name="{l:T Server_Email}"/>
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBox Classes="edit" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding Reveal}" PlaceholderText="{l:T Unlock_Password}" AutomationProperties.Name="{l:T Unlock_Password}">
-            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
-          </TextBox>
-          <Button Grid.Column="1" Theme="{StaticResource PrimaryButton}" Width="46" Height="40" Padding="0" Command="{Binding UnlockCommand}"
-                  AutomationProperties.Name="{Binding SignInLabel}" ToolTip.Tip="{Binding SignInLabel}">
-            <Panel>
-              <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource Accent}" Width="18" Height="18" StrokeThickness="2.4" IsVisible="{Binding !IsBusy}"/>
-              <ProgressBar IsIndeterminate="True" Width="22" Height="4" MinHeight="4" IsVisible="{Binding IsBusy}"/>
-            </Panel>
+      <Border HorizontalAlignment="Center" BorderBrush="{StaticResource Border2}" BorderThickness="1" CornerRadius="4" Padding="3"
+              Background="{StaticResource SurfaceSunken}" IsVisible="{Binding NoKeysAlarm}">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Theme="{StaticResource PlainButton}" Classes="seg" Classes.on="{Binding FileMode}" Command="{Binding UseFileCommand}" Content="{l:T Unlock_ModeFile}"/>
+          <Button Theme="{StaticResource PlainButton}" Classes="seg" Classes.on="{Binding ServerMode}" Command="{Binding UseServerCommand}" Content="{l:T Unlock_ModeServer}"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Keys refused for good: the alarm in place of the form, the way back closed below -->
+      <StackPanel Spacing="16" IsVisible="{Binding ShowKeysAlarm}">
+        <Border Classes="diag" BorderBrush="{StaticResource FoundIcon}">
+          <DockPanel>
+            <Rectangle DockPanel.Dock="Left" Width="3" Fill="{StaticResource FoundIcon}"/>
+            <StackPanel Spacing="10" Margin="16,14">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource FoundIcon}" StrokeThickness="1.9" Width="22" Height="22" VerticalAlignment="Top"/>
+                <TextBlock Grid.Column="1" Text="{l:T Server_KeysAlarmTitle}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+              </Grid>
+              <TextBlock Text="{Binding AlarmText}" FontSize="14" LineHeight="21" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <c:FingerprintCard Label="{l:T Fp_OrgNow}" Value="{Binding AlarmOrgFingerprint}" IsVisible="{Binding AlarmOrgFingerprint, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <c:FingerprintCard Label="{l:T Fp_ReservedNow}" Value="{Binding AlarmReservedFingerprint}" IsVisible="{Binding AlarmReservedFingerprint, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <Button Theme="{StaticResource PrimaryButton}" Height="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Command="{Binding AlarmDoneCommand}" Content="{l:T Server_AlarmDone}" IsVisible="{Binding !RemovingServer}"/>
+        <!-- The way back: only when whoever administers really made the organization again -->
+        <StackPanel Spacing="10">
+          <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleWayBackCommand}" HorizontalAlignment="Left" Foreground="{StaticResource Text2}" MinHeight="36"
+                  AutomationProperties.Name="{l:T Server_WayBackAsk}" IsVisible="{Binding !RemovingServer}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Panel Width="14" Height="14" VerticalAlignment="Center">
+                <c:StrokeIcon Data="{x:Static c:Icons.ChevronRight}" Stroke="{StaticResource Muted}" Width="14" Height="14" IsVisible="{Binding !ShowWayBack}"/>
+                <c:StrokeIcon Data="{x:Static c:Icons.ChevronDown}" Stroke="{StaticResource Muted}" Width="14" Height="14" IsVisible="{Binding ShowWayBack}"/>
+              </Panel>
+              <TextBlock Text="{l:T Server_WayBackAsk}" FontSize="13.5" VerticalAlignment="Center"/>
+            </StackPanel>
           </Button>
-        </Grid>
-        <StackPanel Spacing="8" IsVisible="{Binding CreatingAccount}">
-          <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}" AutomationProperties.Name="{l:T Create_Repeat}"/>
-          <TextBox Classes="edit" Text="{Binding InviteCode}" MaxLength="20" PlaceholderText="{l:T Server_InviteCode}" AutomationProperties.Name="{l:T Server_InviteCode}"/>
-          <TextBox Classes="edit" Text="{Binding ServerName}" MaxLength="50" PlaceholderText="{l:T Server_NameOptional}" AutomationProperties.Name="{l:T Server_NameOptional}"/>
+          <StackPanel Spacing="10" IsVisible="{Binding ShowWayBack}" Margin="20,0,0,0">
+            <TextBlock Text="{l:T Server_KeysWayBack}" FontSize="13" LineHeight="20" Foreground="{StaticResource Muted}" TextWrapping="Wrap" IsVisible="{Binding !RemovingServer}"/>
+            <Button Theme="{StaticResource DangerButton}" Command="{Binding AskRemoveServerCommand}" IsVisible="{Binding ShowRemoveServer}" Content="{l:T Server_Remove}" HorizontalAlignment="Left"/>
+          </StackPanel>
+          <!-- The question before removing: its buttons always in reach -->
+          <Border IsVisible="{Binding RemovingServer}" Classes="card" Padding="16">
+            <StackPanel Spacing="14">
+              <TextBlock Text="{l:T Server_RemoveTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding RemoveServerAsk}" FontSize="13" LineHeight="20" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+              <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                <Button Name="CancelRemoveButton" Theme="{StaticResource SecondaryButton}" Command="{Binding CancelRemoveServerCommand}" Content="{l:T Common_Cancel}"/>
+                <Button Theme="{StaticResource DangerButton}" Command="{Binding RemoveServerCommand}" Content="{l:T Server_RemoveConfirm}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Company server -->
+      <StackPanel Spacing="14" IsVisible="{Binding ShowServerForm}">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{l:T Server_Address}" Classes="flabel"/>
+          <TextBox Classes="edit" Text="{Binding ServerUrl}" PlaceholderText="https://" AutomationProperties.Name="{l:T Server_Address}"/>
+        </StackPanel>
+        <StackPanel Spacing="6">
+          <TextBlock Text="{l:T Server_Email}" Classes="flabel"/>
+          <TextBox Classes="edit" Text="{Binding ServerEmail}" AutomationProperties.Name="{l:T Server_Email}"/>
+        </StackPanel>
+        <StackPanel Spacing="6">
+          <TextBlock Text="{l:T Unlock_Password}" Classes="flabel"/>
+          <Border Classes="field" Height="42" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="10,0,2,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Classes="bare" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding Reveal}" AutomationProperties.Name="{l:T Unlock_Password}"
+                       Background="Transparent" BorderThickness="0" FontSize="15" VerticalContentAlignment="Center">
+                <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
+              </TextBox>
+              <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="38" Height="38" MinHeight="38" Padding="0" Command="{Binding ToggleRevealCommand}"
+                      AutomationProperties.Name="{Binding Reveal, Converter={x:Static c:Converters.RevealName}}" ToolTip.Tip="{Binding Reveal, Converter={x:Static c:Converters.RevealName}}">
+                <Panel>
+                  <c:StrokeIcon Data="{x:Static c:Icons.Eye}" Stroke="{StaticResource Muted}" Width="18" Height="18" IsVisible="{Binding !Reveal}"/>
+                  <c:StrokeIcon Data="{x:Static c:Icons.EyeOff}" Stroke="{StaticResource Muted}" Width="18" Height="18" IsVisible="{Binding Reveal}"/>
+                </Panel>
+              </Button>
+            </Grid>
+          </Border>
+        </StackPanel>
+        <StackPanel Spacing="14" IsVisible="{Binding CreatingAccount}">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{l:T Create_Repeat}" Classes="flabel"/>
+            <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" RevealPassword="{Binding Reveal}" AutomationProperties.Name="{l:T Create_Repeat}"/>
+          </StackPanel>
+          <StackPanel Spacing="6">
+            <TextBlock Text="{l:T Server_InviteCode}" Classes="flabel"/>
+            <TextBox Classes="edit" Text="{Binding InviteCode}" MaxLength="20" AutomationProperties.Name="{l:T Server_InviteCode}"/>
+          </StackPanel>
+          <StackPanel Spacing="6">
+            <TextBlock Text="{l:T Server_NameOptional}" Classes="flabel"/>
+            <TextBox Classes="edit" Text="{Binding ServerName}" MaxLength="50" AutomationProperties.Name="{l:T Server_NameOptional}"/>
+          </StackPanel>
           <TextBlock Text="{Binding Feedback}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
         </StackPanel>
         <!-- After a recovery by an administrator: the new master password, before the archive opens -->
-        <StackPanel Spacing="8" IsVisible="{Binding ChoosingNewPassword}">
+        <StackPanel Spacing="14" IsVisible="{Binding ChoosingNewPassword}">
           <TextBlock Text="{l:T Recovery_ChooseNew}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-          <TextBox Classes="edit" Text="{Binding NewPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Password}" AutomationProperties.Name="{l:T Create_Password}"/>
-          <TextBox Classes="edit" Text="{Binding RepeatNewPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}" AutomationProperties.Name="{l:T Create_Repeat}">
-            <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
-          </TextBox>
+          <StackPanel Spacing="6">
+            <TextBlock Text="{l:T Create_Password}" Classes="flabel"/>
+            <TextBox Classes="edit" Text="{Binding NewPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Create_Password}"/>
+          </StackPanel>
+          <StackPanel Spacing="6">
+            <TextBlock Text="{l:T Create_Repeat}" Classes="flabel"/>
+            <TextBox Classes="edit" Text="{Binding RepeatNewPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Create_Repeat}">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
+            </TextBox>
+          </StackPanel>
           <TextBlock Text="{Binding NewFeedback}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
-          <Button Theme="{StaticResource PrimaryButton}" Command="{Binding UnlockCommand}" Content="{l:T Recovery_SaveNew}" HorizontalAlignment="Left"/>
         </StackPanel>
         <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
+        <!-- A first reserved key, to compare before taking it -->
         <TextBlock Text="{Binding KeysAcceptAsk}" IsVisible="{Binding KeysRefused}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
-        <Button Theme="{StaticResource LinkButton}" Command="{Binding AcceptNewKeysCommand}" IsVisible="{Binding KeysRefused}" Content="{Binding KeysAcceptLabel}" FontSize="13" HorizontalAlignment="Left"/>
-        <!-- Keys refused for good: the way back is to remove this server from this computer, asked first -->
-        <Button Theme="{StaticResource LinkButton}" Command="{Binding AskRemoveServerCommand}" IsVisible="{Binding ShowRemoveServer}" Content="{l:T Server_Remove}" FontSize="13" HorizontalAlignment="Left"/>
-        <StackPanel Spacing="8" IsVisible="{Binding RemovingServer}">
-          <TextBlock Text="{Binding RemoveServerAsk}" FontSize="13" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-          <StackPanel Orientation="Horizontal" Spacing="12">
-            <Button Theme="{StaticResource SecondaryButton}" Command="{Binding RemoveServerCommand}" Content="{l:T Server_RemoveConfirm}"/>
-            <Button Theme="{StaticResource LinkButton}" Command="{Binding CancelRemoveServerCommand}" Content="{l:T Common_Cancel}" FontSize="13" VerticalAlignment="Center"/>
-          </StackPanel>
-        </StackPanel>
-        <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleCreateAccountCommand}" IsVisible="{Binding NotChoosingNewPassword}" FontSize="13" HorizontalAlignment="Left" Foreground="{StaticResource Muted2}">
+        <Button Theme="{StaticResource SecondaryButton}" Command="{Binding AcceptNewKeysCommand}" IsVisible="{Binding KeysRefused}" Content="{Binding KeysAcceptLabel}" HorizontalAlignment="Left"/>
+        <Button Theme="{StaticResource PrimaryButton}" Height="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding UnlockCommand}"
+                AutomationProperties.Name="{Binding SignInLabel}">
+          <Panel>
+            <TextBlock Text="{Binding SignInLabel}" IsVisible="{Binding !IsBusy}"/>
+            <ProgressBar IsIndeterminate="True" Width="40" Height="4" MinHeight="4" IsVisible="{Binding IsBusy}"/>
+          </Panel>
+        </Button>
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleCreateAccountCommand}" IsVisible="{Binding NotChoosingNewPassword}" FontSize="13" MinHeight="36"
+                HorizontalAlignment="Center" Foreground="{StaticResource Muted}">
           <Panel>
             <TextBlock Text="{l:T Server_CreateAccount}" IsVisible="{Binding !CreatingAccount}"/>
             <TextBlock Text="{l:T Server_HaveAccount}" IsVisible="{Binding CreatingAccount}"/>
           </Panel>
         </Button>
       </StackPanel>
+
+      <!-- File -->
       <StackPanel Spacing="4" IsVisible="{Binding FileMode}">
         <TextBlock Text="{Binding FileName}" IsVisible="{Binding HasFile}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource Text1}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-        <Button Theme="{StaticResource LinkButton}" Command="{Binding ChangeFileCommand}" HorizontalAlignment="Center" FontSize="13"
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding ChangeFileCommand}" HorizontalAlignment="Center" FontSize="13" MinHeight="36"
                 Content="{l:T Unlock_ChangeFile}" IsVisible="{Binding HasFile}"/>
         <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ChangeFileCommand}" HorizontalAlignment="Center"
                 Content="{l:T Unlock_OpenFile}" IsVisible="{Binding !HasFile}"/>
       </StackPanel>
-      <StackPanel Spacing="10" IsVisible="{Binding ShowFileUnlock}">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <StackPanel Spacing="14" IsVisible="{Binding ShowFileUnlock}">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{l:T Unlock_Password}" Classes="flabel"/>
           <Border Classes="field" Height="52" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="10,0,4,0">
             <Grid ColumnDefinitions="*,Auto">
               <TextBox Name="PasswordBox" Classes="bare" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding Reveal}"
-                       PlaceholderText="{l:T Unlock_Password}" AutomationProperties.Name="{l:T Unlock_Password}"
+                       AutomationProperties.Name="{l:T Unlock_Password}"
                        Background="Transparent" BorderThickness="0" FontSize="17" VerticalContentAlignment="Center">
                 <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
               </TextBox>
               <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding ToggleRevealCommand}"
-                      AutomationProperties.Name="{l:T Common_Show}">
+                      AutomationProperties.Name="{Binding Reveal, Converter={x:Static c:Converters.RevealName}}" ToolTip.Tip="{Binding Reveal, Converter={x:Static c:Converters.RevealName}}">
                 <Panel>
                   <c:StrokeIcon Data="{x:Static c:Icons.Eye}" Stroke="{StaticResource Muted}" Width="19" Height="19" IsVisible="{Binding !Reveal}"/>
                   <c:StrokeIcon Data="{x:Static c:Icons.EyeOff}" Stroke="{StaticResource Muted}" Width="19" Height="19" IsVisible="{Binding Reveal}"/>
@@ -91,28 +185,32 @@
               </Button>
             </Grid>
           </Border>
-          <Button Grid.Column="1" Theme="{StaticResource PrimaryButton}" Width="52" Height="52" Padding="0" CornerRadius="4"
-                  Command="{Binding UnlockCommand}" AutomationProperties.Name="{l:T Unlock_Unlock}" ToolTip.Tip="{l:T Unlock_Unlock}">
-            <Panel>
-              <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource Accent}" Width="20" Height="20" StrokeThickness="2.4" IsVisible="{Binding !IsBusy}"/>
-              <ProgressBar IsIndeterminate="True" Width="24" Height="4" MinHeight="4" IsVisible="{Binding IsBusy}"/>
-            </Panel>
-          </Button>
-        </Grid>
+        </StackPanel>
         <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
-        <Button Theme="{StaticResource LinkButton}" Command="{Binding ChooseKeyFileCommand}" FontSize="13" HorizontalAlignment="Left" Foreground="{StaticResource Muted2}">
+        <Button Theme="{StaticResource PrimaryButton}" Height="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Command="{Binding UnlockCommand}" AutomationProperties.Name="{l:T Unlock_Unlock}">
           <Panel>
-            <TextBlock Text="{l:T Unlock_KeyFile}" IsVisible="{Binding !HasKeyFile}"/>
+            <TextBlock Text="{l:T Unlock_Unlock}" IsVisible="{Binding !IsBusy}"/>
+            <ProgressBar IsIndeterminate="True" Width="40" Height="4" MinHeight="4" IsVisible="{Binding IsBusy}"/>
+          </Panel>
+        </Button>
+        <Button Theme="{StaticResource LinkButton}" Command="{Binding ChooseKeyFileCommand}" FontSize="13" MinHeight="36" HorizontalAlignment="Left" Foreground="{StaticResource Text2}">
+          <Panel>
+            <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding !HasKeyFile}">
+              <c:StrokeIcon Data="{x:Static c:Icons.Key}" Stroke="{StaticResource Muted}" Width="15" Height="15" VerticalAlignment="Center"/>
+              <TextBlock Text="{l:T Unlock_KeyFile}" VerticalAlignment="Center"/>
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasKeyFile}">
-              <c:StrokeIcon Data="{x:Static c:Icons.File}" Stroke="{StaticResource Muted}" Width="14" Height="14"/>
-              <TextBlock Text="{Binding KeyFileName}"/>
+              <c:StrokeIcon Data="{x:Static c:Icons.File}" Stroke="{StaticResource Muted}" Width="14" Height="14" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding KeyFileName}" VerticalAlignment="Center"/>
               <c:StrokeIcon Data="{x:Static c:Icons.Close}" Stroke="{StaticResource Muted}" Width="12" Height="12" VerticalAlignment="Center"/>
             </StackPanel>
           </Panel>
         </Button>
       </StackPanel>
     </StackPanel>
-    <Button Theme="{StaticResource LinkButton}" Command="{Binding NewCommand}" Content="{l:T Unlock_New}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" FontSize="13" IsVisible="{Binding FileMode}"/>
+    </ScrollViewer>
+    <Button Theme="{StaticResource LinkButton}" Command="{Binding NewCommand}" Content="{l:T Unlock_New}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,28" FontSize="13" MinHeight="36" IsVisible="{Binding FileMode}"/>
     <TextBlock Text="{x:Static l:AppInfo.NameAndVersion}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,30" FontSize="12" Foreground="{StaticResource Muted}"/>
   </Panel>
 </UserControl>

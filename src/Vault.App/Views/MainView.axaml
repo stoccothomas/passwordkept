@@ -30,9 +30,9 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <Grid ColumnDefinitions="232,340,*">
+  <Grid ColumnDefinitions="232,Auto,*" RowDefinitions="Auto,*">
     <!-- ============================== Sidebar -->
-    <Border Background="#0A0D13" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+    <Border Grid.RowSpan="2" Background="#0A0D13" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
       <DockPanel Margin="12,16">
         <StackPanel DockPanel.Dock="Bottom" Spacing="10">
           <!-- Download of the leaked-password database, when running -->
@@ -40,6 +40,14 @@
             <TextBlock Text="{l:T Leak_DownloadingShort}" FontSize="12" Foreground="{StaticResource Muted}"/>
             <ProgressBar Minimum="0" Maximum="1" Value="{Binding Leaks.Progress}" Height="6" MinHeight="6"/>
           </StackPanel>
+          <!-- The Company page, with its name in words: the icons alone do not say it -->
+          <Button Theme="{StaticResource PlainButton}" Command="{Binding OpenCompanyCommand}" IsVisible="{Binding IsServer}" Padding="10,0" MinHeight="40"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{l:T Company_Title}">
+            <StackPanel Orientation="Horizontal" Spacing="11">
+              <c:StrokeIcon Data="{x:Static c:Icons.Server}" Stroke="{StaticResource Muted}" Width="17" Height="17" StrokeThickness="1.8" VerticalAlignment="Center"/>
+              <TextBlock Text="{l:T Company_Title}" FontSize="14" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Button Theme="{StaticResource SecondaryButton}" Width="40" Height="40" Padding="0" Command="{Binding LockCommand}" AutomationProperties.Name="{l:T Main_Lock}" ToolTip.Tip="{l:T Main_Lock}">
               <c:StrokeIcon Data="{x:Static c:Icons.Lock}" Stroke="{StaticResource Text2}" Width="18" Height="18"/>
@@ -49,10 +57,6 @@
             </Button>
             <Button Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding NewFolderCommand}" AutomationProperties.Name="{l:T Folder_New}" ToolTip.Tip="{l:T Folder_New}">
               <c:StrokeIcon Data="{x:Static c:Icons.FolderPlus}" Stroke="{StaticResource Muted}" Width="18" Height="18"/>
-            </Button>
-            <Button Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding OpenCompanyCommand}" IsVisible="{Binding IsServer}"
-                    AutomationProperties.Name="{l:T Company_Title}" ToolTip.Tip="{l:T Company_Title}">
-              <c:StrokeIcon Data="{x:Static c:Icons.Server}" Stroke="{StaticResource Muted}" Width="18" Height="18"/>
             </Button>
           </StackPanel>
           <Button Theme="{StaticResource PlainButton}" Command="{Binding OpenNewReleaseCommand}" IsVisible="{Binding HasNewRelease}" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
@@ -65,7 +69,6 @@
               </StackPanel>
             </StackPanel>
           </Button>
-          <TextBlock Text="{Binding ServerOfflineText}" IsVisible="{Binding ServerOffline}" FontSize="12" Foreground="{StaticResource FoundTitle}" Margin="8,0,0,0" TextWrapping="Wrap"/>
           <TextBlock Text="{x:Static l:AppInfo.NameAndVersion}" FontSize="12" Foreground="{StaticResource Muted}" Margin="8,0,0,0"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="8,2,0,18">
@@ -112,7 +115,22 @@
     </Border>
 
     <!-- ============================== List -->
-    <Border Grid.Column="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+    <!-- Without the server: one band over the list and the detail, amber, with the way to try again -->
+    <Border Grid.Column="1" Grid.ColumnSpan="2" IsVisible="{Binding ServerOffline}" Background="#1AFFB800" BorderBrush="{StaticResource Warn}" BorderThickness="0,0,0,1" Padding="16,8">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <c:StrokeIcon Data="{x:Static c:Icons.Wifi}" Stroke="{StaticResource Warn}" StrokeThickness="1.8" Width="18" Height="18" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="{Binding ServerOfflineText}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="2" Theme="{StaticResource SecondaryButton}" Height="34" MinHeight="34" Padding="12,0" FontSize="13" Command="{Binding RetryServerCommand}"
+                IsEnabled="{Binding !RetryingServer}" BorderBrush="{StaticResource Warn}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:StrokeIcon Data="{x:Static c:Icons.Generate}" Stroke="{StaticResource Text2}" Width="14" Height="14" VerticalAlignment="Center"/>
+            <TextBlock Text="{l:T Offline_RetryNow}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <Border Grid.Column="1" Grid.Row="1" Width="340" IsVisible="{Binding NotWidePanel}" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
       <DockPanel Margin="12,16">
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,12">
           <Border Classes="field" Height="40" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="10,0,4,0">
@@ -194,14 +212,14 @@
           </StackPanel>
         </Border>
         <!-- Several rows chosen: what can be done with them together -->
-        <Border DockPanel.Dock="Top" Classes="diag" Margin="0,0,0,10" Padding="12,8" IsVisible="{Binding ShowBulkBar}">
+        <Border DockPanel.Dock="Top" Classes="diag" Margin="0,0,0,10" Padding="12,8" IsVisible="{Binding ShowBulkActions}">
           <StackPanel Spacing="6">
             <WrapPanel ItemSpacing="12" LineSpacing="6">
               <TextBlock Text="{Binding BulkText}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
               <Button Theme="{StaticResource SecondaryButton}" Command="{Binding MoveCheckedCommand}" Content="{l:T Bulk_MoveTo}" FontSize="13" Height="32" Padding="12,0"
                       AutomationProperties.Name="{l:T Bulk_MoveTo}"/>
-              <Button Theme="{StaticResource PlainButton}" Command="{Binding DeleteCheckedCommand}" Content="{l:T Bulk_Delete}" FontSize="13" Height="32" Padding="12,0"
-                      Foreground="{StaticResource FoundTitle}" AutomationProperties.Name="{l:T Bulk_Delete}"/>
+              <Button Theme="{StaticResource DangerButton}" Command="{Binding DeleteCheckedCommand}" Content="{l:T Bulk_Delete}" FontSize="13" Height="32" MinHeight="32" Padding="12,0"
+                      AutomationProperties.Name="{l:T Bulk_Delete}"/>
               <Button Theme="{StaticResource LinkButton}" Command="{Binding CloseBulkCommand}" Content="{l:T Common_Cancel}" FontSize="13" VerticalAlignment="Center"
                       AutomationProperties.Name="{l:T Bulk_Cancel}"/>
             </WrapPanel>
@@ -213,13 +231,30 @@
                        Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
           </StackPanel>
         </Border>
+        <!-- After a move or a delete: what happened, in a short note; the bar with the actions is closed -->
+        <Border DockPanel.Dock="Bottom" Classes="diag" Margin="0,8,0,0" IsVisible="{Binding ShowBulkNote}">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="12,6,4,6">
+            <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource CleanIcon}" Width="15" Height="15" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding BulkMessage}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <Button Grid.Column="2" Theme="{StaticResource PlainButton}" Width="32" Height="32" MinHeight="32" Padding="0" Command="{Binding CloseBulkCommand}"
+                    AutomationProperties.Name="{l:T Common_Close}" ToolTip.Tip="{l:T Common_Close}">
+              <c:StrokeIcon Data="{x:Static c:Icons.Close}" Stroke="{StaticResource Muted}" Width="13" Height="13"/>
+            </Button>
+          </Grid>
+        </Border>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-          <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleSelectModeCommand}" FontSize="12.5" Margin="2,0,0,0" VerticalAlignment="Center"
-                  HorizontalAlignment="Left" Foreground="{StaticResource Muted2}" AutomationProperties.Name="{l:T Bulk_SelectMode}">
-            <Panel>
-              <TextBlock Text="{l:T Bulk_SelectMode}" IsVisible="{Binding !SelectMode}"/>
-              <TextBlock Text="{l:T Bulk_SelectModeOff}" IsVisible="{Binding SelectMode}"/>
-            </Panel>
+          <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleSelectModeCommand}" FontSize="12.5" Margin="2,0,0,0" VerticalAlignment="Center" MinHeight="32"
+                  HorizontalAlignment="Left" Foreground="{StaticResource Muted}" AutomationProperties.Name="{l:T Bulk_SelectMode}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Panel Width="14" Height="14" VerticalAlignment="Center">
+                <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource Muted}" Width="14" Height="14" IsVisible="{Binding !SelectMode}"/>
+                <c:StrokeIcon Data="{x:Static c:Icons.Close}" Stroke="{StaticResource Muted}" Width="12" Height="12" IsVisible="{Binding SelectMode}"/>
+              </Panel>
+              <Panel VerticalAlignment="Center">
+                <TextBlock Text="{l:T Bulk_SelectMode}" IsVisible="{Binding !SelectMode}"/>
+                <TextBlock Text="{l:T Bulk_SelectModeOff}" IsVisible="{Binding SelectMode}"/>
+              </Panel>
+            </StackPanel>
           </Button>
           <!-- Filter by kind: one small list, only the kinds this section holds, hidden when there is one -->
           <ComboBox Grid.Column="1" Classes="kind" ItemsSource="{Binding KindChips}" SelectedItem="{Binding SelectedKindChip}" IsVisible="{Binding ShowKindChips}"
@@ -287,7 +322,7 @@
     </Border>
 
     <!-- ============================== Detail / editor / settings -->
-    <Panel Grid.Column="2">
+    <Panel Grid.Column="2" Grid.Row="1">
       <!-- Save failed: shown above everything -->
       <Border IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}" ZIndex="10" VerticalAlignment="Top" Margin="40,12" Classes="diag">
         <DockPanel>
@@ -333,7 +368,7 @@
                 </StackPanel>
               </Button>
               <Button Theme="{StaticResource SecondaryButton}" Height="40" Padding="14,0" Command="{Binding RestoreCommand}" IsVisible="{Binding CanChangeInTrash}" Content="{l:T Detail_Restore}"/>
-              <Button Theme="{StaticResource PlainButton}" Height="40" Padding="14,0" Command="{Binding DeleteForeverCommand}" IsVisible="{Binding CanChangeInTrash}" Content="{l:T Detail_DeleteForever}" Foreground="{StaticResource FoundTitle}"/>
+              <Button Theme="{StaticResource DangerButton}" Height="40" MinHeight="40" Padding="14,0" Command="{Binding DeleteForeverCommand}" IsVisible="{Binding CanChangeInTrash}" Content="{l:T Detail_DeleteForever}"/>
             </StackPanel>
           </Grid>
 
@@ -342,8 +377,10 @@
               <Rectangle DockPanel.Dock="Left" Width="3" Fill="{StaticResource FoundIcon}" IsVisible="{Binding WarningIsSevere}"/>
               <Rectangle DockPanel.Dock="Left" Width="3" Fill="{StaticResource Orange}" IsVisible="{Binding !WarningIsSevere}"/>
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="16,12">
-                <TextBlock Text="[!]" Classes="mono" FontWeight="Bold" Foreground="{StaticResource FoundIcon}" IsVisible="{Binding WarningIsSevere}" VerticalAlignment="Center"/>
-                <TextBlock Text="[~]" Classes="mono" FontWeight="Bold" Foreground="{StaticResource Orange}" IsVisible="{Binding !WarningIsSevere}" VerticalAlignment="Center"/>
+                <Panel VerticalAlignment="Center">
+                  <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource FoundIcon}" StrokeThickness="1.8" Width="18" Height="18" IsVisible="{Binding WarningIsSevere}"/>
+                  <c:StrokeIcon Data="{x:Static c:Icons.AlertCircle}" Stroke="{StaticResource Orange}" StrokeThickness="1.8" Width="18" Height="18" IsVisible="{Binding !WarningIsSevere}"/>
+                </Panel>
                 <TextBlock Grid.Column="1" Text="{Binding Warning}" Classes="mono" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 <Button Grid.Column="2" Theme="{StaticResource LinkButton}" Content="{l:T Detail_ChangeIt}" Command="{Binding EditCommand}" IsVisible="{Binding CanChange}"/>
               </Grid>
@@ -385,7 +422,7 @@
                         <SelectableTextBlock Text="{Binding Shown}" Classes="fvalue" Classes.mono="{Binding IsMono}" TextWrapping="Wrap"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                        <Button Theme="{StaticResource PlainButton}" Width="36" Height="36" Padding="0" IsVisible="{Binding CanReveal}" Command="{Binding ToggleRevealCommand}" AutomationProperties.Name="{l:T Common_Show}" ToolTip.Tip="{l:T Common_Show}">
+                        <Button Theme="{StaticResource PlainButton}" Width="36" Height="36" Padding="0" IsVisible="{Binding CanReveal}" Command="{Binding ToggleRevealCommand}" AutomationProperties.Name="{Binding Label, Converter={x:Static c:Converters.ShowName}}" ToolTip.Tip="{l:T Common_Show}">
                           <Panel>
                             <c:StrokeIcon Data="{x:Static c:Icons.Eye}" Stroke="{StaticResource Muted}" Width="17" Height="17" IsVisible="{Binding !Revealed}"/>
                             <c:StrokeIcon Data="{x:Static c:Icons.EyeOff}" Stroke="{StaticResource Muted}" Width="17" Height="17" IsVisible="{Binding Revealed}"/>
@@ -394,7 +431,7 @@
                         <Button Theme="{StaticResource PlainButton}" Width="36" Height="36" Padding="0" IsVisible="{Binding IsLink}" Command="{Binding OpenCommand}" AutomationProperties.Name="{l:T Common_Open}" ToolTip.Tip="{l:T Common_Open}">
                           <c:StrokeIcon Data="{x:Static c:Icons.External}" Stroke="{StaticResource Muted}" Width="17" Height="17"/>
                         </Button>
-                        <Button Theme="{StaticResource PlainButton}" Width="36" Height="36" Padding="0" Command="{Binding CopyCommand}" IsVisible="{Binding CanCopy}" AutomationProperties.Name="{l:T Common_Copy}" ToolTip.Tip="{l:T Common_Copy}">
+                        <Button Theme="{StaticResource PlainButton}" Width="36" Height="36" Padding="0" Command="{Binding CopyCommand}" IsVisible="{Binding CanCopy}" AutomationProperties.Name="{Binding Label, Converter={x:Static c:Converters.CopyName}}" ToolTip.Tip="{l:T Common_Copy}">
                           <Panel>
                             <c:StrokeIcon Data="{x:Static c:Icons.Copy}" Stroke="{StaticResource Muted}" Width="17" Height="17" IsVisible="{Binding !Copied}"/>
                             <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource CleanIcon}" Width="17" Height="17" IsVisible="{Binding Copied}"/>
@@ -723,7 +760,7 @@
             <TextBlock Text="{l:T Field_Password}" Classes="flabel"/>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
               <TextBox Classes="edit" FontFamily="{StaticResource MonoFont}" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding Reveal}" AutomationProperties.Name="{l:T Field_Password}"/>
-              <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding ToggleRevealCommand}" AutomationProperties.Name="{l:T Common_Show}">
+              <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding ToggleRevealCommand}" AutomationProperties.Name="{Binding Reveal, Converter={x:Static c:Converters.RevealName}}">
                 <Panel>
                   <c:StrokeIcon Data="{x:Static c:Icons.Eye}" Stroke="{StaticResource Muted}" Width="18" Height="18" IsVisible="{Binding !Reveal}"/>
                   <c:StrokeIcon Data="{x:Static c:Icons.EyeOff}" Stroke="{StaticResource Muted}" Width="18" Height="18" IsVisible="{Binding Reveal}"/>
@@ -859,7 +896,7 @@
           </StackPanel>
 
           <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,8,0,0">
-            <Button Theme="{StaticResource PlainButton}" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Foreground="{StaticResource FoundTitle}">
+            <Button Theme="{StaticResource DangerButton}" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Height="42" MinHeight="42">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <c:StrokeIcon Data="{x:Static c:Icons.Trash}" Stroke="{StaticResource FoundTitle}" Width="16" Height="16" VerticalAlignment="Center"/>
                 <TextBlock Text="{l:T Edit_Delete}" VerticalAlignment="Center"/>
@@ -871,32 +908,41 @@
         </StackPanel>
       </ScrollViewer>
 
-      <!-- The organization on the server, over the detail -->
+      <!-- The organization on the server, over the detail and the list -->
       <Border IsVisible="{Binding CompanyPanel, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{StaticResource Bg}" ZIndex="5">
+        <Panel DataContext="{Binding CompanyPanel}" x:DataType="vm:CompanyViewModel">
         <ScrollViewer>
-          <StackPanel Margin="40,32" MaxWidth="620" Spacing="18" DataContext="{Binding CompanyPanel}" x:DataType="vm:CompanyViewModel">
+          <StackPanel Margin="40,32,40,90" MaxWidth="760" Spacing="18">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="3">
                 <TextBlock Text="{l:T Company_Title}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                <TextBlock Text="{Binding OrgName}" FontSize="13" Foreground="{StaticResource Muted2}"/>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding OrgName}" FontSize="13" Foreground="{StaticResource Muted2}" VerticalAlignment="Center"/>
+                  <TextBlock Text="·" FontSize="13" Foreground="{StaticResource Muted2}" VerticalAlignment="Center" IsVisible="{Binding HasOrg}"/>
+                  <TextBlock Text="{Binding UpdatedText}" FontSize="13" Foreground="{StaticResource Muted2}" VerticalAlignment="Center"/>
+                  <Button Theme="{StaticResource LinkButton}" Command="{Binding ReloadCommand}" Content="{l:T Company_Reload}" FontSize="13" MinHeight="32" VerticalAlignment="Center"/>
+                </StackPanel>
               </StackPanel>
               <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding CloseCommand}" AutomationProperties.Name="{l:T Common_Close}">
                 <c:StrokeIcon Data="{x:Static c:Icons.Close}" Stroke="{StaticResource Muted}" Width="16" Height="16"/>
               </Button>
             </Grid>
             <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" IsVisible="{Binding Busy}"/>
-            <TextBlock Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding MyFingerprint}" IsVisible="{Binding MyFingerprint, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding OrgFingerprintText}" IsVisible="{Binding OrgFingerprintText, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
 
             <StackPanel Spacing="18" IsVisible="{Binding ShowPage}">
             <!-- No organization yet: the first user makes it -->
             <Border Classes="card" Padding="20" IsVisible="{Binding CanCreate}">
-              <StackPanel Spacing="10">
+              <StackPanel Spacing="12">
                 <TextBlock Text="{l:T Company_CreateTitle}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
                 <TextBlock Text="{l:T Company_CreateHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <TextBox Classes="edit" Text="{Binding NewOrgName}" PlaceholderText="{l:T Company_OrgName}" AutomationProperties.Name="{l:T Company_OrgName}"/>
-                <TextBox Classes="edit" Text="{Binding FirstCollection}" PlaceholderText="{l:T Company_FirstCollection}" AutomationProperties.Name="{l:T Company_FirstCollection}"/>
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{l:T Company_OrgName}" Classes="flabel"/>
+                  <TextBox Classes="edit" Text="{Binding NewOrgName}" AutomationProperties.Name="{l:T Company_OrgName}"/>
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{l:T Company_FirstCollection}" Classes="flabel"/>
+                  <TextBox Classes="edit" Text="{Binding FirstCollection}" AutomationProperties.Name="{l:T Company_FirstCollection}"/>
+                </StackPanel>
                 <Button Theme="{StaticResource PrimaryButton}" Command="{Binding CreateOrganizationCommand}" Content="{l:T Company_Create}" HorizontalAlignment="Left"/>
               </StackPanel>
             </Border>
@@ -904,76 +950,162 @@
             <TextBlock Text="{l:T Company_Outside}" IsVisible="{Binding IsOutside}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
             <TextBlock Text="{l:T Server_ManyOrganizations}" IsVisible="{Binding ManyOrganizations}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding MemberText}" IsVisible="{Binding ShowMemberOnly}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+            <!-- Waiting to be confirmed: the fingerprint to read to whoever administers comes first -->
+            <StackPanel Spacing="6" IsVisible="{Binding !HasOrg}">
+              <c:FingerprintCard Label="{l:T Fp_Yours}" Value="{Binding MyFingerprintValue}" IsVisible="{Binding MyFingerprintValue, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+              <TextBlock Text="{Binding MyFingerprintHelp}" IsVisible="{Binding MyFingerprintValue, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+            </StackPanel>
 
-            <!-- The two rules of the organization, for its owners -->
-            <Border Classes="card" Padding="20" IsVisible="{Binding IsOwner}" IsEnabled="{Binding !Busy}">
-              <StackPanel Spacing="10">
-                <TextBlock Text="{l:T Company_Rules}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="{l:T Company_OnlyAdminsCreate}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{l:T Company_OnlyAdminsCreateHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
-                  </StackPanel>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding OnlyAdminsCreate}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Company_OnlyAdminsCreate}"/>
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="{l:T Company_AdminsSeeAll}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{l:T Company_AdminsSeeAllHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
-                  </StackPanel>
-                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AdminsSeeAll}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Company_AdminsSeeAll}"/>
-                </Grid>
+            <!-- ======== Da fare: everything that waits for this person, each with its button -->
+            <Border Classes="card" Padding="20" BorderBrush="{StaticResource Warn}" IsVisible="{Binding HasTodo}" IsEnabled="{Binding !Busy}">
+              <StackPanel Spacing="16">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:StrokeIcon Data="{x:Static c:Icons.AlertCircle}" Stroke="{StaticResource Warn}" StrokeThickness="1.8" Width="18" Height="18" VerticalAlignment="Center"/>
+                  <TextBlock Text="{l:T Company_Todo}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource Text1}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <!-- The server showed a list of collections that does not follow from the one kept here -->
+                <StackPanel Spacing="6" IsVisible="{Binding ManifestForked}">
+                  <TextBlock Text="{l:T Company_ForkTitle}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{l:T Company_ForkWarning}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                  <ToggleButton Name="WhyFork" Classes="why" AutomationProperties.Name="{l:T Company_Why}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <c:StrokeIcon Data="{x:Static c:Icons.ChevronRight}" Stroke="{StaticResource Muted}" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding !#WhyFork.IsChecked}"/>
+                      <c:StrokeIcon Data="{x:Static c:Icons.ChevronDown}" Stroke="{StaticResource Muted}" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding #WhyFork.IsChecked}"/>
+                      <TextBlock Text="{l:T Company_Why}" FontSize="12.5"/>
+                    </StackPanel>
+                  </ToggleButton>
+                  <TextBlock Text="{l:T Company_ForkWhy}" IsVisible="{Binding #WhyFork.IsChecked}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="18,0,0,0"/>
+                </StackPanel>
+                <!-- Kinds decided in the list but not completed (a change stopped half way) -->
+                <StackPanel Spacing="8" IsVisible="{Binding HasToComplete}">
+                  <TextBlock Text="{l:T Company_ToCompleteTitle}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{l:T Company_ToCompleteWarning}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding ToCompleteNames}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                  <ToggleButton Name="WhyComplete" Classes="why" AutomationProperties.Name="{l:T Company_Why}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <c:StrokeIcon Data="{x:Static c:Icons.ChevronRight}" Stroke="{StaticResource Muted}" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding !#WhyComplete.IsChecked}"/>
+                      <c:StrokeIcon Data="{x:Static c:Icons.ChevronDown}" Stroke="{StaticResource Muted}" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding #WhyComplete.IsChecked}"/>
+                      <TextBlock Text="{l:T Company_Why}" FontSize="12.5"/>
+                    </StackPanel>
+                  </ToggleButton>
+                  <TextBlock Text="{l:T Company_ToCompleteWhy}" IsVisible="{Binding #WhyComplete.IsChecked}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="18,0,0,0"/>
+                  <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Command="{Binding CompleteKindsCommand}" Content="{l:T Company_Complete}" HorizontalAlignment="Left"/>
+                </StackPanel>
+                <!-- Collections the list of collections does not name: each with the kind it seems to have, decided by an administrator -->
+                <StackPanel Spacing="8" IsVisible="{Binding HasToConfirm}">
+                  <TextBlock Text="{l:T Company_ToConfirmTitle}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{l:T Company_ToConfirmWarning}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                  <ToggleButton Name="WhyConfirm" Classes="why" AutomationProperties.Name="{l:T Company_Why}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <c:StrokeIcon Data="{x:Static c:Icons.ChevronRight}" Stroke="{StaticResource Muted}" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding !#WhyConfirm.IsChecked}"/>
+                      <c:StrokeIcon Data="{x:Static c:Icons.ChevronDown}" Stroke="{StaticResource Muted}" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding #WhyConfirm.IsChecked}"/>
+                      <TextBlock Text="{l:T Company_Why}" FontSize="12.5"/>
+                    </StackPanel>
+                  </ToggleButton>
+                  <TextBlock Text="{l:T Company_ToConfirmWhy}" IsVisible="{Binding #WhyConfirm.IsChecked}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="18,0,0,0"/>
+                  <ItemsControl ItemsSource="{Binding ToConfirm}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CollectionRow">
+                        <Border Padding="12,8" CornerRadius="4" Background="{StaticResource SurfaceSunken}">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                              <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" TextTrimming="CharacterEllipsis"/>
+                              <!-- The kind it seems to have now: the server's flag, or reserved items in it -->
+                              <TextBlock Text="{Binding SuggestedText}" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                              <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Padding="12,0" FontSize="13" Command="{Binding ConfirmReservedCommand}" Content="{l:T Company_ConfirmReserved}"
+                                      AutomationProperties.Name="{Binding ConfirmReservedName}"/>
+                              <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Padding="12,0" FontSize="13" Command="{Binding ConfirmOrdinaryCommand}" Content="{l:T Company_ConfirmOrdinary}"
+                                      AutomationProperties.Name="{Binding ConfirmOrdinaryName}"/>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Command="{Binding ConfirmAllSuggestedCommand}" Content="{l:T Company_ConfirmAllSuggested}" HorizontalAlignment="Left"
+                          IsVisible="{Binding CanConfirmAll}"/>
+                </StackPanel>
+                <!-- People to confirm, or with keys to hand over -->
+                <StackPanel Spacing="8" IsVisible="{Binding HasTodoMembers}">
+                  <TextBlock Text="{l:T Company_TodoMembers}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{l:T Company_AwaitingCheckHelp}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding TodoMembers}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MemberRow">
+                        <Border Padding="12,8" CornerRadius="4" Background="{StaticResource SurfaceSunken}">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <StackPanel VerticalAlignment="Center" Spacing="1">
+                              <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock Text="{Binding Email}" IsVisible="{Binding HasName}" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                              <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Padding="12,0" FontSize="13" Command="{Binding ConfirmCommand}" IsVisible="{Binding CanConfirm}" Content="{l:T Company_Confirm}"/>
+                              <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Padding="12,0" FontSize="13" Command="{Binding HandOverCommand}" IsVisible="{Binding AwaitsCheck}" Content="{l:T Company_HandOver}"/>
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <!-- A recovery key received and not compared yet -->
+                <StackPanel Spacing="8" IsVisible="{Binding RecoveryNotCompared}">
+                  <TextBlock Text="{l:T Company_TodoRecovery}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                  <c:FingerprintCard Label="{l:T Fp_Recovery}" Value="{Binding RecoveryFingerprintValue}"/>
+                  <TextBlock Text="{Binding RecoveryFingerprintHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Command="{Binding RecoveryComparedCommand}" Content="{l:T Recovery_ComparedButton}" HorizontalAlignment="Left"/>
+                </StackPanel>
               </StackPanel>
             </Border>
-            <!-- Account recovery, for owners and administrators -->
-            <Border Classes="card" Padding="20" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding !Busy}">
-              <StackPanel Spacing="10">
-                <TextBlock Text="{l:T Recovery_Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                <TextBlock Text="{l:T Recovery_PolicyHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
-                <ComboBox ItemsSource="{Binding RecoveryChoices}" SelectedIndex="{Binding RecoveryPolicy}" MinWidth="260" AutomationProperties.Name="{l:T Recovery_Title}"/>
-                <TextBlock Text="{l:T Recovery_KeyMissing}" IsVisible="{Binding RecoveryKeyMissing}" FontSize="12.5" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding RecoveryFingerprintText}" IsVisible="{Binding RecoveryFingerprintText, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
-                <Button Theme="{StaticResource PlainButton}" Command="{Binding RecoveryComparedCommand}" Content="{l:T Recovery_ComparedButton}" IsVisible="{Binding RecoveryNotCompared}" HorizontalAlignment="Left"/>
-              </StackPanel>
-            </Border>
-            <!-- Administrators -->
-            <StackPanel Spacing="18" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding !Busy}">
-              <TextBlock Text="{Binding KeysText}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+
+            <!-- ======== Membri -->
+            <StackPanel Spacing="10" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding !Busy}">
+              <TextBlock Text="{l:T Company_Members}" Classes="section"/>
               <Border Classes="card" Padding="20">
-                <StackPanel Spacing="10">
-                  <TextBlock Text="{l:T Company_Members}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                  <TextBlock Text="{l:T Company_AwaitingCheckHelp}" IsVisible="{Binding HasAwaitingCheck}" FontSize="12.5" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
                   <ItemsControl ItemsSource="{Binding Members}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:MemberRow">
                         <StackPanel Spacing="6">
                           <!-- Name and state on their own lines, the buttons below: a long fingerprint or a warning is never squeezed by them. -->
                           <StackPanel Spacing="6">
                             <StackPanel Spacing="1">
-                              <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-                              <TextBlock Text="{Binding Email}" IsVisible="{Binding HasName}" FontSize="12" Foreground="{StaticResource Muted2}"/>
-                              <TextBlock FontSize="12" Foreground="{StaticResource Muted2}">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Medium" Foreground="{StaticResource Text1}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <Border Classes="todo" IsVisible="{Binding IsTodo}"><TextBlock Text="{l:T Company_TodoTag}"/></Border>
+                              </StackPanel>
+                              <TextBlock Text="{Binding Email}" IsVisible="{Binding HasName}" FontSize="12.5" Foreground="{StaticResource Muted}"/>
+                              <TextBlock FontSize="12.5" Foreground="{StaticResource Muted}">
                                 <Run Text="{Binding RoleText}"/><Run Text=" · "/><Run Text="{Binding StatusText}"/>
                               </TextBlock>
-                              <TextBlock Text="{Binding FingerprintText}" IsVisible="{Binding HasFingerprint}" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource Muted2}"/>
-                              <TextBlock Text="{Binding RecoveryText}" IsVisible="{Binding ShowRecovery}" FontSize="12" Foreground="{StaticResource Muted2}"/>
-                              <TextBlock Text="{l:T Company_AwaitsCheck}" IsVisible="{Binding AwaitsCheck}" FontSize="12" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
+                              <TextBlock Text="{Binding FingerprintText}" IsVisible="{Binding HasFingerprint}" FontSize="12" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource Muted}"/>
+                              <TextBlock Text="{Binding RecoveryText}" IsVisible="{Binding ShowRecovery}" FontSize="12.5" Foreground="{StaticResource Muted}"/>
+                              <TextBlock Text="{l:T Company_AwaitsCheck}" IsVisible="{Binding AwaitsCheck}" FontSize="12.5" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
-                              <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ConfirmCommand}" IsVisible="{Binding CanConfirm}" Content="{l:T Company_Confirm}"/>
-                              <Button Theme="{StaticResource PrimaryButton}" Command="{Binding HandOverCommand}" IsVisible="{Binding AwaitsCheck}" Content="{l:T Company_HandOver}"/>
-                              <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleRecoverCommand}" IsVisible="{Binding CanRecover}" Content="{l:T Recovery_Recover}" FontSize="13"/>
-                              <Button Theme="{StaticResource LinkButton}" Command="{Binding ExitListCommand}" IsVisible="{Binding CanExitList}" Content="{l:T Exit_Action}" FontSize="13"
+                            <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+                              <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Padding="14,0" FontSize="13" Command="{Binding ConfirmCommand}" IsVisible="{Binding CanConfirm}" Content="{l:T Company_Confirm}"/>
+                              <Button Theme="{StaticResource SecondaryButton}" Height="36" MinHeight="36" Padding="14,0" FontSize="13" Command="{Binding HandOverCommand}" IsVisible="{Binding AwaitsCheck}" Content="{l:T Company_HandOver}"/>
+                              <Button Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ToggleRecoverCommand}" IsVisible="{Binding CanRecover}" Content="{l:T Recovery_Recover}" FontSize="13"/>
+                              <Button Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ExitListCommand}" IsVisible="{Binding CanExitList}" Content="{l:T Exit_Action}" FontSize="13"
                                       AutomationProperties.Name="{Binding ExitListName}"/>
-                              <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleExpandedCommand}" IsVisible="{Binding CanChange}" Content="{l:T Company_Rights}" FontSize="13"/>
+                              <Button Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ToggleExpandedCommand}" IsVisible="{Binding CanChange}" Content="{l:T Company_Rights}" FontSize="13"/>
                             </WrapPanel>
                           </StackPanel>
                           <Border IsVisible="{Binding RecoverExpanded}" Padding="12" CornerRadius="4" Background="{StaticResource SurfaceSunken}">
-                            <StackPanel Spacing="8">
+                            <StackPanel Spacing="10">
                               <TextBlock Text="{l:T Recovery_TempHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                              <TextBox Classes="edit" Text="{Binding TempPassword}" PasswordChar="•" PlaceholderText="{l:T Recovery_TempPassword}" AutomationProperties.Name="{l:T Recovery_TempPassword}"/>
-                              <TextBox Classes="edit" Text="{Binding RepeatTempPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}" AutomationProperties.Name="{l:T Create_Repeat}"/>
+                              <StackPanel Spacing="6">
+                                <TextBlock Text="{l:T Recovery_TempPassword}" Classes="flabel"/>
+                                <TextBox Classes="edit" Text="{Binding TempPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Recovery_TempPassword}"/>
+                              </StackPanel>
+                              <StackPanel Spacing="6">
+                                <TextBlock Text="{l:T Create_Repeat}" Classes="flabel"/>
+                                <TextBox Classes="edit" Text="{Binding RepeatTempPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Create_Repeat}"/>
+                              </StackPanel>
                               <TextBlock Text="{Binding TempFeedback}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
                               <Button Theme="{StaticResource SecondaryButton}" Command="{Binding RecoverCommand}" Content="{l:T Recovery_Recover}" HorizontalAlignment="Left"/>
                             </StackPanel>
@@ -994,7 +1126,7 @@
                               </ItemsControl>
                               <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Theme="{StaticResource SecondaryButton}" Command="{Binding SaveCommand}" Content="{l:T Common_Save}"/>
-                                <Button Theme="{StaticResource PlainButton}" Command="{Binding RemoveCommand}" Content="{l:T Company_Remove}" Foreground="{StaticResource FoundTitle}"/>
+                                <Button Theme="{StaticResource DangerButton}" Command="{Binding RemoveCommand}" Content="{l:T Company_Remove}"/>
                               </StackPanel>
                             </StackPanel>
                           </Border>
@@ -1002,12 +1134,11 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                </StackPanel>
               </Border>
               <Border Classes="card" Padding="20" IsVisible="{Binding HasFormerMembers}">
                 <StackPanel Spacing="10">
                   <TextBlock Text="{l:T Exit_Former}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                  <TextBlock Text="{l:T Exit_FormerHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{l:T Exit_FormerHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                   <ItemsControl ItemsSource="{Binding FormerMembers}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -1015,9 +1146,9 @@
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                           <StackPanel Spacing="1" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
-                            <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Muted2}"/>
+                            <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Muted}"/>
                           </StackPanel>
-                          <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding ExitListCommand}" Content="{l:T Exit_Action}" FontSize="13"
+                          <Button Grid.Column="1" Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ExitListCommand}" Content="{l:T Exit_Action}" FontSize="13"
                                   AutomationProperties.Name="{Binding ExitListName}"/>
                         </Grid>
                       </DataTemplate>
@@ -1025,42 +1156,19 @@
                   </ItemsControl>
                 </StackPanel>
               </Border>
-              <Border Classes="card" Padding="20">
-                <StackPanel Spacing="10">
-                  <TextBlock Text="{l:T Company_Invite}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                  <TextBlock Text="{l:T Company_InviteHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                  <TextBox Classes="edit" Text="{Binding InviteEmails}" PlaceholderText="{l:T Company_InviteEmails}" AutomationProperties.Name="{l:T Company_InviteEmails}"/>
-                  <CheckBox IsChecked="{Binding InviteAdmin}" Content="{l:T Company_AdminRole}"/>
-                  <ItemsControl ItemsSource="{Binding InvitePicks}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:CollectionPick">
-                        <WrapPanel ItemSpacing="12">
-                          <CheckBox IsChecked="{Binding Selected}" Content="{Binding Name}" MinWidth="160"/>
-                          <CheckBox IsChecked="{Binding ReadOnly}" IsEnabled="{Binding Selected}" Content="{l:T Company_ReadOnly}"/>
-                          <CheckBox IsChecked="{Binding HidePasswords}" IsEnabled="{Binding Selected}" Content="{l:T Company_HidePasswords}"/>
-                        </WrapPanel>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding InviteCommand}" Content="{l:T Company_InviteButton}" HorizontalAlignment="Left"/>
-                  <!-- The codes of the people just invited: shown once, to be copied and handed over -->
-                  <StackPanel Spacing="6" IsVisible="{Binding HasInviteCodes}">
-                    <TextBlock Text="{l:T Company_InviteCodesHelp}" FontSize="13" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-                    <TextBox Classes="edit" Text="{Binding InviteCodes, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
-                             FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="{l:T Company_InviteCodes}"/>
-                  </StackPanel>
-                </StackPanel>
-              </Border>
             </StackPanel>
-            <!-- Collections: everybody sees the ones they reach; who manages one chooses its people -->
-            <Border Classes="card" Padding="20" IsVisible="{Binding ShowCollections}" IsEnabled="{Binding !Busy}">
+
+            <!-- ======== Raccolte: everybody sees the ones they reach; who manages one chooses its people -->
+            <StackPanel Spacing="10" IsVisible="{Binding ShowCollections}" IsEnabled="{Binding !Busy}">
+              <TextBlock Text="{l:T Company_Collections}" Classes="section"/>
+              <Border Classes="card" Padding="20">
               <StackPanel Spacing="10">
-                <TextBlock Text="{l:T Company_Collections}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
                 <TextBlock Text="{l:T Company_CollectionsIntro}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                <Button Theme="{StaticResource LinkButton}" Command="{Binding ToggleTypesHelpCommand}" Content="{l:T Company_WhatChanges}" FontSize="13" HorizontalAlignment="Left"
+                <Button Theme="{StaticResource LinkButton}" MinHeight="32" Command="{Binding ToggleTypesHelpCommand}" Content="{l:T Company_WhatChanges}" FontSize="13" HorizontalAlignment="Left"
                         AutomationProperties.Name="{l:T Company_WhatChanges}"/>
                 <!-- The two kinds side by side: what the Bitwarden apps see, how it is encrypted, whether openings are logged -->
                 <Border IsVisible="{Binding ShowTypesHelp}" Padding="12" CornerRadius="4" Background="{StaticResource SurfaceSunken}">
+                  <StackPanel Spacing="10">
                   <Grid ColumnDefinitions="Auto,*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="8">
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                       <c:StrokeIcon Data="{x:Static c:Icons.Folder}" Stroke="{StaticResource Muted}" StrokeThickness="1.8" Width="14" Height="14"/>
@@ -1070,76 +1178,29 @@
                       <c:StrokeIcon Data="{x:Static c:Icons.Lock}" Stroke="{StaticResource Accent}" StrokeThickness="1.8" Width="14" Height="14"/>
                       <TextBlock Text="{l:T Company_TypeReserved}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
                     </StackPanel>
-                    <TextBlock Grid.Row="1" Text="{l:T Company_CmpApps}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Row="1" Text="{l:T Company_CmpApps}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                     <TextBlock Grid.Row="1" Grid.Column="1" Text="{l:T Company_CmpAppsNormal}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                     <TextBlock Grid.Row="1" Grid.Column="2" Text="{l:T Company_CmpAppsReserved}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-                    <TextBlock Grid.Row="2" Text="{l:T Company_CmpCrypto}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Row="2" Text="{l:T Company_CmpCrypto}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                     <TextBlock Grid.Row="2" Grid.Column="1" Text="{l:T Company_CmpCryptoNormal}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                     <TextBlock Grid.Row="2" Grid.Column="2" Text="{l:T Company_CmpCryptoReserved}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-                    <TextBlock Grid.Row="3" Text="{l:T Company_CmpLog}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Row="3" Text="{l:T Company_CmpLog}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                     <TextBlock Grid.Row="3" Grid.Column="1" Text="{l:T Company_CmpLogNormal}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                     <TextBlock Grid.Row="3" Grid.Column="2" Text="{l:T Company_CmpLogReserved}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                   </Grid>
-                </Border>
-                <!-- The server showed a list of collections that does not follow from the one kept here -->
-                <Border IsVisible="{Binding ManifestForked}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
-                  <StackPanel Spacing="8">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource Orange}" StrokeThickness="1.8" Width="15" Height="15"/>
-                      <TextBlock Text="{l:T Company_ForkTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                    </StackPanel>
-                    <TextBlock Text="{l:T Company_ForkWarning}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-                  </StackPanel>
-                </Border>
-                <!-- Kinds decided in the list but not completed (a change stopped half way) -->
-                <Border IsVisible="{Binding HasToComplete}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
-                  <StackPanel Spacing="8">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource Orange}" StrokeThickness="1.8" Width="15" Height="15"/>
-                      <TextBlock Text="{l:T Company_ToCompleteTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                    </StackPanel>
-                    <TextBlock Text="{l:T Company_ToCompleteWarning}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding ToCompleteNames}" FontSize="13" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CompleteKindsCommand}" Content="{l:T Company_Complete}" HorizontalAlignment="Left"/>
-                  </StackPanel>
-                </Border>
-                <!-- Collections the list of collections does not name: each with the kind it seems to have, decided by an administrator -->
-                <Border IsVisible="{Binding HasToConfirm}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
-                  <StackPanel Spacing="8">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource Orange}" StrokeThickness="1.8" Width="15" Height="15"/>
-                      <TextBlock Text="{l:T Company_ToConfirmTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                    </StackPanel>
-                    <TextBlock Text="{l:T Company_ToConfirmWarning}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-                    <ItemsControl ItemsSource="{Binding ToConfirm}">
-                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:CollectionRow">
-                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                            <StackPanel VerticalAlignment="Center" Spacing="2">
-                              <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
-                              <!-- The kind it seems to have now: the server's flag, or reserved items in it -->
-                              <TextBlock Text="{Binding SuggestedText}" FontSize="12" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                            <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding ConfirmReservedCommand}" Content="{l:T Company_ConfirmReserved}" FontSize="13"
-                                    VerticalAlignment="Center" AutomationProperties.Name="{Binding ConfirmReservedName}"/>
-                            <Button Grid.Column="2" Theme="{StaticResource LinkButton}" Command="{Binding ConfirmOrdinaryCommand}" Content="{l:T Company_ConfirmOrdinary}" FontSize="13"
-                                    VerticalAlignment="Center" AutomationProperties.Name="{Binding ConfirmOrdinaryName}"/>
-                          </Grid>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ConfirmAllSuggestedCommand}" Content="{l:T Company_ConfirmAllSuggested}" HorizontalAlignment="Left"
-                            IsVisible="{Binding CanConfirmAll}"/>
+                  <!-- The technical line: how the keys travel (post-quantum) -->
+                  <TextBlock Text="{Binding KeysText}" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
                 <ItemsControl ItemsSource="{Binding Collections}">
-                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:CollectionRow">
                       <StackPanel Spacing="6" DataContextChanged="OnCollectionRowContext">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                          <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <!-- The name cut with "…", the kind always in the same column, then the buttons -->
+                        <Grid ColumnDefinitions="*,128,Auto,Auto" ColumnSpacing="10" MinHeight="36">
+                          <TextBlock Text="{Binding Name}" FontSize="13.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Name}"/>
                           <!-- The kind, as a small tag: lock and "Riservata", or folder and "Normale" -->
                           <Border Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="7,2" CornerRadius="9"
                                   BorderThickness="1" BorderBrush="{StaticResource Border2}" AutomationProperties.Name="{Binding TypeName}">
@@ -1149,10 +1210,10 @@
                               <TextBlock Text="{Binding TypeText}" FontSize="11.5" Foreground="{StaticResource Muted}"/>
                             </StackPanel>
                           </Border>
-                          <Button Grid.Column="2" Theme="{StaticResource LinkButton}" Command="{Binding ToggleExpandedCommand}" IsVisible="{Binding CanManage}" Content="{Binding PeopleText}" FontSize="13"
+                          <Button Grid.Column="2" Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ToggleExpandedCommand}" IsVisible="{Binding CanManage}" Content="{Binding PeopleText}" FontSize="13"
                                   AutomationProperties.Name="{Binding PeopleName}"/>
-                          <Button Grid.Column="3" Theme="{StaticResource LinkButton}" Command="{Binding ChangeTypeCommand}" IsVisible="{Binding CanManage}" Content="{l:T Company_ChangeType}" FontSize="13"
-                                  Foreground="{StaticResource Muted2}" AutomationProperties.Name="{Binding ChangeTypeName}"/>
+                          <Button Grid.Column="3" Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ChangeTypeCommand}" IsVisible="{Binding CanManage}" Content="{l:T Company_ChangeType}" FontSize="13"
+                                  Foreground="{StaticResource Muted}" AutomationProperties.Name="{Binding ChangeTypeName}"/>
                         </Grid>
                         <Border IsVisible="{Binding Expanded}" Padding="12" CornerRadius="4" Background="{StaticResource SurfaceSunken}">
                           <StackPanel Spacing="8">
@@ -1178,24 +1239,108 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <!-- A new collection: its name, then its kind (normal by default), each with one line saying what it is for -->
-                <StackPanel Spacing="8" IsVisible="{Binding CanCreateCollection}" Margin="0,6,0,0">
-                  <TextBox Classes="edit" Text="{Binding NewCollectionName}" PlaceholderText="{l:T Company_NewCollection}" AutomationProperties.Name="{l:T Company_NewCollection}"/>
+                <StackPanel Spacing="8" IsVisible="{Binding CanCreateCollection}" Margin="0,10,0,0">
+                  <TextBlock Text="{l:T Company_NewCollection}" Classes="flabel"/>
+                  <TextBox Classes="edit" Text="{Binding NewCollectionName}" AutomationProperties.Name="{l:T Company_NewCollection}"/>
                   <RadioButton GroupName="NewCollectionKind" IsChecked="{Binding NewCollectionNormal}" AutomationProperties.Name="{l:T Company_NewNormalName}">
                     <StackPanel Spacing="1">
                       <TextBlock Text="{l:T Company_TypeNormal}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
-                      <TextBlock Text="{l:T Company_NewNormalHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                      <TextBlock Text="{l:T Company_NewNormalHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                     </StackPanel>
                   </RadioButton>
                   <RadioButton GroupName="NewCollectionKind" IsChecked="{Binding NewCollectionReserved}" AutomationProperties.Name="{l:T Company_NewReservedName}">
                     <StackPanel Spacing="1">
                       <TextBlock Text="{l:T Company_TypeReserved}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
-                      <TextBlock Text="{l:T Company_NewReservedHelp}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                      <TextBlock Text="{l:T Company_NewReservedHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                     </StackPanel>
                   </RadioButton>
                   <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CreateCollectionCommand}" Content="{l:T Company_Add}" HorizontalAlignment="Left"/>
                 </StackPanel>
               </StackPanel>
-            </Border>
+              </Border>
+            </StackPanel>
+
+            <!-- ======== Inviti -->
+            <StackPanel Spacing="10" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding !Busy}">
+              <TextBlock Text="{l:T Company_Invite}" Classes="section"/>
+              <Border Classes="card" Padding="20">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Company_InviteHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="{l:T Company_InviteEmails}" Classes="flabel"/>
+                    <TextBox Classes="edit" Text="{Binding InviteEmails}" AutomationProperties.Name="{l:T Company_InviteEmails}"/>
+                  </StackPanel>
+                  <CheckBox IsChecked="{Binding InviteAdmin}" Content="{l:T Company_AdminRole}"/>
+                  <ItemsControl ItemsSource="{Binding InvitePicks}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CollectionPick">
+                        <WrapPanel ItemSpacing="12">
+                          <CheckBox IsChecked="{Binding Selected}" Content="{Binding Name}" MinWidth="160"/>
+                          <CheckBox IsChecked="{Binding ReadOnly}" IsEnabled="{Binding Selected}" Content="{l:T Company_ReadOnly}"/>
+                          <CheckBox IsChecked="{Binding HidePasswords}" IsEnabled="{Binding Selected}" Content="{l:T Company_HidePasswords}"/>
+                        </WrapPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding InviteCommand}" Content="{l:T Company_InviteButton}" HorizontalAlignment="Left"/>
+                  <!-- The codes of the people just invited: shown once, to be copied and handed over -->
+                  <StackPanel Spacing="6" IsVisible="{Binding HasInviteCodes}">
+                    <TextBlock Text="{l:T Company_InviteCodesHelp}" FontSize="13" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                    <TextBox Classes="edit" Text="{Binding InviteCodes, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+                             FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="{l:T Company_InviteCodes}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- ======== Regole e recupero -->
+            <StackPanel Spacing="10" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding !Busy}">
+              <TextBlock Text="{l:T Company_RulesAndRecovery}" Classes="section"/>
+              <!-- The two rules of the organization, for its owners -->
+              <Border Classes="card" Padding="20" IsVisible="{Binding IsOwner}">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="{l:T Company_Rules}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{l:T Company_OnlyAdminsCreate}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                      <TextBlock Text="{l:T Company_OnlyAdminsCreateHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding OnlyAdminsCreate}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Company_OnlyAdminsCreate}"/>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{l:T Company_AdminsSeeAll}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                      <TextBlock Text="{l:T Company_AdminsSeeAllHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding AdminsSeeAll}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Company_AdminsSeeAll}"/>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <!-- Account recovery, for owners and administrators -->
+              <Border Classes="card" Padding="20">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="{l:T Recovery_Title}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                  <TextBlock Text="{l:T Recovery_PolicyHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <ComboBox ItemsSource="{Binding RecoveryChoices}" SelectedIndex="{Binding RecoveryPolicy}" MinWidth="260" AutomationProperties.Name="{l:T Recovery_Title}"/>
+                  <TextBlock Text="{l:T Recovery_KeyMissing}" IsVisible="{Binding RecoveryKeyMissing}" FontSize="12.5" Foreground="{StaticResource Warn}" TextWrapping="Wrap"/>
+                  <StackPanel Spacing="6" IsVisible="{Binding RecoveryFingerprintValue, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <c:FingerprintCard Label="{l:T Fp_Recovery}" Value="{Binding RecoveryFingerprintValue}"/>
+                    <TextBlock Text="{Binding RecoveryFingerprintHelp}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- ======== Impronte: each on its own, to read aloud -->
+            <StackPanel Spacing="10" IsVisible="{Binding HasOrg}">
+              <TextBlock Text="{l:T Company_Fingerprints}" Classes="section"/>
+              <c:FingerprintCard Label="{l:T Fp_Yours}" Value="{Binding MyFingerprintValue}" IsVisible="{Binding MyFingerprintValue, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+              <TextBlock Text="{Binding MyFingerprintHelp}" IsVisible="{Binding MyFingerprintValue, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+              <c:FingerprintCard Label="{l:T Fp_Org}" Value="{Binding OrgFingerprintValue}" IsVisible="{Binding OrgFingerprintValue, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,6,0,0"/>
+              <TextBlock Text="{l:T Fp_OrgHelp}" IsVisible="{Binding OrgFingerprintValue, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+              <c:FingerprintCard Label="{l:T Fp_Reserved}" Value="{Binding ReservedFingerprintValue}" IsVisible="{Binding ReservedFingerprintValue, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,6,0,0"/>
+              <TextBlock Text="{Binding ReservedFingerprintHelp}" IsVisible="{Binding ReservedFingerprintHelp, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+            </StackPanel>
             </StackPanel>
 
             <!-- The exit list of a member who leaves, in place of the page -->
@@ -1258,7 +1403,7 @@
                         <TextBlock Text="{l:T Exit_Export}" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Button>
-                    <Button Theme="{StaticResource PlainButton}" Command="{Binding LoadCommand}" Content="{l:T Exit_Reload}"/>
+                    <Button Theme="{StaticResource PlainButton}" Command="{Binding LoadCommand}" Content="{l:T Exit_Reload}" BorderBrush="{StaticResource Border2}"/>
                   </WrapPanel>
                 </StackPanel>
               </Border>
@@ -1291,12 +1436,24 @@
             </Panel>
           </StackPanel>
         </ScrollViewer>
+        <!-- What the last action did: a short note at the bottom, closed by hand -->
+        <Border IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="640"
+                Margin="40,16" Classes="diag" BorderBrush="{StaticResource Border2}" Background="{StaticResource SurfaceRaised}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="16,8,6,8">
+            <TextBlock Text="{Binding Message}" FontSize="13.5" Foreground="{StaticResource Text1}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="32" Height="32" MinHeight="32" Padding="0" Command="{Binding DismissMessageCommand}"
+                    AutomationProperties.Name="{l:T Common_Close}" ToolTip.Tip="{l:T Common_Close}">
+              <c:StrokeIcon Data="{x:Static c:Icons.Close}" Stroke="{StaticResource Muted}" Width="13" Height="13"/>
+            </Button>
+          </Grid>
+        </Border>
+        </Panel>
       </Border>
 
       <!-- Settings, over the detail -->
       <Border IsVisible="{Binding SettingsPanel, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{StaticResource Bg}" ZIndex="5">
         <ScrollViewer>
-          <StackPanel Margin="40,32" MaxWidth="560" Spacing="18" DataContext="{Binding SettingsPanel}" x:DataType="vm:SettingsViewModel">
+          <StackPanel Margin="40,32" MaxWidth="760" Spacing="18" DataContext="{Binding SettingsPanel}" x:DataType="vm:SettingsViewModel">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="{l:T Main_Settings}" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
               <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding CloseCommand}" AutomationProperties.Name="{l:T Common_Close}">
@@ -1394,8 +1551,14 @@
               <Border Classes="card" Padding="20" IsVisible="{Binding IsFile}">
                 <StackPanel Spacing="10">
                   <TextBlock Text="{l:T Settings_ChangePassword}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-                  <TextBox Classes="edit" Text="{Binding NewPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Password}"/>
-                  <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" PlaceholderText="{l:T Create_Repeat}"/>
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="{l:T Create_Password}" Classes="flabel"/>
+                    <TextBox Classes="edit" Text="{Binding NewPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Create_Password}"/>
+                  </StackPanel>
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="{l:T Create_Repeat}" Classes="flabel"/>
+                    <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" AutomationProperties.Name="{l:T Create_Repeat}"/>
+                  </StackPanel>
                   <TextBlock Text="{Binding KeyMessage}" IsVisible="{Binding KeyMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                   <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ChangePasswordCommand}" Content="{l:T Settings_ChangePasswordButton}" HorizontalAlignment="Left"/>
                 </StackPanel>
@@ -1426,7 +1589,7 @@
                 <StackPanel Spacing="10">
                   <TextBlock Text="{l:T Settings_RemoveServerTitle}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
                   <TextBlock Text="{l:T Settings_RemoveServerHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-                  <Button Theme="{StaticResource SecondaryButton}" Command="{Binding RemoveServerCommand}" Content="{l:T Server_Remove}" HorizontalAlignment="Left"/>
+                  <Button Theme="{StaticResource DangerButton}" Command="{Binding RemoveServerCommand}" Content="{l:T Server_Remove}" HorizontalAlignment="Left"/>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -1505,9 +1668,9 @@
     </Panel>
 
     <!-- A browser asks to be linked to this archive -->
-    <Panel Grid.ColumnSpan="3" IsVisible="{Binding LinkDialogOpen}" ZIndex="21">
+    <Panel Grid.ColumnSpan="3" Grid.RowSpan="2" IsVisible="{Binding LinkDialogOpen}" ZIndex="21">
       <Border Background="#B307090D"/>
-      <Border Classes="card" Width="440" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22">
+      <Border Name="LinkCard" Classes="card" Width="440" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22" KeyboardNavigation.TabNavigation="Cycle">
         <StackPanel Spacing="14">
           <TextBlock Text="{l:T Link_Title}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
           <TextBlock Text="{l:T Link_Text}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
@@ -1530,12 +1693,12 @@
     </Panel>
 
     <!-- Name of a new or renamed folder -->
-    <Panel Grid.ColumnSpan="3" IsVisible="{Binding FolderDialogOpen}" ZIndex="20">
+    <Panel Grid.ColumnSpan="3" Grid.RowSpan="2" IsVisible="{Binding FolderDialogOpen}" ZIndex="20">
       <Border Background="#B307090D"/>
-      <Border Classes="card" Width="400" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22">
+      <Border Name="FolderCard" Classes="card" Width="400" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22" KeyboardNavigation.TabNavigation="Cycle">
         <StackPanel Spacing="14">
           <TextBlock Text="{Binding FolderDialogTitle}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
-          <TextBox Name="FolderBox" Classes="edit" Text="{Binding FolderName}">
+          <TextBox Name="FolderBox" Classes="edit" Text="{Binding FolderName}" AutomationProperties.Name="{Binding FolderDialogTitle}">
             <TextBox.KeyBindings>
               <KeyBinding Gesture="Enter" Command="{Binding ConfirmFolderCommand}"/>
               <KeyBinding Gesture="Escape" Command="{Binding CancelFolderCommand}"/>
@@ -1550,14 +1713,21 @@
     </Panel>
 
     <!-- Confirmation before something that cannot be undone -->
-    <Panel Grid.ColumnSpan="3" IsVisible="{Binding ConfirmDialogOpen}" ZIndex="21">
+    <Panel Grid.ColumnSpan="3" Grid.RowSpan="2" IsVisible="{Binding ConfirmDialogOpen}" ZIndex="21">
       <Border Background="#B307090D"/>
-      <Border Classes="card" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22">
-        <StackPanel Spacing="18">
+      <Border Name="ConfirmCard" Classes="card" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24"
+              KeyboardNavigation.TabNavigation="Cycle" BorderBrush="{StaticResource Border2}">
+        <StackPanel Spacing="16">
+          <TextBlock Text="{Binding ConfirmTitle}" IsVisible="{Binding ConfirmTitle, Converter={x:Static ObjectConverters.IsNotNull}}"
+                     FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
           <!-- A long text (every item that leaves a reserved collection, for one) scrolls: nothing is cut. -->
-          <ScrollViewer MaxHeight="420">
-            <TextBlock Text="{Binding ConfirmText}" FontSize="15" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+          <ScrollViewer MaxHeight="380">
+            <TextBlock Text="{Binding ConfirmText}" FontSize="14.5" LineHeight="22" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
           </ScrollViewer>
+          <c:FingerprintCard Label="{Binding ConfirmFingerprintLabel}" Value="{Binding ConfirmFingerprint}" ValueSize="22"
+                             IsVisible="{Binding ConfirmFingerprint, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+          <TextBlock Text="{Binding ConfirmQuestion}" IsVisible="{Binding ConfirmQuestion, Converter={x:Static ObjectConverters.IsNotNull}}"
+                     FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
           <ScrollViewer MaxHeight="240" IsVisible="{Binding HasConfirmChoices}">
             <ItemsControl ItemsSource="{Binding ConfirmChoices}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1568,10 +1738,13 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-            <Button Theme="{StaticResource PlainButton}" Command="{Binding ConfirmNoCommand}" Content="{l:T Common_Cancel}" IsCancel="True"/>
-            <Button Theme="{StaticResource PrimaryButton}" Command="{Binding ConfirmYesCommand}" Content="{Binding ConfirmButton}"/>
-          </StackPanel>
+          <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
+            <Button Name="ConfirmNoButton" Theme="{StaticResource SecondaryButton}" Command="{Binding ConfirmNoCommand}" Content="{Binding ConfirmNoButton}"/>
+            <Button Name="ConfirmYesButton" Theme="{StaticResource PrimaryButton}" Command="{Binding ConfirmYesCommand}" Content="{Binding ConfirmButton}" IsVisible="{Binding !ConfirmIsDanger}"/>
+            <Button Name="ConfirmDangerButton" Theme="{StaticResource DangerButton}" Command="{Binding ConfirmYesCommand}" Content="{Binding ConfirmButton}" IsVisible="{Binding ConfirmIsDanger}"/>
+          </WrapPanel>
+          <TextBlock Text="{Binding ConfirmNote}" IsVisible="{Binding ConfirmNote, Converter={x:Static ObjectConverters.IsNotNull}}"
+                     FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
     </Panel>

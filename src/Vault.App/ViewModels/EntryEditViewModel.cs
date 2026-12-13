@@ -278,7 +278,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
     [RelayCommand]
     private async Task GenerateSshKeyAsync()
     {
-        if (SshPrivateKey.Trim().Length > 0 && !await _main.AskAsync(Loc.Instance["Ssh_ReplaceConfirm"], Loc.Instance["Ssh_Replace"])) return;
+        if (SshPrivateKey.Trim().Length > 0 && !await _main.AskAsync(Loc.Instance["Ssh_ReplaceConfirm"], Loc.Instance["Ssh_Replace"], new AskOptions(Danger: true))) return;
         var key = SshKeys.Generate();
         _loading = true;
         SshPrivateKey = key.PrivateKey;

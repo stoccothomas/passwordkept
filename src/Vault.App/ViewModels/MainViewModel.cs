@@ -265,6 +265,17 @@ public sealed partial class MainViewModel : ViewModelBase
     /// <summary>Now, not at the next tick: the Company page opening must show what an administrator just changed.</summary>
     public Task CatchUpWithServerAsync() => Server is { } s ? CheckServerAsync(s, now: true) : Task.CompletedTask;
 
+    /// <summary>"Riprova ora" in the band shown without the server: the same check, at once.</summary>
+    [ObservableProperty] public partial bool RetryingServer { get; private set; }
+    [RelayCommand]
+    private async Task RetryServerAsync()
+    {
+        if (RetryingServer) return;
+        RetryingServer = true;
+        try { await CatchUpWithServerAsync(); }
+        finally { RetryingServer = false; }
+    }
+
     /// <summary>Every 30 seconds: whether someone changed something on the server.</summary>
     private async Task CheckServerAsync(ServerVault server, bool now = false)
     {
@@ -599,6 +610,18 @@ public sealed partial class MainViewModel : ViewModelBase
     public IReadOnlyList<EntryRow> CheckedRows => Rows.Where(r => r.Checked).ToList();
     public int CheckedCount => Rows.Count(r => r.Checked);
     public bool ShowBulkBar => CheckedCount >= 2 || (SelectMode && CheckedCount >= 1) || BulkBusy || BulkMessage is not null;
+    /// <summary>The bar with the actions: only while items are chosen; the summary after a move or delete is a short note of its own.</summary>
+    public bool ShowBulkActions => CheckedCount >= 2 || (SelectMode && CheckedCount >= 1) || BulkBusy;
+    public bool ShowBulkNote => !ShowBulkActions && BulkMessage is not null;
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(ShowBulkBar))
+        {
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(ShowBulkActions)));
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(ShowBulkNote)));
+        }
+    }
     public string BulkText => Loc.Instance.Format(CheckedCount == 1 ? "Bulk_SelectedOne" : "Bulk_Selected", CheckedCount);
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(ShowBulkBar))] public partial bool BulkBusy { get; private set; }
     [ObservableProperty] public partial string? BulkProgress { get; private set; }
@@ -758,7 +781,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         var chosen = CheckedRows.Select(r => r.Entry).ToList();
         var allowed = chosen.Where(e => Server?.Rights(e) is not { CanEdit: false }).ToList();
-        if (!await AskAsync(Loc.Instance.Format("Bulk_ConfirmDelete", allowed.Count), Loc.Instance["Bulk_Delete"])) return;
+        if (!await AskAsync(Loc.Instance.Format("Bulk_ConfirmDelete", allowed.Count), Loc.Instance["Bulk_Delete"], new AskOptions(Loc.Instance["Dialog_TitleDeleteChosen"], Danger: true))) return;
         foreach (var e in allowed) e.Delete();
         var kept = chosen.Count - allowed.Count;
         BulkMessage = kept == 0 ? Loc.Instance.Format("Bulk_Deleted", allowed.Count) : Loc.Instance.Format("Bulk_DeletedSome", allowed.Count, kept);
@@ -1386,7 +1409,8 @@ public sealed partial class MainViewModel : ViewModelBase
         // check with the administrator (never joined without asking: the user key goes to whoever holds that key).
         foreach (var org in account.RecoveryRequired)
         {
-            if (!await AskAsync(Loc.Instance.Format("Recovery_RequiredAskOrigin", org.Name, ServerAccount.Fingerprint(org.RecoveryPublicKey!)), Loc.Instance["Recovery_Join"])) continue;
+            if (!await AskAsync(Loc.Instance.Format("Recovery_RequiredAskOrigin", org.Name), Loc.Instance["Recovery_Join"],
+                    new AskOptions(Loc.Instance["Recovery_Title"], Fingerprint: ServerAccount.Fingerprint(org.RecoveryPublicKey!), FingerprintLabel: Loc.Instance["Fp_Recovery"]))) continue;
             try { await account.SetRecoveryAsync(org, true); }
             catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException) { }
         }
@@ -1398,8 +1422,9 @@ public sealed partial class MainViewModel : ViewModelBase
             settings.RecoveryAsked.Add(key);
             settings.Save();
             // The fingerprint of the recovery key here too: the user key goes to whoever holds that key.
-            if (!await AskAsync(Loc.Instance.Format("Recovery_Offer", org.Name) + "\n\n" + Loc.Instance.Format("Recovery_CheckFingerprintOrigin", ServerAccount.Fingerprint(org.RecoveryPublicKey!)),
-                    Loc.Instance["Recovery_Join"])) continue;
+            if (!await AskAsync(Loc.Instance.Format("Recovery_Offer", org.Name) + "\n\n" + Loc.Instance["Recovery_CheckFingerprintFirst"],
+                    Loc.Instance["Recovery_Join"],
+                    new AskOptions(Loc.Instance["Recovery_Title"], Fingerprint: ServerAccount.Fingerprint(org.RecoveryPublicKey!), FingerprintLabel: Loc.Instance["Fp_Recovery"]))) continue;
             try { await account.SetRecoveryAsync(org, true); }
             catch (Exception e) when (e is HttpRequestException or ServerRefusedException or TaskCanceledException) { }
         }
@@ -1408,7 +1433,16 @@ public sealed partial class MainViewModel : ViewModelBase
     /// <summary>The server gave keys that are not the ones remembered: the archive is locked (signing in again says why).</summary>
     public void LockForKeys() => _shell.Lock();
 
-    public async Task<bool> AskAsync(string text, string button) => await AskCoreAsync(text, button, []) is not null;
+    public async Task<bool> AskAsync(string text, string button, AskOptions? options = null) => await AskCoreAsync(text, button, [], options) is not null;
+
+    // How the question looks: a title of its own, red for what cannot be undone, a fingerprint to read together.
+    [ObservableProperty] public partial string? ConfirmTitle { get; private set; }
+    [ObservableProperty] public partial bool ConfirmIsDanger { get; private set; }
+    [ObservableProperty] public partial string? ConfirmFingerprint { get; private set; }
+    [ObservableProperty] public partial string? ConfirmFingerprintLabel { get; private set; }
+    [ObservableProperty] public partial string? ConfirmQuestion { get; private set; }
+    [ObservableProperty] public partial string? ConfirmNote { get; private set; }
+    [ObservableProperty] public partial string ConfirmNoButton { get; private set; } = "";
 
     /// <summary>The choices of the dialog, when it asks to pick one (which passkey, where to keep it).</summary>
     [ObservableProperty] public partial IReadOnlyList<ChoiceItem> ConfirmChoices { get; private set; } = [];
@@ -1423,9 +1457,9 @@ public sealed partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>Asks to pick one of <paramref name="choices"/>; its index, or null when cancelled.</summary>
-    public Task<int?> AskChoiceAsync(string text, IReadOnlyList<string> choices, string button) => AskCoreAsync(text, button, choices);
+    public Task<int?> AskChoiceAsync(string text, IReadOnlyList<string> choices, string button) => AskCoreAsync(text, button, choices, null);
 
-    private async Task<int?> AskCoreAsync(string text, string button, IReadOnlyList<string> choices)
+    private async Task<int?> AskCoreAsync(string text, string button, IReadOnlyList<string> choices, AskOptions? options)
     {
         await _dialogs.WaitAsync();
         try
@@ -1434,6 +1468,13 @@ public sealed partial class MainViewModel : ViewModelBase
             var tcs = _confirm = new TaskCompletionSource<bool>();
             ConfirmText = text;
             ConfirmButton = button;
+            ConfirmTitle = options?.Title;
+            ConfirmIsDanger = options?.Danger == true;
+            ConfirmFingerprint = options?.Fingerprint;
+            ConfirmFingerprintLabel = options?.FingerprintLabel;
+            ConfirmQuestion = options?.Question;
+            ConfirmNote = options?.Note;
+            ConfirmNoButton = options?.NoButton ?? Loc.Instance["Common_Cancel"];
             ConfirmChoices = choices.Select((c, i) => new ChoiceItem(c) { IsChecked = i == 0 }).ToList();
             ConfirmDialogOpen = true;
             var yes = await tcs.Task;
@@ -1459,7 +1500,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (Server?.IsOrganizationGroup(item.Group!) == true) return;
         var count = item.Group!.AllEntries.Count();
-        if (count > 0 && !await AskAsync(Loc.Instance.Format("Confirm_DeleteFolder", item.Group.Name, count), Loc.Instance["Folder_Delete"])) return;
+        if (count > 0 && !await AskAsync(Loc.Instance.Format("Confirm_DeleteFolder", item.Group.Name, count), Loc.Instance["Folder_Delete"], new AskOptions(Loc.Instance["Dialog_TitleDeleteFolder"], Danger: true))) return;
         item.Group!.Delete();
         if (CurrentNav == item) CurrentNav = null;
         await CommitAsync(null);
@@ -1483,6 +1524,11 @@ public sealed partial class MainViewModel : ViewModelBase
     [RelayCommand] private void Lock() => _shell.Lock();
 
     [ObservableProperty] public partial SettingsViewModel? SettingsPanel { get; private set; }
+    /// <summary>Settings or the Company page open: they take the width of the list too.</summary>
+    public bool WidePanel => SettingsPanel is not null || CompanyPanel is not null;
+    public bool NotWidePanel => !WidePanel;
+    partial void OnSettingsPanelChanged(SettingsViewModel? value) { OnPropertyChanged(nameof(WidePanel)); OnPropertyChanged(nameof(NotWidePanel)); }
+    partial void OnCompanyPanelChanged(CompanyViewModel? value) { OnPropertyChanged(nameof(WidePanel)); OnPropertyChanged(nameof(NotWidePanel)); }
     [RelayCommand]
     private void OpenSettings()
     {
@@ -1615,3 +1661,7 @@ public sealed partial class ChoiceItem(string text) : ObservableObject
     public string Text { get; } = text;
     [ObservableProperty] public partial bool IsChecked { get; set; }
 }
+
+/// <summary>How a question looks: its title, red when it cannot be undone, a fingerprint to read together with its question.</summary>
+public sealed record AskOptions(string? Title = null, bool Danger = false, string? Fingerprint = null, string? FingerprintLabel = null,
+    string? Question = null, string? NoButton = null, string? Note = null);

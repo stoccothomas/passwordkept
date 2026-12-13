@@ -90,6 +90,9 @@ public partial class MainView : UserControl
 
     private MainViewModel? Vm => DataContext as MainViewModel;
 
+    private bool IsInside(Control dialog) =>
+        TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Avalonia.Visual v && (v == dialog || dialog.IsVisualAncestorOf(v));
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
@@ -98,7 +101,30 @@ public partial class MainView : UserControl
             {
                 if (a.PropertyName == nameof(MainViewModel.FolderDialogOpen) && vm.FolderDialogOpen)
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => this.FindControl<TextBox>("FolderBox")?.Focus());
+                // A question opens with the focus inside it: on "Annulla" when the answer cannot be undone, else on the answer.
+                if (a.PropertyName == nameof(MainViewModel.ConfirmDialogOpen) && vm.ConfirmDialogOpen)
+                    Avalonia.Threading.Dispatcher.UIThread.Post(FocusDialog, Avalonia.Threading.DispatcherPriority.Background);
             };
+    }
+
+    private bool DialogOpen => Vm is { ConfirmDialogOpen: true } or { FolderDialogOpen: true } or { LinkDialogOpen: true };
+
+    /// <summary>The card of the dialog on screen: the focus stays inside it while it is open.</summary>
+    private Control? OpenDialog => Vm switch
+    {
+        { ConfirmDialogOpen: true } => this.FindControl<Control>("ConfirmCard"),
+        { LinkDialogOpen: true } => this.FindControl<Control>("LinkCard"),
+        { FolderDialogOpen: true } => this.FindControl<Control>("FolderCard"),
+        _ => null,
+    };
+
+    private void FocusDialog()
+    {
+        if (Vm is not { ConfirmDialogOpen: true } vm) return;
+        var target = vm.ConfirmIsDanger || vm.ConfirmFingerprint is not null
+            ? this.FindControl<Button>("ConfirmNoButton")
+            : this.FindControl<Button>("ConfirmYesButton");
+        target?.Focus(NavigationMethod.Tab);
     }
 
     /// <summary>A collection asked from the right-click in the sidebar: the company page scrolls to its row.</summary>
@@ -119,6 +145,25 @@ public partial class MainView : UserControl
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
+        // A dialog open: the shortcuts of the page wait, Escape closes the question, the focus stays in the dialog.
+        if (DialogOpen)
+        {
+            if (e.Key == Key.Escape && Vm is { ConfirmDialogOpen: true } cv)
+            {
+                cv.ConfirmNoCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.Tab && OpenDialog is { } dialog && !IsInside(dialog))
+            {
+                var first = dialog.GetVisualDescendants().OfType<InputElement>().FirstOrDefault(c => c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled);
+                if (first is not null) { first.Focus(NavigationMethod.Tab); e.Handled = true; }
+                return;
+            }
+            // Ctrl/Cmd+A still selects the text of a field in the dialog: only the shortcuts of the page are held.
+            if ((e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)) && e.Key is Key.F or Key.N or Key.L) e.Handled = true;
+            return;
+        }
         // A row chosen with the keyboard (Enter, Space): Ctrl/Cmd adds it to the others, Shift takes the range.
         if (Vm is { } kv && e.Key is Key.Enter or Key.Space)
         {
