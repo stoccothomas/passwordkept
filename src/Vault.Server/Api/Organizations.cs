@@ -176,6 +176,8 @@ public static partial class Organizations
             if (key is not null && (!key.StartsWith("4.") || !BwCrypto.IsEncString(key))) return Json.Error("The key must be sealed with the member's public key.");
             if (pqKey is not null && !PqCrypto.IsSealed(pqKey)) return Json.Error("Invalid post-quantum key.");
             if (key is null && pqKey is null) return Json.Error("The key must be sealed with the member's public key.");
+            // The post-quantum copy of the keys only from an administrator who holds them (see PqKeys).
+            if (pqKey is not null && m.PqKey is null) return Json.Error("Only an administrator holding the keys hands them over.", 403);
             ou.Key = key;
             ou.PqKey = pqKey;
             ou.Status = OrgUserStatus.Confirmed;
@@ -418,17 +420,21 @@ public static partial class Organizations
             // With since=k: the lists kept from number k on, the last one included (what a computer that kept number k checks
             // link by link). Missing (too old, or kept before this version): from the first one kept; the computer then
             // finds the chain broken and keeps what it knows reserved.
-            if (ctx.Request.Query["since"] is { Count: 1 } q && long.TryParse(q[0], System.Globalization.NumberStyles.None,
+            // Only for a member who holds the reserved key (the only one who can open a list): the sizes are read first, and
+            // only the lists that fit in the answer are read.
+            if (m.PqKey is not null && ctx.Request.Query["since"] is { Count: 1 } q && long.TryParse(q[0], System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out var since) && since >= 1 && since <= org.ManifestVersion)
             {
-                var chain = new List<object>();
-                long size = 0;
-                foreach (var h in await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version >= since && h.Version <= org.ManifestVersion)
-                             .OrderBy(h => h.Version).Take(OrgManifest.HistoryKept + 1).ToListAsync())
+                var sizes = await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version >= since && h.Version <= org.ManifestVersion)
+                    .OrderBy(h => h.Version).Take(OrgManifest.HistoryKept + 1).Select(h => new { h.Version, h.Manifest.Length }).ToListAsync();
+                long size = 0, upTo = since - 1;
+                foreach (var h in sizes)
                 {
-                    if ((size += h.Manifest.Length) > MaxChainLength) break;
-                    chain.Add(new { version = h.Version, manifest = h.Manifest });
+                    if ((size += h.Length) > MaxChainLength) break;
+                    upTo = h.Version;
                 }
+                var chain = await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version >= since && h.Version <= upTo)
+                    .OrderBy(h => h.Version).Select(h => new { version = h.Version, manifest = h.Manifest }).ToListAsync();
                 return Results.Json(new { version = org.ManifestVersion, manifest = org.Manifest, chain }, Json.Options);
             }
             return Results.Json(new { version = org.ManifestVersion, manifest = org.Manifest }, Json.Options);
@@ -448,7 +454,8 @@ public static partial class Organizations
                 || !BwCrypto.IsEncString(manifest))
                 return Json.Error("The list of collections must be sealed.");
             // One above the list it replaces, never a jump: the numbers are the links of the chain the computers check.
-            if (version != expected + 1) return Json.Error("A new list has the number after the one it replaces.");
+            // Told as "changed meanwhile" (an older client numbering from another list): it reads again and tries again.
+            if (version != expected + 1) return Json.Error("A new list has the number after the one it replaces.", 409);
             var before = await db.Organizations.Where(o => o.Id == orgId).Select(o => new { o.Manifest, o.ManifestVersion }).SingleAsync();
             // Written only while the list kept is still the one its writer read: two administrators at once, the second is
             // told to read again (on SQLite and PostgreSQL alike, one statement), and the list joins the ones kept, in one
@@ -474,8 +481,13 @@ public static partial class Organizations
                 db.ChangeTracker.Clear();
                 return Json.Error("The list of collections was changed meanwhile: read it again and try again.", 409);
             }
-            // Only the last ones are kept.
+            // Only the last ones are kept, and no more than what one chain may hold (a longer one is never given anyway).
             await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version < version - OrgManifest.HistoryKept).ExecuteDeleteAsync();
+            var kept = await db.ManifestHistory.Where(h => h.OrganizationId == orgId).OrderByDescending(h => h.Version)
+                .Select(h => new { h.Version, h.Manifest.Length }).ToListAsync();
+            long total = 0;
+            if (kept.FirstOrDefault(h => (total += h.Length) > MaxChainLength) is { } first)
+                await db.ManifestHistory.Where(h => h.OrganizationId == orgId && h.Version <= first.Version).ExecuteDeleteAsync();
             await tx.CommitAsync();
             return Results.Json(new { version }, Json.Options);
         })).RequireAuthorization();

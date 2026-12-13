@@ -1091,6 +1091,17 @@
                     <TextBlock Text="{l:T Company_ForkWarning}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
+                <!-- The server's list of collections does not open with the reserved key: written over, after a question -->
+                <Border IsVisible="{Binding ManifestUnreadable}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <c:StrokeIcon Data="{x:Static c:Icons.Warning}" Stroke="{StaticResource Orange}" StrokeThickness="1.8" Width="15" Height="15"/>
+                      <TextBlock Text="{l:T Company_ManifestUnreadableTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
+                    </StackPanel>
+                    <TextBlock Text="{l:T Company_ManifestUnreadableWarning}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                    <Button Theme="{StaticResource SecondaryButton}" Command="{Binding ReplaceUnreadableManifestCommand}" Content="{l:T Company_ManifestReplace}" HorizontalAlignment="Left"/>
+                  </StackPanel>
+                </Border>
                 <!-- Kinds decided in the list but not completed (a change stopped half way) -->
                 <Border IsVisible="{Binding HasToComplete}" Padding="12" CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Orange}">
                   <StackPanel Spacing="8">

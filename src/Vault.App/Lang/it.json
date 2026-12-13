@@ -589,5 +589,12 @@
   "Server_RemoveConfirm": "Rimuovi da questo computer",
   "Server_Removed": "Server rimosso da questo computer. Al prossimo accesso controlla con chi amministra le impronte nella pagina Azienda.",
   "Settings_RemoveServerTitle": "Questo server su questo computer",
-  "Settings_RemoveServerHelp": "Toglie da questo computer tutto quello che Passwordkept ricorda di questo server: le chiavi viste finora, l'elenco delle raccolte, la copia per lavorare senza server. Serve solo se chi amministra ha rifatto l'organizzazione. I dati sul server non cambiano."
+  "Settings_RemoveServerHelp": "Toglie da questo computer tutto quello che Passwordkept ricorda di questo server: le chiavi viste finora, l'elenco delle raccolte, la copia per lavorare senza server. Serve solo se chi amministra ha rifatto l'organizzazione. I dati sul server non cambiano.",
+  "Server_RemovingWait": "Questo server si sta togliendo da questo computer: attendi qualche istante e riprova.",
+  "Company_NotCompleted": "Non è stato possibile completare: {0}. Alcuni elementi non si possono modificare da qui oppure sono cambiati nel frattempo. Ricarica la pagina e riprova; se il problema resta, chiedi a chi ha accesso a quegli elementi di aprirli e salvarli.",
+  "Company_ManifestUnreadableTitle": "Elenco delle raccolte illeggibile",
+  "Company_ManifestUnreadableWarning": "Il server dà un elenco delle raccolte che non si apre con la chiave riservata: può essere stato scritto da qualcuno senza quella chiave o essere stato rovinato. Finché resta così, i tipi delle raccolte non si possono cambiare. Puoi scriverne uno nuovo al suo posto, fatto dall'elenco tenuto su questo computer: le raccolte che quell'elenco non nomina restano riservate, da confermare. Avvisa anche chi gestisce il server.",
+  "Company_ManifestReplace": "Scrivi un nuovo elenco",
+  "Company_ManifestReplaceAsk": "Scrivere un nuovo elenco delle raccolte al posto di quello che non si apre? Verrà fatto dall'elenco tenuto su questo computer: le raccolte che non nomina restano riservate e andranno confermate. Fallo solo se sai che nessuno con la chiave riservata ha scritto quell'elenco con un'altra chiave.",
+  "Company_ManifestReplaced": "Nuovo elenco delle raccolte scritto."
 }

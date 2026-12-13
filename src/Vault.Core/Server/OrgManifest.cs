@@ -89,9 +89,6 @@ public sealed class OrgManifest
     public static string Link(string sealedValue) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("pk-org-manifest-link|" + sealedValue)));
 
-    /// <summary>The same list with a held collection turned into a decision (the base of a list written here).</summary>
-    public IReadOnlyDictionary<Guid, Entry> Decided() => Collections.ToDictionary(c => c.Key, c => c.Value with { Held = false });
-
     /// <summary>The list sealed with the key derived from the reserved key: the value the server keeps.</summary>
     public string Seal(SymmetricKey reservedKey)
     {
@@ -157,13 +154,18 @@ public sealed class OrgManifest
     /// Whether <paramref name="chain"/> (sealed lists as the server keeps them, oldest first) leads, link by link, from the
     /// list called <paramref name="fromLink"/> at number <paramref name="fromVersion"/> to <paramref name="toSealed"/>: the
     /// first is that very list, each opens with the reserved key, the numbers follow one another, each names the one before
-    /// as the one it was made from, and the last is <paramref name="toSealed"/>. Then each writer had the list before under
-    /// their eyes: what the last one decides was decided knowing the first.
+    /// as the one it was made from, and <paramref name="toSealed"/> is in it. Lists after <paramref name="toSealed"/> (written
+    /// by another administrator after the reading, before the chain was asked for) are not looked at. Then each writer had
+    /// the list before under their eyes: what the last one decides was decided knowing the first.
     /// </summary>
     public static bool ChainHolds(SymmetricKey reservedKey, Guid org, string fromLink, long fromVersion, IReadOnlyList<string>? chain, string toSealed)
     {
-        if (chain is null || chain.Count < 2 || chain.Count > HistoryKept + 1 || Link(chain[0]) != fromLink || chain[^1] != toSealed) return false;
-        for (var i = 0; i < chain.Count; i++)
+        if (chain is null || chain.Count < 2 || chain.Count > HistoryKept + 1 || Link(chain[0]) != fromLink) return false;
+        var end = -1;
+        for (var i = 1; i < chain.Count; i++)
+            if (chain[i] == toSealed) { end = i; break; }
+        if (end < 1) return false;
+        for (var i = 0; i <= end; i++)
         {
             if (Open(reservedKey, org, chain[i]) is not { } m || m.Version != fromVersion + i) return false;
             if (i > 0 && m.Prev != Link(chain[i - 1])) return false;
@@ -174,12 +176,17 @@ public sealed class OrgManifest
     /// <summary>
     /// The list to go by after <paramref name="kept"/> (the server's list called <paramref name="keptLink"/>, with what is
     /// held here) when the server gives <paramref name="next"/> (sealed as <paramref name="nextSealed"/>). Reserved always
-    /// wins, without any chain: a collection <paramref name="kept"/> names reserved turns ordinary only when
-    /// <paramref name="next"/> is newer and <paramref name="chainHolds"/> (see <see cref="ChainHolds"/>); otherwise it stays
-    /// reserved here, held (<see cref="Entry.Held"/>), also through every later list, until an administrator decides on it
-    /// from this computer. Another list with the same number is a fork: one by one, a collection is reserved when either
-    /// list names it so, and held when they disagree. <paramref name="link"/>: what the list gone by is called on the server
-    /// from now on. <paramref name="forked"/>: the server showed a list that does not follow from the one kept here.
+    /// wins, without any chain. A collection <paramref name="kept"/> names reserved turns ordinary only when
+    /// <paramref name="next"/> is newer, <paramref name="chainHolds"/> (see <see cref="ChainHolds"/>), and the decision that
+    /// made it ordinary is newer than <paramref name="kept"/> (its <see cref="Entry.Since"/> above the number kept: a decision
+    /// as old as the list kept, or older, was made on another branch and carried over, not made knowing the reserved one);
+    /// one <paramref name="kept"/> does not name turns ordinary only with such a newer decision. Otherwise it stays reserved
+    /// here, held (<see cref="Entry.Held"/>), also through every later list, until an administrator decides on it. Another
+    /// list with the same number is a fork: one by one, a collection is reserved when either list names it so, held when
+    /// they disagree or only the other one names it ordinary; the same decisions sealed again are no fork (the server's copy
+    /// is taken), and a fork already taken in changes nothing (nothing sealed again). Held collections of
+    /// <paramref name="next"/> stay held. <paramref name="link"/>: what the list gone by is called on the server from now
+    /// on. <paramref name="forked"/>: a collection is held now that was not before.
     /// </summary>
     public static OrgManifest Advance(OrgManifest kept, string keptLink, OrgManifest next, string nextSealed, bool chainHolds,
         out string link, out bool forked)
@@ -191,25 +198,49 @@ public sealed class OrgManifest
         if (next.Version == kept.Version)
         {
             if (nextLink == keptLink) return kept;
-            forked = true;
+            // The very decisions, sealed again (as 0.3.48 kept a list here): the server's copy, no fork.
+            if (SameEntries(kept.Collections, next.Collections))
+            {
+                link = nextLink;
+                return next;
+            }
             var both = kept.Collections.ToDictionary();
+            var changed = false;
             foreach (var (c, o) in next.Collections)
-                if (!both.TryGetValue(c, out var k)) both[c] = o with { Held = false };
-                else if (o.Reserved != k.Reserved) both[c] = (k.Reserved ? k : o) with { Held = true };
-            return new OrgManifest(kept.Org, kept.Version, both, kept.Prev);
+            {
+                Entry now;
+                if (!both.TryGetValue(c, out var k)) now = o.Reserved ? o : new Entry(true, o.NameHash, o.Since, Held: true);
+                else if (o.Reserved != k.Reserved) now = (k.Reserved ? k : o) with { Held = true };
+                else continue;
+                if (both.TryGetValue(c, out var was) && was == now) continue;
+                if (now.Held && !(both.TryGetValue(c, out var w) && w.Held)) forked = true;
+                both[c] = now;
+                changed = true;
+            }
+            return changed ? new OrgManifest(kept.Org, kept.Version, both, kept.Prev) : kept;
         }
         link = nextLink;
-        var entries = next.Collections.ToDictionary(c => c.Key, c => c.Value with { Held = false });
-        var changed = next.Collections.Values.Any(e => e.Held);
-        foreach (var (c, k) in kept.Collections)
-            if (k.Reserved && entries.TryGetValue(c, out var o) && !o.Reserved && (k.Held || !chainHolds))
-            {
-                entries[c] = k with { Held = true };
-                changed = true;
-                if (!chainHolds) forked = true;
-            }
-        return changed ? new OrgManifest(next.Org, next.Version, entries, next.Prev) : next;
+        var entries = next.Collections.ToDictionary();
+        var held = false;
+        foreach (var (c, o) in next.Collections)
+        {
+            if (o.Reserved) continue;
+            var listed = kept.Collections.TryGetValue(c, out var k);
+            if (listed && !k.Reserved) continue;
+            // Ordinary there, reserved (or not named) here: only a decision newer than the list kept, and for one named
+            // reserved here only through an unbroken chain, and never one held here.
+            var newer = o.Since > kept.Version;
+            if (listed ? chainHolds && newer && !k.Held : newer) continue;
+            entries[c] = listed ? k with { Held = true } : new Entry(true, o.NameHash, o.Since, Held: true);
+            held = true;
+            if (!(listed && k.Held)) forked = true;
+        }
+        return held ? new OrgManifest(next.Org, next.Version, entries, next.Prev) : next;
     }
+
+    /// <summary>The same decisions, one by one: kind, name, number and whether held.</summary>
+    private static bool SameEntries(IReadOnlyDictionary<Guid, Entry> a, IReadOnlyDictionary<Guid, Entry> b) =>
+        a.Count == b.Count && a.All(e => b.TryGetValue(e.Key, out var o) && o == e.Value);
 
     private const string Type = "pk-org-manifest-v1";
 

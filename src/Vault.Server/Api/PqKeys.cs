@@ -48,6 +48,16 @@ public static class PqKeys
             if (m is null || !Access.IsAdmin(m)) return Json.Error("Not allowed.", 403);
             var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
             if (ou is null || ou.Status != OrgUserStatus.Confirmed) return Json.Error("Only a confirmed member gets the keys.");
+            // Only someone who holds the keys hands them over: an administrator who holds only the organization key (the
+            // Bitwarden apps, one not handed the reserved key yet) cannot make a copy that opens, and one of their own making
+            // would make them a writer of the list of collections. To oneself, only the owner making the first reserved key
+            // of the organization, while nobody holds one.
+            if (ou.Id == m.Id)
+            {
+                if (m.Type != OrgUserType.Owner || await db.OrgUsers.AnyAsync(o => o.OrganizationId == orgId && o.PqKey != null))
+                    return Json.Error("Only an administrator holding the keys hands them over.", 403);
+            }
+            else if (m.PqKey is null) return Json.Error("Only an administrator holding the keys hands them over.", 403);
             // Only to complete a hand-over, never to replace keys a member has: that would split the organization.
             if (ou.PqKey is not null) return Json.Error("This member has the post-quantum keys already.");
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
