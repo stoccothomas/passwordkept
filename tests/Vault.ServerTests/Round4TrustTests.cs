@@ -438,7 +438,7 @@ public sealed class Round4TrustTests : IDisposable
         lie = true;
         // Made reserved from the vault: the reading right after it keeps it reserved, and pinned.
         await v.SetCollectionReservedAsync(org.Id, clienti, true);
-        Assert.Equal("2", store.Values.Single().Split('|')[10]);   // the list written here, kept at once
+        Assert.Equal("2", store.Values.Single().Split('|')[5]);   // the list written here, kept at once
         Assert.True(v.IsReservedGroup(v.Database.Groups().Single(g => g.Name == "Clienti")));
         // Made reserved from the Company page: the same at the next reading.
         var made = await new ServerAdmin(liar).CreateCollectionAsync(liar.Orgs.Values.Single(), "Banche", reserved: true);
@@ -446,7 +446,7 @@ public sealed class Round4TrustTests : IDisposable
         await next.LoadAsync();
         Assert.True(next.IsReservedGroup(next.Database.Groups().Single(g => g.Name == "Banche")));
         Assert.True(next.IsReservedGroup(next.Database.Groups().Single(g => g.Name == "Clienti")));
-        Assert.Equal("3", store.Values.Single().Split('|')[10]);
+        Assert.Equal("3", store.Values.Single().Split('|')[5]);
         Assert.True(liar.Orgs.Values.Single().Manifest!.IsListedReserved(made));
     }
 

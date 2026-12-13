@@ -36,8 +36,7 @@ public sealed record KeysRefusal(KeysChange Kind, Guid OrgId, string OrgName, st
 /// <summary>
 /// The keys of the organization, remembered on this computer the first time they are seen
 /// ("server|e-mail|organization" → "organization key|reserved key|(empty)|recovery key|1 when the recovery key was made here
-/// or compared with whoever turned recovery on|(empty)…|number of the list of collections|that list as the server keeps it,
-/// in base64"): a server that hands out keys of its own afterwards (to read what is written next) is refused. A Passwordkept
+/// or compared with whoever turned recovery on|number of the list of collections|that list, sealed, in base64"): a server that hands out keys of its own afterwards (to read what is written next) is refused. A Passwordkept
 /// server has one organization: the one pinned here for the server and e-mail is the only one used (see
 /// <see cref="ServerAccount.PinnedOrganizations"/>), and it missing while others are listed is refused too. The recovery key
 /// is pinned too: its check is sealed with the organization key, which any member or former member holds, so that check
@@ -46,9 +45,8 @@ public sealed record KeysRefusal(KeysChange Kind, Guid OrgId, string OrgName, st
 /// <remarks>
 /// With the reserved key, the computer keeps the highest list of collections (<see cref="OrgManifest"/>) it saw for the
 /// organization, a copy of it, never a lower one: a list with a lower number, one that does not open, or none at all, and
-/// the copy kept here is the one gone by. What versions before this one remembered of the kinds (reserved collections,
-/// numbered decisions, tags) is not read: until a list is seen, every collection is reserved for whoever holds the reserved
-/// key (see <see cref="OrgInfo.Classify"/>).
+/// the copy kept here is the one gone by. No list at all is an empty list: every collection is reserved for whoever holds
+/// the reserved key, waiting for an administrator (see <see cref="OrgInfo.Classify"/>).
 /// </remarks>
 public sealed class OrgKeyPins(IDictionary<string, string> store, Action? changed = null)
 {
@@ -247,13 +245,12 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         {
             var parts = text.Split('|');
             string At(int i) => parts.Length > i ? parts[i] : "";
-            // What earlier versions wrote of the kinds (parts 2 and 5 to 9) is not read. A list whose number or encoding does
-            // not read is no list.
-            var version = long.TryParse(At(10), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)
+            // A list whose number or encoding does not read is no list.
+            var version = long.TryParse(At(5), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)
                           && v is >= 1 and <= OrgManifest.MaxVersion ? v : 0;
             var sealedValue = "";
             if (version > 0)
-                try { sealedValue = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(At(11))); }
+                try { sealedValue = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(At(6))); }
                 catch (FormatException) { version = 0; }
             if (sealedValue.Length == 0) version = 0;
             return new Pin
@@ -268,7 +265,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             var list = ManifestVersion > 0 && Sealed.Length > 0;
             var parts = new List<string>
             {
-                Key, Reserved, "", Recovery, Recovery.Length > 0 && Compared ? ComparedMark : "", "", "", "", "", "",
+                Key, Reserved, "", Recovery, Recovery.Length > 0 && Compared ? ComparedMark : "",
                 list ? ManifestVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) : "",
                 list ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Sealed)) : "",
             };

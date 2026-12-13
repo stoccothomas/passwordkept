@@ -1260,7 +1260,7 @@ else
             var org = km?.Server?.Account.Orgs.Values.Single();
             var ordinary = org?.CollectionsReserved.First(c => !c.Value).Key ?? Guid.Empty;
             Check(km is not null && shell.Settings.OrgKeyPins[pinId].Split('|')[0] == realParts[0] && org!.Manifest is not null && org.KindOrdinary.Contains(ordinary)
-                  && shell.Settings.OrgKeyPins[pinId].Split('|').Length > 11,
+                  && shell.Settings.OrgKeyPins[pinId].Split('|').Length > 6,
                 "signed in again as the first time: the keys and the list of collections pinned again: " + shell.Settings.OrgKeyPins[pinId][..Math.Min(80, shell.Settings.OrgKeyPins[pinId].Length)]);
             shell.Lock();
         }

@@ -795,18 +795,16 @@ public sealed class ManifestTrustTests : IDisposable
     }
 
     /// <summary>
-    /// The pins of earlier versions (the kinds remembered as tags, numbers, collections; a "?" of an accepted organization;
-    /// junk in the list's parts): the keys are read as before, nothing of the kinds is, a junk list is no list, never an
-    /// exception. A "?" pin is refused like changed keys (there is no acceptance any more).
+    /// Junk where the pin keeps the list (a list that does not open, a number that does not read or is too high, an encoding
+    /// that is not one): no list kept, the keys read as they are, never an exception; the list of the server is taken.
     /// </summary>
     [Theory]
-    [InlineData("{K}|{R}|{C}|||||3||{C}:4:o|{C}")]
-    [InlineData("{K}|{R}|{C}")]
-    [InlineData("{K}|{R}|||||||||7|bm90IGEgbGlzdA==")]
-    [InlineData("{K}|{R}|||||||||x|%%%")]
-    [InlineData("{K}|{R}|||||||||99999999999999999|")]
-    [InlineData("?|{K}|{R}")]
-    public async Task Pins_of_earlier_versions_keep_their_keys_and_nothing_of_the_kinds(string shape)
+    [InlineData("{K}|{R}||||7|bm90IGEgbGlzdA==")]
+    [InlineData("{K}|{R}||||x|%%%")]
+    [InlineData("{K}|{R}||||99999999999999999|")]
+    [InlineData("{K}|{R}||||5|%%%")]
+    [InlineData("{K}|{R}")]
+    public async Task Junk_where_the_pin_keeps_the_list_is_no_list(string shape)
     {
         var (_, _, org, r, d) = await OrgWithBanche();
         var store = new Dictionary<string, string>();
@@ -814,21 +812,15 @@ public sealed class ManifestTrustTests : IDisposable
         await Read("marco@esempio.it", pins);
         var id = store.Keys.Single();
         var parts = store[id].Split('|');
-        store[id] = shape.Replace("{K}", parts[0]).Replace("{R}", parts[1]).Replace("{C}", d.ToString());
+        store[id] = shape.Replace("{K}", parts[0]).Replace("{R}", parts[1]);
         var refusals = new List<KeysRefusal>();
         var acc = await Account("marco@esempio.it", register: false);
         var v = new ServerVault(acc) { KeyCheck = Check(pins, refusals) };
-        if (shape.StartsWith('?'))
-        {
-            await Assert.ThrowsAsync<ServerVault.KeysChangedException>(() => v.LoadAsync());
-            Assert.Equal(KeysChange.OrgKey, refusals.Single().Kind);
-            return;
-        }
         await v.LoadAsync();
         Assert.Empty(refusals);
         Assert.False(Reserved(v, "Clienti"));
         Assert.True(Reserved(v, "Banche"));
-        Assert.Equal(2, store[id].Split('|')[10] is var n && n.Length > 0 ? long.Parse(n) : 0);
+        Assert.Equal(2, store[id].Split('|')[5] is var n && n.Length > 0 ? long.Parse(n) : 0);
         _ = org; _ = r;
     }
 

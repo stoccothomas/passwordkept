@@ -506,7 +506,7 @@ public sealed class Round5TrustTests : IDisposable
         owner.MadeHere = a => pins.PinMadeHere(a);
         var r = await new ServerAdmin(owner).CreateCollectionAsync(owner.Orgs.Values.Single(), "Banche", reserved: true);
         // The list written here (number 2: the first one came with the organization) is kept at once.
-        Assert.Equal("2", Assert.Single(store.Values).Split('|')[10]);
+        Assert.Equal("2", Assert.Single(store.Values).Split('|')[5]);
         owner.Dispose();   // locked before any new reading
 
         // The server says it is ordinary at the next sign-in, and drops the list: still reserved, not taken as the first sight.

@@ -178,7 +178,7 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         if (!Guid.TryParse(r?["id"]?.ToString(), out var orgId) || !Guid.TryParse(r?["collectionId"]?.ToString(), out var first) || orgId == first) return;
         var list = new OrgManifest(orgId, 1, new Dictionary<Guid, OrgManifest.Entry> { [first] = new(false, OrgManifest.NameHash(firstCollection), 1) });
         try { await Api.PutAsync($"api/pk/organizations/{orgId}/manifest", new { expectedVersion = 0, version = 1, manifest = list.Seal(org.ReservedKey) }); }
-        // Not written (an older server, or one written meanwhile): the collection waits for a confirmation.
+        // Not written: the collection is not listed, and waits for a confirmation like any other.
         catch (ServerRefusedException) { }
     }
 
@@ -533,8 +533,6 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
                 return id;
             }
             catch (KindChangedMeanwhileException) when (attempt < 3) { }
-            // A server without the list (an earlier version): the collection is made, not listed (it waits for a confirmation).
-            catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.NotFound) { return id; }
         }
     }
 
