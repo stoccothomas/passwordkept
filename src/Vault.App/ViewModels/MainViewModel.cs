@@ -782,6 +782,12 @@ public sealed partial class MainViewModel : ViewModelBase
             FetchError = null;
             if (SelectedRow == row && Editing is null) Detail = new EntryDetailViewModel(this, row.Entry, _checks.GetValueOrDefault(row.Entry.Uuid));
         }
+        // Changed on the server meanwhile: the archive is read again, where the keys are checked as a whole.
+        catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Conflict)
+        {
+            FetchError = Loc.Instance.Format("Server_FetchFailed", e.Message);
+            _ = CatchUpWithServerAsync();
+        }
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException)
         {
             FetchError = Loc.Instance.Format("Server_FetchFailed", e.Message);

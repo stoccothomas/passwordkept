@@ -29,18 +29,31 @@ public static class Recovery
     public static void Map(WebApplication app)
     {
         // Bitwarden's change of the master password (the apps call it too): the user key stays, sealed again.
-        app.MapPost("/api/accounts/password", async (HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async c =>
+        app.MapPost("/api/accounts/password", async (HttpContext ctx, VaultDb db, ServerSettings settings) => await VaultApi.With(ctx, db, async c =>
         {
             var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-            // Wrong current passwords count like wrong sign-ins: guessing through a stolen session is stopped the same way.
-            if (c.User.LockedUntil > DateTime.UtcNow) return Json.Error("Too many failed attempts: try again later.", 429);
-            if (!Secrets.VerifyLogin(body.Str("masterPasswordHash") ?? "", c.User.MasterPasswordHash))
+            // Wrong current passwords count like wrong sign-ins, behind the same gate per address: guessing through a
+            // stolen session is stopped the same way, also with many tries at the same moment.
+            var gate = Identity.Gate(c.User.Email);
+            await gate.WaitAsync(ctx.RequestAborted);
+            try
             {
-                if (++c.User.FailedLogins >= 10) { c.User.LockedUntil = DateTime.UtcNow.AddMinutes(15); c.User.FailedLogins = 0; }
-                Audit.Log(db, EventTypes.UserFailedLogIn, c, userId: c.User.Id, detail: "cambio password");
-                await db.SaveChangesAsync();
-                return Json.Error("The current master password is wrong.");
+                await db.Entry(c.User).ReloadAsync(ctx.RequestAborted);
+                if (c.User.LockedUntil > DateTime.UtcNow) return Json.Error("Too many failed attempts: try again later.", 429);
+                if (!Secrets.VerifyLogin(body.Str("masterPasswordHash") ?? "", c.User.MasterPasswordHash))
+                {
+                    Audit.Log(db, EventTypes.UserFailedLogIn, c, userId: c.User.Id, detail: "cambio password");
+                    if (++c.User.FailedLogins >= settings.MaxFailedLogins)
+                    {
+                        c.User.LockedUntil = DateTime.UtcNow.AddMinutes(15);
+                        c.User.FailedLogins = 0;
+                        Audit.Log(db, EventTypes.AccountLocked, c, userId: c.User.Id, detail: "cambio password");
+                    }
+                    await db.SaveChangesAsync();
+                    return Json.Error("The current master password is wrong.");
+                }
             }
+            finally { gate.Release(); }
             var hash = body.Str("newMasterPasswordHash");
             var key = body.Str("key");
             if (string.IsNullOrEmpty(hash) || !BwCrypto.IsEncString(key) || key!.Length > 2048 || hash.Length > 512) return Json.Error("Incomplete request.");

@@ -156,7 +156,7 @@ public sealed class ServerApi : IDisposable
         using var res = await _http.SendAsync(req);
         var json = await ReadAsync(res);
         if (!res.IsSuccessStatusCode)
-            throw new ServerRefusedException(ErrorText(json) ?? $"{(int)res.StatusCode} {res.ReasonPhrase}", res.StatusCode);
+            throw new ServerRefusedException(ErrorText(json) ?? $"{(int)res.StatusCode} {res.ReasonPhrase}", res.StatusCode, SessionEnded(res) ? SessionEndedCode : null);
         return json;
     }
 
@@ -169,6 +169,12 @@ public sealed class ServerApi : IDisposable
         try { return JsonNode.Parse(text) as JsonObject; }
         catch (JsonException) { return null; }
     }
+
+    /// <summary>The server ended the session (a 401 that asks for our bearer token again, not a proxy's own password).</summary>
+    public const string SessionEndedCode = "session_ended";
+
+    private static bool SessionEnded(HttpResponseMessage res) =>
+        res.StatusCode == HttpStatusCode.Unauthorized && res.Headers.WwwAuthenticate.Any(h => string.Equals(h.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase));
 
     private static string? ErrorText(JsonObject? o) =>
         o?["message"]?.ToString() ?? o?["ErrorModel"]?["Message"]?.ToString() ?? o?["errorModel"]?["message"]?.ToString()

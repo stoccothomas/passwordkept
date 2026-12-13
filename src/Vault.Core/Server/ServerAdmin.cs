@@ -366,16 +366,18 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
                     publicKeyCheck = BwCrypto.Encrypt(System.Security.Cryptography.SHA256.HashData(pub), org.Key!),
                     recoveryKey = PqCrypto.Seal(seed, account.PqPublicKey ?? throw new InvalidOperationException("No post-quantum key")),
                 });
-                org.RecoveryPublicKey = pub;
-                org.RecoverySeed = seed;
-                account.RecoveryMadeHere[org.Id] = pub;
-                account.NoteMadeHere();
             }
             catch
             {
+                // Not accepted by the server: the key made here is of no use.
                 System.Security.Cryptography.CryptographicOperations.ZeroMemory(seed);
                 throw;
             }
+            // Accepted: kept (and never wiped by what follows, which only writes it down on this computer).
+            org.RecoveryPublicKey = pub;
+            org.RecoverySeed = seed;
+            account.RecoveryMadeHere[org.Id] = pub;
+            account.NoteMadeHere();
         }
         else await Api.PutAsync($"api/pk/organizations/{org.Id}/recovery/policy", new { policy });
     }

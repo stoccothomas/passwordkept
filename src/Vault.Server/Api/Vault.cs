@@ -168,7 +168,11 @@ public static class VaultApi
     public static async Task<IResult> With(HttpContext ctx, VaultDb db, Func<Caller, Task<IResult>> run)
     {
         var caller = await Caller.FromAsync(ctx, db);
-        return caller is null ? Results.Unauthorized() : await run(caller);
+        if (caller is not null) return await run(caller);
+        // The session ended (password changed, account disabled): said as the token's own refusal, so that a client
+        // tells it from a proxy asking for a password of its own.
+        ctx.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
+        return Results.Unauthorized();
     }
 
     /// <summary>

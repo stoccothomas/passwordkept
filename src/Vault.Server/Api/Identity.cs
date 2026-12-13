@@ -54,7 +54,7 @@ public static class Identity
     /// in after the lock. Striped by the address, so the memory stays bounded whatever addresses are tried.
     /// </summary>
     private static readonly SemaphoreSlim[] Gates = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
-    private static SemaphoreSlim Gate(string email) => Gates[(int)((uint)StringComparer.Ordinal.GetHashCode(email) % Gates.Length)];
+    internal static SemaphoreSlim Gate(string email) => Gates[(int)((uint)StringComparer.Ordinal.GetHashCode(email) % Gates.Length)];
 
     /// <summary>Checked for unknown addresses, so that they cost the same time as known ones.</summary>
     private static readonly Lazy<string> Dummy = new(() => Secrets.HashLogin(Secrets.NewToken()));
@@ -260,10 +260,13 @@ public static class Identity
             // Told to the administrator once, when the wrong codes for an invitation reach the threshold.
             if (invitation?.CodeHash is not null)
             {
-                // Counted in the database in one step: tries sent together are all counted, and the administrator told once.
-                await db.Invitations.Where(i => i.Id == invitation.Id).ExecuteUpdateAsync(u => u.SetProperty(i => i.FailedCodes, i => i.FailedCodes + 1));
-                var count = await db.Invitations.Where(i => i.Id == invitation.Id).Select(i => i.FailedCodes).FirstOrDefaultAsync();
-                if (count == MaxWrongInviteCodes)
+                // Counted in the database in one step. The step that reaches the threshold is the only one that matches the
+                // condition, so the administrator is told exactly once whatever arrives together.
+                var reached = await db.Invitations.Where(i => i.Id == invitation.Id && i.FailedCodes == MaxWrongInviteCodes - 1)
+                    .ExecuteUpdateAsync(u => u.SetProperty(i => i.FailedCodes, i => i.FailedCodes + 1));
+                if (reached == 0)
+                    await db.Invitations.Where(i => i.Id == invitation.Id).ExecuteUpdateAsync(u => u.SetProperty(i => i.FailedCodes, i => i.FailedCodes + 1));
+                else
                 {
                     Audit.Log(db, EventTypes.InvitationCodesWrong, null, detail: invitation.Email, ip: from);
                     await db.SaveChangesAsync();

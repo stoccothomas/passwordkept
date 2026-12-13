@@ -148,6 +148,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 account = _recovered;
                 _recovered = null;
                 ChoosingNewPassword = false;
+                // From now on the new password is the one: a later try (if something below stops) signs in with it.
+                Password = NewPassword;
                 NewPassword = RepeatNewPassword = "";
             }
             var vault = new Vault.Core.Server.ServerVault(account)
@@ -157,6 +159,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 OfflineCopyChanged = text => AppSettings.WriteLocalOrThrow(offlineFile, text),
                 KeyCheck = KeyPins(_shell.Settings, url),
             };
+            MadeHereWrittenAtOnce(account);
             // A copy with changes that this password cannot open any more (changed on another computer): kept aside,
             // never overwritten, and said.
             var keptAside = false;
@@ -205,6 +208,16 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// <summary>The message about a copy put aside, to be shown once the account is open; null when none was.</summary>
     private (string Url, string Email, string Text)? _keptAside;
     private bool _quietDamaged;
+
+    /// <summary>
+    /// What this computer makes reserved, or the recovery key made here, is pinned at once (not only at the next reading),
+    /// wherever it is made from.
+    /// </summary>
+    private void MadeHereWrittenAtOnce(Vault.Core.Server.ServerAccount account)
+    {
+        var settings = _shell.Settings;
+        account.MadeHere = a => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).PinMadeHere(a);
+    }
 
     /// <summary>The address as the program uses it: written another way it is still the same server, never a fresh start.</summary>
     private static string PinPrefix(string url, string email) => Vault.Core.Server.OrgKeyPins.Prefix(url, email);
@@ -338,6 +351,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         }
         vault.LocalBlobChanged = blob => AppSettings.WriteLocal(localFile, blob);
         vault.OfflineCopyChanged = t => AppSettings.WriteLocalOrThrow(offlineFile, t);
+        MadeHereWrittenAtOnce(vault.Account);
         if (tryServer)
         {
             try { await vault.SyncAfterOfflineAsync(); }
@@ -378,9 +392,9 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// not just an answer of a proxy in between.
     /// </summary>
     internal static bool IsAuthRefusal(Vault.Core.Server.ServerRefusedException e) =>
-        // Named by the sign-in itself, or a session the server ended (401); any other refusal (a firewall, a proxy
-        // answering for a server that is down) is not.
-        e.Code == "invalid_username_or_password" || e.Status == System.Net.HttpStatusCode.Unauthorized;
+        // Named by the sign-in itself, or a session the server ended (a 401 asking for its own token again); any other
+        // refusal (a firewall, a proxy asking for its own password, a proxy answering for a server that is down) is not.
+        e.Code is "invalid_username_or_password" or Vault.Core.Server.ServerApi.SessionEndedCode;
 
     /// <summary>The server's messages are in English: the known ones in the user's language.</summary>
     internal static string ServerErrorText(string message) => message switch

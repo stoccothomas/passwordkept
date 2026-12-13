@@ -1372,11 +1372,16 @@ public sealed class ServerVault : IVaultStore
                         bodies.Add(body);
                     }
                     var r = await Account.Api.PutAsync("api/ciphers/share", new { ciphers = bodies, collectionIds = new[] { gi.Id } });
-                    var answers = (r?["data"]?.AsArray() ?? []).OfType<JsonObject>().ToDictionary(o => o["id"]!.ToString(), StringComparer.OrdinalIgnoreCase);
+                    // An answer listing an item twice gives no answer for it: that item goes the single way.
+                    var answers = (r?["data"]?.AsArray() ?? []).OfType<JsonObject>().Where(o => o["id"] is not null)
+                        .GroupBy(o => o["id"]!.ToString(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1)
+                        .ToDictionary(g => g.Key, g => g.Single(), StringComparer.OrdinalIgnoreCase);
                     foreach (var (e, from) in batch)
                     {
                         if (!answers.TryGetValue(_items[e.Uuid].Id.ToString(), out var answer)) { single.Add((e, from)); continue; }
-                        Refresh(e, answer, ContentOf(e), PersonalOf(e), _items[e.Uuid].Id, toOrg, key);
+                        // One answer that does not check out moves only that item to the single way, never the whole batch again.
+                        try { Refresh(e, answer, ContentOf(e), PersonalOf(e), _items[e.Uuid].Id, toOrg, key); }
+                        catch (ServerRefusedException) { single.Add((e, from)); continue; }
                         _items[e.Uuid].Shown = gi.Id;
                         moved.Add(e);
                         Step();
@@ -1384,7 +1389,7 @@ public sealed class ServerVault : IVaultStore
                 }
                 catch (Exception ex) when (ex is ServerRefusedException or HttpRequestException or TaskCanceledException)
                 {
-                    single.AddRange(batch);
+                    single.AddRange(batch.Where(b => !moved.Contains(b.Item1) && !single.Contains(b)));
                 }
             }
         }
@@ -1687,8 +1692,12 @@ public sealed class ServerVault : IVaultStore
         var info = Open(r) ?? throw new ServerRefusedException("The item cannot be opened.", System.Net.HttpStatusCode.BadRequest);
         // The same item, in the same organization, sealed with the same key as in the list: a reserved item stays reserved
         // (another copy, opening with the organization key, would be sealed again with it at the next change).
-        if (info.Id != old.Id || info.OrgId != old.OrgId || !SameKey(info.OwnerKey, old.OwnerKey))
-            throw new ServerRefusedException("The server answered with another item, or one sealed with another key: it was not opened.", System.Net.HttpStatusCode.BadRequest);
+        if (info.Id != old.Id || info.OrgId != old.OrgId)
+            throw new ServerRefusedException("The server answered with another item: it was not opened.", System.Net.HttpStatusCode.BadRequest);
+        // Sealed with another key than when listed: changed meanwhile (made ordinary or reserved elsewhere), or a server
+        // that swaps it. Not opened now; the whole archive is read again, where the keys are checked as a whole.
+        if (!SameKey(info.OwnerKey, old.OwnerKey))
+            throw new ServerRefusedException("The item changed on the server meanwhile: it will be read again.", System.Net.HttpStatusCode.Conflict);
         info.Partial = false;
         info.Shown = old.Shown;
         // The secrets go into the entry already shown, without a new version.

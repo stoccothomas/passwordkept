@@ -244,10 +244,6 @@ public sealed partial class CompanyViewModel : ObservableObject
         _server = server;
         // The member keys checked with the person are remembered on this computer: only those get keys by themselves.
         _admin = new ServerAdmin(server.Account, new MemberKeyPins(main.Shell.Settings.MemberKeyPins, main.Shell.Settings.Save));
-        // A reserved collection or the recovery key made from here is remembered with the keys at once, also if the
-        // archive is locked before it is read again.
-        var settings = main.Shell.Settings;
-        server.Account.MadeHere = a => new OrgKeyPins(settings.OrgKeyPins, settings.Save).PinMadeHere(a);
         _ = OpenAsync();
     }
 

@@ -114,8 +114,8 @@ app.Use(async (ctx, next) =>
     // mistake: 400, not 500.
     try { await next(); }
     catch (Exception e) when ((e is System.Text.Json.JsonException or BadHttpRequestException or FormatException
-                               // Only while the body is read (the same key twice, not JSON): a bug of the server stays a 500.
-                               // the same key twice, met when the object is first read (wherever that happens)
+                               // The same key twice, met when the object is first read (wherever that happens); any
+                               // other ArgumentException or InvalidOperationException is a bug of the server and stays a 500.
                                || e is ArgumentException && e.StackTrace?.Contains("JsonObject.InitializeDictionary", StringComparison.Ordinal) == true
                                || e is InvalidOperationException && (e.StackTrace?.Contains("HttpRequestJsonExtensions", StringComparison.Ordinal) == true
                                    // half a surrogate pair anywhere in the request, met when a value is read
@@ -133,18 +133,20 @@ app.Use(async (ctx, next) =>
     // The console takes forms, the sign-in takes a form, everything else JSON. Whether a body comes is asked to the
     // server itself: an HTTP/2 body has no length written.
     var canHaveBody = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody ?? false;
-    // Only items, their folders and collections and the lists of the leak check can be large; sign-in, sign-up, keys,
-    // recovery, the console and the rest take 64 KB at most (a body of many megabytes would only cost memory).
+    // Only items (with their attachments' data and bulk moves), collections and the lists of the leak check can be
+    // large (8 MB at most, the server's limit); events take 1 MB (only the first 200 are read), everything else 64 KB
+    // (a body of many megabytes would only cost memory).
     var p = ctx.Request.Path;
-    var large = p.StartsWithSegments("/api/ciphers") || p.StartsWithSegments("/api/folders") || p.StartsWithSegments("/events")
-                || p.StartsWithSegments("/api/pk/leaks") || p.StartsWithSegments("/api/sync")
-                || p.StartsWithSegments("/api/organizations") && (p.Value?.Contains("/collections", StringComparison.Ordinal) ?? false);
-    if (!large)
+    long? limit = p.StartsWithSegments("/api/ciphers") || p.StartsWithSegments("/api/pk/leaks")
+                  || p.StartsWithSegments("/api/organizations") && (p.Value?.Contains("/collections", StringComparison.Ordinal) ?? false) ? null
+        : p.StartsWithSegments("/events") ? 1024 * 1024
+        : 64 * 1024;
+    if (limit is { } max)
     {
         // A length said in advance is refused at once; a body sent in pieces is stopped by the server at the limit.
-        if (ctx.Request.ContentLength > 64 * 1024) { ctx.Response.StatusCode = StatusCodes.Status413PayloadTooLarge; return; }
+        if (ctx.Request.ContentLength > max) { await Json.Error("Request too large.", StatusCodes.Status413PayloadTooLarge).ExecuteAsync(ctx); return; }
         if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
-            size.MaxRequestBodySize = 64 * 1024;
+            size.MaxRequestBodySize = max;
     }
     if (canHaveBody && (HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsPut(ctx.Request.Method)))
     {

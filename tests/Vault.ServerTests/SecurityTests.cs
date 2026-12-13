@@ -232,6 +232,33 @@ public sealed class SecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task Wrong_codes_sent_together_are_told_to_the_administrator_exactly_once()
+    {
+        _server.Invite("anna@esempio.it");
+        await Task.WhenAll(Enumerable.Range(0, Identity.MaxWrongInviteCodes * 2).Select(_ => New("anna@esempio.it").Register("AAAA-BBBB-CCCC")));
+        Assert.Equal(1, _server.Db(db => db.Events.Count(e => e.Type == EventTypes.InvitationCodesWrong && e.Detail == "anna@esempio.it")));
+        Assert.Equal(Identity.MaxWrongInviteCodes * 2, _server.Db(db => db.Invitations.Single(i => i.Email == "anna@esempio.it").FailedCodes));
+    }
+
+    [Fact]
+    public async Task Wrong_current_passwords_sent_together_all_count_and_the_lock_is_written_down()
+    {
+        var c = await Member("anna@esempio.it");
+        await Task.WhenAll(Enumerable.Range(0, 30).Select(_ =>
+            c.Http.PostAsJsonAsync("/api/accounts/password", new { masterPasswordHash = "sbagliata", newMasterPasswordHash = "x", key = "2.a|b|c" })));
+        Assert.True(_server.Db(db => db.Users.Single(u => u.Email == "anna@esempio.it").LockedUntil > DateTime.UtcNow));
+        Assert.True(_server.Db(db => db.Events.Any(e => e.Type == EventTypes.AccountLocked)));
+    }
+
+    [Fact]
+    public async Task An_ended_session_says_so_as_a_bearer_refusal()
+    {
+        var r = await _server.CreateClient().GetAsync("/api/sync");
+        Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode);
+        Assert.Contains(r.Headers.WwwAuthenticate, h => h.Scheme == "Bearer");
+    }
+
+    [Fact]
     public async Task A_pending_member_made_owner_needs_a_code_from_an_owner_and_only_an_owner_confirms_an_owner()
     {
         var co = await NewCompany();
