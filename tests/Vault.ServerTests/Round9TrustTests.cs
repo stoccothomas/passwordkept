@@ -133,7 +133,8 @@ public sealed class Round9TrustTests : IDisposable
 
     /// <summary>
     /// L1: the server answers a creation with the id of reserved Banche. No tag is signed for an id this computer did not
-    /// choose: Banche keeps its reserved tag, and every computer (new, updated from 0.3.40, or remembering it) keeps it reserved.
+    /// choose: Banche keeps its reserved tag, and every computer (new, updated from a version before 0.3.44, whose memory of the
+    /// kinds is not read, or remembering it) keeps it reserved.
     /// </summary>
     [Theory]
     [InlineData("fresh")]
@@ -228,8 +229,8 @@ public sealed class Round9TrustTests : IDisposable
     // ================================================================== L3
 
     /// <summary>
-    /// L3: the server gives a tag that does not open, numbered at the top. The next decision is numbered from what opens
-    /// (or was seen here), never from that number: an administrator can still make the collection ordinary afterwards.
+    /// L3: the server gives a tag that does not open, numbered at the top. The next decision counts that number only up to
+    /// a short way above what opens (or was seen here): an administrator can still make the collection ordinary afterwards.
     /// </summary>
     [Theory]
     [InlineData("999999999999999")]
@@ -244,7 +245,8 @@ public sealed class Round9TrustTests : IDisposable
         await v.LoadAsync();
         await v.Retagging;
         var tag = JsonNode.Parse(sent.Sent.Single(s => s.Path.EndsWith("/collection-kinds", StringComparison.Ordinal)).Body)!["tags"]![0]!["kindTag"]!.ToString();
-        Assert.True(CollectionKind.Seq(tag) < 10, tag);
+        // The number written by the server counts only up to RawAhead above what is known here (nothing, here).
+        Assert.True(CollectionKind.Seq(tag) <= OrgInfo.RawAhead + 1, tag);
         // A malicious server keeps it anyway.
         _server.Db(db => { db.Collections.Single(c => c.Id == r).KindTag = tag; return db.SaveChanges(); });
         var pins = new OrgKeyPins(new Dictionary<string, string>());
@@ -456,51 +458,6 @@ public sealed class Round9TrustTests : IDisposable
         Assert.Equal(item, ov.ItemsLeavingReserved(org.Id, [d, x]).Single().Id);
         Assert.Equal(2, await ov.ConfirmOrdinaryAsync(org.Id, [d, x]));
         Assert.Equal("pw-nuova", PasswordWithOrgKey(item, org));
-    }
-
-    // ================================================================== CR4
-
-    /// <summary>
-    /// CR4: Marco's computer remembers Banche as reserved and is updated from 0.3.40 (numbers forgotten). The server hands
-    /// out an old ordinary tag of Banche (it was ordinary for a while): not taken, Banche stays reserved, and is listed to be
-    /// tagged reserved again. Once a reserved tag was seen here, a newer ordinary decision is taken.
-    /// </summary>
-    [Fact]
-    public async Task CR4_after_the_update_an_old_ordinary_tag_does_not_unreserve_a_collection_remembered_reserved()
-    {
-        var (owner, _, org, r, _) = await OrgWithBanche();
-        var store = new Dictionary<string, string>();
-        var marcoPins = new OrgKeyPins(store);
-        await new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) }.LoadAsync();
-        var ov = new ServerVault(owner); await ov.LoadAsync();
-        await ov.SetCollectionReservedAsync(org.Id, r, false, []);
-        var oldOrdinary = TagOf(r)!;
-        await ov.SetCollectionReservedAsync(org.Id, r, true);
-        foreach (var k in store.Keys.ToList())
-        {
-            var parts = store[k].Split('|').ToList();
-            while (parts.Count < 9) parts.Add("");
-            parts[6] = "1";
-            parts[8] = r + ":1765432100000";
-            store[k] = string.Join("|", parts.Take(9));
-        }
-        var marco = await Account("marco@esempio.it", register: false, lie: OnSync(json =>
-        {
-            foreach (var c in Collections(json, r)) { c["reserved"] = false; c["kindTag"] = oldOrdinary; }
-            foreach (var c in json["ciphers"]!.AsArray().OfType<JsonObject>()) c["reserved"] = false;
-        }));
-        var mv = new ServerVault(marco) { KeyCheck = Check(marcoPins) };
-        await mv.LoadAsync();
-        Assert.True(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Banche")));
-        Assert.Contains(r, marco.Orgs[org.Id].KindToRetag);
-        Assert.Null(AddAndReadWithOrgKey(mv, "Banche", "Banca nuova", org));
-        // Read honestly: the reserved tag is seen; a newer ordinary decision is then taken.
-        await new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) }.LoadAsync();
-        ov = new ServerVault(owner); await ov.LoadAsync();
-        await ov.SetCollectionReservedAsync(org.Id, r, false, []);
-        mv = new ServerVault(await Account("marco@esempio.it", register: false)) { KeyCheck = Check(marcoPins) };
-        await mv.LoadAsync();
-        Assert.False(mv.IsReservedGroup(mv.Database.Groups().Single(g => g.Name == "Banche")));
     }
 
     // ================================================================== CR7

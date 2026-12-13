@@ -566,6 +566,7 @@
   "Company_ConfirmedOrdinary": "Zbirke su potvrđene kao obične.",
   "Company_ConfirmedOrdinaryPartly": "Kao obične je potvrđeno {0} od {1} zbirki: ostale su se u međuvremenu promenile. Ponovo proverite spisak.",
   "Company_ConfirmedOrdinaryNone": "Nijedna zbirka nije potvrđena: u međuvremenu su se promenile. Ponovo proverite spisak.",
+  "Company_KindNeedsAdmin": "Samo vlasnik ili administrator organizacije može da promeni vrstu zbirke. Obratite se nekom od njih.",
   "Company_UnreserveNotInCollection": "Da biste ovu zbirku učinili običnom, morate biti u njoj i imati rezervisani ključ: njena vrsta je vezana za naziv, koji vide samo oni koji su u zbirci. Dodajte sebe u zbirku ili zamolite administratora koji je u njoj.",
   "Company_TypeToConfirm": "Za potvrdu"
 }

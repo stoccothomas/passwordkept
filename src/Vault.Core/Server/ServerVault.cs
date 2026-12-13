@@ -141,29 +141,41 @@ public sealed class ServerVault : IVaultStore
 
     private async Task<VaultDatabase> LoadCoreAsync()
     {
-        var sync = await Account.Api.GetAsync("api/sync") ?? throw new ServerSaveException("Empty answer", false);
-        await Account.ReadProfileAsync(sync["profile"]!.AsObject());
-        NoteCollections(sync);
-        if (KeyCheck?.Invoke(Account) is { } problem) throw new KeysChangedException(problem);
-        _unreservedHere.Clear();
-        Account.ReservedHere.Clear();
-        Account.KindTagsHere.Clear();
-        Account.DeletedHere.Clear();
-        if (await BootstrapReservedKeyAsync(sync))
+        // The organizations and what is remembered of their collections are replaced while reading: the kinds are made
+        // again from what is there afterwards, also when the reading fails half way (never kept from before it).
+        KindsChanged();
+        try
         {
-            // A reserved key made just now: the kind of each collection is decided again with it (until now it was
-            // decided as for whoever has none), and the keys are checked again, the new one pinned as made here.
+            var sync = await Account.Api.GetAsync("api/sync") ?? throw new ServerSaveException("Empty answer", false);
+            await Account.ReadProfileAsync(sync["profile"]!.AsObject());
             NoteCollections(sync);
-            if (KeyCheck?.Invoke(Account) is { } again) throw new KeysChangedException(again);
+            CheckKeys();
+            _unreservedHere.Clear();
+            Account.ClearMadeHere();
+            if (await BootstrapReservedKeyAsync(sync))
+            {
+                // A reserved key made just now: the kind of each collection is decided again with it (until now it was
+                // decided as for whoever has none), and the keys are checked again, the new one pinned as made here.
+                NoteCollections(sync);
+                CheckKeys();
+            }
+            _revision = await RevisionAsync();
+            _lastSync = sync.ToJsonString();
+            Build(sync);
+            RetagReservedInBackground();
+            _syncedAt = DateTime.UtcNow;
+            OfflinePending = false;
+            KeepOfflineCopy();
+            return Database;
         }
-        _revision = await RevisionAsync();
-        _lastSync = sync.ToJsonString();
-        Build(sync);
-        RetagReservedInBackground();
-        _syncedAt = DateTime.UtcNow;
-        OfflinePending = false;
-        KeepOfflineCopy();
-        return Database;
+        finally { KindsChanged(); }
+    }
+
+    /// <summary>The keys checked (<see cref="KeyCheck"/>): it replaces what is remembered of the collections, so the kinds are made again.</summary>
+    private void CheckKeys()
+    {
+        try { if (KeyCheck?.Invoke(Account) is { } problem) throw new KeysChangedException(problem); }
+        finally { KindsChanged(); }
     }
 
     /// <summary>Whether something changed on the server since the last download.</summary>
@@ -205,8 +217,8 @@ public sealed class ServerVault : IVaultStore
             org.CollectionsHoldingReserved = mine.Keys.Where(c => holdReserved.Contains(c) && !_unreservedHere.Contains(c)).ToHashSet();
             org.CollectionsReserved = mine;
             org.UnreservedHere = _unreservedHere.ToHashSet();
-            org.ReservedHere = Account.ReservedHere.ToHashSet();
-            org.DeletedHere = Account.DeletedHere.ToHashSet();
+            org.ReservedHere = Account.ReservedHereOf(org.Id);
+            org.DeletedHere = Account.DeletedHereOf(org.Id);
             // The kind each collection was given by someone holding the reserved key, for its name in clear (see
             // CollectionKind and OrgKeyPins).
             var tags = new Dictionary<Guid, CollectionKind.Tag?>();
@@ -223,9 +235,9 @@ public sealed class ServerVault : IVaultStore
             org.CollectionRawTags = raw;
             org.CollectionNames = names;
             // Without a check of the keys (OrgKeyPins sets these from what it remembers): the same rule, with what this
-            // reading says only.
+            // reading says only, and only with the reserved key (without it the tags do not open).
             var top = new Dictionary<Guid, CollectionKind.Tag>();
-            OrgKeyPins.Observe(top, org, Account.KindTagsHere);
+            if (org.ReservedKey is not null) OrgKeyPins.Observe(top, org, Account.KindTagsHereOf(org.Id));
             var view = org.ReservedKey is null ? null : OrgKeyPins.Classify(org, top, new HashSet<Guid>());
             org.KindOrdinary = view?.Ordinary ?? [];
             org.KindReserved = view?.Reserved ?? [];
@@ -1274,19 +1286,27 @@ public sealed class ServerVault : IVaultStore
                     else
                         await Try(async () =>
                         {
-                            // Renamed by an administrator holding the reserved key: tagged again with the kind it has (one
-                            // waiting for a confirmation keeps waiting).
-                            var tag = org.IsAdmin && !known.Unconfirmed ? org.MakeKindTag(known.Id, known.Reserved, path) : null;
+                            // Renamed by an administrator holding the reserved key: tagged again with the kind it has, an
+                            // ordinary one at the same number (see OrgInfo.RenameKindTag); one waiting for a confirmation,
+                            // or ordinary without a valid tag here, gets none and waits for an administrator.
+                            var tag = org.RenameKindTag(known.Id, path);
                             var name = BwCrypto.Encrypt(path, org.Key!);
                             await Account.Api.PutAsync($"api/organizations/{org.Id}/collections/{known.Id}", tag is null ? new { name } : new { name, kindTag = tag });
                             _groups[g.Uuid] = known with { Path = path };
+                            if (CollectionKind.Read(org.ReservedKey!, org.Id, known.Id, path, tag) is { } made)
+                            {
+                                Account.Here(org.Id, known.Id);
+                                Account.KindTagsHere[known.Id] = made;
+                                Account.NoteMadeHere();
+                            }
                         });
                 }
                 else if (known is null || (known.Virtual && g.Entries.Any()))
                     await Try(async () =>
                     {
-                        // Ordinary, tagged so in the same request when this user holds the reserved key.
+                        // Ordinary, tagged so in the same request when this user holds the reserved key (remembered at once).
                         var id = await ServerAdmin.PostCollectionAsync(Account, org, path, reserved: false);
+                        Account.NoteMadeHere();
                         _groups[g.Uuid] = new GroupInfo(GroupKind.Collection, id, org.Id, path, Virtual: false, Manage: true);
                         KindsChanged();
                     });
@@ -1321,6 +1341,7 @@ public sealed class ServerVault : IVaultStore
                 {
                     await Account.Api.DeleteAsync($"api/organizations/{gi.OrgId}/collections/{gi.Id}");
                     // Deleted here: no longer remembered as reserved (its absence is no sign of a collection hidden).
+                    Account.Here(gi.OrgId, gi.Id);
                     Account.DeletedHere.Add(gi.Id);
                     Account.ReservedHere.Remove(gi.Id);
                     Account.NoteMadeHere();
@@ -1411,16 +1432,22 @@ public sealed class ServerVault : IVaultStore
 
     /// <summary>
     /// Made once for each reading (the groups and what is remembered as reserved), not for each item and collection asked;
-    /// made again after a change of the collections here (<see cref="KindsChanged"/>). A collection remembered as reserved
-    /// stays reserved also when it is not in the reading.
+    /// made again after a change of the collections here, and whenever a reading or a check of the keys replaces the
+    /// organizations or what they remember (<see cref="KindsChanged"/>). A collection remembered as reserved stays reserved
+    /// also when it is not in the reading; what an organization remembers counts only for its own collections (never for
+    /// one the reading gives to another organization).
     /// </summary>
     private KindIndex Kinds()
     {
         if (_kindIndex is { } k) return k;
-        var allPinned = Account.Orgs.Values.SelectMany(o => o.PinnedReserved).ToHashSet();
-        var collections = _groups.Values.Where(g => g.Kind == GroupKind.Collection).ToList();
-        var reserved = collections.Where(g => g.Reserved).Select(g => g.Id).Concat(allPinned).ToHashSet();
-        var unconfirmed = collections.Where(g => g.Unconfirmed && !allPinned.Contains(g.Id)).Select(g => g.Id).ToHashSet();
+        var collections = _groups.Values.Where(g => g is { Kind: GroupKind.Collection, Virtual: false }).ToList();
+        var orgOf = new Dictionary<Guid, Guid>();
+        foreach (var g in collections) orgOf.TryAdd(g.Id, g.OrgId);
+        var pinned = Account.Orgs.Values
+            .SelectMany(o => o.PinnedReserved.Where(c => !orgOf.TryGetValue(c, out var other) || other == o.Id).Select(c => (Org: o.Id, Collection: c)))
+            .ToHashSet();
+        var reserved = collections.Where(g => g.Reserved).Select(g => g.Id).Concat(pinned.Select(p => p.Collection)).ToHashSet();
+        var unconfirmed = collections.Where(g => g.Unconfirmed && !pinned.Contains((g.OrgId, g.Id))).Select(g => g.Id).ToHashSet();
         return _kindIndex = new KindIndex(reserved, unconfirmed);
     }
 
@@ -1792,6 +1819,7 @@ public sealed class ServerVault : IVaultStore
             await Account.Api.PutAsync($"api/organizations/{orgId}/collections/{collectionId}", new { reserved = true, kindTag = tag });
             // Made reserved here: remembered as reserved at once, also if the server says otherwise from now on.
             _unreservedHere.Remove(collectionId);
+            Account.Here(orgId, collectionId);
             Account.ReservedHere.Add(collectionId);
             if (CollectionKind.Seq(tag) is { } made) Account.KindTagsHere[collectionId] = new CollectionKind.Tag(true, made);
             Account.NoteMadeHere();
@@ -1817,8 +1845,11 @@ public sealed class ServerVault : IVaultStore
             // Made ordinary here: the next check of the keys does not take it for a change made by the server, and takes
             // this decision as the highest.
             _unreservedHere.Add(collectionId);
+            Account.Here(orgId, collectionId);
             Account.ReservedHere.Remove(collectionId);
             Account.KindTagsHere[collectionId] = new CollectionKind.Tag(false, CollectionKind.Seq(ordinaryTag)!.Value);
+            // Remembered at once: also if the reading after it fails, or the archive is locked before the next one.
+            Account.NoteMadeHere();
             await LoadCoreAsync();
             await RekeyCoreAsync(new Unreserved(collectionId, itemsBefore, reservedBefore));
             await LoadCoreAsync();
@@ -1861,9 +1892,12 @@ public sealed class ServerVault : IVaultStore
             foreach (var t in tags.Where(t => done.Contains(t.id)))
             {
                 _unreservedHere.Add(t.id);
+                Account.Here(orgId, t.id);
                 Account.ReservedHere.Remove(t.id);
                 Account.KindTagsHere[t.id] = new CollectionKind.Tag(false, CollectionKind.Seq(t.kindTag)!.Value);
             }
+            // Remembered at once: also if the reading after it fails, or the archive is locked before the next one.
+            if (done.Count > 0) Account.NoteMadeHere();
             await LoadCoreAsync();
             foreach (var c in done) await RekeyCoreAsync(new Unreserved(c, itemsBefore[c], reservedBefore));
             await LoadCoreAsync();

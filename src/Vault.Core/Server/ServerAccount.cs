@@ -110,16 +110,37 @@ public sealed class OrgInfo
 
     /// <summary>
     /// The tag of a decision on the kind of a collection taken now, numbered one above the highest decision known here: the
-    /// highest remembered on this computer (<see cref="KindTop"/>, of either kind) or the number of its tag now, when that
-    /// opens with the reserved key. Never a number only written by the server. Null without the reserved key or the name
-    /// of the collection.
+    /// highest remembered on this computer (<see cref="KindTop"/>, of either kind), the number of its tag now when that opens
+    /// with the reserved key, and the number written in a tag that does not open (another computer may remember a decision
+    /// this one never saw), counted at most <see cref="RawAhead"/> above the highest remembered: a number only written by
+    /// the server never uses up the room for later decisions. Null without the reserved key or the name of the collection.
     /// </summary>
     internal string? MakeKindTag(Guid collection, bool reserved, string? name = null)
     {
         if (ReservedKey is not { } r || (name ?? CollectionNames.GetValueOrDefault(collection)) is not { } n) return null;
-        var known = Math.Max(KindTop.TryGetValue(collection, out var top) && top.Seq != CollectionKind.Unknown ? top.Seq : 0,
-            CollectionTags.GetValueOrDefault(collection)?.Seq ?? 0);
-        return CollectionKind.Make(r, Id, collection, n, reserved, CollectionKind.Next(known));
+        var top = KindTop.TryGetValue(collection, out var t) ? t.Seq : 0;
+        var verified = CollectionTags.GetValueOrDefault(collection);
+        var raw = verified is null && CollectionKind.Seq(CollectionRawTags.GetValueOrDefault(collection)) is { } s ? Math.Min(s, top + RawAhead) : 0;
+        return CollectionKind.Make(r, Id, collection, n, reserved, CollectionKind.Next(Math.Max(Math.Max(top, verified?.Seq ?? 0), raw)));
+    }
+
+    /// <summary>How far above the highest decision remembered here the number of a tag that does not open is counted (see <see cref="MakeKindTag"/>).</summary>
+    public const long RawAhead = 1000;
+
+    /// <summary>
+    /// The tag of a collection renamed by an administrator, for its new name <paramref name="name"/>: an ordinary one keeps
+    /// its decision, at the same number (a rename is no newer decision, so it never puts the collection above a reserved
+    /// decision other computers remember), and only when it is ordinary here by a valid ordinary tag that is the highest
+    /// decision; a reserved one (by a valid reserved tag, or by a sign of it) is tagged reserved anew. Anything else gets no
+    /// tag: it waits for an administrator to confirm it. Null too without the reserved key or the role.
+    /// </summary>
+    internal string? RenameKindTag(Guid collection, string name)
+    {
+        if (!IsAdmin || ReservedKey is not { } r) return null;
+        var tag = CollectionTags.GetValueOrDefault(collection);
+        if (KindOrdinary.Contains(collection))
+            return tag is { Reserved: false } t ? CollectionKind.Make(r, Id, collection, name, false, t.Seq) : null;
+        return tag is { Reserved: true } || KindToRetag.Contains(collection) ? MakeKindTag(collection, true, name) : null;
     }
 
     /// <summary>
@@ -551,6 +572,27 @@ public sealed class ServerAccount : IDisposable
     internal Dictionary<Guid, CollectionKind.Tag> KindTagsHere { get; } = [];
     /// <summary>Collections deleted from this computer since the keys were last checked (see <see cref="OrgInfo.DeletedHere"/>).</summary>
     internal HashSet<Guid> DeletedHere { get; } = [];
+    /// <summary>
+    /// The organization of each collection in <see cref="ReservedHere"/>, <see cref="KindTagsHere"/> and
+    /// <see cref="DeletedHere"/>: each organization remembers only what was made on its own collections.
+    /// </summary>
+    internal Dictionary<Guid, Guid> OrgOfHere { get; } = [];
+
+    /// <summary>Notes a collection made, tagged or deleted here as one of organization <paramref name="org"/> (see <see cref="OrgOfHere"/>).</summary>
+    internal void Here(Guid org, Guid collection) => OrgOfHere[collection] = org;
+
+    internal HashSet<Guid> ReservedHereOf(Guid org) => ReservedHere.Where(c => OrgOfHere.GetValueOrDefault(c) == org).ToHashSet();
+    internal Dictionary<Guid, CollectionKind.Tag> KindTagsHereOf(Guid org) => KindTagsHere.Where(t => OrgOfHere.GetValueOrDefault(t.Key) == org).ToDictionary();
+    internal HashSet<Guid> DeletedHereOf(Guid org) => DeletedHere.Where(c => OrgOfHere.GetValueOrDefault(c) == org).ToHashSet();
+
+    /// <summary>Forgets what was made here (once the keys were checked with it, see ServerVault).</summary>
+    internal void ClearMadeHere()
+    {
+        ReservedHere.Clear();
+        KindTagsHere.Clear();
+        DeletedHere.Clear();
+        OrgOfHere.Clear();
+    }
 
     /// <summary>The reserved keys this user made from this computer (organization → pin of the key): pinned at once, see OrgKeyPins.</summary>
     internal Dictionary<Guid, string> ReservedMadeHere { get; } = [];

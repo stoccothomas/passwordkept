@@ -566,6 +566,7 @@
   "Company_ConfirmedOrdinary": "Raccolte confermate come normali.",
   "Company_ConfirmedOrdinaryPartly": "Raccolte confermate come normali: {0} su {1}. Le altre sono cambiate nel frattempo: controlla di nuovo l'elenco.",
   "Company_ConfirmedOrdinaryNone": "Nessuna raccolta confermata: nel frattempo sono cambiate. Controlla di nuovo l'elenco.",
+  "Company_KindNeedsAdmin": "Solo chi è titolare o amministra l'organizzazione può cambiare il tipo di una raccolta. Chiedi a una di queste persone.",
   "Company_UnreserveNotInCollection": "Per rendere normale questa raccolta devi farne parte e avere la chiave riservata: il tipo è legato al nome, che vede solo chi ne fa parte. Aggiungiti alla raccolta, oppure chiedi a chi amministra e ne fa parte.",
   "Company_TypeToConfirm": "Da confermare"
 }

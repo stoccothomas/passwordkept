@@ -16,7 +16,8 @@ namespace Vault.Core.Server;
 /// reserved key. The name (in clear, trimmed, NFC) is part of it: a tag holds only for the collection with that name, so the
 /// name of a reserved collection put on an ordinary one by the server leaves that one without a valid tag. The number grows
 /// with each decision on the collection (the newest known plus one, never a clock): it tells a newer decision from an older
-/// one the server could hand out again. Tags of version 1 (without the name) count as no tag.
+/// one the server could hand out again. A rename is no decision: an ordinary collection renamed keeps its number. Tags of
+/// version 1 (without the name) count as no tag.
 /// </summary>
 public static class CollectionKind
 {
@@ -32,23 +33,14 @@ public static class CollectionKind
     public const long MaxSeq = 1_000_000_000_000;
 
     /// <summary>
-    /// The number of a highest decision that is not known (see <see cref="Raise"/>): a collection remembered as reserved
-    /// without the number of its reserved tag (pins of earlier versions, a number out of range) is reserved at a number
-    /// above any, until a reserved tag of it is seen.
-    /// </summary>
-    public const long Unknown = long.MaxValue;
-
-    /// <summary>
     /// The highest decision remembered for a collection once the decision <paramref name="seen"/> (a tag that opened with
     /// the reserved key) is seen too. It never goes down: an ordinary decision counts only above the highest; a reserved one
     /// raises it, and at the same or a lower number it turns the highest reserved (two decisions numbered alike, or a
-    /// reserved one numbered low by a computer that did not know the highest: reserved wins). An unknown highest is
-    /// replaced only by a reserved decision.
+    /// reserved one numbered low by a computer that did not know the highest: reserved wins).
     /// </summary>
     public static Tag Raise(Tag? highest, Tag seen)
     {
         if (highest is not { } h) return seen;
-        if (h.Seq == Unknown) return seen.Reserved ? seen : h;
         if (seen.Reserved) return new Tag(true, Math.Max(h.Seq, seen.Seq));
         return seen.Seq > h.Seq ? seen : h;
     }

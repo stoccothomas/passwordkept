@@ -496,9 +496,9 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
     /// <summary>Makes a collection, tagged with its kind (see <see cref="PostCollectionAsync"/>).</summary>
     public async Task<Guid> CreateCollectionAsync(OrgInfo org, string name, bool reserved)
     {
-        // Made reserved here: remembered as reserved on this computer at once, whatever the server says of it from now on.
+        // Made here: its kind remembered on this computer at once (reserved: whatever the server says of it from now on).
         try { return await PostCollectionAsync(account, org, name.Trim(), reserved); }
-        finally { if (reserved) account.NoteMadeHere(); }
+        finally { account.NoteMadeHere(); }
     }
 
     /// <summary>
@@ -517,6 +517,7 @@ public sealed class ServerAdmin(ServerAccount account, MemberKeyPins? pins = nul
         var r = await account.Api.PostAsync($"api/organizations/{org.Id}/collections",
             tag is null ? new { name = sealedName, reserved } : new { id = wanted, name = sealedName, reserved, kindTag = tag });
         var id = Guid.Parse(r!["id"]!.ToString());
+        account.Here(org.Id, id);
         if (reserved) account.ReservedHere.Add(id);
         if (tag is not null && id == wanted) account.KindTagsHere[id] = new CollectionKind.Tag(reserved, 1);
         return id;
