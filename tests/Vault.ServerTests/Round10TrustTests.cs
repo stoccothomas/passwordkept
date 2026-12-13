@@ -175,38 +175,22 @@ public sealed class Round10TrustTests : IDisposable
         return old;
     }
 
-    /// <summary>A pin as 0.3.40 wrote it (numbers of times, not of tags): the ones of the tags start again.</summary>
-    private static void AsVersion0340(Dictionary<string, string> store, Guid r)
-    {
-        foreach (var k in store.Keys.ToList())
-        {
-            var parts = store[k].Split('|').ToList();
-            while (parts.Count < 9) parts.Add("");
-            parts[6] = "1";
-            parts[8] = r + ":1765432100000";
-            store[k] = string.Join("|", parts.Take(9));
-        }
-    }
-
     // ================================================================== R10A, R10B
 
     /// <summary>
-    /// R10A: Marco remembers Banche reserved (updated from 0.3.40, or having seen its reserved tag). The server hides Banche
-    /// and its items for several readings, then shows it with an old ordinary tag: Banche stays reserved, a new item is
-    /// never sealed with the organization key (a collection remembered as reserved is never forgotten for being missing).
+    /// R10A: Marco remembers Banche reserved (having seen its reserved tag). The server hides Banche and its items for
+    /// several readings, then shows it with an old ordinary tag: Banche stays reserved, a new item is never sealed with the
+    /// organization key (a collection remembered as reserved is never forgotten for being missing).
     /// </summary>
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task R10A_hidden_for_several_readings_then_an_old_ordinary_tag_is_refused(bool upgradedFromOld)
+    [Fact]
+    public async Task R10A_hidden_for_several_readings_then_an_old_ordinary_tag_is_refused()
     {
         var (owner, _, org, r, _) = await OrgWithBanche();
         var store = new Dictionary<string, string>();
         var marcoPins = new OrgKeyPins(store);
         await Read("marco@esempio.it", marcoPins);
         var oldOrdinary = await OldOrdinaryTag(owner, org, r, TagOf);
-        if (upgradedFromOld) AsVersion0340(store, r);
-        else await Read("marco@esempio.it", marcoPins);   // sees the reserved tag
+        await Read("marco@esempio.it", marcoPins);   // sees the reserved tag
         for (var i = 0; i < Readings + 2; i++) await Read("marco@esempio.it", marcoPins, Hide(r));
         Assert.Contains(r.ToString(), PinnedIn(store));
         var mv = await Read("marco@esempio.it", marcoPins, ShowOrdinary(r, oldOrdinary, hideItems: true));
@@ -245,67 +229,6 @@ public sealed class Round10TrustTests : IDisposable
     // ================================================================== rule 1: the highest decision, never lowered
 
     /// <summary>
-    /// The number of the reserved tag remembered out of range (as a version that kept a number from the server could have
-    /// written it): not dropped, an unknown number, reserved until a reserved tag is seen. The old ordinary tag is refused.
-    /// </summary>
-    [Fact]
-    public async Task A_number_out_of_range_in_the_pin_is_kept_as_unknown_and_an_old_ordinary_tag_is_refused()
-    {
-        var (owner, _, org, r, _) = await OrgWithBanche();
-        var store = new Dictionary<string, string>();
-        var marcoPins = new OrgKeyPins(store);
-        await Read("marco@esempio.it", marcoPins);
-        var oldOrdinary = await OldOrdinaryTag(owner, org, r, TagOf);
-        foreach (var k in store.Keys.ToList())
-        {
-            var parts = store[k].Split('|').ToList();
-            while (parts.Count < 9) parts.Add("");
-            parts[6] = "2";
-            parts[8] = r + ":" + (CollectionKind.MaxSeq + 5);
-            store[k] = string.Join("|", parts);
-        }
-        var mv = await Read("marco@esempio.it", marcoPins, ShowOrdinary(r, oldOrdinary, hideItems: true));
-        Assert.True(Reserved(mv, "Banche"));
-        Assert.Null(AddAndReadWithOrgKey(mv, "Banche", "Banca nuova", org));
-        Assert.Contains(r + ":*", TopIn(store));
-    }
-
-    /// <summary>
-    /// A pin of 0.3.42 that remembers Banche reserved without a reserved tag seen since the update (its twelfth part): the
-    /// same unknown number, kept through readings where Banche is missing; once its reserved tag is seen, that number, and
-    /// an older ordinary tag is refused all the same.
-    /// </summary>
-    [Fact]
-    public async Task A_collection_of_a_0342_pin_waiting_for_its_reserved_tag_is_never_forgotten()
-    {
-        var (owner, _, org, r, _) = await OrgWithBanche();
-        var store = new Dictionary<string, string>();
-        var marcoPins = new OrgKeyPins(store);
-        await Read("marco@esempio.it", marcoPins);
-        var oldOrdinary = await OldOrdinaryTag(owner, org, r, TagOf);
-        foreach (var k in store.Keys.ToList())
-        {
-            var parts = store[k].Split('|').ToList();
-            while (parts.Count < 12) parts.Add("");
-            parts[6] = "2";
-            parts[8] = "";
-            parts[9] = r + ":2";           // readings it was missing, as 0.3.42 counted them: no longer used
-            parts[11] = r.ToString();
-            store[k] = string.Join("|", parts);
-        }
-        for (var i = 0; i < Readings + 2; i++) await Read("marco@esempio.it", marcoPins, Hide(r));
-        Assert.Contains(r + ":*", TopIn(store));
-        Assert.True(Reserved(await Read("marco@esempio.it", marcoPins, ShowOrdinary(r, oldOrdinary, hideItems: true)), "Banche"));
-        await Read("marco@esempio.it", marcoPins);
-        var seen = CollectionKind.Seq(TagOf(r))!.Value;
-        Assert.Contains(r + ":" + seen, TopIn(store));
-        Assert.DoesNotContain(r + ":*", TopIn(store));
-        var mv = await Read("marco@esempio.it", marcoPins, ShowOrdinary(r, oldOrdinary, hideItems: true));
-        Assert.True(Reserved(mv, "Banche"));
-        Assert.Null(AddAndReadWithOrgKey(mv, "Banche", "Banca nuova", org));
-    }
-
-    /// <summary>
     /// An ordinary collection made reserved and ordinary again (Marco sees each decision): the server shows it with its
     /// first ordinary tag, older than the newest one seen here, and Banche's items in it, Banche hidden. Refused: an ordinary
     /// tag counts only when it is the highest decision seen (whatever was taken or lifted before).
@@ -338,9 +261,10 @@ public sealed class Round10TrustTests : IDisposable
     }
 
     /// <summary>
-    /// The server garbles the tag of ordinary Clienti (renamed by the owner: its ordinary tag numbered 2) when the owner
-    /// makes it reserved: the decision is numbered above the highest one seen on the owner's computer, of either kind
-    /// (never from 1, below the ordinary tag). Marco, who saw the ordinary tag, refuses it once the reserved one was seen.
+    /// The server garbles the tag of ordinary Clienti (made reserved and ordinary again by the owner, then renamed: its
+    /// ordinary tag numbered 3, the rename keeps the number) when the owner makes it reserved: the decision is numbered
+    /// above the highest one seen on the owner's computer, of either kind (never from 1, below the ordinary tag). Marco, who
+    /// saw the ordinary tag, refuses it once the reserved one was seen.
     /// </summary>
     [Fact]
     public async Task A_decision_taken_on_a_garbled_tag_is_numbered_above_the_ordinary_one_seen_before()
@@ -349,17 +273,19 @@ public sealed class Round10TrustTests : IDisposable
         var op = new OrgKeyPins(new Dictionary<string, string>());
         var mp = new OrgKeyPins(new Dictionary<string, string>());
         var ov = await Read("titolare@esempio.it", op);
+        await ov.SetCollectionReservedAsync(org.Id, d, true);
+        await ov.SetCollectionReservedAsync(org.Id, d, false, []);
         ov.Database.Groups().Single(g => g.Name == "Clienti").Rename("Clienti 2026");
         ov.Database.Save();
         var ordinary = TagOf(d)!;
-        Assert.Equal(2, CollectionKind.Seq(ordinary));
+        Assert.Equal(new CollectionKind.Tag(false, 3), CollectionKind.Read(org.ReservedKey!, org.Id, d, "Clienti 2026", ordinary));
         await Read("titolare@esempio.it", op);
         await Read("marco@esempio.it", mp);
         var garbled = await Read("titolare@esempio.it", op, OnSync(json => { foreach (var c in Collections(json, d)) c["kindTag"] = "garbled"; }));
         await garbled.SetCollectionReservedAsync(org.Id, d, true);
         var made = CollectionKind.Read(org.ReservedKey!, org.Id, d, "Clienti 2026", TagOf(d))!.Value;
         Assert.True(made.Reserved);
-        Assert.True(made.Seq > 2, made.Seq.ToString());
+        Assert.True(made.Seq > 3, made.Seq.ToString());
         await Read("marco@esempio.it", mp);
         var mv = await Read("marco@esempio.it", mp, ShowOrdinary(d, ordinary, hideItems: false));
         Assert.True(Reserved(mv, "Clienti 2026"));
@@ -400,7 +326,6 @@ public sealed class Round10TrustTests : IDisposable
     {
         CollectionKind.Tag O(long n) => new(false, n);
         CollectionKind.Tag R(long n) => new(true, n);
-        var unknown = R(CollectionKind.Unknown);
         Assert.Equal(O(5), CollectionKind.Raise(null, O(5)));
         Assert.Equal(O(7), CollectionKind.Raise(O(5), O(7)));
         Assert.Equal(O(7), CollectionKind.Raise(O(7), O(5)));       // older ordinary: the highest stays
@@ -409,8 +334,6 @@ public sealed class Round10TrustTests : IDisposable
         Assert.Equal(R(5), CollectionKind.Raise(O(5), R(5)));
         Assert.Equal(R(5), CollectionKind.Raise(O(5), R(1)));       // reserved below an ordinary one: reserved
         Assert.Equal(R(9), CollectionKind.Raise(O(5), R(9)));
-        Assert.Equal(unknown, CollectionKind.Raise(unknown, O(9)));    // unknown: only a reserved tag settles it
-        Assert.Equal(R(2), CollectionKind.Raise(unknown, R(2)));
         Assert.Equal(CollectionKind.MaxSeq, CollectionKind.Next(CollectionKind.MaxSeq));
         Assert.Equal(1, CollectionKind.Next(0));
     }

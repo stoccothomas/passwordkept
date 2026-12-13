@@ -337,6 +337,7 @@ public static partial class Organizations
             // The tag of its kind (see Vault.Core.Server.CollectionKind) comes from its maker in this request, with the id
             // it names, chosen by Passwordkept. Only here may someone who is not an administrator give a tag: afterwards
             // the kind is the administrators' to decide (see the PUT).
+            var chosenId = false;
             if (body.Str("kindTag") is { } tag)
             {
                 if (!IsKindTag(tag)) return Json.Error("Invalid kind tag.");
@@ -344,17 +345,26 @@ public static partial class Organizations
                 if (await IdTaken(db, chosen)) return Json.Error("This id is taken.", 409);
                 col.Id = chosen;
                 col.KindTag = tag;
+                chosenId = true;
             }
             db.Collections.Add(col);
-            await SetCollectionUsers(db, col.Id, body);
+            await SetCollectionUsers(db, orgId, col.Id, body);
             // Whoever makes a collection manages it, administrators too: the access stays if the rules change.
             if (!db.CollectionUsers.Local.Any(cu => cu.CollectionId == col.Id && cu.OrgUserId == m.Id))
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = col.Id, OrgUserId = m.Id, Manage = true });
             Audit.Log(db, EventTypes.CollectionCreated, c, orgId, collectionId: col.Id, detail: col.Reserved ? "raccolta riservata" : null);
             await TouchOrg(db, orgId);
-            // The same chosen id in two requests at once: the second finds it taken only here (the key of the table).
+            // The same chosen id in two requests at once: the second finds it taken only here (the key of the table). Said
+            // so only when that is what happened (an id chosen by the client, now taken): any other row found there already
+            // is a change made meanwhile, asked again.
             try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException e) when (IsDuplicateKey(e)) { return Json.Error("This id is taken.", 409); }
+            catch (DbUpdateException e) when (IsDuplicateKey(e))
+            {
+                db.ChangeTracker.Clear();
+                return chosenId && await IdTaken(db, col.Id)
+                    ? Json.Error("This id is taken.", 409)
+                    : Json.Error("The collection was changed meanwhile: try again.", 409);
+            }
             return Results.Json(CollectionJson(col, true), Json.Options);
         }, adminOnly: false));
 
@@ -391,7 +401,7 @@ public static partial class Organizations
             }
             // Only a list replaces the people of the collection: anything else (a mistake) would empty it.
             if (body.Get("users") is { } users && users is not JsonArray) return Json.Error("users must be a list.");
-            if (body.Get("users") is JsonArray) await SetCollectionUsers(db, id, body);
+            if (body.Get("users") is JsonArray) await SetCollectionUsers(db, orgId, id, body);
             col.RevisionDate = DateTime.UtcNow;
             Audit.Log(db, EventTypes.CollectionUpdated, c, orgId, collectionId: id, detail: detail);
             await TouchOrg(db, orgId);
@@ -509,12 +519,16 @@ public static partial class Organizations
     /// <summary>The longest sealed name of a collection or folder: a long name sealed is far shorter than this.</summary>
     public const int MaxNameLength = 2_000;
 
-    private static async Task SetCollectionUsers(VaultDb db, Guid collectionId, JsonObject body)
+    /// <summary>
+    /// The people of a collection replaced by the list <c>users</c>: a member listed twice counts once (the first time), and
+    /// only members of the organization of the collection count.
+    /// </summary>
+    private static async Task SetCollectionUsers(VaultDb db, Guid orgId, Guid collectionId, JsonObject body)
     {
         db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => cu.CollectionId == collectionId));
         var seen = new HashSet<Guid>();
         foreach (var o in (body.Get("users") as JsonArray)?.OfType<JsonObject>() ?? [])
-            if (Guid.TryParse(o.Str("id"), out var ouId) && seen.Add(ouId) && await db.OrgUsers.AnyAsync(x => x.Id == ouId))
+            if (Guid.TryParse(o.Str("id"), out var ouId) && seen.Add(ouId) && await db.OrgUsers.AnyAsync(x => x.Id == ouId && x.OrganizationId == orgId))
                 db.CollectionUsers.Add(new CollectionUser { CollectionId = collectionId, OrgUserId = ouId,
                     ReadOnly = bool.TryParse(o.Str("readOnly"), out var ro) && ro,
                     HidePasswords = bool.TryParse(o.Str("hidePasswords"), out var hp) && hp,
@@ -526,7 +540,6 @@ public static partial class Organizations
     /// <summary>The shape of a tag of the kind of a collection (see Vault.Core.Server.CollectionKind); only its maker can check it.</summary>
     internal static bool IsKindTag(string tag) => tag.Length <= 100 && KindTagShape().IsMatch(tag);
 
-    /// <summary>An id a collection or organization chosen by Passwordkept may not take: one any organization, collection or folder has.</summary>
     /// <summary>A write refused because a row with the same key is there already (two requests at once), on either database.</summary>
     private static bool IsDuplicateKey(DbUpdateException e) => e.InnerException switch
     {
@@ -535,6 +548,7 @@ public static partial class Organizations
         _ => false,
     };
 
+    /// <summary>An id a collection or organization chosen by Passwordkept may not take: one any organization, collection or folder has.</summary>
     private static async Task<bool> IdTaken(VaultDb db, Guid id) =>
         await db.Collections.AnyAsync(x => x.Id == id) || await db.Organizations.AnyAsync(x => x.Id == id) || await db.Folders.AnyAsync(x => x.Id == id);
 

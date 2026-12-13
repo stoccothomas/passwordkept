@@ -566,6 +566,7 @@
   "Company_ConfirmedOrdinary": "Collections confirmed as normal.",
   "Company_ConfirmedOrdinaryPartly": "{0} of {1} collections confirmed as normal: the others changed meanwhile. Check the list again.",
   "Company_ConfirmedOrdinaryNone": "No collection confirmed: they changed meanwhile. Check the list again.",
+  "Company_KindNeedsAdmin": "Only an owner or an administrator of the organization can change the kind of a collection. Ask one of them.",
   "Company_UnreserveNotInCollection": "To make this collection normal you must be in it and hold the reserved key: its kind is tied to its name, which only its members see. Add yourself to the collection, or ask an administrator who is in it.",
   "Company_TypeToConfirm": "To confirm"
 }

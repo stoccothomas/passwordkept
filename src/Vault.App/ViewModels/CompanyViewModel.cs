@@ -619,7 +619,7 @@ public sealed partial class CompanyViewModel : ObservableObject
         // Made ordinary only by a tag that holds its name, known only to whoever is in the collection and holds the reserved key.
         if (!reserved && !_server.Account.Orgs[Org!.Id].CanTagKind(row.Collection.Id, requireAdmin: true))
         {
-            Message = Loc.Instance["Company_UnreserveNotInCollection"];
+            Message = CannotTagText(_server.Account.Orgs[Org!.Id]);
             return;
         }
         if (!reserved)
@@ -645,7 +645,7 @@ public sealed partial class CompanyViewModel : ObservableObject
         // As for making one ordinary: the tag holds the name, known only to whoever is in the collection.
         if (rows.Any(r => !_server.Account.Orgs[org.Id].CanTagKind(r.Collection.Id, requireAdmin: true)))
         {
-            Message = Loc.Instance["Company_UnreserveNotInCollection"];
+            Message = CannotTagText(_server.Account.Orgs[org.Id]);
             return;
         }
         var text = Loc.Instance.Format("Company_ConfirmOrdinaryAsk", string.Join("\n", rows.Select(r => "• " + r.Name)));
@@ -659,6 +659,13 @@ public sealed partial class CompanyViewModel : ObservableObject
         if (await RunAsync(_ => Main.RunOnServerAsync(async s => done = await s.ConfirmOrdinaryAsync(org.Id, ids, unseal)), "Company_ConfirmedOrdinary"))
             Message = ConfirmedText(done, ids.Count);
     }
+
+    /// <summary>
+    /// Why the kind of a collection cannot be tagged here: the role is missing (only owners and administrators decide it), or
+    /// this person is not in the collection or has no reserved key (the tag holds the name, seen only by its members).
+    /// </summary>
+    private static string CannotTagText(OrgInfo org) =>
+        Loc.Instance[org.IsAdmin ? "Company_UnreserveNotInCollection" : "Company_KindNeedsAdmin"];
 
     /// <summary>What the person reads after confirming: how many were confirmed, when not all (changed meanwhile elsewhere).</summary>
     public static string ConfirmedText(int done, int asked) =>
