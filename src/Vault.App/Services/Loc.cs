@@ -66,6 +66,20 @@ public sealed class Loc : INotifyPropertyChanged
 
     public string Format(string key, params object?[] args) => string.Format(Culture, this[key], args);
 
+    /// <summary>
+    /// "{n} …" in the form the language wants for <paramref name="n"/>: the keys <paramref name="key"/>None (0), One, Few and
+    /// Many, each with {0}. Serbian takes One for 1, 21, 31… and Few for 2–4, 22–24…; the others One for 1 only.
+    /// </summary>
+    public string Count(string key, int n)
+    {
+        if (n == 0) return this[key + "None"];
+        string form;
+        if (CurrentCode.StartsWith("sr", StringComparison.Ordinal))
+            form = n % 10 == 1 && n % 100 != 11 ? "One" : n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? "Few" : "Many";
+        else form = n == 1 ? "One" : "Many";
+        return Format(key + form, n);
+    }
+
     /// <summary>Sets the language; empty or null follows the operating system.</summary>
     public void SetLanguage(string? code)
     {

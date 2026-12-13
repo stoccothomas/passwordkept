@@ -10,20 +10,23 @@ namespace Vault.Core.Server;
 
 /// <summary>
 /// What this computer remembers of the item keys of one account (kept with the pins, see OrgKeyPins.ItemRecord): the ids of
-/// the items it ever saw with a key of their own or gave one here (<see cref="Keyed"/>), the ones it gave one here that had
-/// none before, with what they held then (<see cref="WasKeyless"/>, a fingerprint under a key of the account), and the ids
-/// already said as given without their key (<see cref="Reported"/>). Bound to the account by a code made with a key derived
-/// from the user key: a record that does not check out (written by hand, or for another account) is not taken.
+/// the items it saw with a key of their own, or gave one here (<see cref="Keyed"/>, at most <see cref="MaxKeyed"/>, the oldest
+/// dropped), and the ones it gave one here that had none before, with what they held then (<see cref="WasKeyless"/>, a
+/// fingerprint under a key of the account). Bound to the account by a code made with a key derived from the user key: a record
+/// that does not check out (written by hand, or for another account) is not taken.
 /// </summary>
 /// <remarks>
-/// Once an item was seen with a key of its own, a copy of it without one (an old copy the server kept, into which it can
-/// put values of another item sealed with the same owner key) is never opened nor written: see ServerVault.Open.
+/// Once an item was seen with a key of its own, a copy of it without one (saved by an app that does not keep item keys, or an
+/// old copy the server gives again) is opened like any item without one, said as such (see ServerVault.Open): what it holds
+/// is checked against the other items before it leaves its key (see ServerVault.PrepareLeavingAsync).
 /// </remarks>
 public sealed class ItemKeyRecord
 {
-    public HashSet<Guid> Keyed { get; } = [];
+    /// <summary>How many ids <see cref="Keyed"/> keeps: past it the oldest are dropped (a record never grows without end).</summary>
+    public const int MaxKeyed = 50_000;
+
+    public KeyedIds Keyed { get; } = new();
     public Dictionary<Guid, string> WasKeyless { get; } = [];
-    public HashSet<Guid> Reported { get; } = [];
 
     private const string Version = "pk-item-record-v1";
 
@@ -46,13 +49,13 @@ public sealed class ItemKeyRecord
         try
         {
             foreach (var id in Ids(parts[1])) r.Keyed.Add(id);
-            foreach (var id in Ids(parts[3])) r.Reported.Add(id);
             foreach (var x in parts[2].Split(';', StringSplitOptions.RemoveEmptyEntries))
             {
                 var kv = x.Split(':');
                 if (kv.Length == 2 && Guid.TryParseExact(kv[0], "N", out var g) && kv[1] is { Length: 32 } p && p.All(char.IsAsciiHexDigitLower))
                     r.WasKeyless[g] = p;
             }
+            // parts[3]: written by 0.3.54 (items said as given without their key), no longer used.
         }
         catch (FormatException) { return new ItemKeyRecord(); }
         return r;
@@ -65,20 +68,51 @@ public sealed class ItemKeyRecord
         for (var i = 0; i + 16 <= bytes.Length; i += 16) yield return new Guid(bytes.AsSpan(i, 16));
     }
 
-    private static string Ids(IEnumerable<Guid> ids) => Convert.ToBase64String(ids.Order().SelectMany(g => g.ToByteArray()).ToArray());
+    private static string Ids(IEnumerable<Guid> ids) => Convert.ToBase64String(ids.SelectMany(g => g.ToByteArray()).ToArray());
 
+    /// <summary>The record as kept on the computer: <see cref="Keyed"/> from the oldest to the newest, so the oldest are dropped first.</summary>
     public string Format(byte[] key)
     {
         var body = string.Join("|", Version, Ids(Keyed),
-            string.Join(";", WasKeyless.OrderBy(kv => kv.Key).Select(kv => kv.Key.ToString("N") + ":" + kv.Value)), Ids(Reported));
+            string.Join(";", WasKeyless.OrderBy(kv => kv.Key).Select(kv => kv.Key.ToString("N") + ":" + kv.Value)), "");
         return body + "|" + Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body)));
     }
 
     /// <summary>Adds what <paramref name="other"/> holds (the record of this session before the one on the computer was read).</summary>
     public void Add(ItemKeyRecord other)
     {
-        Keyed.UnionWith(other.Keyed);
-        Reported.UnionWith(other.Reported);
+        foreach (var id in other.Keyed) Keyed.Add(id);
         foreach (var (k, v) in other.WasKeyless) WasKeyless.TryAdd(k, v);
+    }
+
+    /// <summary>Ids in the order they were added (one added again goes last), at most <see cref="MaxKeyed"/>: the oldest dropped.</summary>
+    public sealed class KeyedIds : IEnumerable<Guid>
+    {
+        private readonly LinkedList<Guid> _order = new();
+        private readonly Dictionary<Guid, LinkedListNode<Guid>> _nodes = [];
+
+        public int Count => _nodes.Count;
+        public bool Contains(Guid id) => _nodes.ContainsKey(id);
+
+        /// <summary>True when it was not there; one there already becomes the newest.</summary>
+        public bool Add(Guid id)
+        {
+            if (_nodes.TryGetValue(id, out var node))
+            {
+                _order.Remove(node);
+                _order.AddLast(node);
+                return false;
+            }
+            _nodes[id] = _order.AddLast(id);
+            while (_nodes.Count > MaxKeyed)
+            {
+                _nodes.Remove(_order.First!.Value);
+                _order.RemoveFirst();
+            }
+            return true;
+        }
+
+        public IEnumerator<Guid> GetEnumerator() => _order.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

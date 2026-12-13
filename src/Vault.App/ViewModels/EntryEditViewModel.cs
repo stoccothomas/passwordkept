@@ -165,14 +165,19 @@ public sealed partial class EntryEditViewModel : ObservableObject
 
     [RelayCommand] private void Cancel() => _main.CancelEdit();
 
+    /// <summary>Why the item was not saved where it was going (it could not be read, too many opened): shown under the buttons.</summary>
+    [ObservableProperty] public partial string? SaveProblem { get; private set; }
+
     [RelayCommand]
     private async Task SaveAsync()
     {
         if (!CheckParts()) return;
+        SaveProblem = null;
         // Into another folder or collection that takes it out of its key (personal into the organization, out of the
-        // reserved key): the same question as a move, with everything that leaves with it, before anything is changed.
+        // reserved key): the same question as a move, with everything that leaves with it, before anything is changed. What
+        // stops it is said here, in the editor.
         if (_entry is not null && _entry.Group.Uuid != SelectedGroup.Group.Uuid
-            && !await _main.ConfirmLeavingAsync([_entry], SelectedGroup.Group, Loc.Instance["Common_Save"])) return;
+            && !await _main.ConfirmLeavingAsync([_entry], SelectedGroup.Group, Loc.Instance["Common_Save"], problem => SaveProblem = problem)) return;
         var entry = _entry ?? SelectedGroup.Group.AddEntry(Title);
         var oldExtra = entry.ExtraFields;
         entry.Edit(e =>

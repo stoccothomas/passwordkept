@@ -51,6 +51,24 @@ public sealed class AppSettings
     public Dictionary<string, string> MemberKeyPins { get; set; } = [];
     /// <summary>The item keys seen on this computer for each account ("server|e-mail|" → record): see Vault.Core.Server.ItemKeyRecord.</summary>
     public Dictionary<string, string> ItemKeyRecords { get; set; } = [];
+    /// <summary>
+    /// The accounts whose server says the administrator updates the clients ("server|e-mail|", see ServerAccount
+    /// .ClientUpdateNotices), as last known here: before signing in, no "Aggiorna ora" for the last one used if it is one.
+    /// </summary>
+    public List<string> UpdatesManagedAccounts { get; set; } = [];
+
+    /// <summary>Remembers whether the server of this account lets the administrator update the clients (see <see cref="UpdatesManagedAccounts"/>).</summary>
+    public void NoteUpdatesManaged(string url, string email, bool managed)
+    {
+        var key = ForgetKey(url, email);
+        if (managed == UpdatesManagedAccounts.Contains(key)) return;
+        if (managed) UpdatesManagedAccounts.Add(key);
+        else UpdatesManagedAccounts.Remove(key);
+        Save();
+    }
+
+    /// <summary>Whether the last account used on this computer had its updates managed by the administrator, as last known.</summary>
+    public bool LastAccountUpdatesManaged => UseServer && ServerUrl.Length > 0 && UpdatesManagedAccounts.Contains(ForgetKey(ServerUrl, ServerEmail));
 
     public string EnsureDeviceId()
     {
@@ -141,6 +159,7 @@ public sealed class AppSettings
         lock (OrgKeyPins)
             foreach (var k in MemberKeyPins.Keys.Where(k => prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal))).ToList()) MemberKeyPins.Remove(k);
         RecoveryAsked.RemoveAll(k => prefixes.Any(p => k.StartsWith(p, StringComparison.OrdinalIgnoreCase)));
+        UpdatesManagedAccounts.RemoveAll(k => prefixes.Contains(k, StringComparer.OrdinalIgnoreCase));
         Save();
         string? aside = null;
         try

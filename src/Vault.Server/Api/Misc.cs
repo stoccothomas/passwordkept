@@ -22,7 +22,9 @@ public static class Misc
             gitHash = "passwordkept",
             server = new { name = "Passwordkept Server", url = "https://github.com/stoccothomas/passwordkept" },
             environment = new { vault = s.PublicUrl, api = s.PublicUrl + "/api", identity = s.PublicUrl + "/identity", notifications = s.PublicUrl + "/notifications", sso = "" },
-            featureStates = new Dictionary<string, object>(),
+            // Item keys on (a key of its own for each item, see ServerVault.NewItemKey in Passwordkept): the Bitwarden apps then
+            // give one to every item they save, also one that had none, and keep it. Both names, older and newer apps.
+            featureStates = new Dictionary<string, object> { ["cipher-key-encryption"] = true, ["enableCipherKeyEncryption"] = true },
             passwordkept = new { bitwardenApps = s.BitwardenApps },
             @object = "config",
         }, Json.Options));

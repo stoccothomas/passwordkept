@@ -905,6 +905,7 @@
             <Button Grid.Column="2" Theme="{StaticResource PlainButton}" Command="{Binding CancelCommand}" Content="{l:T Common_Cancel}" Height="42" Padding="18,0"/>
             <Button Grid.Column="3" Theme="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}" Content="{l:T Common_Save}" Height="42" Padding="22,0"/>
           </Grid>
+          <TextBlock Text="{Binding SaveProblem}" IsVisible="{Binding SaveProblem, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
         </StackPanel>
       </ScrollViewer>
 

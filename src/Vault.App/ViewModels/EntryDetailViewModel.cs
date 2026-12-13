@@ -106,6 +106,7 @@ public sealed partial class EntryDetailViewModel : ObservableObject
             rights.IsShared && !rights.CanEdit ? loc["Server_ReadOnly"] : null,
             Locked ? loc["Server_PasswordHidden"] : null,
             rights.OtherType ? loc["Server_OtherType"] : null,
+            rights.KeyMissing ? loc["Server_NoOwnKey"] : null,
         }.Where(x => x is not null));
         if (AccessNote?.Length == 0) AccessNote = null;
         var sections = new List<FieldSection>();
@@ -115,7 +116,10 @@ public sealed partial class EntryDetailViewModel : ObservableObject
         if (kind is ItemKind.Card or ItemKind.Identity or ItemKind.SshKey) sections.AddRange(PartSections(main, entry, kind, Locked));
         if (entry.UserName.Length > 0) fields.Add(new FieldRow(main, loc["Field_UserName"], entry.UserName, secret: false, mono: true));
         if (entry.Password.Length > 0) fields.Add(new FieldRow(main, loc["Field_Password"], entry.Password, secret: true, locked: Locked));
-        if (entry.Url.Length > 0) fields.Add(new FieldRow(main, loc["Field_Url"], entry.Url, secret: false, link: true));
+        // Never opened as an address when it is the password (or another secret of the item): it would go to a search engine.
+        if (entry.Url.Length > 0)
+            fields.Add(new FieldRow(main, loc["Field_Url"], entry.Url, secret: false,
+                link: entry.Url != entry.Password && !entry.CustomFields.Any(c => c.Protected && c.Value == entry.Url)));
         foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith("KP2A_", StringComparison.Ordinal) && !c.Name.StartsWith("KPXC_", StringComparison.Ordinal)
                      && !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
             fields.Add(new FieldRow(main, c.Name, c.Value, c.Protected, locked: Locked));

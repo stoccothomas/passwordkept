@@ -597,7 +597,8 @@ public sealed partial class CompanyViewModel : ObservableObject
         // Only the items the decisions made on this computer recorded (see ServerVault.ItemsToComplete), read whole first.
         var leaving = _server.ItemsToComplete(org.Id);
         if (await PrepareLeavingAsync(leaving) is not { } details) return;
-        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", details.Select(LeavingLine)));
+        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", details.Select(LeavingQuestion.Line)));
+        if (LeavingQuestion.Same(details, move: false) is { } same) text += "\n\n" + same;
         // It seals again or unseals: Enter never says yes by itself (the focus on "Annulla").
         if (!await Main.AskAsync(text, Loc.Instance["Company_Complete"], new AskOptions(Danger: true)))
         {
@@ -660,36 +661,6 @@ public sealed partial class CompanyViewModel : ObservableObject
         catch (ObjectDisposedException) { } // locked meanwhile
         finally { Busy = false; }
         return null;
-    }
-
-    /// <summary>
-    /// One item leaving its key, as listed in the question: its title, and for one without a key of its own everything that
-    /// leaves with it (the names of its fields, how many old passwords and hidden fields), read whole.
-    /// </summary>
-    internal static string LeavingLine(LeavingItem i)
-    {
-        if (i.OwnKey) return "• " + i.Title;
-        if (i.Fields is not { } fields) return "• " + i.Title + " — " + Loc.Instance["Leaving_NotRead"];
-        static string Label(string name) => name switch
-        {
-            "UserName" => Plain(Loc.Instance["Field_UserName"]),
-            "Password" => Plain(Loc.Instance["Field_Password"]),
-            "URL" => Plain(Loc.Instance["Field_Url"]),
-            "Notes" => Plain(Loc.Instance["Field_Notes"]),
-            "OTP" => Loc.Instance["Leaving_Otp"],
-            "Passkey" => Loc.Instance["Field_Passkey"],
-            "Card" => Loc.Instance["Leaving_Card"],
-            "Identity" => Loc.Instance["Leaving_Identity"],
-            "SshKey" => Loc.Instance["Leaving_SshKey"],
-            "Unnamed" => Loc.Instance["Leaving_Unnamed"],
-            "Other" => Loc.Instance["Leaving_Other"],
-            _ => name,
-        };
-        // The labels of the detail are written in capitals: here in a sentence.
-        static string Plain(string label) => label.Length == 0 ? label
-            : char.ToUpper(label[0], System.Globalization.CultureInfo.CurrentCulture) + label[1..].ToLower(System.Globalization.CultureInfo.CurrentCulture);
-        return "• " + i.Title + " — " + Loc.Instance.Format(i.KeyGivenHere ? "Leaving_FieldsKeyGivenHere" : "Leaving_Fields",
-            fields.Count == 0 ? "—" : string.Join(", ", fields.Select(Label)), i.History, i.Hidden);
     }
 
     /// <summary>
@@ -866,8 +837,9 @@ public sealed partial class CompanyViewModel : ObservableObject
             if (await PrepareLeavingAsync(leaving) is not { } details) return;
             unseal = leaving.Select(i => i.Id).ToList();
             // Every title: the person accepts exactly this list (the dialog scrolls when it is long).
-            var titles = string.Join("\n", details.Select(LeavingLine));
+            var titles = string.Join("\n", details.Select(LeavingQuestion.Line));
             text += "\n\n" + (leaving.Count == 0 ? Loc.Instance["Company_UnreserveNoItems"] : Loc.Instance.Format("Company_UnreserveItems", titles));
+            if (LeavingQuestion.Same(details, move: false) is { } same) text += "\n\n" + same;
         }
         if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"],
                 new AskOptions(Loc.Instance.Format(reserved ? "Company_ReserveTitle" : "Company_UnreserveTitle", row.Name), Danger: true)))
@@ -902,7 +874,8 @@ public sealed partial class CompanyViewModel : ObservableObject
         // The ones made normal together: an item in two of them leaves the reserved key too.
         var leaving = _server.ItemsLeavingReserved(org.Id, kinds.Where(k => !k.Value).Select(k => k.Key).ToList());
         if (await PrepareLeavingAsync(leaving) is not { } details) return;
-        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", details.Select(LeavingLine)));
+        if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", details.Select(LeavingQuestion.Line)));
+        if (LeavingQuestion.Same(details, move: false) is { } same) text += "\n\n" + same;
         // Items leaving the reserved key: Enter never says yes by itself (the focus on "Annulla").
         if (!await Main.AskAsync(text, Loc.Instance[rows.Count > 1 ? "Company_ConfirmAllSuggested" : rows[0].Reserved ? "Company_ConfirmReserved" : "Company_ConfirmOrdinary"],
                 new AskOptions(Danger: leaving.Count > 0)))
