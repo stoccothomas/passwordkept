@@ -154,7 +154,7 @@ public sealed class AppSettings
     private string? ForgetServerCore(string url, string email)
     {
         Interlocked.Increment(ref _forgetGeneration);
-        var prefixes = Vault.Core.Server.OrgKeyPins.Prefixes(url, email);
+        string[] prefixes = [Vault.Core.Server.OrgKeyPins.Prefix(url, email)];
         new Vault.Core.Server.OrgKeyPins(OrgKeyPins, items: ItemKeyRecords).Forget(url, email);
         lock (OrgKeyPins)
             foreach (var k in MemberKeyPins.Keys.Where(k => prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal))).ToList()) MemberKeyPins.Remove(k);

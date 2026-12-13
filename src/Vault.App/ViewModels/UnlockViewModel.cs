@@ -213,8 +213,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
                 OfflineCopyChanged = text => AppSettings.WriteLocalOrThrow(offlineFile, text),
                 KeyCheck = KeyPins(_shell.Settings, url),
                 ErrorLogged = Services.ErrorLog.Write,
-                // Items without a key of their own get one in the background, a few at each reading (see ServerVault.AddItemKeysAsync).
-                AddItemKeysAfterReading = true,
+                // Items without a key of their own get one in the background after each reading (see ServerVault.ConvertKeylessAsync).
+                ConvertAfterReading = true,
             };
             MadeHereWrittenAtOnce(account);
             // A copy with changes that this password cannot open any more (changed on another computer): kept aside,
@@ -282,7 +282,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         account.PinnedOrganizations = PinnedOrganizations(settings, account.Api.BaseAddress.ToString(), account.Email);
         var url = account.Api.BaseAddress.ToString();
         account.KeptManifestVersion = org => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save).KeptManifestVersion(url, account.Email, org);
-        // The item keys seen here (see Vault.Core.Server.ItemKeyRecord), kept with the pins.
+        // The record of the item keys of this account (see Vault.Core.Server.ItemKeyRecord), kept with the pins.
         account.ReadItemRecord = () => new Vault.Core.Server.OrgKeyPins(settings.OrgKeyPins, settings.Save, settings.ItemKeyRecords).ItemRecord(url, account.Email);
         account.WriteItemRecord = record =>
         {
@@ -504,7 +504,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
             vault = await Vault.Core.Server.ServerVault.OpenOfflineAsync(text, url, email, Password, _shell.Settings.EnsureDeviceId(), Environment.MachineName,
                 File.Exists(localFile) ? await File.ReadAllTextAsync(localFile) : null, keyCheck: KeyPins(_shell.Settings, url),
                 pinnedOrganizations: PinnedOrganizations(_shell.Settings, url, email), configure: MadeHereWrittenAtOnce);
-            vault.AddItemKeysAfterReading = true;
+            vault.ConvertAfterReading = true;
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
@@ -579,6 +579,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
         _ when message.StartsWith("Too many failed attempts", StringComparison.Ordinal) => Loc.Instance["Server_TooManyAttempts"],
         _ when message.StartsWith("This account is disabled", StringComparison.Ordinal) => Loc.Instance["Server_Disabled"],
         _ when message.StartsWith("This address is not a Passwordkept server", StringComparison.Ordinal) => Loc.Instance["Server_NotAServer"],
+        _ when MainViewModel.NeedsNewerClient(message) => Loc.Instance["Server_NeedsNewerClient"],
         _ when message.StartsWith("This server accepts Passwordkept only", StringComparison.Ordinal) => Loc.Instance["Server_Said"].Replace("{0}", message),
         _ => Loc.Instance.Format("Server_Said", message),
     };

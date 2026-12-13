@@ -69,6 +69,8 @@
               </StackPanel>
             </StackPanel>
           </Button>
+          <TextBlock Text="{Binding ConvertingNotice}" IsVisible="{Binding ConvertingNotice, Converter={x:Static ObjectConverters.IsNotNull}}"
+                     FontSize="12" Foreground="{StaticResource Muted}" Margin="8,0,0,0" TextWrapping="Wrap" MaxWidth="200"/>
           <TextBlock Text="{x:Static l:AppInfo.NameAndVersion}" FontSize="12" Foreground="{StaticResource Muted}" Margin="8,0,0,0"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="8,2,0,18">

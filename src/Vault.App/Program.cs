@@ -21,6 +21,7 @@ internal sealed class Program
                 try { using var old = System.Diagnostics.Process.GetProcessById(pid); old.WaitForExit(15_000); } catch (ArgumentException) { }
             args = args[2..];
         }
+        Vault.Core.Server.ServerApi.ClientVersion = Vault.App.Services.AppInfo.Version;
         if (Vault.Core.Updates.SelfUpdate.Supported) Vault.Core.Updates.SelfUpdate.CleanUp(Environment.ProcessPath!);
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

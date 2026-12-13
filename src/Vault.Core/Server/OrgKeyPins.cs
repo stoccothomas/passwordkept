@@ -84,46 +84,10 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 .Select(k => Guid.Parse(k[prefix.Length..])).ToHashSet();
     }
 
-    /// <summary>
-    /// The number of the list of collections kept here for the organization (0: none), see ServerAccount.KeptManifestVersion;
-    /// also from a pin an earlier version wrote under the address as typed (moved at the next check of the keys).
-    /// </summary>
+    /// <summary>The number of the list of collections kept here for the organization (0: none), see ServerAccount.KeptManifestVersion.</summary>
     public long KeptManifestVersion(string url, string email, Guid org)
     {
-        lock (store) return Effective(Prefix(url, email), LegacyPrefixes(url, email), org)?.ManifestVersion ?? 0;
-    }
-
-    /// <summary>
-    /// The pin of <paramref name="org"/> as the next check of the keys takes it: the one under the address as the program
-    /// uses it, with the list of collections of a pin an earlier version wrote under the address as typed when that one is
-    /// higher (see <see cref="Merge"/>). The one rule of <see cref="KeptManifestVersion"/> and of the check, so that the
-    /// chain asked for starts at the list the check goes from.
-    /// </summary>
-    private Pin? Effective(string prefix, IEnumerable<string> legacy, Guid org)
-    {
-        Pin? p = store.TryGetValue(prefix + org, out var pin) ? Pin.Parse(pin) : null;
-        foreach (var l in legacy)
-            if (l != prefix && store.TryGetValue(l + org, out var old)) p = p is null ? Pin.Parse(old) : Merge(p, Pin.Parse(old));
-        return p;
-    }
-
-    /// <summary>
-    /// Two pins of one organization (under the address as used and as typed): the first one's keys, the higher list of
-    /// collections of the two, the decisions and the collections known reserved of both.
-    /// </summary>
-    private static Pin Merge(Pin canonical, Pin legacy)
-    {
-        var m = canonical.Copy();
-        if (legacy.ManifestVersion > m.ManifestVersion)
-        {
-            m.ManifestVersion = legacy.ManifestVersion;
-            m.Sealed = legacy.Sealed;
-            m.Link = legacy.Link;
-        }
-        if (m.Reserved.Length == 0 && legacy.Key == m.Key) m.Reserved = legacy.Reserved;
-        m.EverReserved = [.. m.EverReserved.Union(legacy.EverReserved)];
-        m.Decisions = [.. m.Decisions, .. legacy.Decisions.Where(d => m.Decisions.All(x => x.Collection != d.Collection))];
-        return m;
+        lock (store) return store.TryGetValue(Prefix(url, email) + org, out var pin) && Pin.Parse(pin) is { } p ? p.ManifestVersion : 0;
     }
 
     /// <summary>The record of the item keys of this account on this computer (see <see cref="ItemKeyRecord"/>), as written; null when none.</summary>
@@ -144,53 +108,27 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         }
     }
 
-    /// <summary>The beginnings an earlier version wrote for this server and e-mail (the address as typed, the e-mail as typed or in lower case).</summary>
-    private static IEnumerable<string> LegacyPrefixes(string url, string email) =>
-        new[] { $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{email}|", Prefixes(url, email)[1] }.Distinct();
-
     /// <summary>
     /// Everything remembered on this computer for this server and e-mail (the keys of the organization, the list of
-    /// collections, the recovery key, the member keys checked there), also under the address as an earlier version wrote it:
-    /// the person removed this server from this computer, after a clear question. The next sign-in is a first one, its
+    /// collections, the recovery key, the member keys checked there): the person removed this server from this computer, after a clear question. The next sign-in is a first one, its
     /// fingerprints to be compared with whoever administers. True when something was forgotten.
     /// </summary>
     public bool Forget(string url, string email)
     {
-        var prefixes = Prefixes(url, email);
+        var prefix = Prefix(url, email);
         lock (store)
         {
-            var gone = store.Keys.Where(k => prefixes.Any(p => k.StartsWith(p, StringComparison.Ordinal))).ToList();
+            var gone = store.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
             foreach (var k in gone) store.Remove(k);
-            foreach (var k in _items.Keys.Where(k => prefixes.Contains(k)).ToList())
-            {
-                _items.Remove(k);
-                gone.Add(k);
-            }
+            if (_items.Remove(prefix)) gone.Add(prefix);
             if (gone.Count > 0) changed?.Invoke();
             return gone.Count > 0;
         }
     }
 
-    /// <summary>The beginnings of every key written for this server and e-mail: as the program uses the address, and as typed.</summary>
-    public static IReadOnlyList<string> Prefixes(string url, string email) =>
-        [Prefix(url, email), $"{url.Trim().TrimEnd('/').ToLowerInvariant()}|{email.Trim().ToLowerInvariant()}|"];
-
     private KeysRefusal? CheckCore(string url, ServerAccount account, ref bool dirty)
     {
         var prefix = Prefix(url, account.Email);
-        // Pins of earlier versions, kept under the address as typed: moved under the address as the program uses it,
-        // so that they are not lost (and the first use does not start again). Both there: merged as KeptManifestVersion
-        // reads them (see Effective), the higher list of collections kept.
-        foreach (var typed in LegacyPrefixes(url, account.Email).Where(t => t != prefix))
-            foreach (var old in store.Keys.Where(k => k.StartsWith(typed, StringComparison.Ordinal)).ToList())
-            {
-                var rest = old[typed.Length..];
-                store[prefix + rest] = store.TryGetValue(prefix + rest, out var now) && Guid.TryParse(rest, out _)
-                    ? Merge(Pin.Parse(now), Pin.Parse(store[old])).Format()
-                    : now ?? store[old];
-                store.Remove(old);
-                dirty = true;
-            }
         var fingerprints = account.OrgKeyFingerprints();
         // A Passwordkept server has one organization: once one is pinned for this account, another one in its place (with
         // keys of the server's own) is refused like changed keys. One listed next to it never got here: the account uses
@@ -388,12 +326,6 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         public List<KindDecision> Decisions = [];
         /// <summary>The collections this computer ever knew reserved (see OrgInfo.EverReserved).</summary>
         public List<Guid> EverReserved = [];
-
-        public Pin Copy() => new()
-        {
-            Key = Key, Reserved = Reserved, Recovery = Recovery, Compared = Compared, ManifestVersion = ManifestVersion, Sealed = Sealed,
-            Link = Link, Decisions = [.. Decisions], EverReserved = [.. EverReserved],
-        };
 
         public static Pin Parse(string text)
         {

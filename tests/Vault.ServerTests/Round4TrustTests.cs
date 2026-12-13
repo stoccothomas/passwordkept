@@ -110,7 +110,7 @@ public sealed class Round4TrustTests : IDisposable
     }
 
     [Fact]
-    public async Task A_role_pinned_by_an_earlier_version_is_not_taken_and_no_email_is_taken_from_the_server()
+    public async Task A_member_pin_not_in_the_current_form_is_no_pin_and_no_email_is_taken_from_the_server()
     {
         var owner = await Account("titolare@esempio.it");
         await new ServerAdmin(owner).CreateOrganizationAsync("Azienda", "Condivise");
@@ -123,14 +123,21 @@ public sealed class Round4TrustTests : IDisposable
         await admin.ConfirmAsync(org, (await admin.MembersAsync(org)).Single(x => x.Email == "anna@esempio.it"), roleShown: true);
         var id = store.Keys.Single();
         Assert.EndsWith("|1|anna@esempio.it|pq", store[id]);
-        // The pin as the earlier version wrote it: fingerprint and role (told by the server, maybe never shown).
-        var legacy = store[id] = store[id].Split('|')[0] + "|1";
+        // A pin in a form of a test build before 0.4 (fingerprint and role only, or without the mark of the keys handed over):
+        // no pin at all, never a refusal; nothing is taken from the server.
+        var pin = store[id];
         await admin.SetRecoveryPolicyAsync(org, 1);
-        var m = (await admin.MembersAsync(await Reload(owner))).Single(x => x.Email == "anna@esempio.it");
-        Assert.True(admin.Trusts(org, m));
-        Assert.Equal(legacy, store[id]);                                           // no e-mail taken from the server
-        Assert.Null(admin.PinnedEmail(org, m));
-        Assert.True(admin.AwaitsCheck(await Reload(owner), m));                    // the recovery key waits for a hand-over naming the role
+        foreach (var legacy in new[] { pin.Split('|')[0], pin.Split('|')[0] + "|1", string.Join("|", pin.Split('|')[..3]), pin + "|x", pin.Replace("|pq", "|?") })
+        {
+            store[id] = legacy;
+            var m = (await admin.MembersAsync(await Reload(owner))).Single(x => x.Email == "anna@esempio.it");
+            Assert.False(admin.Trusts(org, m));
+            Assert.Equal(legacy, store[id]);
+            Assert.Null(admin.PinnedEmail(org, m));
+            Assert.True(admin.AwaitsCheck(await Reload(owner), m));                // the recovery key waits for a hand-over naming the role
+        }
+        store[id] = pin;
+        Assert.True(admin.Trusts(org, (await admin.MembersAsync(await Reload(owner))).Single(x => x.Email == "anna@esempio.it")));
     }
 
     // ------------------------------------------------------------------ R4-2: unreserving one collection never unseals another

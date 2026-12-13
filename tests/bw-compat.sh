@@ -108,6 +108,14 @@ check "bw keeps item keys (made and changed by bw)" "$(HELP pk-keys "$URL" anna@
 check "Passwordkept reads the item bw made" "$(HELP pk-get "$URL" anna@esempio.it "$PWA" "Fatto da bw")" "fatta da bw ☃"
 check "Passwordkept reads the item bw changed" "$(HELP pk-get "$URL" anna@esempio.it "$PWA" "Da Passwordkept")" "pk ☃ 🔑"
 
+# Items written without a key of their own (as Passwordkept 0.3 wrote them) get one after the reading: bw reads them still.
+check "Passwordkept gives old items their key once" "$(HELP pk-convert "$URL" anna@esempio.it "$PWA" | tail -1)" "2"
+check "the old items have a key of their own now" "$(HELP pk-keys "$URL" anna@esempio.it "$PWA" "Vecchio personale,Vecchio condiviso")" "all keyed"
+A sync >/dev/null
+check "bw reads the converted personal item" "$(A list items | J "[i['login']['password'] for i in d if i['name']=='Vecchio personale'][0]")" "vecchia ☃"
+M sync >/dev/null
+check "colleague's bw reads the converted shared item" "$(M list items | J "[i['login']['password'] for i in d if i['name']=='Vecchio condiviso'][0]")" "vecchia condivisa ☃"
+
 if grep -q "UNKNOWN" "$T/server.log"; then echo "Calls the server does not know:"; grep "UNKNOWN" "$T/server.log"; fi
 [ $FAILS -eq 0 ] && echo "ALL OK" || echo "$FAILS FAILED"
 exit $FAILS

@@ -2079,21 +2079,27 @@ public sealed class ManifestTrustTests : IDisposable
         Assert.False(OrgManifest.Open(org.ReservedKey!, org.Id, OnServer().Manifest)!.Collections.ContainsKey(id));
     }
 
-    /// <summary>(Round 17) The number of the list kept is read also from a pin an earlier version wrote under the address as typed.</summary>
+    /// <summary>
+    /// A pin under the address as typed (written by a test build before 0.4) is no pin: no list kept, and the keys the server
+    /// gives are a first sight, never a refusal.
+    /// </summary>
     [Fact]
-    public void The_list_kept_is_found_under_the_address_as_typed()
+    public async Task A_pin_under_the_address_as_typed_is_not_there()
     {
-        var org = Guid.NewGuid();
-        const string typedUrl = "Pk.Example.com:8443/";
-        var prefixes = OrgKeyPins.Prefixes(typedUrl, "marco@esempio.it");
-        Assert.NotEqual(prefixes[0], prefixes[1]);
-        var r = SymmetricKey.New();
-        var sealedList = new OrgManifest(org, 7, new Dictionary<Guid, OrgManifest.Entry>()).Seal(r);
-        var store = new Dictionary<string, string>
-        {
-            [prefixes[1] + org] = "k|r|||" + "|7|" + Convert.ToBase64String(Encoding.UTF8.GetBytes(sealedList)),
-        };
-        Assert.Equal(7, new OrgKeyPins(store).KeptManifestVersion(typedUrl, "marco@esempio.it", org));
+        var (_, _, org, _, _) = await OrgWithBanche();
+        const string typedUrl = "LOCALHOST";
+        var typed = $"{typedUrl.ToLowerInvariant()}|marco@esempio.it|";
+        Assert.NotEqual(OrgKeyPins.Prefix(typedUrl, "marco@esempio.it"), typed);
+        var store = new Dictionary<string, string> { [typed + org.Id] = "other-key|other-reserved|||" + "|7|" + Convert.ToBase64String(Encoding.UTF8.GetBytes("x")) };
+        var pins = new OrgKeyPins(store);
+        Assert.Equal(0, pins.KeptManifestVersion(typedUrl, "marco@esempio.it", org.Id));
+        var acc = await Account("marco@esempio.it", register: false);
+        acc.PinnedOrganizations = () => pins.PinnedOrganizations(typedUrl, "marco@esempio.it");
+        acc.KeptManifestVersion = o => pins.KeptManifestVersion(typedUrl, "marco@esempio.it", o);
+        var v = new ServerVault(acc) { KeyCheck = a => pins.Check(typedUrl, a)?.Kind.ToString() };
+        await v.LoadAsync();
+        Assert.Contains(v.Database.Entries(), e => e.Title == "Cliente esistente");
+        Assert.NotEqual("other-key", store[OrgKeyPins.Prefix(typedUrl, "marco@esempio.it") + org.Id].Split('|')[0]);
     }
 
     // ================================================================== round 18
@@ -2537,45 +2543,6 @@ public sealed class ManifestTrustTests : IDisposable
         Assert.Null(acc.Orgs.Values.Single().ReservedKey);
         Assert.Empty(acc.TakeReservedKeyNotice());
         Assert.Null(_server.Db(db => db.OrgUsers.Single(o => o.Id == ownerId).PqKey));
-    }
-
-    /// <summary>
-    /// (CR5) A pin under the address as typed (an earlier version) with a higher list than the one under the address as
-    /// used: the number of the list kept and the check go by the same one (the higher), so the chain asked for starts
-    /// where the check does, and the newer decision is taken without a hold.
-    /// </summary>
-    [Fact]
-    public async Task The_list_kept_is_the_same_for_the_number_and_the_check_under_both_addresses()
-    {
-        var (_, _, org, r, _) = await OrgWithBanche();
-        const string typedUrl = "LOCALHOST";
-        var prefixes = OrgKeyPins.Prefixes(typedUrl, "marco@esempio.it");
-        Assert.NotEqual(prefixes[0], prefixes[1]);
-        async Task<ServerVault> ReadTyped(OrgKeyPins pins)
-        {
-            var acc = await Account("marco@esempio.it", register: false);
-            acc.PinnedOrganizations = () => pins.PinnedOrganizations(typedUrl, "marco@esempio.it");
-            acc.KeptManifestVersion = o => pins.KeptManifestVersion(typedUrl, "marco@esempio.it", o);
-            var v = new ServerVault(acc) { KeyCheck = a => pins.Check(typedUrl, a)?.Kind.ToString() };
-            await v.LoadAsync();
-            return v;
-        }
-        var older = new Dictionary<string, string>();
-        await ReadTyped(new OrgKeyPins(older));
-        var (_, v) = OnServer();
-        NextOnServer(org, e => { e[r] = new OrgManifest.Entry(false, OrgManifest.NameHash("Banche"), v + 1); return e; });
-        var newer = older.ToDictionary();
-        Assert.False(Reserved(await ReadTyped(new OrgKeyPins(newer)), "Banche"));
-        NextOnServer(org);
-        var key = prefixes[0] + org.Id;
-        var mixed = new Dictionary<string, string> { [key] = older[key], [prefixes[1] + org.Id] = newer[key] };
-        var pins = new OrgKeyPins(mixed);
-        Assert.Equal(v + 1, pins.KeptManifestVersion(typedUrl, "marco@esempio.it", org.Id));
-        var mv = await ReadTyped(pins);
-        Assert.False(Reserved(mv, "Banche"));
-        Assert.False(mv.Account.Orgs.Values.Single().ManifestForked);
-        Assert.Single(mixed);
-        Assert.Equal(v + 2, pins.KeptManifestVersion(typedUrl, "marco@esempio.it", org.Id));
     }
 
     /// <summary>(CR8) An organization not (or no longer) among the account's: refused with a message, never a crash of the page.</summary>
@@ -3330,25 +3297,137 @@ public sealed class ManifestTrustTests : IDisposable
     /// nothing fetched, nothing logged as opened, every value as it was.
     /// </summary>
     [Fact]
-    public async Task Items_without_a_key_get_one_a_few_at_a_time_without_being_opened()
+    public async Task The_first_conversion_gives_every_item_its_key_at_once_without_opening_anything()
     {
         var acc = await Account("solo@esempio.it");
-        for (var i = 0; i < 25; i++) await Keyless(acc, acc.UserKey, $"Vecchio {i}", $"pw-{i}");
+        const int n = 2 * ServerVault.ConvertBatch + 10;
+        for (var i = 0; i < n; i++) await Keyless(acc, acc.UserKey, $"Vecchio {i}", $"pw-{i}");
+        var deleted = await Keyless(acc, acc.UserKey, "Nel cestino", "pw-CESTINO");
+        Assert.True((await As(acc).PutAsync($"/api/ciphers/{deleted}/delete", null)).IsSuccessStatusCode);
+        var before = new ServerVault(acc);
+        await before.LoadAsync();
+        var shown = before.Database.Entries().ToDictionary(e => e.Title, e => (e.UserName, e.Password, e.Url, e.Notes));
         var v = new ServerVault(acc);
         await v.LoadAsync();
-        var before = _last!.Sent.Count;
-        Assert.Equal(ServerVault.ItemKeysPerReading, await v.AddItemKeysAsync());
-        Assert.Equal(20, _server.Db(db => db.Ciphers.ToList()).Count(c => ItemKeys.HasKey(c.Data)));
-        Assert.Equal(5, await v.AddItemKeysAsync());
-        Assert.Equal(0, await v.AddItemKeysAsync());
-        Assert.DoesNotContain(_last.Sent.Skip(before), s => s.Method == "GET" && s.Path.StartsWith("/api/pk/ciphers/", StringComparison.Ordinal));
+        var sent = _last!.Sent.Count;
+        var progress = new List<(int Done, int Total)>();
+        v.Converting += (d, t) => progress.Add((d, t));
+        Assert.False(v.FirstConversionDone);
+        Assert.Equal(n + 1, await v.ConvertKeylessAsync());
+        Assert.True(v.FirstConversionDone);
+        Assert.True(progress.Count >= 3);
+        Assert.Equal((n + 1, n + 1), progress[^1]);
+        Assert.DoesNotContain(_last.Sent.Skip(sent), s => s.Method == "GET" && s.Path.StartsWith("/api/pk/ciphers/", StringComparison.Ordinal));
         var all = _server.Db(db => db.Ciphers.ToList());
         Assert.All(all, c => Assert.True(ItemKeys.HasKey(c.Data)));
-        Assert.Equal(Enumerable.Range(0, 25).Select(i => $"pw-{i}").Order(), all.Select(c => ItemKeys.Password(c.Data, acc.UserKey)!).Order());
+        Assert.Equal(Enumerable.Range(0, n).Select(i => $"pw-{i}").Append("pw-CESTINO").Order(), all.Select(c => ItemKeys.Password(c.Data, acc.UserKey)!).Order());
+        Assert.NotNull(all.Single(c => c.Id == deleted).DeletedDate);
         Assert.Equal(0, _server.Db(db => db.Events.Count(x => x.Type == Vault.Server.Services.EventTypes.ItemFetched)));
+        // Read again at the next check; nothing left to do.
+        Assert.True(await v.ChangedOnServerAsync());
+        await v.LoadAsync();
+        Assert.Equal(0, await v.ConvertKeylessAsync());
         var again = new ServerVault(acc);
         await again.LoadAsync();
-        Assert.Equal(25, again.Database.Entries().Count(e => e.Title.StartsWith("Vecchio ", StringComparison.Ordinal)));
+        Assert.Equal(shown, again.Database.Entries().ToDictionary(e => e.Title, e => (e.UserName, e.Password, e.Url, e.Notes)));
+    }
+
+    /// <summary>
+    /// The first conversion stopped half way (a write refused) is not done: the next reading goes on from
+    /// there, and only once it goes through to the end it is remembered, for this account, on this computer. What it
+    /// converted is taken as it was (nothing remembered); an item that arrives without a key after it is converted at the
+    /// next reading too, and keeps being shown with everything it holds before it leaves its key.
+    /// </summary>
+    [Fact]
+    public async Task The_first_conversion_resumes_after_an_interruption_runs_once_and_later_items_stay_checked()
+    {
+        await OrgWithBanche();
+        var items = new Dictionary<string, string>();
+        var pins = new OrgKeyPins(new Dictionary<string, string>(), null, items);
+        var ov = await Read("titolare@esempio.it", pins);
+        var uk = ov.Account.UserKey;
+        var ids = new List<Guid>();
+        for (var i = 0; i < ServerVault.ConvertBatch + 5; i++) ids.Add(await Keyless(ov.Account, uk, $"Vecchio {i}", $"pw-{i}"));
+        var puts = 0;
+        // The fifth write refused (changed meanwhile, the network gone): the conversion stops there.
+        ov = await Read("titolare@esempio.it", pins, before: (m, p, _) =>
+        {
+            if (m == "PUT" && p.StartsWith("/api/ciphers/", StringComparison.Ordinal) && ++puts == 5) _server.FailNext(p);
+        });
+        Assert.Equal(4, await ov.ConvertKeylessAsync());
+        Assert.False(ov.FirstConversionDone);
+        Assert.Equal(4, ids.Count(id => ItemKeys.HasKey(DataOf(id))));
+        ov = await Read("titolare@esempio.it", pins);
+        Assert.False(ov.FirstConversionDone);
+        Assert.Equal(ids.Count - 4, await ov.ConvertKeylessAsync());
+        Assert.True(ov.FirstConversionDone);
+        Assert.All(ids, id => Assert.True(ItemKeys.HasKey(DataOf(id))));
+        // Remembered here: another session of this account on this computer does not do it again.
+        ov = await Read("titolare@esempio.it", pins);
+        Assert.True(ov.FirstConversionDone);
+        var clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
+        var old = ov.Database.Entries().Single(x => x.Title == "Vecchio 0");
+        Assert.Empty(ov.LeavingToCheck([old], clienti));
+        // Arrived without a key afterwards (an app that does not keep item keys): converted at the next reading, still shown.
+        var later = await Keyless(ov.Account, uk, "Arrivato dopo", "pw-DOPO");
+        await ov.LoadAsync();
+        Assert.Equal(1, await ov.ConvertKeylessAsync());
+        Assert.True(ItemKeys.HasKey(DataOf(later)));
+        ov = await Read("titolare@esempio.it", pins);
+        var e = ov.Database.Entries().Single(x => x.Title == "Arrivato dopo");
+        clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
+        var d = (await ov.PrepareLeavingAsync(ov.LeavingToCheck([e], clienti))).Single();
+        Assert.False(d.OwnKey);
+        Assert.True(d.KeyGivenHere);
+        Assert.Equal(["UserName", "Password", "URL"], d.Fields);
+        Assert.Equal(["PIN"], d.CustomFields);
+        // Another computer (nothing remembered there): its first conversion has nothing left to do.
+        var fresh = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()));
+        Assert.Equal(0, await fresh.ConvertKeylessAsync());
+        Assert.True(fresh.FirstConversionDone);
+    }
+
+    /// <summary>
+    /// Organization items: ordinary ones and reserved ones already opened here get their key within the key they have (the
+    /// organization key, the reserved key: a reserved item stays reserved); a reserved one not opened is never fetched for this
+    /// and keeps waiting; one this user cannot change is left to whoever can. Every item opens with the same content.
+    /// </summary>
+    [Fact]
+    public async Task The_conversion_covers_organization_items_within_their_key()
+    {
+        var (_, _, org, banche, clienti) = await OrgWithBanche();
+        var pins = new OrgKeyPins(new Dictionary<string, string>());
+        var ov = await Read("titolare@esempio.it", pins);
+        org = ov.Account.Orgs.Values.Single();
+        var ordinary = await Keyless(ov.Account, org.Key!, "Vecchio cliente", "pw-CLIENTE", org.Id, clienti);
+        var opened = await Keyless(ov.Account, org.ReservedKey!, "Vecchia banca aperta", "pw-APERTA", org.Id, banche);
+        var closed = await Keyless(ov.Account, org.ReservedKey!, "Vecchia banca chiusa", "pw-CHIUSA", org.Id, banche);
+        var readOnly = await Keyless(ov.Account, org.Key!, "Solo lettura", "pw-LETTURA", org.Id, clienti);
+        // One this user may not change (as the server says): left alone.
+        ov = await Read("titolare@esempio.it", pins, OnSync(j =>
+        {
+            foreach (var c in j["ciphers"]!.AsArray().OfType<JsonObject>().Where(c => c["id"]!.ToString() == readOnly.ToString())) c["edit"] = false;
+        }));
+        await ov.EnsureFullAsync(ov.Database.Entries().Single(x => x.Title == "Vecchia banca aperta"));
+        var fetched = _server.Db(db => db.Events.Count(x => x.Type == Vault.Server.Services.EventTypes.ItemFetched));
+        Assert.Equal(2, await ov.ConvertKeylessAsync());
+        Assert.Equal(fetched, _server.Db(db => db.Events.Count(x => x.Type == Vault.Server.Services.EventTypes.ItemFetched)));
+        Assert.True(ItemKeys.HasKey(DataOf(ordinary)) && ItemKeys.HasKey(DataOf(opened)));
+        Assert.False(ItemKeys.HasKey(DataOf(closed)));
+        Assert.False(ItemKeys.HasKey(DataOf(readOnly)));
+        Assert.True(ov.FirstConversionDone);
+        Assert.Equal("pw-CLIENTE", PasswordOfCipher(ordinary, org.Key!));
+        Assert.Equal("pw-APERTA", PasswordOfCipher(opened, org.ReservedKey!));
+        Assert.Null(PasswordOfCipher(opened, org.Key!));
+        Assert.Equal("pw-CHIUSA", PasswordOfCipher(closed, org.ReservedKey!));
+        // Opened later: converted at the next reading, still reserved.
+        ov = await Read("titolare@esempio.it", pins);
+        await ov.EnsureFullAsync(ov.Database.Entries().Single(x => x.Title == "Vecchia banca chiusa"));
+        Assert.Equal(2, await ov.ConvertKeylessAsync());
+        Assert.True(ItemKeys.HasKey(DataOf(readOnly)));
+        Assert.Equal("pw-CHIUSA", PasswordOfCipher(closed, org.ReservedKey!));
+        Assert.Null(PasswordOfCipher(closed, org.Key!));
+        Assert.Equal("R", KeyOf("Vecchia banca chiusa", org));
     }
 
     /// <summary>
@@ -3364,11 +3443,9 @@ public sealed class ManifestTrustTests : IDisposable
         var legacy = await Keyless(ov.Account, org.ReservedKey!, "Vecchio fornitore", "pw-VECCHIO", org.Id, f);
         var legacyBank = await Keyless(ov.Account, org.ReservedKey!, "Vecchia banca", "pw-VECCHIA-BANCA", org.Id, banche);
         ov = await Read("titolare@esempio.it", pins);
+        // Opened here: given a key of its own by the conversion after the reading.
         foreach (var t in new[] { "Vecchio fornitore", "Vecchia banca" }) await ov.EnsureFullAsync(ov.Database.Entries().Single(x => x.Title == t));
-        // Opened at two readings, holding the same: given a key of its own in the background.
-        await ov.LoadAsync();
-        foreach (var t in new[] { "Vecchio fornitore", "Vecchia banca" }) await ov.EnsureFullAsync(ov.Database.Entries().Single(x => x.Title == t));
-        Assert.Equal(2, await ov.AddItemKeysAsync());
+        Assert.Equal(2, await ov.ConvertKeylessAsync());
         var bankNow = JsonNode.Parse(DataOf(legacyBank))!.AsObject();
         Assert.True(ItemKeys.HasKey(bankNow.ToJsonString()));
         ov = await Read("titolare@esempio.it", pins, (m, p, j) =>
@@ -3565,6 +3642,9 @@ public sealed class ManifestTrustTests : IDisposable
         var (_, _, org, _, _) = await OrgWithBanche();
         var pins = new OrgKeyPins(new Dictionary<string, string>());
         var ov = await Read("titolare@esempio.it", pins);
+        // The first conversion done (nothing to convert): what arrives without a key from now on is remembered as such.
+        Assert.Equal(0, await ov.ConvertKeylessAsync());
+        Assert.True(ov.FirstConversionDone);
         var uk = ov.Account.UserKey;
         var wifi = await Keyless(ov.Account, uk, "Wi-Fi vecchio", "pw-WIFI");
         var bank = await Keyless(ov.Account, uk, "Home banking", "pw-PERSONALE-SEGRETA");
@@ -3586,14 +3666,12 @@ public sealed class ManifestTrustTests : IDisposable
         if (downgradeAfterKeyed)
         {
             ov = await Read("titolare@esempio.it", pins);
-            Assert.Equal(2, await ov.AddItemKeysAsync());
+            Assert.Equal(2, await ov.ConvertKeylessAsync());
             Assert.True(ItemKeys.HasKey(DataOf(wifi)) && ItemKeys.HasKey(DataOf(bank)));
             SetData(wifi, Grafted());
             ov = await Read("titolare@esempio.it", pins);
-            var copy = ov.Database.Entries().Single(x => x.Title == "Wi-Fi vecchio");
             Assert.Equal(0, ov.Unreadable);
-            Assert.True(ov.Rights(copy)!.KeyMissing);
-            Assert.False(ov.Rights(ov.Database.Entries().Single(x => x.Title == "Home banking"))!.KeyMissing);
+            Assert.Contains(ov.Database.Entries(), x => x.Title == "Wi-Fi vecchio");
             // This computer and another one (nothing remembered): never moved without being shown, the bank named.
             foreach (var v in new[] { ov, await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>())) })
             {
@@ -3617,8 +3695,8 @@ public sealed class ManifestTrustTests : IDisposable
         var outcome = await ov.MoveAsync([e], clienti);
         Assert.Empty(outcome.Moved);
         Assert.Null(PasswordOfCipher(wifi, org.Key!));
-        // Given a key of its own in the background: still shown, with every field and the bank named.
-        Assert.Equal(2, await ov.AddItemKeysAsync());
+        // Given a key of its own after the reading: still shown, with every field and the bank named.
+        Assert.Equal(2, await ov.ConvertKeylessAsync());
         Assert.True(ItemKeys.HasKey(DataOf(wifi)));
         ov = await Read("titolare@esempio.it", pins);
         e = ov.Database.Entries().Single(x => x.Title == "Wi-Fi vecchio");
@@ -3662,7 +3740,7 @@ public sealed class ManifestTrustTests : IDisposable
         var oldB = DataOf(bnk);
         ov = await Read("titolare@esempio.it", pins);
         foreach (var t in new[] { "Vecchio fornitore", "Vecchia banca" }) await ov.EnsureFullAsync(ov.Database.Entries().Single(x => x.Title == t));
-        Assert.Equal(2, await ov.AddItemKeysAsync());
+        Assert.Equal(2, await ov.ConvertKeylessAsync());
         Assert.True(ItemKeys.HasKey(DataOf(forn)) && ItemKeys.HasKey(DataOf(bnk)));
         var w = JsonNode.Parse(oldF)!.AsObject();
         w["login"] = JsonNode.Parse(oldB)!["login"]!.DeepClone();
@@ -3721,10 +3799,11 @@ public sealed class ManifestTrustTests : IDisposable
 
     /// <summary>
     /// (CR2, round 21) A reserved item without a key of its own, recorded by a decision waiting to be completed: never given a
-    /// key in the background (its fingerprint must stay what the decision recorded), and "Completa" makes it ordinary.
+    /// key by the conversion (its fingerprint must stay what the decision recorded), and "Completa" makes it ordinary. One
+    /// arrived there afterwards, not recorded, gets its key within the reserved key and stays reserved.
     /// </summary>
     [Fact]
-    public async Task Items_of_a_decision_under_way_get_no_key_in_the_background()
+    public async Task Items_recorded_by_a_decision_under_way_get_no_key()
     {
         var (org, f, _, _, _, pins) = await WithFornitoreA();
         var ov = await Read("titolare@esempio.it", pins);
@@ -3736,15 +3815,14 @@ public sealed class ManifestTrustTests : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(() => ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList()));
         // One more there, not recorded by the decision: in a collection with a decision under way all the same.
         var later = await Keyless(ov.Account, org.ReservedKey!, "Arrivato dopo", "pw-DOPO", org.Id, f);
-        for (var i = 0; i < 2; i++)
-        {
-            ClearViews();
-            await ov.LoadAsync();
-            foreach (var title in new[] { "Vecchio fornitore", "Arrivato dopo" }) await ov.EnsureFullAsync(ov.Database.Entries().Single(x => x.Title == title));
-        }
-        Assert.Equal(0, await ov.AddItemKeysAsync());
+        ClearViews();
+        // Another session on this computer: what was shown is gone, the decision recorded with the pins is not.
+        ov = await Read("titolare@esempio.it", pins);
+        foreach (var title in new[] { "Vecchio fornitore", "Arrivato dopo" }) await ov.EnsureFullAsync(ov.Database.Entries().Single(x => x.Title == title));
+        Assert.Equal(1, await ov.ConvertKeylessAsync());
         Assert.False(ItemKeys.HasKey(DataOf(legacy)));
-        Assert.False(ItemKeys.HasKey(DataOf(later)));
+        Assert.True(ItemKeys.HasKey(DataOf(later)));
+        Assert.Equal("pw-DOPO", PasswordOfCipher(later, org.ReservedKey!));
         Assert.Contains(ov.ItemsToComplete(org.Id), i => i.Id == legacy);
         Assert.Equal(1, await ov.CompleteKindsAsync(org.Id));
         Assert.Equal("pw-VECCHIO", PasswordOfCipher(legacy, org.Key!));
@@ -3783,9 +3861,8 @@ public sealed class ManifestTrustTests : IDisposable
     }
 
     /// <summary>
-    /// (CR5, round 21) Keys given in the background move the date of the server only by their own writes: then nothing is read
-    /// again, and the copy kept for working without the server holds the items with their key. Something else changed on the
-    /// server first: no key given, the change read at the next check.
+    /// (CR5, round 21) Keys given after a reading are read again at the next check (the date read with the archive is never
+    /// moved by them). Something else changed on the server first: no key given, the change read at the next check.
     /// </summary>
     [Fact]
     public async Task Keys_given_in_the_background_never_hide_a_change_made_elsewhere()
@@ -3794,14 +3871,10 @@ public sealed class ManifestTrustTests : IDisposable
         for (var i = 0; i < 3; i++) await Keyless(acc, acc.UserKey, $"Vecchio {i}", $"pw-{i}");
         var v = new ServerVault(acc);
         await v.LoadAsync();
-        await v.LoadAsync();
-        Assert.Equal(3, await v.AddItemKeysAsync());
-        Assert.False(await v.ChangedOnServerAsync());
-        var sync = (string)typeof(ServerVault).GetField("_lastSync", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(v)!;
-        Assert.All(JsonNode.Parse(sync)!["ciphers"]!.AsArray(), c => Assert.False(string.IsNullOrEmpty(c!["key"]?.ToString())));
+        Assert.Equal(3, await v.ConvertKeylessAsync());
+        Assert.True(await v.ChangedOnServerAsync());
         // Another device changes something before the keys are given: nothing given, the change still to be read.
         await Keyless(acc, acc.UserKey, "Vecchio 3", "pw-3");
-        await v.LoadAsync();
         await v.LoadAsync();
         await Task.Delay(5);
         var other = await Account("solo@esempio.it", register: false);
@@ -3809,7 +3882,7 @@ public sealed class ManifestTrustTests : IDisposable
         await ov.LoadAsync();
         ov.Database.Root.AddEntry("Nuovo altrove", "u", "p", "", "");
         ov.Database.Save();
-        Assert.Equal(0, await v.AddItemKeysAsync());
+        Assert.Equal(0, await v.ConvertKeylessAsync());
         Assert.True(await v.ChangedOnServerAsync());
     }
 
@@ -3949,19 +4022,20 @@ public sealed class ManifestTrustTests : IDisposable
     {
         var k1 = ItemKeyRecord.KeyOf(SymmetricKey.New());
         var k2 = ItemKeyRecord.KeyOf(SymmetricKey.New());
-        var r = new ItemKeyRecord();
-        var a = Guid.NewGuid();
+        var r = new ItemKeyRecord { FirstDone = true };
         var b = Guid.NewGuid();
-        r.Keyed.Add(a);
         r.WasKeyless[b] = new string('a', 32);
         var text = r.Format(k1);
         var back = ItemKeyRecord.Parse(text, k1);
-        Assert.Equal([a], back.Keyed);
+        Assert.True(back.FirstDone);
         Assert.Equal(new string('a', 32), back.WasKeyless[b]);
-        Assert.Empty(ItemKeyRecord.Parse(text, k2).Keyed);
-        Assert.Empty(ItemKeyRecord.Parse(text.Replace("pk-item-record-v1", "pk-item-record-v2"), k1).Keyed);
-        Assert.Empty(ItemKeyRecord.Parse(text[..^2] + (text[^2] == '0' ? "1" : "0") + text[^1], k1).Keyed);
-        Assert.Empty(ItemKeyRecord.Parse("junk", k1).Keyed);
+        foreach (var bad in new[] { ItemKeyRecord.Parse(text, k2), ItemKeyRecord.Parse(text.Replace("|1|", "|0|"), k1),
+                     ItemKeyRecord.Parse(text.Replace("pk-item-record-v2", "pk-item-record-v1"), k1),
+                     ItemKeyRecord.Parse(text[..^2] + (text[^2] == '0' ? "1" : "0") + text[^1], k1), ItemKeyRecord.Parse("junk", k1) })
+        {
+            Assert.False(bad.FirstDone);
+            Assert.Empty(bad.WasKeyless);
+        }
     }
 
     // ================================================================== round 22: secrets compared before an item leaves its key
@@ -3981,12 +4055,12 @@ public sealed class ManifestTrustTests : IDisposable
         var uk = ov.Account.UserKey;
         var wifi = await Keyless(ov.Account, uk, "Wi-Fi vecchio", "pw-WIFI");
         var bank = await Keyless(ov.Account, uk, "Home banking", "pw-PERSONALE-SEGRETA");
-        await ov.LoadAsync(addItemKeys: false);
+        await ov.LoadAsync(convert: false);
         var w = JsonNode.Parse(DataOf(wifi))!.AsObject();
         w["login"]!["password"] = JsonNode.Parse(DataOf(bank))!["login"]!["password"]!.DeepClone();
         SetData(wifi, w.ToJsonString());
-        await ov.LoadAsync(addItemKeys: false);
-        Assert.Equal(2, await ov.AddItemKeysAsync());
+        await ov.LoadAsync(convert: false);
+        Assert.Equal(2, await ov.ConvertKeylessAsync());
         Assert.True(ItemKeys.HasKey(DataOf(wifi)));
         var other = await Read("titolare@esempio.it", new OrgKeyPins(new Dictionary<string, string>()));
         var e = other.Database.Entries().Single(x => x.Title == "Wi-Fi vecchio");
@@ -4102,76 +4176,28 @@ public sealed class ManifestTrustTests : IDisposable
     }
 
     /// <summary>
-    /// (F4, audit 22) One reading lists the item key of Y under the id of X (without a key of its own) and under 3000 new ids:
-    /// all left out, none of these ids remembered as seen with a key. The next honest reading opens X as it is, with no note.
-    /// The record keeps at most ItemKeyRecord.MaxKeyed ids, the oldest dropped.
+    /// (CR1, round 22) The write that gives an item its key fails: the first conversion is not done, nothing remembered;
+    /// the next reading does it, with the item as it was.
     /// </summary>
     [Fact]
-    public async Task ROUND22_the_record_takes_only_items_the_reading_took_and_stays_small()
-    {
-        await OrgWithBanche();
-        var items = new Dictionary<string, string>();
-        var pins = new OrgKeyPins(new Dictionary<string, string>(), null, items);
-        var ov0 = await Read("titolare@esempio.it", pins);
-        ov0.Database.Root.AddEntry("Y con chiave", "me", "pw-Y", "", "");
-        ov0.Database.Save();
-        var uk = ov0.Account.UserKey;
-        var x = await Keyless(ov0.Account, uk, "X vecchio", "pw-X");
-        var y = _server.Db(db => db.Ciphers.Where(c => c.OrganizationId == null).ToList()).Single(c => ItemKeys.Name(c.Data, uk) == "Y con chiave").Id;
-        var sizeBefore = items.Values.Sum(v => v.Length);
-        var ov = await Read("titolare@esempio.it", pins, OnSync(j =>
-        {
-            var list = j["ciphers"]!.AsArray();
-            var ty = list.OfType<JsonObject>().Single(c => c["id"]!.ToString() == y.ToString());
-            list.Remove(list.OfType<JsonObject>().Single(c => c["id"]!.ToString() == x.ToString()));
-            var fake = (JsonObject)ty.DeepClone();
-            fake["id"] = x.ToString();
-            list.Add(fake);
-            for (var i = 0; i < 3000; i++)
-            {
-                var c = (JsonObject)ty.DeepClone();
-                c["id"] = Guid.NewGuid().ToString();
-                list.Add(c);
-            }
-        }));
-        Assert.DoesNotContain(ov.Database.Entries(), e => e.Title == "Y con chiave");
-        Assert.True(items.Values.Sum(v => v.Length) <= sizeBefore);
-        var honest = await Read("titolare@esempio.it", pins);
-        var xe = honest.Database.Entries().Single(e => e.Title == "X vecchio");
-        Assert.False(honest.Rights(xe)!.KeyMissing);
-        var r = new ItemKeyRecord();
-        var first = Guid.NewGuid();
-        r.Keyed.Add(first);
-        for (var i = 0; i < ItemKeyRecord.MaxKeyed; i++) r.Keyed.Add(Guid.NewGuid());
-        Assert.Equal(ItemKeyRecord.MaxKeyed, r.Keyed.Count);
-        Assert.False(r.Keyed.Contains(first));
-        var k = ItemKeyRecord.KeyOf(uk);
-        Assert.Equal(ItemKeyRecord.MaxKeyed, ItemKeyRecord.Parse(r.Format(k), k).Keyed.Count);
-    }
-
-    /// <summary>
-    /// (CR1, round 22) The write that gives an item its key fails: nothing remembered as given here, nothing said about it
-    /// afterwards (no note of a key missing, no "key added here").
-    /// </summary>
-    [Fact]
-    public async Task ROUND22_a_key_not_written_is_not_remembered()
+    public async Task ROUND22_a_key_not_written_leaves_the_first_conversion_to_the_next_reading()
     {
         var acc = await Account("solo@esempio.it");
         var legacy = await Keyless(acc, acc.UserKey, "Vecchio", "pw-V");
-        var pins = new OrgKeyPins(new Dictionary<string, string>(), null, new Dictionary<string, string>());
+        var items = new Dictionary<string, string>();
+        var pins = new OrgKeyPins(new Dictionary<string, string>(), null, items);
         var v = await Read("solo@esempio.it", pins);
         _server.FailNext($"/api/ciphers/{legacy}");
-        Assert.Equal(0, await v.AddItemKeysAsync());
+        Assert.Equal(0, await v.ConvertKeylessAsync());
         Assert.False(ItemKeys.HasKey(DataOf(legacy)));
-        foreach (var again in new[] { v, await Read("solo@esempio.it", pins) })
-        {
-            await again.LoadAsync(addItemKeys: false);
-            Assert.False(again.Rights(again.Database.Entries().Single(x => x.Title == "Vecchio"))!.KeyMissing);
-        }
-        await v.LoadAsync(addItemKeys: false);
-        Assert.Equal(1, await v.AddItemKeysAsync());
+        Assert.False(v.FirstConversionDone);
         v = await Read("solo@esempio.it", pins);
-        Assert.False(v.Rights(v.Database.Entries().Single(x => x.Title == "Vecchio"))!.KeyMissing);
+        Assert.False(v.FirstConversionDone);
+        Assert.Equal(1, await v.ConvertKeylessAsync());
+        Assert.True(v.FirstConversionDone);
+        Assert.Equal("pw-V", ItemKeys.Password(DataOf(legacy), acc.UserKey));
+        v = await Read("solo@esempio.it", pins);
+        Assert.True(v.FirstConversionDone);
     }
 
     /// <summary>
@@ -4201,7 +4227,6 @@ public sealed class ManifestTrustTests : IDisposable
         var e = ov.Database.Entries().Single(x => x.Title == "Posta");
         Assert.Equal("pw-POSTA-2", e.Password);
         Assert.Equal(0, ov.Unreadable);
-        Assert.True(ov.Rights(e)!.KeyMissing);
         var clienti = ov.Database.Groups().Single(g => g.Name == "Clienti");
         var d = (await ov.PrepareLeavingAsync(ov.LeavingToCheck([e], clienti))).Single();
         Assert.False(d.OwnKey);
@@ -4235,7 +4260,7 @@ public sealed class ManifestTrustTests : IDisposable
             });
         });
         Assert.False(await v.ChangedOnServerAsync());
-        Assert.Equal(0, await v.AddItemKeysAsync());
+        Assert.Equal(0, await v.ConvertKeylessAsync());
         Assert.False(ItemKeys.HasKey(DataOf(legacy)));
         Assert.True(await v.ChangedOnServerAsync());
     }
@@ -4263,27 +4288,18 @@ public sealed class ManifestTrustTests : IDisposable
     }
 
     /// <summary>
-    /// (CR8, round 22) Opened from the copy on this computer: what the reading notes uses the record kept here, wired before
-    /// the archive is built (an item seen here with a key of its own, given without one in the copy, is said as such).
+    /// (CR8, round 22) Opened from the copy on this computer: the record kept here is wired before the archive is built, so
+    /// the first conversion done is known there too.
     /// </summary>
     [Fact]
     public async Task ROUND22_the_copy_on_the_computer_is_built_with_the_record()
     {
         var acc = await Account("solo@esempio.it");
         _server.Db(db => { db.Options.Add(new ServerOption { Name = "offline-users", Value = acc.UserId.ToString() }); return db.SaveChanges(); });
+        await Keyless(acc, acc.UserKey, "Posta", "pw-POSTA");
         var pins = new OrgKeyPins(new Dictionary<string, string>(), null, new Dictionary<string, string>());
         var v = await Read("solo@esempio.it", pins);
-        v.Database.Root.AddEntry("Posta", "p", "pw-POSTA", "", "");
-        v.Database.Save();
-        v = await Read("solo@esempio.it", pins);
-        var id = _server.Db(db => db.Ciphers.Single().Id);
-        var uk = v.Account.UserKey;
-        SetData(id, new JsonObject
-        {
-            ["type"] = 1, ["name"] = BwCrypto.Encrypt("Posta", uk), ["favorite"] = false, ["reprompt"] = 0,
-            ["login"] = new JsonObject { ["username"] = BwCrypto.Encrypt("p", uk), ["password"] = BwCrypto.Encrypt("pw-POSTA", uk) },
-        }.ToJsonString());
-        // A reading that keeps nothing here writes the copy.
+        Assert.Equal(1, await v.ConvertKeylessAsync());
         string? copy = null;
         var plain = new ServerVault(await Account("solo@esempio.it", register: false)) { OfflineCopyChanged = t => copy = t };
         await plain.Account.ReadSettingsAsync();
@@ -4295,6 +4311,9 @@ public sealed class ManifestTrustTests : IDisposable
                 a.ReadItemRecord = () => pins.ItemRecord(Url, "solo@esempio.it");
                 a.WriteItemRecord = r => pins.KeepItemRecord(Url, "solo@esempio.it", r);
             });
-        Assert.True(off.Rights(off.Database.Entries().Single(x => x.Title == "Posta"))!.KeyMissing);
+        Assert.True(off.FirstConversionDone);
+        Assert.Equal("pw-POSTA", off.Database.Entries().Single(x => x.Title == "Posta").Password);
+        var bare = await ServerVault.OpenOfflineAsync(copy!, Url, "solo@esempio.it", Pw, "device-solo@esempio.it", "Test", handler: _server.Server.CreateHandler());
+        Assert.False(bare.FirstConversionDone);
     }
 }

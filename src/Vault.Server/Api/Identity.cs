@@ -42,6 +42,13 @@ public static class Identity
         }, Json.Options);
     }
 
+    private static IResult TooOldClient() => Results.Json(new
+    {
+        error = "invalid_grant",
+        error_description = ClientVersions.TooOldMessage,
+        ErrorModel = new { Message = ClientVersions.TooOldMessage, Object = "error" },
+    }, statusCode: 400);
+
     private static IResult InvalidGrant(string message = "Username or password is incorrect. Try again.") => Results.Json(new
     {
         error = "invalid_grant",
@@ -111,6 +118,8 @@ public static class Identity
         string F(string n) => form[n].ToString();
         var ip = AddressGroup(req.HttpContext.Connection.RemoteIpAddress);
 
+        // A Passwordkept older than the one this server works with: said at sign-in, nothing issued.
+        if (ClientVersions.TooOld(req)) return TooOldClient();
         if (F("grant_type") == "refresh_token")
         {
             var hash = Secrets.Sha256(F("refresh_token"));

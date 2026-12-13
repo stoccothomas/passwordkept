@@ -103,6 +103,7 @@ public sealed partial class MainViewModel : ViewModelBase
         Leaks.PropertyChanged += OnLeaksChanged;
         ApplyTenantDomains();
         ServerOffline = Server?.Account.IsOffline == true;
+        if (Server is { } server) server.Converting += OnConverting;
         RunChecks();
         BuildNav();
         SelectNav(Nav[0]);
@@ -184,6 +185,15 @@ public sealed partial class MainViewModel : ViewModelBase
     public ServerVault? Server => Database.Store as ServerVault;
     public bool IsServer => Server is not null;
     private int _serverTicks;
+
+    /// <summary>
+    /// While the items get their key of their own after a reading (see ServerVault.ConvertKeylessAsync): a short note, only
+    /// when there are more than fit in one batch (otherwise it is over before anyone could read it).
+    /// </summary>
+    [ObservableProperty] public partial string? ConvertingNotice { get; private set; }
+
+    private void OnConverting(int done, int total) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        ConvertingNotice = total > ServerVault.ConvertBatch && done < total ? Loc.Instance.Format("Server_Converting", done, total) : null);
 
     /// <summary>The server cannot be reached: changes stay here and are sent at the next save that works.</summary>
     [ObservableProperty] public partial bool ServerOffline { get; private set; }
@@ -796,7 +806,7 @@ public sealed partial class MainViewModel : ViewModelBase
         // Changed on the server meanwhile: the archive is read again, where the keys are checked as a whole.
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException)
         {
-            FetchError = Loc.Instance.Format("Server_FetchFailed", e.Message);
+            FetchError = NeedsNewerClient(e.Message) ? Loc.Instance["Server_NeedsNewerClient"] : Loc.Instance.Format("Server_FetchFailed", e.Message);
             // Changed on the server meanwhile: the archive is read again, where the keys are checked as a whole.
             if (e is ServerRefusedException { Status: System.Net.HttpStatusCode.Conflict })
             {
@@ -898,6 +908,9 @@ public sealed partial class MainViewModel : ViewModelBase
 
     partial void OnSaveErrorChanged(string? value) { if (value is null) SaveErrorFinal = false; }
 
+    /// <summary>The server works only with a newer Passwordkept (it answers 426, see ServerApi): said as such, never as a network problem.</summary>
+    internal static bool NeedsNewerClient(string message) => message.Contains("needs Passwordkept 0.4 or later", StringComparison.Ordinal);
+
     private void ShowRefused(ServerSaveException e)
     {
         SaveError = e.Conflicts.Count > 0
@@ -923,6 +936,11 @@ public sealed partial class MainViewModel : ViewModelBase
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             SaveError = Loc.Instance.Format("Main_SaveFailed", e.Message);
+        }
+        catch (Exception e) when (e is ServerSaveException or ServerRefusedException && NeedsNewerClient(e.Message))
+        {
+            SaveError = Loc.Instance["Server_NeedsNewerClient"];
+            SaveErrorFinal = true;
         }
         catch (ServerSaveException e)
         {
@@ -1603,7 +1621,7 @@ public sealed partial class MainViewModel : ViewModelBase
             // Changed meanwhile elsewhere: read again already, shown as it is now, and said.
             catch (KindChangedMeanwhileException) { ReplaceDatabase(s.Database); throw; }
             // Not a reading of its own: no key given to items in the background after it (see ServerVault.LoadAsync).
-            await s.LoadAsync(addItemKeys: false);
+            await s.LoadAsync(convert: false);
             ReplaceDatabase(s.Database);
         }
         finally { _saving.Release(); }
@@ -1617,6 +1635,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         _watch.Dispose();
         _shell.PropertyChanged -= OnShellChanged;
+        if (Server is { } converting) converting.Converting -= OnConverting;
         // Questions still open (a page waiting for a passkey) are answered "no": nothing waits on a locked archive.
         _closed = true;
         _confirm?.TrySetResult(false);
