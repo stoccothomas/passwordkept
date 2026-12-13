@@ -44,30 +44,56 @@ public static class PqKeys
         // An administrator seals the organization keys for a member already confirmed (one who had no post-quantum key then).
         api.MapPut("/organizations/{orgId:guid}/users/{id:guid}/pq-key", async (Guid orgId, Guid id, HttpContext ctx, VaultDb db) => await VaultApi.With(ctx, db, async c =>
         {
-            var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == orgId);
-            if (m is null || !Access.IsAdmin(m)) return Json.Error("Not allowed.", 403);
-            var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
-            if (ou is null || ou.Status != OrgUserStatus.Confirmed) return Json.Error("Only a confirmed member gets the keys.");
-            // Only someone who holds the keys hands them over: an administrator who holds only the organization key (the
-            // Bitwarden apps, one not handed the reserved key yet) cannot make a copy that opens, and one of their own making
-            // would make them a writer of the list of collections. To oneself, only the owner making the first reserved key
-            // of the organization, while nobody holds one.
-            if (ou.Id == m.Id)
-            {
-                if (m.Type != OrgUserType.Owner || await db.OrgUsers.AnyAsync(o => o.OrganizationId == orgId && o.PqKey != null))
-                    return Json.Error("Only an administrator holding the keys hands them over.", 403);
-            }
-            else if (m.PqKey is null) return Json.Error("Only an administrator holding the keys hands them over.", 403);
-            // Only to complete a hand-over, never to replace keys a member has: that would split the organization.
-            if (ou.PqKey is not null) return Json.Error("This member has the post-quantum keys already.");
-            var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-            if (!PqCrypto.IsSealed(body.Str("pqKey"))) return Json.Error("The keys must be sealed with the member's post-quantum key.");
-            ou.PqKey = body.Str("pqKey");
-            ou.RevisionDate = DateTime.UtcNow;
-            if (await db.Users.FindAsync(ou.UserId) is { } u) u.AccountRevisionDate = DateTime.UtcNow;
-            Audit.Log(db, EventTypes.OrgUserConfirmed, c, orgId, userId: ou.UserId, detail: ou.Email + " (post-quantum)");
-            await db.SaveChangesAsync();
-            return Results.Ok();
+            // One hand-over at a time: the check that nobody holds the keys yet and the writing of the first ones are one
+            // step, so that two owners (or two computers of one) making the first reserved key together never both succeed.
+            await HandOverGate.WaitAsync();
+            try { return await HandOverAsync(orgId, id, ctx, db, c); }
+            finally { HandOverGate.Release(); }
         }));
+    }
+
+    private static readonly SemaphoreSlim HandOverGate = new(1, 1);
+
+    private static async Task<IResult> HandOverAsync(Guid orgId, Guid id, HttpContext ctx, VaultDb db, Caller c)
+    {
+        var m = (await Access.ConfirmedMemberships(db, c.User.Id)).FirstOrDefault(x => x.OrganizationId == orgId);
+        if (m is null || !Access.IsAdmin(m)) return Json.Error("Not allowed.", 403);
+        var ou = await db.OrgUsers.FirstOrDefaultAsync(o => o.Id == id && o.OrganizationId == orgId);
+        if (ou is null || ou.Status != OrgUserStatus.Confirmed) return Json.Error("Only a confirmed member gets the keys.");
+        // Only someone who holds the keys hands them over: an administrator who holds only the organization key (the
+        // Bitwarden apps, one not handed the reserved key yet) cannot make a copy that opens, and one of their own making
+        // would make them a writer of the list of collections. To oneself, only the owner making the first reserved key
+        // of the organization, while nobody holds one.
+        var self = ou.Id == m.Id;
+        if (self)
+        {
+            if (m.Type != OrgUserType.Owner) return Json.Error("Only an administrator holding the keys hands them over.", 403);
+            // Someone holds them already (made meanwhile by another owner, or by another computer of this one): told as
+            // a conflict, the client reads again and waits for the keys to be handed over.
+            if (await db.OrgUsers.AnyAsync(o => o.OrganizationId == orgId && o.PqKey != null))
+                return Json.Error("The reserved key of the organization was made meanwhile: read again.", 409);
+        }
+        else if (m.PqKey is null) return Json.Error("Only an administrator holding the keys hands them over.", 403);
+        // Only to complete a hand-over, never to replace keys a member has: that would split the organization.
+        if (ou.PqKey is not null) return Json.Error("This member has the post-quantum keys already.");
+        JsonObject body;
+        try { body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? []; }
+        catch (System.Text.Json.JsonException) { return Json.Error("The keys must be sealed with the member's post-quantum key."); }
+        if (!PqCrypto.IsSealed(body.Str("pqKey"))) return Json.Error("The keys must be sealed with the member's post-quantum key.");
+        var pqKey = body.Str("pqKey");
+        // Written only while still missing (and, the first reserved key, while nobody in the organization holds one): one
+        // statement, so that a second server process or a request racing this one never writes over it.
+        var rows = self
+            ? await db.OrgUsers.Where(o => o.Id == ou.Id && o.PqKey == null && !db.OrgUsers.Any(x => x.OrganizationId == orgId && x.PqKey != null))
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.PqKey, pqKey).SetProperty(o => o.RevisionDate, DateTime.UtcNow))
+            : await db.OrgUsers.Where(o => o.Id == ou.Id && o.PqKey == null)
+                .ExecuteUpdateAsync(u => u.SetProperty(o => o.PqKey, pqKey).SetProperty(o => o.RevisionDate, DateTime.UtcNow));
+        if (rows == 0)
+            return self ? Json.Error("The reserved key of the organization was made meanwhile: read again.", 409)
+                : Json.Error("This member has the post-quantum keys already.");
+        if (await db.Users.FindAsync(ou.UserId) is { } u) u.AccountRevisionDate = DateTime.UtcNow;
+        Audit.Log(db, EventTypes.OrgUserConfirmed, c, orgId, userId: ou.UserId, detail: ou.Email + " (post-quantum)");
+        await db.SaveChangesAsync();
+        return Results.Ok();
     }
 }

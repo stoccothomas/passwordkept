@@ -1523,6 +1523,18 @@ public sealed partial class MainViewModel : ViewModelBase
 
     [RelayCommand] private void Lock() => _shell.Lock();
 
+    /// <summary>
+    /// Ctrl/Cmd+L: locks at once, also with a dialog open. The dialog is closed first, answered "no" (a question, a browser
+    /// link, a folder name), so that nothing waits on a locked archive and nothing is confirmed by it.
+    /// </summary>
+    public void LockNow()
+    {
+        if (ConfirmDialogOpen) ConfirmNo();
+        if (LinkDialogOpen) RefuseLink();
+        if (FolderDialogOpen) CancelFolder();
+        _shell.Lock();
+    }
+
     [ObservableProperty] public partial SettingsViewModel? SettingsPanel { get; private set; }
     /// <summary>Settings or the Company page open: they take the width of the list too.</summary>
     public bool WidePanel => SettingsPanel is not null || CompanyPanel is not null;

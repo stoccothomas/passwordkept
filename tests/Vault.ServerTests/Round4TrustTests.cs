@@ -336,7 +336,12 @@ public sealed class Round4TrustTests : IDisposable
         await v1.SetCollectionReservedAsync(org.Id, r, false, []);
         var after = new ServerVault(second) { KeyCheck = Check(pins2) };
         await after.LoadAsync();
-        Assert.False(after.IsReservedGroup(after.Database.Groups().Single(g => g.Name == "Banche")));
+        // Listed ordinary now, but it still holds Banca, sealed with the reserved key, which no decision made on this
+        // computer unseals: for this administrator it stays reserved, waiting for a decision with the items listed (round 18).
+        Assert.True(after.IsReservedGroup(after.Database.Groups().Single(g => g.Name == "Banche")));
+        Assert.True(second.Orgs.Values.Single().KindUnconfirmed.Contains(r));
+        Assert.True(second.Orgs.Values.Single().ReservedItemsUnexpected);
+        Assert.Empty(after.KindsToComplete(org.Id));
         Assert.DoesNotContain(r.ToString(), store2.Values.Single().Split('|')[2]);
         // Banca keeps the reserved key: being in an ordinary collection now is not this computer's doing.
         Assert.Equal(0, await after.RekeyAsync());

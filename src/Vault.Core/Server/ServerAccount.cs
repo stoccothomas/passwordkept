@@ -8,6 +8,22 @@ using Vault.Core.Bitwarden;
 
 namespace Vault.Core.Server;
 
+/// <summary>
+/// A decision on the kind of a collection made from this computer (an administrator holding the reserved key, on the Company
+/// page): the collection, the number of the list it was written in (the <see cref="OrgManifest.Entry.Since"/> it carries
+/// there), the kind (true: reserved), and, made ordinary, the items the person saw listed to leave the reserved key. Only
+/// such a decision is ever completed from here ("Completa", see ServerVault.KindsToComplete), and only on those items: a
+/// collection the server lists ordinary is never a reason to unseal anything by itself.
+/// </summary>
+public sealed record KindDecision(Guid Collection, long Version, bool Reserved, IReadOnlyList<Guid> Items);
+
+/// <summary>
+/// The lists of collections between the one kept on this computer and the one the server gives could not be read now
+/// (the connection failed, or the server did): nothing is written to the list until they are. Try again.
+/// </summary>
+public sealed class ManifestChainUnavailableException()
+    : Exception("The list of collections could not be read from the server now: nothing was changed. Try again.");
+
 /// <summary>An organization the user belongs to, with its keys when the user has been confirmed.</summary>
 public sealed class OrgInfo
 {
@@ -94,10 +110,25 @@ public sealed class OrgInfo
     public bool ManifestUnreadable => ReservedKey is not null && ServerManifestSealed is not null && ServerManifest is null;
 
     /// <summary>
-    /// For each collection the list kept here named reserved at the last reading, the number of that list: a decision making
-    /// it ordinary is completed (items unsealed, see ServerVault.KindsToComplete) only when numbered above it.
+    /// The lists from the one kept here to the one the server gives could not be asked for (the connection failed, the
+    /// server did not answer): the list kept here is gone by unchanged at this reading, nothing held because of it, and no
+    /// change of the list is written from here until they are read (see <see cref="ManifestChainUnavailableException"/>).
     /// </summary>
-    public IReadOnlyDictionary<Guid, long> ReservedSeenAt { get; set; } = new Dictionary<Guid, long>();
+    public bool ManifestChainUnknown { get; set; }
+
+    /// <summary>
+    /// The collections this computer ever knew reserved (see OrgKeyPins): one of them that the list kept here no longer names
+    /// is never taken as ordinary from a newer list (see OrgManifest.Advance).
+    /// </summary>
+    public IReadOnlySet<Guid> EverReserved { get; set; } = new HashSet<Guid>();
+
+    /// <summary>
+    /// Collections the list names ordinary that hold items sealed with the reserved key this computer did not decide to
+    /// unseal (see ServerVault): the server lists them there, or this computer has not seen the list that made the
+    /// collection reserved. Reserved for administrators, waiting for a decision (with the items listed): never unsealed by
+    /// "Completa".
+    /// </summary>
+    public IReadOnlySet<Guid> HoldsUnexpectedReserved { get; set; } = new HashSet<Guid>();
 
     /// <summary>Collections ordinary by the list (see <see cref="Classify"/>): with the reserved key, the only ordinary ones.</summary>
     public IReadOnlySet<Guid> KindOrdinary { get; set; } = new HashSet<Guid>();
@@ -123,16 +154,21 @@ public sealed class OrgInfo
         if (ReservedKey is not null)
             foreach (var c in CollectionsReserved.Keys)
             {
-                if (Manifest?.IsOrdinary(c, CollectionNames.GetValueOrDefault(c)) == true) { ordinary.Add(c); continue; }
+                var unexpected = HoldsUnexpectedReserved.Contains(c);
+                if (!unexpected && Manifest?.IsOrdinary(c, CollectionNames.GetValueOrDefault(c)) == true) { ordinary.Add(c); continue; }
                 reserved.Add(c);
-                // Held here because of a list that could not be trusted (see OrgManifest.Advance): to confirm too.
-                if (Manifest?.IsListedReserved(c) != true || Manifest.IsHeld(c)) unconfirmed.Add(c);
+                // Held here because of a list that could not be trusted (see OrgManifest.Advance), or holding reserved items
+                // nobody decided here to unseal: to confirm too.
+                if (unexpected || Manifest?.IsListedReserved(c) != true || Manifest.IsHeld(c)) unconfirmed.Add(c);
             }
         KindOrdinary = ordinary;
         KindReserved = reserved;
         KindUnconfirmed = unconfirmed;
         ManifestForked = Manifest?.Collections.Any(e => e.Value.Held && CollectionsReserved.ContainsKey(e.Key)) == true;
     }
+
+    /// <summary>Said to administrators on the Company page: a collection listed ordinary holds reserved items nobody decided here to unseal (see <see cref="HoldsUnexpectedReserved"/>).</summary>
+    public bool ReservedItemsUnexpected => CanDecideKinds && HoldsUnexpectedReserved.Any(CollectionsReserved.ContainsKey);
 
     /// <summary>
     /// Whether this user decides the kinds of the collections (writes the list): an owner or administrator holding the
@@ -637,29 +673,41 @@ public sealed class ServerAccount : IDisposable
         foreach (var org in Orgs.Values)
         {
             org.ManifestChain = null;
+            org.ManifestChainUnknown = false;
             if (org.ServerManifest is not { } now || KeptManifestVersion?.Invoke(org.Id) is not (> 0 and var kept)) continue;
             if (ManifestMadeHere(org.Id) is { } made && made.Version > kept) kept = made.Version;
-            if (now.Version > kept) org.ManifestChain = await ReadManifestChainAsync(org.Id, kept, now.Version);
+            if (now.Version > kept) (org.ManifestChain, org.ManifestChainUnknown) = await ReadManifestChainAsync(org.Id, kept, now.Version);
         }
     }
 
-    /// <summary>The sealed lists the server kept from number <paramref name="since"/> on; null when it gives none, or too many to be a chain.</summary>
-    private async Task<IReadOnlyList<string>?> ReadManifestChainAsync(Guid org, long since, long upTo)
+    /// <summary>
+    /// The sealed lists the server kept from number <paramref name="since"/> on; null when it gives none, or too many to be a
+    /// chain (a broken chain, see Advance). <c>Unknown</c>: not read at all (the connection failed, the server did not
+    /// answer or failed): neither a chain nor a broken one, the reading goes by the list kept (see OrgInfo.ManifestChainUnknown).
+    /// </summary>
+    private async Task<(IReadOnlyList<string>? Chain, bool Unknown)> ReadManifestChainAsync(Guid org, long since, long upTo)
     {
-        if (upTo - since > OrgManifest.HistoryKept) return null;
+        if (upTo - since > OrgManifest.HistoryKept) return (null, false);
         try
         {
-            if ((await Api.GetAsync($"api/pk/organizations/{org}/manifest?since={since}"))?["chain"] is not JsonArray chain) return null;
+            if ((await Api.GetAsync($"api/pk/organizations/{org}/manifest?since={since}"))?["chain"] is not JsonArray chain) return (null, false);
             var list = new List<string>();
             foreach (var n in chain)
                 if (n is JsonObject o && o["manifest"] is JsonValue m && m.TryGetValue<string>(out var t)) list.Add(t);
-                else return null;
-            return list;
+                else return (null, false);
+            return (list, false);
         }
-        // Not given (refused, not answered, the connection lost): no chain, never the end of the reading (see Advance).
-        catch (Exception e) when (e is ServerRefusedException or System.Text.Json.JsonException or InvalidOperationException
-                                      or HttpRequestException or TaskCanceledException) { return null; }
+        // Not answered (the connection lost, a failure of the server, the session ended): unknown, never a broken chain.
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException
+                                      || (e is ServerRefusedException r && ((int)r.Status >= 500 || r.Status is System.Net.HttpStatusCode.RequestTimeout
+                                          or System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.Unauthorized))) { return (null, true); }
+        // Refused, or an answer that does not read: no chain (see Advance).
+        catch (Exception e) when (e is ServerRefusedException or System.Text.Json.JsonException or InvalidOperationException) { return (null, false); }
     }
+
+    /// <summary>The collections held in the sealed list <paramref name="sealedValue"/> (the first of a chain): holds its writer had under their eyes.</summary>
+    internal static IReadOnlySet<Guid> HeldIn(SymmetricKey rk, Guid org, string? sealedValue) =>
+        OrgManifest.Open(rk, org, sealedValue) is { } m ? m.Collections.Where(e => e.Value.Held).Select(e => e.Key).ToHashSet() : new HashSet<Guid>();
 
     /// <summary>
     /// Changes the list of collections of <paramref name="org"/> (see <see cref="OrgManifest"/>), made from the list this
@@ -695,9 +743,17 @@ public sealed class ServerAccount : IDisposable
         if (kept is not null && read is not null && read.Version >= kept.Version)
         {
             var link = org.ManifestLink ?? "";
-            var holds = read.Version > kept.Version && link.Length > 0
-                        && OrgManifest.ChainHolds(rk, org.Id, link, kept.Version, await ReadManifestChainAsync(org.Id, kept.Version, read.Version), sealedNow!);
-            start = OrgManifest.Advance(kept, link, read, sealedNow!, holds, out _, out _);
+            IReadOnlyList<string>? chain = null;
+            if (read.Version > kept.Version && link.Length > 0)
+            {
+                bool unknown;
+                (chain, unknown) = await ReadManifestChainAsync(org.Id, kept.Version, read.Version);
+                // The lists in between not read: nothing written on a guess (held state would be written for everyone).
+                if (unknown) throw new ManifestChainUnavailableException();
+            }
+            var holds = chain is not null && OrgManifest.ChainHolds(rk, org.Id, link, kept.Version, chain, sealedNow!);
+            start = OrgManifest.Advance(kept, link, read, sealedNow!, holds, out _, out _, holds ? HeldIn(rk, org.Id, chain![0]) : null,
+                org.EverReserved, org.CollectionsReserved.Keys.ToHashSet());
         }
         return await WriteManifestAsync(org, rk, start, serverVersion, sealedNow, false, edit);
     }
@@ -721,7 +777,13 @@ public sealed class ServerAccount : IDisposable
             throw new ServerRefusedException(Inconsistent, System.Net.HttpStatusCode.Conflict);
         var kept = org.Manifest;
         if (kept is not null && serverVersion < kept.Version) throw new ServerRefusedException(Inconsistent, System.Net.HttpStatusCode.Conflict);
-        return await WriteManifestAsync(org, rk, kept, serverVersion, sealedNow, true, _ => true);
+        // The unreadable list replaced one this computer never saw (kept here: an older one): what was decided in between is
+        // not known here, so every collection the list kept names ordinary is written held (reserved, to be confirmed).
+        var start = kept;
+        if (kept is not null && kept.Version < serverVersion - 1)
+            start = new OrgManifest(kept.Org, kept.Version,
+                kept.Collections.ToDictionary(e => e.Key, e => e.Value.Reserved ? e.Value : e.Value with { Reserved = true, Held = true }), kept.Prev);
+        return await WriteManifestAsync(org, rk, start, serverVersion, sealedNow, true, _ => true);
     }
 
     /// <summary>
@@ -769,6 +831,42 @@ public sealed class ServerAccount : IDisposable
         NoteManifestMadeHere(org.Id, version, sealedValue);
         NoteMadeHere();
         return next;
+    }
+
+    /// <summary>
+    /// The decisions on the kinds of collections made from this computer whose work may not be finished yet (see
+    /// <see cref="KindDecision"/>), by organization: remembered with the keys (OrgKeyPins), loaded at the first check of the
+    /// keys of this session. Guarded by a lock.
+    /// </summary>
+    private readonly Dictionary<Guid, List<KindDecision>> _decisions = [];
+    private readonly Lock _decisionsLock = new();
+
+    /// <summary>The decisions made here for <paramref name="org"/> (see <see cref="KindDecision"/>); null when not loaded in this session.</summary>
+    public IReadOnlyList<KindDecision>? KindDecisions(Guid org)
+    {
+        lock (_decisionsLock) return _decisions.TryGetValue(org, out var l) ? l.ToList() : null;
+    }
+
+    /// <summary>Replaces the decisions made here for <paramref name="org"/>; pinned at once when <paramref name="pin"/>.</summary>
+    internal void SetKindDecisions(Guid org, IEnumerable<KindDecision> decisions, bool pin)
+    {
+        lock (_decisionsLock) _decisions[org] = decisions.ToList();
+        if (pin) NoteMadeHere();
+    }
+
+    /// <summary>Adds decisions made here now (one per collection: a newer one replaces the older), pinned at once.</summary>
+    internal void AddKindDecisions(Guid org, IEnumerable<KindDecision> decisions)
+    {
+        lock (_decisionsLock)
+        {
+            var list = _decisions.TryGetValue(org, out var l) ? l : _decisions[org] = [];
+            foreach (var d in decisions)
+            {
+                list.RemoveAll(x => x.Collection == d.Collection);
+                list.Add(d);
+            }
+        }
+        NoteMadeHere();
     }
 
     private const string Inconsistent =

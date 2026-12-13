@@ -12,6 +12,7 @@ using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Vault.App;
 using Vault.App.Services;
@@ -691,6 +692,8 @@ else
         // The owner creates her account from the unlock screen.
         shell.ShowUnlock(null);
         var su = (UnlockViewModel)shell.CurrentPage;
+        Pump();
+        var unlockListeners = Loc.Instance.LanguageListeners;
         su.UseServerCommand.Execute(null);
         su.ServerUrl = "https://vault azienda.it:abc"; su.ServerEmail = "anna@esempio.it"; su.Password = spw;
         su.UnlockCommand.Execute(null);
@@ -783,6 +786,8 @@ else
               && sm.ConfirmText.Contains(Loc.Instance.Format("Company_TypeOf", "Clienti", Loc.Instance["Company_TypeNormal"]), StringComparison.Ordinal)
               && sm.ConfirmButton == Loc.Instance["Company_ConfirmAllSuggested"],
             "confirm all as shown names every collection with its kind: " + sm.ConfirmText);
+        // Nothing leaves the reserved key here: an ordinary question (Enter answers it); with items leaving, it is red.
+        Check(!sm.ConfirmIsDanger, "confirming kinds with no item leaving the reserved key: not a red question");
         sm.ConfirmNoCommand.Execute(null);
         WaitFor(() => !co.Busy);
         co.ToConfirm.Clear();
@@ -792,6 +797,7 @@ else
         clientiRow.ChangeTypeCommand.Execute(null);
         WaitFor(() => sm.ConfirmDialogOpen, 1500);
         Check(sm.ConfirmText == Loc.Instance.Format("Company_ConfirmReserve", "Clienti"), "making a collection reserved says what changes: " + sm.ConfirmText);
+        Check(sm.ConfirmIsDanger, "making a collection reserved seals its items again: Enter does not confirm (the focus on Annulla)");
         sm.ConfirmNoCommand.Execute(null);
         WaitFor(() => !co.Busy);
         Check(!co.Collections.First(c => c.Name == "Clienti").Reserved, "cancelled: still normal");
@@ -809,6 +815,7 @@ else
         // With the items that would leave the reserved key (none in this collection).
         Check(sm.ConfirmText == Loc.Instance.Format("Company_ConfirmUnreserve", "Prova tipo") + "\n\n" + Loc.Instance["Company_UnreserveNoItems"],
             "making it normal again says what changes and which items leave the reserved key: " + sm.ConfirmText);
+        Check(sm.ConfirmIsDanger, "making a collection normal: a red question, Enter does not confirm");
         sm.ConfirmYesCommand.Execute(null);
         WaitFor(() => !co.Busy && co.Collections.FirstOrDefault(c => c.Name == "Prova tipo")?.Reserved == false, 3000);
         Check(!co.Collections.First(c => c.Name == "Prova tipo").Reserved, "and normal again");
@@ -922,10 +929,20 @@ else
         sm.OpenCompanyCommand.Execute(null);
         co = sm.CompanyPanel!;
         WaitFor(() => !co.Busy);
-        co.CloseCommand.Execute(null);
+        // Ctrl/Cmd+L with a question open: the question is answered "no" and the archive is locked at once.
+        var lockAsked = sm.AskAsync(Loc.Instance["Company_ManifestReplaceAsk"], Loc.Instance["Company_ManifestReplace"], new AskOptions(Danger: true));
+        WaitFor(() => sm.ConfirmDialogOpen, 1500);
+        Pump();
+        win.KeyPressQwerty(PhysicalKey.L, RawInputModifiers.Control);
+        win.KeyReleaseQwerty(PhysicalKey.L, RawInputModifiers.Control);
+        Pump();
+        Check(shell.CurrentPage is UnlockViewModel && !sm.ConfirmDialogOpen && lockAsked.IsCompleted && !lockAsked.Result,
+            "Ctrl+L with a question open answers it \"no\" and locks: " + shell.CurrentPage.GetType().Name);
+        if (shell.CurrentPage is not UnlockViewModel) { sm.LockNow(); Pump(); }
+        // The views of the archive left the screen: nothing of them still follows the language (they would stay in memory).
+        Check(Loc.Instance.LanguageListeners == unlockListeners, $"after the lock nothing of the archive's views follows the language: {Loc.Instance.LanguageListeners} vs {unlockListeners}");
 
         // The colleague signs in from the unlock screen: sees the reserved item read-only, its secrets fetched when opened.
-        shell.Lock();
         var su2 = (UnlockViewModel)shell.CurrentPage;
         Check(su2.ServerMode && su2.ServerEmail == "anna@esempio.it", "lock goes back to the server sign-in");
         su2.ServerEmail = "marco@esempio.it"; su2.Password = spw + "-marco";
@@ -1112,7 +1129,7 @@ else
         Shot("27-recupera-account");
         mrow.RecoverCommand.Execute(null);
         WaitFor(() => am2.ConfirmDialogOpen, 1500);
-        Check(am2.ConfirmText.Contains("Marco Rossi"), "recovering asks first: " + am2.ConfirmText);
+        Check(am2.ConfirmText.Contains("Marco Rossi") && am2.ConfirmIsDanger, "recovering asks first, a red question (Enter does not confirm): " + am2.ConfirmText);
         am2.ConfirmYesCommand.Execute(null);
         WaitFor(() => !aco2.Busy && aco2.Message == Loc.Instance["Recovery_Recovered"], 4000);
         Check(aco2.Message == Loc.Instance["Recovery_Recovered"], "account recovered: " + aco2.Message);

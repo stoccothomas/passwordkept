@@ -154,7 +154,8 @@ public sealed partial class MemberRow : ObservableObject
         // The e-mail the keys were checked for on this computer: the recovery is done for that person only.
         var pinned = _owner.Org is { } org ? _owner.Admin.PinnedEmail(org, Member) : null;
         var note = pinned is not null ? "\n\n" + Loc.Instance.Format("Recovery_PinnedIdentity", pinned) : "";
-        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Recovery_ConfirmRecover", Who) + note, Loc.Instance["Recovery_Recover"])) return;
+        if (!await _owner.Main.AskAsync(Loc.Instance.Format("Recovery_ConfirmRecover", Who) + note, Loc.Instance["Recovery_Recover"],
+                new AskOptions(Danger: true))) return;
         var temp = TempPassword;
         TempPassword = RepeatTempPassword = "";
         await _owner.RunAsync(a => a.RecoverAsync(_owner.Org!, Member, temp), "Recovery_Recovered");
@@ -480,7 +481,7 @@ public sealed partial class CompanyViewModel : ObservableObject
     // ---- "Da fare": what waits for this person, at the top of the page
     public IReadOnlyList<MemberRow> TodoMembers => Members.Where(m => m.IsTodo).ToList();
     public bool HasTodoMembers => Members.Any(m => m.IsTodo);
-    public bool HasTodo => HasTodoMembers || ManifestForked || ManifestUnreadable || HasToComplete || HasToConfirm || RecoveryNotCompared;
+    public bool HasTodo => HasTodoMembers || ManifestForked || ReservedItemsUnexpected || ManifestUnreadable || HasToComplete || HasToConfirm || RecoveryNotCompared;
 
     /// <summary>When the page was read from the server, said in its heading with the button that reads it again.</summary>
     [ObservableProperty] public partial DateTime? LoadedAt { get; private set; }
@@ -579,7 +580,7 @@ public sealed partial class CompanyViewModel : ObservableObject
     private async Task ReplaceUnreadableManifestAsync()
     {
         if (Org is not { CanDecideKinds: true, ManifestUnreadable: true } org) return;
-        if (!await Main.AskAsync(Loc.Instance["Company_ManifestReplaceAsk"], Loc.Instance["Company_ManifestReplace"])) return;
+        if (!await Main.AskAsync(Loc.Instance["Company_ManifestReplaceAsk"], Loc.Instance["Company_ManifestReplace"], new AskOptions(Danger: true))) return;
         await RunAsync(_ => Main.RunOnServerAsync(s => s.ReplaceUnreadableManifestAsync(org.Id)), "Company_ManifestReplaced");
     }
 
@@ -593,12 +594,23 @@ public sealed partial class CompanyViewModel : ObservableObject
         var text = Loc.Instance.Format("Company_CompleteAsk", string.Join("\n", kinds.Select(k =>
             "• " + Loc.Instance.Format("Company_TypeOf", Collections.FirstOrDefault(r => r.Collection.Id == k.Key)?.Name ?? org.CollectionNames.GetValueOrDefault(k.Key) ?? "?",
                 Loc.Instance[k.Value ? "Company_TypeReserved" : "Company_TypeNormal"]))));
-        var leaving = _server.ItemsLeavingReserved(org.Id, kinds.Where(k => !k.Value).Select(k => k.Key).ToList());
+        // Only the items the decisions made on this computer recorded (see ServerVault.ItemsToComplete).
+        var leaving = _server.ItemsToComplete(org.Id);
         if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
-        if (!await Main.AskAsync(text, Loc.Instance["Company_Complete"])) return;
+        // It seals again or unseals: Enter never says yes by itself (the focus on "Annulla").
+        if (!await Main.AskAsync(text, Loc.Instance["Company_Complete"], new AskOptions(Danger: true))) return;
         var unseal = leaving.Select(i => i.Id).ToList();
-        await RunAsync(_ => Main.RunOnServerAsync(s => s.CompleteKindsAsync(org.Id, unseal)), "Company_Completed");
+        if (await RunAsync(_ => Main.RunOnServerAsync(s => s.CompleteKindsAsync(org.Id, unseal)), "Company_Completed")
+            && _server.CompleteLeftForLater is { Count: > 0 } later)
+            // Items listed there after the question: not touched, left for a decision of their own (to confirm).
+            Message = Loc.Instance["Company_Completed"] + " " + Loc.Instance.Format("Company_CompletedNewLater", string.Join(", ", later));
     }
+
+    /// <summary>
+    /// A collection the list names ordinary holds reserved items nobody decided on this computer to unseal (see
+    /// OrgInfo.ReservedItemsUnexpected): said to administrators, the collection waiting with the ones to confirm.
+    /// </summary>
+    public bool ReservedItemsUnexpected => Org is { ReservedItemsUnexpected: true };
     /// <summary>"Conferma tutte come indicato": when more than one waits.</summary>
     public bool CanConfirmAll => ToConfirm.Count > 1;
 
@@ -677,6 +689,9 @@ public sealed partial class CompanyViewModel : ObservableObject
         catch (MemberKeysChangedException) { Message = Loc.Instance["Company_MemberKeysChanged"]; }
         catch (KindChangedMeanwhileException) { Message = Loc.Instance["Company_KindChangedMeanwhile"]; }
         catch (KindsNotCompletedException e) { Message = Loc.Instance.Format("Company_NotCompleted", string.Join(", ", e.Names)); }
+        catch (ManifestChainUnavailableException) { Message = Loc.Instance["Company_ManifestChainUnavailable"]; }
+        // The organization gone from the reading meanwhile, or a state the core does not expect: said, never the end of the page.
+        catch (KeyNotFoundException) { Message = Loc.Instance["Company_ReadAgain"]; }
         catch (RecoveryCheckException e) { Message = Loc.Instance[e.NeverChecked ? "Recovery_NeverChecked" : "Recovery_KeysDiffer"]; }
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException or InvalidOperationException or ServerSaveException)
         {
@@ -760,7 +775,7 @@ public sealed partial class CompanyViewModel : ObservableObject
             text += "\n\n" + (leaving.Count == 0 ? Loc.Instance["Company_UnreserveNoItems"] : Loc.Instance.Format("Company_UnreserveItems", titles));
         }
         if (!await Main.AskAsync(text, Loc.Instance[reserved ? "Company_Reserve" : "Company_Unreserve"],
-                new AskOptions(Loc.Instance.Format(reserved ? "Company_ReserveTitle" : "Company_UnreserveTitle", row.Name), Danger: !reserved))) return;
+                new AskOptions(Loc.Instance.Format(reserved ? "Company_ReserveTitle" : "Company_UnreserveTitle", row.Name), Danger: true))) return;
         if (await RunAsync(_ => Main.RunOnServerAsync(s => s.SetCollectionReservedAsync(Org!.Id, row.Collection.Id, reserved, unseal)), reserved ? "Company_Reserved" : "Company_Unreserved"))
             row.Reset(reserved);
     }
@@ -784,7 +799,9 @@ public sealed partial class CompanyViewModel : ObservableObject
         // The ones made normal together: an item in two of them leaves the reserved key too.
         var leaving = _server.ItemsLeavingReserved(org.Id, kinds.Where(k => !k.Value).Select(k => k.Key).ToList());
         if (leaving.Count > 0) text += "\n\n" + Loc.Instance.Format("Company_ConfirmOrdinaryItems", string.Join("\n", leaving.Select(i => "• " + i.Title)));
-        if (!await Main.AskAsync(text, Loc.Instance[rows.Count > 1 ? "Company_ConfirmAllSuggested" : rows[0].Reserved ? "Company_ConfirmReserved" : "Company_ConfirmOrdinary"])) return;
+        // Items leaving the reserved key: Enter never says yes by itself (the focus on "Annulla").
+        if (!await Main.AskAsync(text, Loc.Instance[rows.Count > 1 ? "Company_ConfirmAllSuggested" : rows[0].Reserved ? "Company_ConfirmReserved" : "Company_ConfirmOrdinary"],
+                new AskOptions(Danger: leaving.Count > 0))) return;
         var unseal = leaving.Select(i => i.Id).ToList();
         var confirmed = 0;
         if (await RunAsync(_ => Main.RunOnServerAsync(async s => confirmed = await s.ConfirmKindsAsync(org.Id, kinds, unseal)), "Company_ConfirmedKinds")

@@ -34,6 +34,9 @@ public sealed class Loc : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? LanguageChanged;
 
+    /// <summary>How many follow <see cref="LanguageChanged"/> now: a control left subscribed after it left the screen would keep its views alive (checked by the tests).</summary>
+    public int LanguageListeners => LanguageChanged?.GetInvocationList().Length ?? 0;
+
     public string CurrentCode { get; private set; } = "en";
     public CultureInfo Culture { get; private set; } = CultureInfo.GetCultureInfo("en");
     public IReadOnlyList<LanguageInfo> Available { get; }

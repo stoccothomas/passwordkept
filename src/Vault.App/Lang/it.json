@@ -645,5 +645,10 @@
   "Dialog_TitleDeleteFolder": "Eliminare la cartella?",
   "Dialog_TitleDeleteForever": "Eliminare per sempre?",
   "Offline_RetryNow": "Riprova ora",
-  "Recovery_CheckFingerprintFirst": "Prima di iscriverti, leggi con chi ha attivato il recupero l'impronta qui sotto: deve essere uguale."
+  "Recovery_CheckFingerprintFirst": "Prima di iscriverti, leggi con chi ha attivato il recupero l'impronta qui sotto: deve essere uguale.",
+  "Company_CompletedNewLater": "Alcuni elementi sono comparsi in {0} dopo la domanda: non sono stati toccati e la raccolta aspetta una nuova conferma.",
+  "Company_ManifestChainUnavailable": "Non è stato possibile leggere dal server l'elenco delle raccolte: qui non è cambiato nulla. Riprova tra poco.",
+  "Company_ReadAgain": "L'organizzazione è cambiata nel frattempo: qui non è cambiato nulla. Ricarica la pagina e riprova.",
+  "Company_UnexpectedTitle": "Elementi riservati in raccolte normali",
+  "Company_UnexpectedWarning": "Il server elenca in una o più raccolte normali degli elementi riservati che nessuno ha deciso di rendere normali da questo computer. Per sicurezza quelle raccolte restano riservate e sono tra quelle da confermare: controlla gli elementi elencati prima di confermarle."
 }

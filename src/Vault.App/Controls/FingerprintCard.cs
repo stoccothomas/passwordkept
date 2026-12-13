@@ -65,8 +65,23 @@ public sealed class FingerprintCard : UserControl
             CornerRadius = new CornerRadius(4), Padding = new Thickness(14, 10, 10, 10),
             Child = new StackPanel { Spacing = 6, Children = { _label, row } },
         };
+        Update();
+    }
+
+    // The language followed only while on screen: a handler left on the static event would keep this control, and the
+    // views around it with the archive they show, alive after the lock.
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Loc.Instance.LanguageChanged -= Update;
         Loc.Instance.LanguageChanged += Update;
         Update();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        Loc.Instance.LanguageChanged -= Update;
+        base.OnDetachedFromVisualTree(e);
     }
 
     private static IBrush? Brush(string key) =>

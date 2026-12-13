@@ -976,6 +976,11 @@
                   </ToggleButton>
                   <TextBlock Text="{l:T Company_ForkWhy}" IsVisible="{Binding #WhyFork.IsChecked}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="18,0,0,0"/>
                 </StackPanel>
+                <!-- Collections listed normal holding reserved items nobody decided here to unseal: reserved, to confirm -->
+                <StackPanel Spacing="6" IsVisible="{Binding ReservedItemsUnexpected}">
+                  <TextBlock Text="{l:T Company_UnexpectedTitle}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{l:T Company_UnexpectedWarning}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+                </StackPanel>
                 <!-- The server's list of collections does not open with the reserved key: written over, after a question -->
                 <StackPanel Spacing="8" IsVisible="{Binding ManifestUnreadable}">
                   <TextBlock Text="{l:T Company_ManifestUnreadableTitle}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>

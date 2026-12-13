@@ -160,8 +160,16 @@ public partial class MainView : UserControl
                 if (first is not null) { first.Focus(NavigationMethod.Tab); e.Handled = true; }
                 return;
             }
+            var command = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+            // Ctrl/Cmd+L locks also with a dialog open: the dialog is closed (answered "no"), then the archive locked.
+            if (command && e.Key == Key.L)
+            {
+                Vm?.LockNow();
+                e.Handled = true;
+                return;
+            }
             // Ctrl/Cmd+A still selects the text of a field in the dialog: only the shortcuts of the page are held.
-            if ((e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)) && e.Key is Key.F or Key.N or Key.L) e.Handled = true;
+            if (command && e.Key is Key.F or Key.N) e.Handled = true;
             return;
         }
         // A row chosen with the keyboard (Enter, Space): Ctrl/Cmd adds it to the others, Shift takes the range.
@@ -184,7 +192,7 @@ public partial class MainView : UserControl
                 Vm?.CheckAllCommand.Execute(null); e.Handled = true; break;
             case Key.F: this.FindControl<TextBox>("SearchBox")?.Focus(); e.Handled = true; break;
             case Key.N: Vm?.NewEntryCommand.Execute(null); e.Handled = true; break;
-            case Key.L: Vm?.LockCommand.Execute(null); e.Handled = true; break;
+            case Key.L: Vm?.LockNow(); e.Handled = true; break;
         }
     }
 

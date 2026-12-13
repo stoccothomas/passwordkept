@@ -188,8 +188,18 @@ public sealed class OrgManifest
     /// <paramref name="next"/> stay held. <paramref name="link"/>: what the list gone by is called on the server from now
     /// on. <paramref name="forked"/>: a collection is held now that was not before.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="heldOnServer"/>: the collections held in the server's list the chain starts from (the one called
+    /// <paramref name="keptLink"/>): a hold the writers of the chain had under their eyes. Such a hold is let go by a newer
+    /// ordinary decision reached through the unbroken chain (made knowing it); a hold made only on this computer is never.
+    /// <paramref name="everReserved"/>: collections this computer ever knew reserved; one of them the list kept does not
+    /// name any more is never taken as ordinary from <paramref name="next"/> (held). <paramref name="present"/>: the
+    /// collections the server lists now; a collection kept reserved that <paramref name="next"/> leaves out stays reserved
+    /// (held) unless the chain holds and the server no longer lists it (deleted).
+    /// </remarks>
     public static OrgManifest Advance(OrgManifest kept, string keptLink, OrgManifest next, string nextSealed, bool chainHolds,
-        out string link, out bool forked)
+        out string link, out bool forked, IReadOnlySet<Guid>? heldOnServer = null, IReadOnlySet<Guid>? everReserved = null,
+        IReadOnlySet<Guid>? present = null)
     {
         link = keptLink;
         forked = false;
@@ -228,12 +238,24 @@ public sealed class OrgManifest
             var listed = kept.Collections.TryGetValue(c, out var k);
             if (listed && !k.Reserved) continue;
             // Ordinary there, reserved (or not named) here: only a decision newer than the list kept, and for one named
-            // reserved here only through an unbroken chain, and never one held here.
+            // reserved here only through an unbroken chain; one held here only when the hold was in the server's list the
+            // chain starts from (its writers saw it). One known reserved here once and not named now: never.
             var newer = o.Since > kept.Version;
-            if (listed ? chainHolds && newer && !k.Held : newer) continue;
+            var once = !listed && everReserved?.Contains(c) == true;
+            if (!once && (listed ? chainHolds && newer && (!k.Held || heldOnServer?.Contains(c) == true) : newer)) continue;
             entries[c] = listed ? k with { Held = true } : new Entry(true, o.NameHash, o.Since, Held: true);
             held = true;
             if (!(listed && k.Held)) forked = true;
+        }
+        // Kept reserved here and left out there: still reserved (held), unless the chain holds and the server no longer lists
+        // the collection (deleted, and taken out of the list by its writer).
+        foreach (var (c, k) in kept.Collections)
+        {
+            if (!k.Reserved || next.Collections.ContainsKey(c)) continue;
+            if (chainHolds && present is not null && !present.Contains(c)) continue;
+            entries[c] = k with { Held = true };
+            held = true;
+            if (!k.Held) forked = true;
         }
         return held ? new OrgManifest(next.Org, next.Version, entries, next.Prev) : next;
     }
