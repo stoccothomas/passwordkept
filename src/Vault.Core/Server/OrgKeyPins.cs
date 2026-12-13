@@ -26,22 +26,28 @@ public enum KeysChange
 /// <summary>
 /// Why the keys of the server were refused. <see cref="OrgFingerprint"/> is the fingerprint of the organization key the
 /// server gives now (for <see cref="KeysChange.OrgKey"/>), <see cref="ReservedFingerprint"/> the one of the reserved key
-/// (for <see cref="KeysChange.NewReservedKey"/>, with <see cref="ReservedPin"/>, what is remembered if it is accepted):
-/// the person compares it with an administrator before accepting.
+/// it gives now (for <see cref="KeysChange.NewReservedKey"/>, and for <see cref="KeysChange.OrgKey"/> when the account
+/// has one): the person compares them with an administrator before accepting. <see cref="OrgPin"/> and
+/// <see cref="ReservedPin"/> are those very keys as a pin: what is accepted is bound to them (see
+/// <see cref="OrgKeyPins.AcceptNewOrganization"/>, <see cref="OrgKeyPins.AcceptReservedKey"/>). A refusal of
+/// <see cref="KeysChange.OrgKey"/> without <see cref="OrgPin"/> (the organization pinned here hidden while others are
+/// listed) has nothing to compare and is never accepted.
 /// </summary>
 public sealed record KeysRefusal(KeysChange Kind, Guid OrgId, string OrgName, string? OrgFingerprint,
-    string? ReservedFingerprint = null, string? ReservedPin = null);
+    string? ReservedFingerprint = null, string? ReservedPin = null, string? OrgPin = null);
 
 /// <summary>
 /// The keys of the organization, remembered on this computer the first time they are seen
 /// ("server|e-mail|organization" → "organization key|reserved key|reserved collections|recovery key|1 when the recovery key
 /// was made here or compared with whoever turned recovery on|(empty: used by an earlier version)|3 once the kinds of the
 /// collections are remembered as this version does|(empty)|the highest decision seen for each collection: collection:number
-/// for a reserved one, collection:number:o for an ordinary one"): a server that hands out keys of its own afterwards (to read
-/// what is written next) is refused. A Passwordkept server has one organization: the one pinned here for the server and
-/// e-mail is the only one used (see <see cref="ServerAccount.PinnedOrganizations"/>). What versions before 0.3.44 remembered
-/// of the kinds (another mark, other parts, the reserved collections too) is not read: for the kinds such a computer starts
-/// as a new one; the keys of their pins are read as before.
+/// for a reserved one, collection:number:o for an ordinary one|collections remembered as reserved by a pin of an earlier
+/// version, see Pin.Legacy"): a server that hands out keys of its own afterwards (to read what is written next) is refused.
+/// A Passwordkept server has one organization: the one pinned here for the server and e-mail is the only one used (see
+/// <see cref="ServerAccount.PinnedOrganizations"/>), and it missing while others are listed is refused too. What versions
+/// before 0.3.44 remembered of the kinds with another mark or other parts is not read: for the kinds such a computer starts
+/// as a new one; the keys of their pins are read as before. A pin without any mark nor those parts (0.3.44 and 0.3.45 wrote
+/// none without a number) has its reserved collections read as Pin.Legacy.
 /// The recovery key is pinned too: its check is sealed with the organization key, which any member or former member holds,
 /// so that check alone proves nothing. Every read and write of the pins takes one lock (the store itself): the tagging in
 /// the background writes them too.
@@ -113,26 +119,35 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         // only the pinned one (see ServerAccount.PinnedOrganizations).
         var pinned = store.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToHashSet();
         if (pinned.Count > 0 && fingerprints.Keys.FirstOrDefault(o => !pinned.Contains(prefix + o)) is var other && other != Guid.Empty)
-            return new KeysRefusal(KeysChange.OrgKey, other, account.Orgs[other].Name, account.Orgs[other].KeyFingerprint);
+            return OrgKeyRefusal(account.Orgs[other], fingerprints[other]);
+        // The organization pinned here missing while others are listed (none of them read, see ServerAccount.IgnoredOrgs):
+        // the same as one put in its place, never only a notice. Nothing to compare: never accepted from here.
+        if (pinned.Count > 0 && !account.Orgs.Keys.Any(o => pinned.Contains(prefix + o)) && account.IgnoredOrgs.Count > 0)
+            return new KeysRefusal(KeysChange.OrgKey, account.IgnoredOrgs.First(), "", null);
         foreach (var (org, (key, reserved)) in fingerprints)
         {
             var id = prefix + org;
             var info = account.Orgs[org];
-            // "?": an organization accepted after a check with an administrator, remembered from this first reading on.
-            var known = store.TryGetValue(id, out var pin) && pin != AcceptedNew ? Pin.Parse(pin) : null;
+            // "?": an organization accepted after a check with an administrator, remembered from this first reading on only
+            // with the keys whose fingerprints were compared then (any other ones are refused again).
+            var hasPin = store.TryGetValue(id, out var pin);
+            if (hasPin && IsAccepted(pin!) && !AcceptedKeys(pin!, key, reserved))
+                return OrgKeyRefusal(info, (key, reserved));
+            var known = hasPin && !IsAccepted(pin!) ? Pin.Parse(pin!) : null;
             var p = known ?? new Pin { Key = key };
             // Deleted from this computer: no longer remembered as reserved (its highest decision stays).
             p.Collections.ExceptWith(info.DeletedHere);
+            p.Legacy.ExceptWith(info.DeletedHere);
             var pinnedReserved = p.Reserved;
             var pinnedRecovery = p.Recovery;
             var compared = p.Compared;
             if (known is not null)
             {
                 if (known.Key != key)
-                    return new KeysRefusal(KeysChange.OrgKey, org, info.Name, info.KeyFingerprint);
+                    return OrgKeyRefusal(info, (key, reserved));
                 // A reserved key seen before and missing now is a change too: the server hides it (to fall back on the
                 // key the Bitwarden apps get, or to have a new reserved key made).
-                if ((pinnedReserved.Length > 0 && pinnedReserved != reserved) || (reserved is null && p.Collections.Count > 0))
+                if ((pinnedReserved.Length > 0 && pinnedReserved != reserved) || (reserved is null && (p.Collections.Count > 0 || p.Legacy.Count > 0)))
                     return new KeysRefusal(KeysChange.ReservedKey, org, info.Name, null);
                 // Only the organization key remembered, and a reserved key now: anyone holding the organization key can seal
                 // one for this account. Taken only after its fingerprint was compared, unless it was made here.
@@ -152,12 +167,12 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             var view = reserved is null ? null : Remember(p, info, account.KindTagsHereOf(org));
             Store(id, pin, new Pin
             {
-                Key = key, Reserved = reserved ?? pinnedReserved, Collections = p.Collections, Recovery = pinnedRecovery,
+                Key = key, Reserved = reserved ?? pinnedReserved, Collections = p.Collections, Legacy = p.Legacy, Recovery = pinnedRecovery,
                 Compared = compared, Top = p.Top,
             }.Format(), ref dirty);
             // What the reading is built with: a collection remembered as reserved stays reserved whatever the server says
             // of it (a copy listed twice, one of them ordinary, for one), and the recovery key remembered.
-            info.PinnedReserved = p.Collections;
+            info.PinnedReserved = p.Collections.Union(p.Legacy).ToHashSet();
             info.KindOrdinary = view?.Ordinary ?? [];
             info.KindReserved = view?.Reserved ?? [];
             info.KindUnconfirmed = view?.Unconfirmed ?? [];
@@ -168,6 +183,10 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         }
         return null;
     }
+
+    /// <summary>The refusal of an organization whose keys are not the pinned ones, with what to compare and what would be accepted.</summary>
+    private static KeysRefusal OrgKeyRefusal(OrgInfo info, (string Key, string? Reserved) pins) =>
+        new(KeysChange.OrgKey, info.Id, info.Name, info.KeyFingerprint, info.ReservedKeyFingerprint, pins.Reserved, pins.Key);
 
     /// <summary>
     /// Remembers at once what this user made from this computer: the decisions on the kinds of collections, reserved or
@@ -196,19 +215,27 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             var deleted = account.DeletedHereOf(org);
             if (made is null && madeReserved is null && collections.Count == 0 && decisions.Count == 0 && deleted.Count == 0) continue;
             Pin p;
-            if (store.TryGetValue(id, out var pin) && pin != AcceptedNew) p = Pin.Parse(pin);
-            else if (fingerprints.TryGetValue(org, out var f)) p = new Pin { Key = f.Key, Reserved = f.Reserved ?? "" };
+            var hasPin = store.TryGetValue(id, out var pin);
+            if (hasPin && !IsAccepted(pin!)) p = Pin.Parse(pin!);
+            // Not pinned yet, or accepted: only the keys checked at the last reading, and for an accepted one only the keys
+            // whose fingerprints were compared (the check refuses any other ones).
+            else if (fingerprints.TryGetValue(org, out var f) && (!hasPin || AcceptedKeys(pin!, f.Key, f.Reserved)))
+                p = new Pin { Key = f.Key, Reserved = f.Reserved ?? "" };
             else continue;
             // A reserved key made here fills only a pin that had none: one remembered before is never replaced from here.
             if (p.Reserved.Length == 0) p.Reserved = madeReserved ?? "";
             // Deleted here: not remembered as reserved any more (its highest decision stays).
             p.Collections.ExceptWith(deleted);
+            p.Legacy.ExceptWith(deleted);
             // Made reserved here: remembered as reserved. Made ordinary here: no longer. Either with the number of its tag
             // (an older tag of the other kind is not taken).
             // Only an ordinary decision that became the highest one here takes it out (one below a reserved decision
             // remembered here changes nothing).
             p.Collections.UnionWith(collections);
             TakeMade(p.Top, decisions);
+            // Decided here: the usual rules from now on (made reserved: remembered with its number; made ordinary: not).
+            p.Legacy.ExceptWith(decisions.Keys);
+            p.Legacy.ExceptWith(collections);
             p.Collections.ExceptWith(decisions.Where(t => !t.Value.Reserved && !collections.Contains(t.Key) && p.Top.GetValueOrDefault(t.Key) == t.Value)
                 .Select(t => t.Key));
             if (made is not null) { p.Recovery = made; p.Compared = true; }
@@ -235,9 +262,16 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         // however valid, never makes it ordinary, and is not taken as its highest decision (a tag of long ago, handed out
         // again, would be the newest one known here). It stays reserved until a reserved tag
         // of it is seen here (then the usual rules), or this user decides on it from here.
-        var unnumbered = p.Collections.Where(c => !p.Top.ContainsKey(c)).ToHashSet();
+        var unnumbered = p.Collections.Union(p.Legacy).Where(c => !p.Top.ContainsKey(c)).ToHashSet();
         Observe(p.Top, info, madeHere, unnumbered);
-        var view = Classify(info, p.Top, p.Collections);
+        // Remembered by a pin of an earlier version (see Pin.Legacy) and now with a decision known here (a reserved tag seen,
+        // or a decision made here): the usual rules, as one remembered by this version.
+        foreach (var c in p.Legacy.Where(p.Top.ContainsKey).ToList())
+        {
+            p.Legacy.Remove(c);
+            if (p.Top[c].Reserved) p.Collections.Add(c);
+        }
+        var view = Classify(info, p.Top, p.Collections, p.Legacy);
         // Ordinary by its highest decision: no longer remembered as reserved (the number stays, see CollectionKind.Raise).
         // Reserved by a valid reserved tag or by a sign of it: remembered. Reserved only for lack of a tag (waiting for an
         // administrator), or only because the server says so against a valid ordinary tag that is the highest decision:
@@ -246,6 +280,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         foreach (var c in view.Reserved.Where(c => view.Retag.Contains(c) || info.CollectionTags.GetValueOrDefault(c) is { Reserved: true }))
         {
             p.Collections.Add(c);
+            p.Legacy.Remove(c);
             // Remembered as reserved by a sign of it, with a valid tag seen (an ordinary one, not the highest decision or
             // against that sign): reserved at least at the number of that tag, so that the same tag handed out again never
             // makes it ordinary. Not for one remembered without a number: its ordinary tags are not taken (see above).
@@ -297,7 +332,13 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
     /// from before that decision is reason enough to tag it reserved: reserved for this reading, nothing tagged.</item>
     /// </list>
     /// </summary>
-    internal static KindView Classify(OrgInfo info, IReadOnlyDictionary<Guid, CollectionKind.Tag> top, IReadOnlySet<Guid> remembered)
+    /// <remarks>
+    /// A collection in <paramref name="legacy"/> (remembered as reserved by a pin of an earlier version, see Pin.Legacy) is
+    /// reserved here whatever tag the server shows of it, but is no reason to tag it reserved by itself: it waits for an
+    /// administrator (see <see cref="KindView.Unconfirmed"/>) unless one of the other reasons holds.
+    /// </remarks>
+    internal static KindView Classify(OrgInfo info, IReadOnlyDictionary<Guid, CollectionKind.Tag> top, IReadOnlySet<Guid> remembered,
+        IReadOnlySet<Guid>? legacy = null)
     {
         HashSet<Guid> ordinary = [], reserved = [], unconfirmed = [], retag = [];
         var madeReserved = info.ReservedHere.Where(c => !info.UnreservedHere.Contains(c)).ToHashSet();
@@ -306,7 +347,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             var tag = info.CollectionTags.GetValueOrDefault(c);
             CollectionKind.Tag? highest = top.TryGetValue(c, out var h) ? h : null;
             var ordinaryTop = tag is { Reserved: false } t && highest == t;
-            if (ordinaryTop && !flag && !madeReserved.Contains(c))
+            var old = legacy?.Contains(c) == true && highest is null;
+            if (ordinaryTop && !flag && !madeReserved.Contains(c) && !old)
             {
                 ordinary.Add(c);
                 continue;
@@ -330,6 +372,13 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         public string Key = "", Reserved = "", Recovery = "";
         public bool Compared;
         public HashSet<Guid> Collections = [];
+        /// <summary>
+        /// Collections remembered as reserved by a pin without the mark of this version and without the parts versions before
+        /// 0.3.44 wrote (0.3.44 and 0.3.45 marked a pin only when it held a number; a pin of an earlier version holding no
+        /// kinds reads the same): held reserved on this computer (an ordinary tag alone never makes them ordinary), but never
+        /// tagged reserved by themselves for everyone, since the rules that put them there may be older ones (see Classify).
+        /// </summary>
+        public HashSet<Guid> Legacy = [];
         /// <summary>Collection → the highest decision seen on this computer (see CollectionKind.Raise).</summary>
         public Dictionary<Guid, CollectionKind.Tag> Top = [];
 
@@ -340,10 +389,13 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             HashSet<Guid> List(int i) => At(i).Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(c => Guid.TryParse(c, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
             var top = new Dictionary<Guid, CollectionKind.Tag>();
-            // Written by an earlier version (another mark, or none): neither the reserved collections nor the decisions are
-            // read, the kinds start again as on a new computer. An entry that does not read is left out, for that collection
-            // alike; an entry for a collection given twice keeps the highest (see CollectionKind.Raise).
+            // Written by an earlier version with another mark, or with parts only those versions wrote: neither the reserved
+            // collections nor the decisions are read, the kinds start again as on a new computer. Without any mark nor those
+            // parts (0.3.44 and 0.3.45 wrote no mark without a number): the reserved collections are read as Legacy. An entry
+            // that does not read is left out, for that collection alike; an entry for a collection given twice keeps the
+            // highest (see CollectionKind.Raise).
             var kinds = At(6) == KindsMark;
+            var unmarked = !kinds && Enumerable.Range(5, Math.Max(0, parts.Length - 5)).All(i => At(i).Length == 0);
             if (kinds)
                 foreach (var e in At(8).Split(',', StringSplitOptions.RemoveEmptyEntries))
                 {
@@ -355,7 +407,8 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                 }
             return new Pin
             {
-                Key = At(0), Reserved = At(1), Collections = kinds ? List(2) : [], Recovery = At(3), Compared = At(4) == ComparedMark, Top = top,
+                Key = At(0), Reserved = At(1), Collections = kinds ? List(2) : [], Legacy = kinds ? List(9) : unmarked ? List(2) : [],
+                Recovery = At(3), Compared = At(4) == ComparedMark, Top = top,
             };
         }
 
@@ -367,7 +420,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
             var parts = new List<string>
             {
                 Key, Reserved, List(Collections), Recovery, Recovery.Length > 0 && Compared ? ComparedMark : "", "",
-                this.Top.Count > 0 || Collections.Count > 0 ? KindsMark : "", "", Top(this.Top),
+                this.Top.Count > 0 || Collections.Count > 0 || Legacy.Count > 0 ? KindsMark : "", "", Top(this.Top), List(Legacy.Except(Collections)),
             };
             // Empty parts at the end are left out: a pin without them reads as before.
             while (parts.Count > 2 && parts[^1].Length == 0) parts.RemoveAt(parts.Count - 1);
@@ -394,22 +447,40 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
     /// </summary>
     private const string KindsMark = "3";
 
+    /// <summary>An organization accepted after a check with an administrator: "?|organization key|reserved key" (see <see cref="AcceptNewOrganization"/>).</summary>
     private const string AcceptedNew = "?";
 
+    private static bool IsAccepted(string pin) => pin == AcceptedNew || pin.StartsWith(AcceptedNew + "|", StringComparison.Ordinal);
+
     /// <summary>
-    /// The organization <paramref name="org"/> was made again, or is a new one (checked with an administrator, comparing
-    /// the fingerprint): only its keys are forgotten, and its new ones are remembered at the next check. The keys pinned for
-    /// any other one stay as they are. Only for <see cref="KeysChange.OrgKey"/>.
+    /// Whether the keys given now are the ones accepted: the organization key, and the reserved key (or none) as it was when
+    /// its fingerprint was shown. A "?" alone (written by an earlier version) is bound to nothing: never taken.
     /// </summary>
-    public void AcceptNewOrganization(string url, string email, Guid org)
+    private static bool AcceptedKeys(string pin, string key, string? reserved)
     {
-        var id = Prefix(url, email) + org;
+        var parts = pin.Split('|');
+        return parts.Length == 3 && parts[1].Length > 0 && parts[1] == key && parts[2] == (reserved ?? "");
+    }
+
+    /// <summary>
+    /// The organization <paramref name="org"/> was made again, or is a new one, checked with an administrator by comparing the
+    /// fingerprints of the refusal (<see cref="KeysRefusal.OrgPin"/>, <see cref="KeysRefusal.ReservedPin"/>): from the next
+    /// check on, it is remembered only with those very keys (any other ones the server gives are refused again). One
+    /// organization per server: whatever was pinned for any other one for this server and e-mail is forgotten. Only for
+    /// <see cref="KeysChange.OrgKey"/>.
+    /// </summary>
+    public void AcceptNewOrganization(string url, string email, Guid org, string orgPin, string? reservedPin)
+    {
+        if (orgPin.Length == 0 || orgPin.Contains('|') || reservedPin?.Contains('|') == true) return;
+        var prefix = Prefix(url, email);
+        var id = prefix + org;
+        var value = $"{AcceptedNew}|{orgPin}|{reservedPin}";
         lock (store)
         {
-            if (store.TryGetValue(id, out var pin) && pin == AcceptedNew) return;
-            // Known and changed: forgotten. Never seen: marked, so that it is taken for the organization of this server.
-            if (pin is not null) store.Remove(id);
-            else store[id] = AcceptedNew;
+            var others = store.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && k != id).ToList();
+            if (others.Count == 0 && store.TryGetValue(id, out var pin) && pin == value) return;
+            foreach (var k in others) store.Remove(k);
+            store[id] = value;
             changed?.Invoke();
         }
     }
@@ -423,7 +494,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         var id = Prefix(url, email) + org;
         lock (store)
         {
-            if (reservedPin.Length == 0 || reservedPin.Contains('|') || !store.TryGetValue(id, out var pin) || pin == AcceptedNew) return;
+            if (reservedPin.Length == 0 || reservedPin.Contains('|') || !store.TryGetValue(id, out var pin) || IsAccepted(pin)) return;
             var parts = pin.Split('|');
             if (parts.Length > 1 && parts[1].Length > 0) return;
             if (parts.Length < 2) parts = [parts[0], ""];
@@ -442,7 +513,7 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
         var id = Prefix(url, email) + org;
         lock (store)
         {
-            if (!store.TryGetValue(id, out var pin) || pin == AcceptedNew) return false;
+            if (!store.TryGetValue(id, out var pin) || IsAccepted(pin)) return false;
             var p = Pin.Parse(pin);
             if (p.Recovery.Length == 0 || p.Recovery != RecoveryPin(publicKey)) return false;
             p.Compared = true;

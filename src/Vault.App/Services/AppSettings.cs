@@ -136,15 +136,23 @@ public sealed class AppSettings
         return new();
     }
 
+    /// <summary>
+    /// Writes the settings. Under the lock of <see cref="OrgKeyPins"/> (the one Vault.Core.Server.OrgKeyPins takes for every
+    /// read and write of the pins): the tagging in the background writes the pins from another thread, and a save from the
+    /// thread of the interface never reads them half written; two saves never write the file at once.
+    /// </summary>
     public void Save()
     {
-        try
+        lock (OrgKeyPins)
         {
-            System.IO.Directory.CreateDirectory(Directory);
-            // Readable by the user only: the settings name the archives, the key files and the server account.
-            Vault.Core.IO.PrivateFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            try
+            {
+                System.IO.Directory.CreateDirectory(Directory);
+                // Readable by the user only: the settings name the archives, the key files and the server account.
+                Vault.Core.IO.PrivateFile.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }
 

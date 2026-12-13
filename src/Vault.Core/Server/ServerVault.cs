@@ -370,6 +370,8 @@ public sealed class ServerVault : IVaultStore
                         .Select(t => (t.id, Tag: new CollectionKind.Tag(true, CollectionKind.Seq(t.kindTag)!.Value))).ToList();
                     if (made.Count > 0) await NoteRetaggedAsync(org, made, context);
                 }
+                // Changed meanwhile (another decision at once): asked again at the next reading. Refused otherwise: not in this session.
+                catch (ServerRefusedException e) when (e.Status == System.Net.HttpStatusCode.Conflict) { }
                 catch (ServerRefusedException) { _retagRefused[org] = 0; }
                 catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ObjectDisposedException or ServerSaveException) { }
                 // Anything else is written down, never the end of the tagging (nor a task that fails).
@@ -1325,7 +1327,7 @@ public sealed class ServerVault : IVaultStore
             if (orgId is null)
             {
                 var path = PathOf(g, db.Root);
-                if (known is { Virtual: false, Kind: GroupKind.Folder } && NormalPath(known.Path) != path)
+                if (known is { Virtual: false, Kind: GroupKind.Folder } && NormalPath(known.Path) != NormalPath(path))
                     await Try(async () =>
                     {
                         await Account.Api.PutAsync($"api/folders/{known.Id}", new { name = BwCrypto.Encrypt(path, Account.UserKey) });
@@ -1343,7 +1345,7 @@ public sealed class ServerVault : IVaultStore
             {
                 var org = Account.Orgs[orgId.Value];
                 var path = PathOf(g, OrgGroupOf(g, _groups)!.Value.Group);
-                if (known is { Virtual: false, Kind: GroupKind.Collection } && NormalPath(known.Path) != path)
+                if (known is { Virtual: false, Kind: GroupKind.Collection } && NormalPath(known.Path) != NormalPath(path))
                 {
                     // The tag holds the name: renamed by someone who cannot tag it again, it would turn reserved (waiting
                     // for a confirmation) for every member holding the reserved key. Not sent (see CanRenameGroup).
@@ -1360,7 +1362,8 @@ public sealed class ServerVault : IVaultStore
                             // or ordinary without a valid tag here, gets none and waits for an administrator.
                             var tag = org.RenameKindTag(known.Id, path);
                             var name = BwCrypto.Encrypt(path, org.Key!);
-                            await Account.Api.PutAsync($"api/organizations/{org.Id}/collections/{known.Id}", tag is null ? new { name } : new { name, kindTag = tag });
+                            await Account.Api.PutAsync($"api/organizations/{org.Id}/collections/{known.Id}",
+                                tag is null ? new { name } : new { name, kindTag = tag, previous = org.CollectionRawTags.GetValueOrDefault(known.Id) });
                             _groups[g.Uuid] = known with { Path = path };
                             if (CollectionKind.Read(org.ReservedKey!, org.Id, known.Id, path, tag) is { } made)
                             {
@@ -1872,22 +1875,29 @@ public sealed class ServerVault : IVaultStore
             throw new ServerRefusedException("You have no post-quantum key for the reserved collections yet.", System.Net.HttpStatusCode.Forbidden);
         if (reserved)
         {
-            var nowReserved = _groups.Values.Where(g => g.Kind == GroupKind.Collection && g.Reserved).Select(g => g.Id).Append(collectionId).ToHashSet();
-            foreach (var (uuid, info) in _items.ToList())
-                if (info.OrgId == orgId && !info.Deleted && Known(info.Type) && info.Collections.Count > 0 && info.Collections.All(nowReserved.Contains)
-                    && !ReferenceEquals(info.OwnerKey, org.ReservedKey) && Database.FindEntry(uuid) is { } e)
-                {
-                    await EnsureFullCoreAsync(e);
-                    var full = _items[uuid];
-                    await UpdateAsync(e, full, org.ReservedKey!, full.Content, full.Personal, null);
-                }
+            // The decision first, the items after it: refused because another one was taken meanwhile (see PutKindAsync),
+            // nothing was sealed with the reserved key (the collection may be ordinary now, its items read by everyone in it
+            // with the organization key). Until they are sealed again they stay as they were: nothing is read by anyone new.
             var tag = org.MakeKindTag(collectionId, true);
-            await PutKindAsync(orgId, collectionId, new { reserved = true, kindTag = tag });
+            await PutKindAsync(orgId, collectionId, new { reserved = true, kindTag = tag, previous = org.CollectionRawTags.GetValueOrDefault(collectionId) });
             // Made reserved here: remembered as reserved at once, also if the server says otherwise from now on.
             _unreservedHere.Remove(collectionId);
             Account.NoteReservedHere(orgId, collectionId, CollectionKind.Seq(tag) is { } made ? new CollectionKind.Tag(true, made) : null);
             Account.NoteMadeHere();
             await LoadCoreAsync();
+            org = Account.Orgs[orgId];
+            var nowReserved = _groups.Values.Where(g => g.Kind == GroupKind.Collection && g.Reserved).Select(g => g.Id).Append(collectionId).ToHashSet();
+            var sealedAgain = 0;
+            foreach (var (uuid, info) in _items.ToList())
+                if (info.OrgId == orgId && !info.Deleted && Known(info.Type) && info.Collections.Count > 0 && info.Collections.All(nowReserved.Contains)
+                    && !SameKey(info.OwnerKey, org.ReservedKey) && Database.FindEntry(uuid) is { } e)
+                {
+                    await EnsureFullCoreAsync(e);
+                    var full = _items[uuid];
+                    await UpdateAsync(e, full, org.ReservedKey!, full.Content, full.Personal, null);
+                    sealedAgain++;
+                }
+            if (sealedAgain > 0) await LoadCoreAsync();
         }
         else
         {
@@ -1905,7 +1915,7 @@ public sealed class ServerVault : IVaultStore
             var ordinaryTag = org.MakeKindTag(collectionId, false)
                 ?? throw new ServerRefusedException("Only an administrator holding the reserved key who is in this collection can make it ordinary.",
                     System.Net.HttpStatusCode.Forbidden);
-            await PutKindAsync(orgId, collectionId, new { reserved = false, kindTag = ordinaryTag });
+            await PutKindAsync(orgId, collectionId, new { reserved = false, kindTag = ordinaryTag, previous = org.CollectionRawTags.GetValueOrDefault(collectionId) });
             // Made ordinary here: the next check of the keys does not take it for a change made by the server, and takes
             // this decision as the highest.
             _unreservedHere.Add(collectionId);
@@ -1966,9 +1976,21 @@ public sealed class ServerVault : IVaultStore
             if (tags.Any(t => t.kindTag is null))
                 throw new ServerRefusedException("Only an administrator holding the reserved key who is in this collection can make it ordinary.",
                     System.Net.HttpStatusCode.Forbidden);
-            var answer = await Account.Api.PostAsync($"api/pk/organizations/{orgId}/collection-kinds", new { tags });
-            // Only the ones the server says it tagged now: one changed meanwhile elsewhere keeps its items as they are.
-            var done = (answer?["ids"] as JsonArray ?? []).Select(x => IdOf(x)).OfType<Guid>().Where(ids.Contains).ToHashSet();
+            HashSet<Guid> done;
+            // One the server says reserved: confirmed as ordinary only with the server told so too (the tag alone would leave
+            // it reserved, waiting, for everyone holding the reserved key, and its items sealed again with the organization key
+            // in a reserved collection). Alone, as a decision like SetCollectionReservedAsync makes.
+            if (ids.Count == 1 && org.CollectionsReserved.GetValueOrDefault(ids[0]))
+            {
+                await PutKindAsync(orgId, ids[0], new { reserved = false, kindTag = tags[0].kindTag, previous = tags[0].previous });
+                done = [ids[0]];
+            }
+            else
+            {
+                var answer = await Account.Api.PostAsync($"api/pk/organizations/{orgId}/collection-kinds", new { tags });
+                // Only the ones the server says it tagged now: one changed meanwhile elsewhere keeps its items as they are.
+                done = (answer?["ids"] as JsonArray ?? []).Select(x => IdOf(x)).OfType<Guid>().Where(ids.Contains).ToHashSet();
+            }
             foreach (var t in tags.Where(t => done.Contains(t.id)))
             {
                 _unreservedHere.Add(t.id);
@@ -2010,7 +2032,9 @@ public sealed class ServerVault : IVaultStore
             if (info.OrgId is not { } org || !info.Edit || info.Deleted || !Known(info.Type)) continue;
             var reserved = ReservedFor(info, info.Collections);
             if (reserved && Account.Orgs[org].ReservedKey is null) continue;
-            var left = unreserved is { } u && info.Collections.Contains(u.Collection) && u.Items.Contains(info.Id)
+            // Only when the collection is ordinary as read now: a decision refused, or not taken as ordinary here (the server
+            // still saying reserved, a reserved decision numbered higher), unseals nothing.
+            var left = unreserved is { } u && info.Collections.Contains(u.Collection) && u.Items.Contains(info.Id) && !IsReservedCollection(u.Collection)
                        && !info.Collections.Any(c => c != u.Collection && (u.StillReserved.Contains(c) || IsReservedCollection(c)));
             var want = KeepReserved(org, info, KeyFor(org, reserved), left);
             if (ReferenceEquals(info.OwnerKey, want) || Database.FindEntry(uuid) is not { } e) continue;
@@ -2251,12 +2275,18 @@ public sealed class ServerVault : IVaultStore
     }
 
     /// <summary>
-    /// A path as the groups show it: each part trimmed (" A / B " is "A/B"), nothing else. An empty part stays an empty
-    /// group at its level ("A//B" is B inside a group without a name inside A), so that a group named "" reads back as it
-    /// was written and nothing below it moves to another level. A folder or collection whose name only differs so is never
-    /// renamed by itself.
+    /// A path as the groups show it: each part trimmed and empty parts left out (" A / B " and "/A//B/" are "A/B"), as the
+    /// Bitwarden apps show such names and as versions before 0.3.46 did: names written so by them never grow groups without
+    /// a name. Only a name that is empty as a whole (or only slashes and spaces) stays one group without a name at its level,
+    /// so a group named "" reads back as it was written. A folder or collection whose name only differs so is never renamed
+    /// by itself.
     /// </summary>
-    internal static string NormalPath(string path) => string.Join("/", path.Split('/', StringSplitOptions.TrimEntries));
+    /// <remarks>
+    /// What does not read back: a group inside a group without a name ("/B") is read one level up ("B"), and the group
+    /// without a name stays where it is, empty of it. Telling those names apart from the ones of the Bitwarden apps would
+    /// take a way of writing names those apps do not know.
+    /// </remarks>
+    internal static string NormalPath(string path) => string.Join("/", path.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
 
     private static string PathOf(VaultGroup g, VaultGroup root)
     {

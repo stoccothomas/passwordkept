@@ -281,7 +281,9 @@ public sealed class Round10TrustTests : IDisposable
         Assert.Equal(new CollectionKind.Tag(false, 3), CollectionKind.Read(org.ReservedKey!, org.Id, d, "Clienti 2026", ordinary));
         await Read("titolare@esempio.it", op);
         await Read("marco@esempio.it", mp);
-        var garbled = await Read("titolare@esempio.it", op, OnSync(json => { foreach (var c in Collections(json, d)) c["kindTag"] = "garbled"; }));
+        // Garbled on the server itself: a decision is taken only on the tag the server holds (see "previous").
+        _server.Db(db => { db.Collections.Single(x => x.Id == d).KindTag = "garbled"; return db.SaveChanges(); });
+        var garbled = await Read("titolare@esempio.it", op);
         await garbled.SetCollectionReservedAsync(org.Id, d, true);
         var made = CollectionKind.Read(org.ReservedKey!, org.Id, d, "Clienti 2026", TagOf(d))!.Value;
         Assert.True(made.Reserved);

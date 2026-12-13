@@ -96,10 +96,12 @@ public sealed class Round13TrustTests : IDisposable
     // ================================================================== pins written before 0.3.44
 
     /// <summary>
-    /// A pin written before 0.3.44 (another mark, or none) remembers Clienti as reserved in its third part: not read, for
-    /// the kinds such a computer is a new one. Clienti, ordinary by its valid tag, is ordinary at once (not held reserved
+    /// A pin written before 0.3.44 with another mark remembers Clienti as reserved in its third part: not read, for the
+    /// kinds such a computer is a new one. Clienti, ordinary by its valid tag, is ordinary at once (not held reserved
     /// without a number, nor tagged reserved by the owner's computer), and the pin is written again without it. The keys
-    /// of the pin are read as before; Banche, reserved by its tag, is remembered again.
+    /// of the pin are read as before; Banche, reserved by its tag, is remembered again. Without any mark (as 0.3.44 and
+    /// 0.3.45 wrote a pin without a number): Clienti is held reserved here, waiting for an administrator, but never tagged
+    /// reserved by the owner's computer (see Round14TrustTests.CR2).
     /// </summary>
     [Theory]
     [InlineData("2")]
@@ -117,12 +119,14 @@ public sealed class Round13TrustTests : IDisposable
         store[key] = string.Join("|", old);
         var tagBefore = TagOf(d);
         var v = await Read("titolare@esempio.it", op);
-        Assert.False(Reserved(v, "Clienti"));
+        Assert.Equal(mark is null, Reserved(v, "Clienti"));
+        Assert.Equal(mark is null, v.Account.Orgs[org.Id].KindUnconfirmed.Contains(d));
         Assert.True(Reserved(v, "Banche"));
         Assert.Equal(tagBefore, TagOf(d));
         Assert.Equal(new CollectionKind.Tag(false, 1), Kind(org, d, "Clienti"));
         Assert.Equal(good[..2], store[key].Split('|')[..2]);
         Assert.DoesNotContain(d.ToString(), Part(store[key], 2));
+        Assert.Equal(mark is null, Part(store[key], 9).Contains(d.ToString(), StringComparison.Ordinal));
         Assert.Contains(r.ToString(), Part(store[key], 2));
         Assert.Equal("3", Part(store[key], 6));
     }
@@ -329,11 +333,12 @@ public sealed class Round13TrustTests : IDisposable
     // ================================================================== groups without a name
 
     /// <summary>
-    /// A group without a name (under the organization, and a personal one), with a group inside it: written, read back as
-    /// it was (nothing moved to another level), and never renamed by itself afterwards.
+    /// A group without a name (under the organization, and a personal one), with a group inside it: written, and read back
+    /// with the group without a name where it was and the group inside it one level up (see ServerVault.NormalPath: empty
+    /// parts of a name are left out, as the Bitwarden apps show them); never renamed by itself afterwards.
     /// </summary>
     [Fact]
-    public async Task A_group_without_a_name_reads_back_as_it_was_written()
+    public async Task A_group_without_a_name_stays_and_a_group_inside_it_reads_one_level_up()
     {
         var (_, _, _, _, _) = await OrgWithBanche();
         var op = new OrgKeyPins(new Dictionary<string, string>());
@@ -344,10 +349,10 @@ public sealed class Round13TrustTests : IDisposable
         v.Database.Save();
         var again = await Read("titolare@esempio.it", op);
         var sent = _last!;
-        var empty = again.Database.Groups().Single(g => g.Name == "Azienda").Groups.Single(g => g.Name == "");
-        Assert.Contains(empty.Groups.Single(g => g.Name == "Dentro").Entries, e => e.Title == "Nella raccolta");
-        var personal = again.Database.Root.Groups.Single(g => g.Name == "");
-        Assert.Contains(personal.Groups.Single(g => g.Name == "Sotto").Entries, e => e.Title == "Personale");
+        var orgAgain = again.Database.Groups().Single(g => g.Name == "Azienda");
+        Assert.Single(orgAgain.Groups, g => g.Name == "");
+        Assert.Contains(orgAgain.Groups.Single(g => g.Name == "Dentro").Entries, e => e.Title == "Nella raccolta");
+        Assert.Contains(again.Database.Root.Groups.Single(g => g.Name == "Sotto").Entries, e => e.Title == "Personale");
         again.Database.Save();
         Assert.DoesNotContain(sent.Sent, s => s.Method is "PUT" or "POST" && (s.Path.Contains("/collections", StringComparison.Ordinal) || s.Path.Contains("/folders", StringComparison.Ordinal)));
     }
