@@ -401,21 +401,25 @@ public sealed class OrgKeyPins(IDictionary<string, string> store, Action? change
                     || v is < 1 or > OrgManifest.MaxVersion || f[2] is not ("R" or "O") || list.Any(x => x.Collection == c)) continue;
                 var items = new List<Guid>();
                 var prints = new Dictionary<Guid, string>();
-                // "item" or "item~fingerprint" (32 hex digits, see KindDecision.Prints).
+                var contents = new Dictionary<Guid, string>();
+                static bool Print(string? x) => x is { Length: 32 } && x.All(char.IsAsciiHexDigitLower);
+                // "item", "item~fingerprint" or "item~fingerprint~content" (32 hex digits each, see KindDecision).
                 foreach (var i in f[3].Split('.', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    var (idText, print) = i.Split('~') is [var a, var b] ? (a, b) : (i, null);
-                    if (!Guid.TryParseExact(idText, "N", out var g) || g == Guid.Empty || items.Contains(g)) continue;
+                    var parts = i.Split('~');
+                    if (parts.Length > 3 || !Guid.TryParseExact(parts[0], "N", out var g) || g == Guid.Empty || items.Contains(g)) continue;
                     items.Add(g);
-                    if (print is { Length: 32 } && print.All(char.IsAsciiHexDigitLower)) prints[g] = print;
+                    if (parts.Length > 1 && Print(parts[1])) prints[g] = parts[1];
+                    if (parts.Length > 2 && Print(parts[2])) contents[g] = parts[2];
                 }
-                list.Add(new KindDecision(c, v, f[2] == "R", items, prints.Count > 0 ? prints : null));
+                list.Add(new KindDecision(c, v, f[2] == "R", items, prints.Count > 0 ? prints : null, contents.Count > 0 ? contents : null));
             }
             return list;
         }
 
         internal static string FormatDecisions(IEnumerable<KindDecision> decisions) => string.Join(";", decisions.Select(d =>
-            $"{d.Collection:N}:{d.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{(d.Reserved ? "R" : "O")}:{string.Join(".", d.Items.Select(i => d.Prints?.GetValueOrDefault(i) is { } p ? i.ToString("N") + "~" + p : i.ToString("N")))}"));
+            $"{d.Collection:N}:{d.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{(d.Reserved ? "R" : "O")}:{string.Join(".", d.Items.Select(i => d.Prints?.GetValueOrDefault(i) is { } p
+                ? i.ToString("N") + "~" + p + (d.Contents?.GetValueOrDefault(i) is { } c ? "~" + c : "") : i.ToString("N")))}"));
 
         public string Format()
         {

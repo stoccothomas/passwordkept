@@ -17,8 +17,10 @@ namespace Vault.Core.Server;
 /// items, what each was when shown (a fingerprint under a key derived from the reserved key, see ServerVault.PrintOf): one
 /// given later under its id as something else (the content of another reserved item) is never unsealed.
 /// </summary>
+/// <paramref name="Contents"/>: what each held whole when the decision was taken (ServerVault.ContentPrintOf): sealed again
+/// only while it still holds that.
 public sealed record KindDecision(Guid Collection, long Version, bool Reserved, IReadOnlyList<Guid> Items,
-    IReadOnlyDictionary<Guid, string>? Prints = null);
+    IReadOnlyDictionary<Guid, string>? Prints = null, IReadOnlyDictionary<Guid, string>? Contents = null);
 
 /// <summary>
 /// The lists of collections between the one kept on this computer and the one the server gives could not be read now

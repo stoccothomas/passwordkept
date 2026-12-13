@@ -2751,6 +2751,48 @@ public sealed class ManifestTrustTests : IDisposable
     }
 
     /// <summary>
+    /// (H1, round 19) Two reserved items with the same name and kind, both without an item key: "Fornitore A" in Fornitori and
+    /// one in Banche with other secrets. Fornitori made ordinary: once the list is written, the server gives under the first
+    /// one's id the whole content of the other, listed and fetched (its name, kind and key are the same). The content fetched when the decision was
+    /// taken no longer matches: nothing is sealed with the organization key.
+    /// </summary>
+    [Fact]
+    public async Task Secrets_of_another_item_with_the_same_name_and_kind_are_never_unsealed()
+    {
+        var (org, f, i1, _, _, pins) = await WithFornitoreA();
+        var ov = await Read("titolare@esempio.it", pins);
+        ov.Database.Groups().Single(g => g.Name == "Banche").AddEntry("Fornitore A", "altro", "pw-BANCA-SEGRETA", "https://b.example.com", "");
+        ov.Database.Save();
+        var twin = _server.Db(db => db.Ciphers.Where(x => x.OrganizationId == org.Id).ToList())
+            .Single(c => c.Id != i1 && Try(JsonNode.Parse(c.Data)!["name"]!.ToString(), org.ReservedKey!) == "Fornitore A").Id;
+        var twinFull = JsonNode.Parse(await (await As(ov.Account).GetAsync($"/api/pk/ciphers/{twin}")).Content.ReadAsStringAsync())!.AsObject();
+        var armed = false;
+        ov = await Read("titolare@esempio.it", pins, (m, p, j) =>
+        {
+            if (!armed || m != "GET") return false;
+            if (p == $"/api/pk/ciphers/{i1}")
+            {
+                Swap(j, twinFull);
+                return true;
+            }
+            if (p != "/api/sync") return false;
+            // Listed whole (as an ordinary item would be) with the other one's secrets.
+            var target = j["ciphers"]!.AsArray().OfType<JsonObject>().Single(c => c["id"]!.ToString() == i1.ToString());
+            Swap(target, twinFull);
+            target["reserved"] = false;
+            return true;
+        }, (m, p, _) => { if (m == "PUT" && p.EndsWith("/manifest", StringComparison.Ordinal)) armed = true; });
+        var leaving = ov.ItemsLeavingReserved(org.Id, f);
+        Assert.Equal(["Fornitore A"], leaving.Select(i => i.Title));
+        await ov.SetCollectionReservedAsync(org.Id, f, false, leaving.Select(i => i.Id).ToList());
+        Assert.DoesNotContain(_last!.Sent, s => s.Method == "PUT" && s.Path == $"/api/ciphers/{i1}");
+        Assert.Equal("Fornitore A", NameOfCipher(i1, org.ReservedKey!));
+        Assert.Null(NameOfCipher(i1, org.Key!));
+        Assert.Null(NameOfCipher(twin, org.Key!));
+        Assert.Equal(["Fornitore A"], ov.NotUnsealedChanged);
+    }
+
+    /// <summary>
     /// (H1, audit 19) The decision records a fingerprint per item, kept with the pins and read back; an earlier pin without
     /// fingerprints still reads.
     /// </summary>
@@ -2770,13 +2812,15 @@ public sealed class ManifestTrustTests : IDisposable
         var d = ov.Account.KindDecisions(org.Id)!.Single(x => x.Collection == f);
         Assert.Equal([i1], d.Items);
         Assert.Matches("^[0-9a-f]{32}$", d.Prints![i1]);
-        Assert.Contains($"{i1:N}~{d.Prints[i1]}", store.Values.Single(v => v.Contains($"{f:N}:", StringComparison.Ordinal)));
+        Assert.Matches("^[0-9a-f]{32}$", d.Contents![i1]);
+        Assert.Contains($"{i1:N}~{d.Prints[i1]}~{d.Contents[i1]}", store.Values.Single(v => v.Contains($"{f:N}:", StringComparison.Ordinal)));
         fail = false;
         var again = await Read("titolare@esempio.it", pins);
         Assert.Equal(d.Prints[i1], again.Account.KindDecisions(org.Id)!.Single(x => x.Collection == f).Prints![i1]);
+        Assert.Equal(d.Contents[i1], again.Account.KindDecisions(org.Id)!.Single(x => x.Collection == f).Contents![i1]);
         // Written by 0.3.51 (no fingerprint): read, the item kept.
         var key = store.Keys.Single(k => store[k].Contains($"{f:N}:", StringComparison.Ordinal));
-        store[key] = store[key].Replace($"{i1:N}~{d.Prints[i1]}", $"{i1:N}", StringComparison.Ordinal);
+        store[key] = store[key].Replace($"{i1:N}~{d.Prints[i1]}~{d.Contents[i1]}", $"{i1:N}", StringComparison.Ordinal);
         again = await Read("titolare@esempio.it", new OrgKeyPins(store));
         var old = again.Account.KindDecisions(org.Id)!.Single(x => x.Collection == f);
         Assert.Equal([i1], old.Items);
