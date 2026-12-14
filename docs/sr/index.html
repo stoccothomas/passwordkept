@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Passwordkept: besplatan menadžer lozinki otvorenog koda, napravljen u Evropi</title>
-<meta name="description" content="Passwordkept je besplatan menadžer lozinki otvorenog koda napravljen u Evropi: KeePass format, provera ukradenih lozinki bez interneta, bez naloga. Za Windows, macOS i Linux.">
+<title>Passwordkept: besplatan open source menadžer lozinki iz Evrope</title>
+<meta name="description" content="Passwordkept je besplatan open source menadžer lozinki iz Evrope: KeePass format, provera ukradenih lozinki bez interneta, bez naloga. Za Windows, macOS i Linux.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/sr/">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
@@ -35,8 +35,8 @@
 <link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Passwordkept, evropski menadžer lozinki, je besplatan">
-<meta property="og:description" content="Evropski menadžer lozinki koji ti daje svu pouzdanost KeePass formata, uz proveru ukradenih lozinki.">
+<meta property="og:title" content="Passwordkept je besplatan evropski menadžer lozinki">
+<meta property="og:description" content="Evropski menadžer lozinki sa svom sigurnošću KeePass formata i proverom ukradenih lozinki.">
 <meta property="og:url" content="https://stoccothomas.github.io/passwordkept/sr/">
 <meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
 <meta property="og:locale" content="sr_RS">
@@ -83,7 +83,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     {
       "@type": "SoftwareApplication",
       "name": "Passwordkept",
-      "description": "Passwordkept je besplatan menadžer lozinki otvorenog koda, koji u Evropi razvija Thomas Stocco. Čuva lozinke u šifrovanoj datoteci u KeePass formatu i bez interneta proverava da li je neka od njih ukradena u hakerskim napadima. Radi na Windows, macOS i Linux sistemima i ne traži otvaranje naloga.",
+      "description": "Passwordkept je besplatan open source menadžer lozinki, koji u Evropi razvija Thomas Stocco. Lozinke čuva u šifrovanom fajlu u KeePass formatu i bez interneta proverava da li je neka od njih ukradena u nekom curenju podataka. Radi na Windowsu, macOS-u i Linuxu i ne traži nikakav nalog.",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "Windows, macOS, Linux",
       "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
@@ -109,10 +109,10 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "Da li je Passwordkept zaista besplatan?",
+          "name": "Da li je Passwordkept stvarno besplatan?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Da. Passwordkept je slobodan softver pod licencom GPL v3: bez pretplata, plaćenih verzija i reklama."
+            "text": "Da. Passwordkept je slobodan softver pod licencom GPL v3: nema pretplate, plaćene verzije ni reklama."
           }
         },
         {
@@ -120,23 +120,23 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Gde se čuvaju moje lozinke?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "U šifrovanoj datoteci koju držiš gde želiš: na računaru, na USB memoriji ili u Dropbox, OneDrive ili Google Drive fascikli. Otvara se samo tvojom glavnom lozinkom."
+            "text": "U šifrovanom fajlu koji držite gde god hoćete: na računaru, na USB fleš memoriji ili u Dropbox, OneDrive ili Google Drive folderu. Otvara se samo vašom glavnom lozinkom."
           }
         },
         {
           "@type": "Question",
-          "name": "Kako zna da je lozinka ukradena a da je ne šalje na internet?",
+          "name": "Kako zna da je lozinka ukradena ako je ne šalje na internet?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept jednom preuzme javni spisak procurelih lozinki sa sajta Have I Been Pwned i proveru radi na tvom računaru. Tvoje lozinke nikada ne napuštaju računar."
+            "text": "Passwordkept jednom preuzme javni spisak procurelih lozinki sa sajta Have I Been Pwned i proverava ih na vašem računaru. Vaše lozinke nikad ne izlaze sa računara."
           }
         },
         {
           "@type": "Question",
-          "name": "Koliko prostora treba za proveru ukradenih lozinki?",
+          "name": "Koliko prostora zauzima provera ukradenih lozinki?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Spisak Have I Been Pwned preuzima se jednom: oko 34 GB preuzimanja, oko 6 GB na disku. I bez njega provera označava slabe i ponovljene lozinke."
+            "text": "Spisak sa Have I Been Pwned preuzima se samo jednom: oko 34 GB za preuzimanje, oko 6 GB na disku. I bez njega program pronalazi slabe i ponovljene lozinke."
           }
         },
         {
@@ -144,7 +144,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Mogu li da ga koristim na telefonu?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Da, uz KeePass aplikaciju, na primer KeePassDX na Androidu ili Strongbox na iPhone-u. Stavi datoteku u fasciklu u oblaku i otvaraj je sa svih uređaja."
+            "text": "Da, uz neku KeePass aplikaciju, na primer KeePassDX na Androidu ili Strongbox na iPhoneu. Stavite fajl u cloud folder i otvarajte ga sa svih uređaja."
           }
         },
         {
@@ -152,23 +152,23 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Šta ako zaboravim glavnu lozinku?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Datoteka ne može da se otvori: niko ne može da je povrati. Izaberi dugačku glavnu lozinku koju lako pamtiš i čuvaj zapisanu kopiju na sigurnom mestu."
+            "text": "Fajl više ne može da se otvori i niko ne može da vrati lozinku. Izaberite dugu glavnu lozinku koju lako pamtite i zapišite je na nekom sigurnom mestu."
           }
         },
         {
           "@type": "Question",
-          "name": "Treba li da pravim kopije datoteke?",
+          "name": "Da li treba da pravim kopije fajla?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Da. Uvek čuvaj kopiju datoteke sa lozinkama na sigurnom mestu, na primer na USB memoriji. Passwordkept se daje takav kakav je, bez garancije i bez podrške."
+            "text": "Da. Uvek čuvajte kopiju fajla sa lozinkama na sigurnom mestu, na primer na USB fleš memoriji. Passwordkept se daje takav kakav je, bez garancije i bez podrške."
           }
         },
         {
           "@type": "Question",
-          "name": "Da li Passwordkept poštuje GDPR?",
+          "name": "Da li je Passwordkept u skladu sa GDPR-om?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Sledi načelo zaštite podataka od samog dizajna: bez naloga, bez statistike, i tvoje lozinke se nikome ne šalju."
+            "text": "Poštuje načelo ugrađene zaštite podataka: nema naloga, nema statistike i vaše lozinke se nikome ne šalju."
           }
         },
         {
@@ -176,7 +176,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Da li Passwordkept zamenjuje KeePass?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Ne moraš da biraš: Passwordkept koristi istu datoteku. Dodaje proveru ukradenih lozinki i interfejs napravljen za one koji nisu stručnjaci."
+            "text": "Ne morate da birate: Passwordkept koristi isti fajl. Dodaje proveru ukradenih lozinki i izgled prilagođen ljudima koji nisu stručnjaci."
           }
         },
         {
@@ -184,7 +184,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Ko je napravio Passwordkept?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept je lični projekat koji je Thomas Stocco razvio u Evropi. Kod je javan na GitHub-u, gde možeš da prijaviš greške."
+            "text": "Passwordkept je lični projekat Thomasa Stocca, razvijen u Evropi. Kod je javan na GitHubu, gde možete da prijavite greške."
           }
         }
       ]
@@ -198,97 +198,97 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <details class="langs"><summary lang="sr">Srpski</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><strong lang="sr">Srpski</strong></li></ul></details>
   <div class="wrap">
     <img src="../logo.svg" alt="Logo programa Passwordkept" width="96" height="96">
-    <h1>Passwordkept, evropski menadžer lozinki, je besplatan</h1>
-    <p class="tagline">Evropski menadžer lozinki koji ti daje svu pouzdanost KeePass formata, uz proveru ukradenih lozinki.</p>
+    <h1>Passwordkept je besplatan evropski menadžer lozinki</h1>
+    <p class="tagline">Evropski menadžer lozinki sa svom sigurnošću KeePass formata i proverom ukradenih lozinki.</p>
     <div class="buttons">
-      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Preuzmi za Windows</a>
-      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Preuzmi za Mac</a>
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Preuzmite za Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Preuzmite za Mac</a>
     </div>
-    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac sa Intel procesorom</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux i druge verzije</a> · <span id="dl-version">Besplatno</span></p>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac sa Intel procesorom</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux i ostale verzije</a> · <span id="dl-version">Besplatno</span></p>
   </div>
 </header>
 
 <main class="wrap">
-  <figure class="shot"><img src="../img/archivio.jpg" alt="Prozor programa Passwordkept sa nalozima u fasciklama i detaljima jednog naloga" width="1400" height="903"><figcaption>Nalozi u fasciklama, sa pretragom i omiljenima.</figcaption></figure>
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Prozor programa Passwordkept sa nalozima u folderima i detaljima jednog naloga" width="1400" height="903"><figcaption>Nalozi u folderima, sa pretragom i omiljenima.</figcaption></figure>
 
   <section>
     <h2>Šta je Passwordkept</h2>
-    <p class="lead">Passwordkept je besplatan menadžer lozinki otvorenog koda, koji u Evropi razvija Thomas Stocco. Čuva lozinke u šifrovanoj datoteci u KeePass formatu i bez interneta proverava da li je neka od njih ukradena u hakerskim napadima. Radi na Windows, macOS i Linux sistemima i ne traži otvaranje naloga.</p>
+    <p class="lead">Passwordkept je besplatan open source menadžer lozinki, koji u Evropi razvija Thomas Stocco. Lozinke čuva u šifrovanom fajlu u KeePass formatu i bez interneta proverava da li je neka od njih ukradena u nekom curenju podataka. Radi na Windowsu, macOS-u i Linuxu i ne traži nikakav nalog.</p>
   </section>
 
   <section>
     <h2>Ukratko</h2>
     <ul class="points">
-      <li><strong>Otvoren kod</strong>: svako može da ga proveri.</li>
+      <li><strong>Open source</strong>: svako može da proveri kod.</li>
       <li><strong>Besplatan</strong> i bez reklama.</li>
       <li><strong>Spreman za kvantne računare</strong>: AES šifrovanje od 256 bita.</li>
-      <li><strong>Poštuje GDPR</strong>: ne prikuplja podatke o tebi.</li>
-      <li><strong>Jedna lozinka</strong> za pamćenje svih ostalih.</li>
-      <li><strong>Lozinke ostaju tvoje</strong>: na računaru ili u tvom oblaku.</li>
-      <li><strong>Upozorava te</strong> na ukradene, slabe ili ponovljene lozinke.</li>
+      <li><strong>U skladu sa GDPR-om</strong>: ne prikuplja podatke o vama.</li>
+      <li><strong>Jedna lozinka</strong> umesto svih ostalih.</li>
+      <li><strong>Lozinke ostaju vaše</strong>: na računaru ili na vašem cloudu.</li>
+      <li><strong>Upozorava</strong> na ukradene, slabe i ponovljene lozinke.</li>
       <li><strong>Pravi</strong> jake lozinke.</li>
-      <li><strong>Sam se zaključava</strong> kada ga ne koristiš.</li>
-      <li><strong>I na telefonu</strong>, uz KeePass aplikacije.</li>
-      <li><strong>Radi na Windows, macOS i Linux sistemima.</strong></li>
-      <li><strong>Uvozi</strong> iz pregledača i iz 1Password, kompatibilan sa KeePass.</li>
+      <li><strong>Sam se zaključava</strong> kad niste za računarom.</li>
+      <li><strong>Radi i na telefonu</strong>, uz KeePass aplikacije.</li>
+      <li><strong>Radi na Windowsu, macOS-u i Linuxu.</strong></li>
+      <li><strong>Uvozi</strong> lozinke iz browsera i iz 1Passworda, radi sa KeePassom.</li>
       <li><strong>Napravljen u Evropi</strong> za sve.</li>
     </ul>
   </section>
 
   <section>
-    <h2>Zašto ti treba menadžer lozinki</h2>
-    <p>Svakog dana koristimo desetine naloga: banka, pošta, društvene mreže, onlajn prodavnice, javne usluge. Nemoguće je zapamtiti različitu lozinku za svaki, pa na kraju koristimo istu svuda ili je zapišemo na papir. Dovoljno je da jedan sajt bude provaljen i ko ukrade tu lozinku proba je i na svim ostalim.</p>
-    <p>Menadžer lozinki pamti lozinke umesto tebe: ti pamtiš samo jednu.</p>
+    <h2>Zašto vam treba menadžer lozinki</h2>
+    <p>Svi imamo desetine naloga: banka, mejl, društvene mreže, onlajn prodavnice, javne usluge. Nemoguće je zapamtiti posebnu lozinku za svaki, pa na kraju svuda koristimo istu ili je zapišemo na papir. Kad hakeri provale samo jedan sajt, ukradenu lozinku probaju i na svim ostalim.</p>
+    <p>Menadžer lozinki pamti lozinke umesto vas, a vi pamtite samo jednu.</p>
   </section>
 
   <section>
     <h2>Šta radi</h2>
     <ul>
-      <li><strong>Sve na jednom mestu.</strong> Nalozi, beleške, dodatna polja i prilozi, u fasciklama, sa pretragom i omiljenima.</li>
-      <li><strong>Nove, jake lozinke.</strong> Generator nudi tri lozinke odjednom: jednu laku za pamćenje, jednu sa svim vrstama znakova, jednu samo sa slovima i brojevima. Lozinke koje su već procurele odbacuje pre nego što ih ponudi.</li>
-      <li><strong>Upozorava te na rizične lozinke.</strong> Proverava koje se tvoje lozinke nalaze među ukradenim u hakerskim napadima, koje su slabe i koje koristiš na više mesta. Prepoznaje i varijante: <em>P@ssw0rd</em> se računa kao <em>Password</em>.</li>
-      <li><strong>Ništa se ne gubi.</strong> Čuva prethodne verzije svakog naloga i ima korpu za otpatke.</li>
-      <li><strong>Sam se zaključava</strong> posle nekoliko minuta nekorišćenja. Kopirana lozinka nestaje iz privremene memorije posle 30 sekundi.</li>
-      <li><strong>Više računara, bez sukoba.</strong> Ako istu datoteku menjaš na dva računara, izmene se spajaju.</li>
+      <li><strong>Sve na jednom mestu.</strong> Nalozi, beleške, dodatna polja i prilozi, u folderima, sa pretragom i omiljenima.</li>
+      <li><strong>Nove, jake lozinke.</strong> Generator nudi tri lozinke odjednom: jednu koja se lako pamti, jednu sa svim vrstama znakova i jednu samo sa slovima i brojevima. Lozinke koje su već procurele izbacuje pre nego što ih vidite.</li>
+      <li><strong>Upozorava na rizične lozinke.</strong> Proverava koje su vaše lozinke ukradene u curenjima podataka, koje su slabe i koje koristite na više mesta. Prepoznaje i varijacije: <em>P@ssw0rd</em> je isto što i <em>Password</em>.</li>
+      <li><strong>Ništa se ne gubi.</strong> Čuvaju se ranije verzije svakog naloga, a postoji i korpa.</li>
+      <li><strong>Sam se zaključava</strong> posle nekoliko minuta neaktivnosti. Kopirana lozinka se briše iz klipborda posle 30 sekundi.</li>
+      <li><strong>Više računara, bez problema.</strong> Ako se isti fajl menja na dva računara, izmene se spajaju.</li>
     </ul>
-    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Stranica Bezbednost u programu Passwordkept sa ponovljenim i slabim lozinkama" width="1400" height="903" loading="lazy"><figcaption>Provera bezbednosti: ukradene, slabe ili ponovljene lozinke na jednom spisku.</figcaption></figure>
-    <figure class="shot"><img src="../img/generatore.jpg" alt="Generator lozinki u programu Passwordkept nudi tri lozinke" width="1400" height="903" loading="lazy"><figcaption>Generator nudi tri različite lozinke, spremne za upotrebu ili kopiranje.</figcaption></figure>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Stranica Bezbednost u programu Passwordkept sa ponovljenim i slabim lozinkama" width="1400" height="903" loading="lazy"><figcaption>Provera bezbednosti: ukradene, slabe i ponovljene lozinke na jednom spisku.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Generator u programu Passwordkept nudi tri lozinke" width="1400" height="903" loading="lazy"><figcaption>Generator nudi tri različite lozinke, spremne za korišćenje ili kopiranje.</figcaption></figure>
   </section>
 
   <section>
-    <h2>Evropski, i poštuje tvoju privatnost</h2>
+    <h2>Evropski i poštuje vašu privatnost</h2>
     <ul>
-      <li><strong>Ti biraš gde su tvoje lozinke.</strong> Datoteka može ostati na računaru ili u tvojoj Dropbox, OneDrive ili Google Drive fascikli, da je imaš i na telefonu. Gde god da je, otvara se samo tvojom glavnom lozinkom: onaj ko upravlja oblakom vidi nečitljivu datoteku.</li>
-      <li><strong>Bez otvaranja naloga.</strong> Niko ti ne traži ime, e-mail ili broj telefona.</li>
-      <li><strong>Nikome se ne šalju podaci.</strong> Program ne prikuplja statistiku o tebi i ne zna koje sajtove koristiš.</li>
-      <li><strong>Internet samo za preuzimanje.</strong> Povezuje se samo radi ažuriranja i spiska ukradenih lozinki: datoteke iste za sve, koje ništa ne govore o tebi.</li>
+      <li><strong>Vi birate gde su vaše lozinke.</strong> Fajl može da ostane na računaru ili da ide u vaš Dropbox, OneDrive ili Google Drive folder, pa ga imate i na telefonu. Gde god da je, otvara se samo vašom glavnom lozinkom: cloud servis vidi samo fajl koji ne može da pročita.</li>
+      <li><strong>Nema otvaranja naloga.</strong> Niko vam ne traži ime, mejl ni broj telefona.</li>
+      <li><strong>Nikome se ne šalju podaci.</strong> Program ne skuplja statistiku o vama i ne zna koje sajtove koristite.</li>
+      <li><strong>Internet samo za preuzimanja.</strong> Povezuje se samo zbog ažuriranja i spiska ukradenih lozinki: to su fajlovi isti za sve, koji ništa ne govore o vama.</li>
     </ul>
-    <p>To je GDPR načelo „zaštita podataka od samog dizajna“: najsigurniji način da zaštitiš podatak je da ga ne prikupljaš.</p>
+    <p>To je načelo GDPR-a koje se zove „ugrađena zaštita podataka“: podatke je najlakše zaštititi tako što se uopšte ne prikupljaju.</p>
   </section>
 
   <section>
     <h2>Spreman za kvantne računare</h2>
-    <p>Kvantni računari budućnosti moći će da razbiju mnoge sisteme zaštite koji se danas koriste na internetu. Ko danas ukrade šifrovane podatke, mogao bi da sačeka i otvori ih za nekoliko godina.</p>
+    <p>Kvantni računari će u budućnosti moći da probiju mnoge zaštite koje se danas koriste na internetu. Neko ko danas ukrade šifrovane podatke mogao bi da sačeka i otvori ih za nekoliko godina.</p>
     <ul>
-      <li><strong>Datoteka je šifrovana AES-om od 256 bita</strong>, nivoom koji bezbednosne agencije smatraju pogodnim i za kvantno doba.</li>
-      <li><strong>Glavna lozinka je zaštićena Argon2id metodom</strong>, napravljenom da pokušaje pogađanja učini veoma sporim.</li>
-      <li><strong>Ništa za napad kvantnim računarom.</strong> Oni pre svega ugrožavaju sisteme za razmenu ključeva preko interneta. Tvoja arhiva ih ne koristi: otvara se samo tvojom glavnom lozinkom.</li>
+      <li><strong>Fajl je šifrovan AES-om od 256 bita</strong>, nivoom koji bezbednosne agencije smatraju dovoljnim i za eru kvantnih računara.</li>
+      <li><strong>Glavna lozinka je zaštićena Argon2id metodom</strong>, koja pogađanje lozinke čini izuzetno sporim.</li>
+      <li><strong>Kvantni računari nemaju šta da napadnu.</strong> Oni ugrožavaju pre svega sisteme za razmenu ključeva preko interneta. Vaša arhiva ne koristi nijedan: otvara se samo vašom glavnom lozinkom.</li>
     </ul>
   </section>
 
   <section>
     <h2>Passwordkept i KeePass</h2>
-    <p>Passwordkept koristi isti format datoteke kao KeePass (KDBX 4 i 3.1). Ako već koristiš KeePass, KeePassXC, KeePassDX ili Strongbox, možeš istu datoteku da otvoriš u programu Passwordkept, bez konverzije, i da nastaviš da koristiš i druge aplikacije.</p>
+    <p>Passwordkept koristi isti format fajla kao KeePass (KDBX 4 i 3.1). Ako već koristite KeePass, KeePassXC, KeePassDX ili Strongbox, isti fajl možete da otvorite u Passwordkeptu, bez konverzije, i da i dalje koristite druge aplikacije.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
         <tbody>
-          <tr><td>Format datoteke</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Format fajla</td><td>KDBX</td><td>KDBX</td></tr>
           <tr><td>Cena</td><td>Besplatan</td><td>Besplatan</td></tr>
-          <tr><td>Otvoren kod</td><td>Da, GPL v3</td><td>Da, GPL v2</td></tr>
-          <tr><td>Provera ukradenih lozinki</td><td>Ugrađena, bez interneta</td><td>Uz dodatak</td></tr>
+          <tr><td>Open source</td><td>Da, GPL v3</td><td>Da, GPL v2</td></tr>
+          <tr><td>Provera ukradenih lozinki</td><td>Ugrađena, bez interneta</td><td>Uz plugin</td></tr>
           <tr><td>Windows, macOS, Linux</td><td>Isti program</td><td>Napravljen za Windows</td></tr>
-          <tr><td>Jezici</td><td>Svi jezici EU i srpski</td><td>Uz datoteke prevoda</td></tr>
+          <tr><td>Jezici</td><td>Svi jezici EU i srpski</td><td>Uz fajlove sa prevodom</td></tr>
         </tbody>
       </table>
     </div>
@@ -296,35 +296,35 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Česta pitanja</h2>
-    <details><summary>Da li je Passwordkept zaista besplatan?</summary><p>Da. Passwordkept je slobodan softver pod licencom GPL v3: bez pretplata, plaćenih verzija i reklama.</p></details>
-    <details><summary>Gde se čuvaju moje lozinke?</summary><p>U šifrovanoj datoteci koju držiš gde želiš: na računaru, na USB memoriji ili u Dropbox, OneDrive ili Google Drive fascikli. Otvara se samo tvojom glavnom lozinkom.</p></details>
-    <details><summary>Kako zna da je lozinka ukradena a da je ne šalje na internet?</summary><p>Passwordkept jednom preuzme javni spisak procurelih lozinki sa sajta <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> i proveru radi na tvom računaru. Tvoje lozinke nikada ne napuštaju računar.</p></details>
-    <details><summary>Koliko prostora treba za proveru ukradenih lozinki?</summary><p>Spisak Have I Been Pwned preuzima se jednom: oko 34 GB preuzimanja, oko 6 GB na disku. I bez njega provera označava slabe i ponovljene lozinke.</p></details>
-    <details><summary>Mogu li da ga koristim na telefonu?</summary><p>Da, uz KeePass aplikaciju, na primer KeePassDX na Androidu ili Strongbox na iPhone-u. Stavi datoteku u fasciklu u oblaku i otvaraj je sa svih uređaja.</p></details>
-    <details><summary>Šta ako zaboravim glavnu lozinku?</summary><p>Datoteka ne može da se otvori: niko ne može da je povrati. Izaberi dugačku glavnu lozinku koju lako pamtiš i čuvaj zapisanu kopiju na sigurnom mestu.</p></details>
-    <details><summary>Treba li da pravim kopije datoteke?</summary><p>Da. Uvek čuvaj kopiju datoteke sa lozinkama na sigurnom mestu, na primer na USB memoriji. Passwordkept se daje takav kakav je, bez garancije i bez podrške.</p></details>
-    <details><summary>Da li Passwordkept poštuje GDPR?</summary><p>Sledi načelo zaštite podataka od samog dizajna: bez naloga, bez statistike, i tvoje lozinke se nikome ne šalju.</p></details>
-    <details><summary>Da li Passwordkept zamenjuje KeePass?</summary><p>Ne moraš da biraš: Passwordkept koristi istu datoteku. Dodaje proveru ukradenih lozinki i interfejs napravljen za one koji nisu stručnjaci.</p></details>
-    <details><summary>Ko je napravio Passwordkept?</summary><p>Passwordkept je lični projekat koji je Thomas Stocco razvio u Evropi. Kod je javan na <a href="https://github.com/stoccothomas/passwordkept">GitHub-u</a>, gde možeš da prijaviš greške.</p></details>
+    <details><summary>Da li je Passwordkept stvarno besplatan?</summary><p>Da. Passwordkept je slobodan softver pod licencom GPL v3: nema pretplate, plaćene verzije ni reklama.</p></details>
+    <details><summary>Gde se čuvaju moje lozinke?</summary><p>U šifrovanom fajlu koji držite gde god hoćete: na računaru, na USB fleš memoriji ili u Dropbox, OneDrive ili Google Drive folderu. Otvara se samo vašom glavnom lozinkom.</p></details>
+    <details><summary>Kako zna da je lozinka ukradena ako je ne šalje na internet?</summary><p>Passwordkept jednom preuzme javni spisak procurelih lozinki sa sajta <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> i proverava ih na vašem računaru. Vaše lozinke nikad ne izlaze sa računara.</p></details>
+    <details><summary>Koliko prostora zauzima provera ukradenih lozinki?</summary><p>Spisak sa Have I Been Pwned preuzima se samo jednom: oko 34 GB za preuzimanje, oko 6 GB na disku. I bez njega program pronalazi slabe i ponovljene lozinke.</p></details>
+    <details><summary>Mogu li da ga koristim na telefonu?</summary><p>Da, uz neku KeePass aplikaciju, na primer KeePassDX na Androidu ili Strongbox na iPhoneu. Stavite fajl u cloud folder i otvarajte ga sa svih uređaja.</p></details>
+    <details><summary>Šta ako zaboravim glavnu lozinku?</summary><p>Fajl više ne može da se otvori i niko ne može da vrati lozinku. Izaberite dugu glavnu lozinku koju lako pamtite i zapišite je na nekom sigurnom mestu.</p></details>
+    <details><summary>Da li treba da pravim kopije fajla?</summary><p>Da. Uvek čuvajte kopiju fajla sa lozinkama na sigurnom mestu, na primer na USB fleš memoriji. Passwordkept se daje takav kakav je, bez garancije i bez podrške.</p></details>
+    <details><summary>Da li je Passwordkept u skladu sa GDPR-om?</summary><p>Poštuje načelo ugrađene zaštite podataka: nema naloga, nema statistike i vaše lozinke se nikome ne šalju.</p></details>
+    <details><summary>Da li Passwordkept zamenjuje KeePass?</summary><p>Ne morate da birate: Passwordkept koristi isti fajl. Dodaje proveru ukradenih lozinki i izgled prilagođen ljudima koji nisu stručnjaci.</p></details>
+    <details><summary>Ko je napravio Passwordkept?</summary><p>Passwordkept je lični projekat Thomasa Stocca, razvijen u Evropi. Kod je javan na <a href="https://github.com/stoccothomas/passwordkept">GitHubu</a>, gde možete da prijavite greške.</p></details>
   </section>
 
   <section>
-    <h2>Kako da počneš</h2>
+    <h2>Kako da počnete</h2>
     <ol>
-      <li>Preuzmi Passwordkept pomoću dugmadi na vrhu stranice.</li>
-      <li>Otvori ga i napravi svoju arhivu sa dugačkom glavnom lozinkom koju lako pamtiš.</li>
-      <li>Dodaj ili uvezi svoje naloge.</li>
-      <li>Otvori proveru bezbednosti i prvo promeni označene lozinke.</li>
+      <li>Preuzmite Passwordkept preko dugmadi na vrhu stranice.</li>
+      <li>Pokrenite ga i napravite arhivu sa dugom glavnom lozinkom koju lako pamtite.</li>
+      <li>Dodajte ili uvezite svoje naloge.</li>
+      <li>Otvorite proveru bezbednosti i prvo promenite označene lozinke.</li>
     </ol>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>Passwordkept je projekat koji je napravio Thomas Stocco. Slobodan softver, licenca GPL v3, daje se takav kakav je i bez garancije. Kod na <a href="https://github.com/stoccothomas/passwordkept">GitHub-u</a>.</p>
-    <p>Podaci o procurelim lozinkama: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass je zaštićeni znak Dominika Rajhla (Dominik Reichl); Passwordkept nije povezan sa KeePass ni sa KeePassXC.</p>
-    <p>Za preduzeća: <a href="preduzeca.html">Passwordkept Server</a>, lozinke kancelarije deljene na vašem serveru.</p>
-    <p>Poslednje ažuriranje: decembar 2026. Snimci ekrana prikazuju italijanski interfejs.</p>
+    <p>Passwordkept je projekat Thomasa Stocca. Slobodan softver, licenca GPL v3, daje se takav kakav je, bez garancije. Kod je na <a href="https://github.com/stoccothomas/passwordkept">GitHubu</a>.</p>
+    <p>Podaci o procurelim lozinkama: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass je zaštitni znak Dominika Rajhla (Dominik Reichl); Passwordkept nije povezan sa KeePassom ni sa KeePassXC-om.</p>
+    <p>Za firme: <a href="preduzeca.html">Passwordkept Server</a>, zajedničke lozinke firme na vašem serveru.</p>
+    <p>Poslednje ažuriranje: decembar 2026. Snimci ekrana prikazuju program na italijanskom.</p>
   </div>
 </footer>
 
