@@ -40,7 +40,16 @@ public sealed partial class ShellViewModel : ViewModelBase
         }
     }
 
-    partial void OnCurrentPageChanged(ViewModelBase value) => Browser?.PageChanged(value is MainViewModel);
+    partial void OnCurrentPageChanged(ViewModelBase value)
+    {
+        Browser?.PageChanged(value is MainViewModel);
+        // Back on the sign-in screen (locked, signed out): asked again if the last answer is old, so a version published
+        // meanwhile can be installed before signing in.
+        if (value is UnlockViewModel && DateTime.UtcNow - _lastUpdateCheck > TimeSpan.FromHours(1))
+            Dispatcher.UIThread.Post(async () => await AutoCheckUpdateAsync());
+    }
+
+    private DateTime _lastUpdateCheck = DateTime.MinValue;
 
     public ShellViewModel()
     {
@@ -52,7 +61,7 @@ public sealed partial class ShellViewModel : ViewModelBase
         // The program may have moved since the last time: tell the browsers where it is now.
         if (Settings.BrowserIntegration && Environment.GetEnvironmentVariable("VAULT_NO_BROWSER") != "1") SetBrowserIntegration(true);
         // A newer version: looked for shortly after the start, then every 12 hours, unless turned off in the settings.
-        _updateTimer = new Timer(_ => Dispatcher.UIThread.Post(async () => await AutoCheckUpdateAsync()), null, TimeSpan.FromSeconds(10), TimeSpan.FromHours(12));
+        _updateTimer = new Timer(_ => Dispatcher.UIThread.Post(async () => await AutoCheckUpdateAsync()), null, TimeSpan.FromSeconds(2), TimeSpan.FromHours(12));
     }
 
     private readonly Timer _updateTimer;
@@ -72,6 +81,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var release = await ReleaseCheck.CheckAsync(AppInfo.Version, cts.Token);
+        _lastUpdateCheck = DateTime.UtcNow;
         NewRelease = release;
         return release;
     }

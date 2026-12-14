@@ -421,6 +421,21 @@ public sealed class PasswordkeptClientTests : IDisposable
     }
 
     [Fact]
+    public async Task The_browser_sees_the_same_archive_at_every_sign_in_and_synchronization()
+    {
+        var vault = await Open(await Account("anna@esempio.it"));
+        var root = vault.Database.Root.Uuid;
+        await vault.LoadAsync();
+        Assert.Equal(root, vault.Database.Root.Uuid);
+        var again = new ServerVault(await Account("anna@esempio.it", register: false));
+        await again.LoadAsync();
+        Assert.Equal(root, again.Database.Root.Uuid);
+        // Another person has an archive of their own.
+        var other = await Open(await Account("bruno@esempio.it"));
+        Assert.NotEqual(root, other.Database.Root.Uuid);
+    }
+
+    [Fact]
     public void Addresses_are_https_except_this_computer()
     {
         Assert.Equal("https://vault.azienda.it/", ServerApi.Normalize("vault.azienda.it").ToString());

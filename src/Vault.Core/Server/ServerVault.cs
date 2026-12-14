@@ -637,6 +637,9 @@ public sealed class ServerVault : IVaultStore
     {
         var db = VaultDatabase.Create(Title, new CompositeKey(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
         db.Store = this;
+        // The same archive at every synchronization and every sign-in: the browser extension knows an archive by it, and
+        // a new one each time asked to link the browser again.
+        SetUuid(db.Root.Element, RootId(Account.Api.BaseAddress?.ToString() ?? "", Account.UserId));
         var groups = new ConcurrentDictionary<string, GroupInfo>();
         var items = new ConcurrentDictionary<string, ItemInfo>();
         var unreadable = new List<UnreadableItem>();
@@ -3689,6 +3692,10 @@ public sealed class ServerVault : IVaultStore
     // ================================================================ helpers
 
     private static string ToUuid(Guid id) => Convert.ToBase64String(id.ToByteArray());
+
+    /// <summary>The id of the top group of an account's archive: the same for the same account on the same server.</summary>
+    public static Guid RootId(string server, Guid user) =>
+        new(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("passwordkept-root|" + server.TrimEnd('/').ToLowerInvariant() + "|" + user)).AsSpan(0, 16));
     private static void SetUuid(XElement e, Guid id) => VaultDatabase.SetChild(e, "UUID", ToUuid(id));
 
     /// <summary>

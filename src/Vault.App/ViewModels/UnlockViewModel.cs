@@ -32,6 +32,25 @@ public sealed partial class UnlockViewModel : ViewModelBase
         if (e.PropertyName != nameof(ShellViewModel.NewRelease)) return;
         OnPropertyChanged(nameof(ShowUpdate));
         OnPropertyChanged(nameof(UpdateText));
+        OnPropertyChanged(nameof(ShowCheck));
+    }
+
+    /// <summary>No newer version known yet: a link asks GitHub now, so the program can be updated before signing in.</summary>
+    public bool ShowCheck => !ShowUpdate && !_shell.Settings.LastAccountUpdatesManaged;
+
+    /// <summary>What the check found: running, up to date, or GitHub not reachable. A newer version shows the update line instead.</summary>
+    [ObservableProperty] public partial string? CheckMessage { get; private set; }
+
+    [RelayCommand]
+    private async Task CheckUpdateAsync()
+    {
+        CheckMessage = Loc.Instance["Update_Checking"];
+        try
+        {
+            var release = await _shell.CheckUpdateAsync();
+            CheckMessage = release is null ? Loc.Instance.Format("Update_UpToDate", AppInfo.Version) : null;
+        }
+        catch (Exception) { CheckMessage = Loc.Instance["Update_Failed"]; }
     }
 
     /// <summary>
