@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="mt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept għan-negozji: maniġer tal-passwords maqsum, b'xejn u fuq is-server tagħkom</title>
+<meta name="description" content="Passwordkept għan-negozji: il-passwords tal-uffiċċju maqsuma fuq is-server tagħkom, kollezzjonijiet ristretti b'kriptaġġ post-kwantistiku, jaħdem mal-apps ta' Bitwarden. B'xejn u b'sors miftuħ.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/mt/business.html">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/business.html">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/business.html">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/business.html">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/business.html">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/business.html">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/business.html">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/business.html">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/business.html">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/business.html">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/business.html">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/business.html">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/business.html">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/business.html">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/business.html">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/business.html">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/business.html">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/business.html">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/business.html">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/business.html">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/business.html">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/business.html">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/business.html">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/preduzeca.html">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+header.hero{position:relative}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="mt">Malti</summary><ul><li><a href="../aziendale.html" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/business.html" hreflang="en" lang="en">English</a></li><li><a href="../bg/business.html" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/business.html" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/business.html" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/business.html" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/business.html" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/business.html" hreflang="es" lang="es">Español</a></li><li><a href="../et/business.html" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/business.html" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/business.html" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/business.html" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/business.html" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/business.html" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/business.html" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/business.html" hreflang="lv" lang="lv">Latviešu</a></li><li><strong lang="mt">Malti</strong></li><li><a href="../nl/business.html" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/business.html" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/business.html" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/business.html" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/business.html" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/business.html" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/business.html" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/preduzeca.html" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Logo ta' Passwordkept" width="96" height="96">
+    <h1>Passwordkept għan-negozji</h1>
+    <p class="tagline">Il-passwords tal-uffiċċju maqsuma b'mod sigur, fuq server tagħkom stess. B'xejn u b'sors miftuħ.</p>
+    <div class="buttons">
+      <a class="btn" href="https://github.com/stoccothomas/passwordkept/blob/main/packaging/server/README.md">Installaw is-server</a>
+      <a class="btn secondary" href="./">Passwordkept għal użu personali</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>X'inhu Passwordkept Server</h2>
+    <p class="lead">Passwordkept Server huwa s-server b'xejn u b'sors miftuħ li jippermetti lil kumpanija taqsam il-passwords bejn il-kollegi. Jaħdem fuq kompjuter Linux tal-kumpanija, għalhekk il-passwords jibqgħu fil-kumpanija u mhux fil-cloud ta' xi ħadd ieħor. Kull persuna tuża l-programm Passwordkept fuq il-kompjuter u, jekk tixtiequ, l-apps ta' Bitwarden fuq il-mowbajl.</p>
+  </section>
+
+  <section>
+    <h2>F'daqqa t'għajn</h2>
+    <ul class="points">
+      <li><strong>Fuq is-server tagħkom</strong>: id-data tibqa' fil-kumpanija.</li>
+      <li><strong>B'xejn</strong>, mingħajr limitu ta' persuni.</li>
+      <li><strong>Sors miftuħ</strong>: kulħadd jista' jiċċekkjah.</li>
+      <li><strong>Kollezzjonijiet maqsuma</strong> b'permessi għal kull persuna.</li>
+      <li><strong>Kollezzjonijiet ristretti</strong> għal kontijiet bankarji, email ċertifikata u kontijiet tal-amministratur.</li>
+      <li><strong>Kriptaġġ post-kwantistiku</strong> ML-KEM-1024.</li>
+      <li><strong>Reġistru</strong> ta' kull darba li tinfetaħ password ristretta.</li>
+      <li><strong>Fuq il-mowbajl ukoll</strong> bl-apps ta' Bitwarden.</li>
+      <li><strong>Kontroll tal-passwords misruqa</strong> għall-kumpanija kollha.</li>
+      <li><strong>Jiġi installat b'kmand wieħed</strong>, b'ċertifikat u backups kull lejl.</li>
+      <li><strong>Jaħdem mingħajr netwerk</strong>, imbagħad jaġġorna ruħu.</li>
+      <li><strong>Magħmul fl-Ewropa.</strong></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Kollezzjonijiet normali u ristretti</h2>
+    <p>Il-kollezzjonijiet huma l-folders li taqsmu fil-kumpanija. Kull waħda hija normali jew ristretta.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Normali</th><th>Ristretta</th></tr></thead>
+        <tbody>
+          <tr><td>Għal</td><td>Użu ta' kuljum</td><td>Bank, email ċertifikata, kontijiet tal-amministratur</td></tr>
+          <tr><td>Apps ta' Bitwarden fuq il-mowbajl</td><td>Iva</td><td>Le, Passwordkept biss</td></tr>
+          <tr><td>Kriptaġġ</td><td>Ċavetta tal-kumpanija</td><td>Ċavetta separata, mogħtija biss b'kriptaġġ post-kwantistiku</td></tr>
+          <tr><td>Reġistru</td><td>Bidliet</td><td>Kull ftuħ ukoll</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Is-server ma jistax jaqra l-passwords tagħkom</h2>
+    <ul>
+      <li><strong>Kriptati fuq il-kompjuter.</strong> Il-programm ta' kull persuna jikkripta l-passwords qabel ma jibgħathom. Is-server iżomm biss data li ma tinqarax.</li>
+      <li><strong>Ċwievet post-kwantistiċi.</strong> Iċ-ċwievet tal-kollezzjonijiet ristretti jgħaddu bejn il-kollegi biss permezz ta' ML-KEM-1024, l-istandard post-kwantistiku ppubblikat min-NIST fl-2024.</li>
+      <li><strong>Fingerprints biex jitqabblu.</strong> Qabel ma ċ-ċwievet jingħataw lil persuna ġdida, l-amministratur u l-persuna jaqraw fingerprint flimkien, wiċċ imb wiċċ jew bit-telefon. B'hekk ħadd ma jista' jidħol fin-nofs.</li>
+      <li><strong>Passwords misruqa, mingħajr ma jiġu żvelati.</strong> Is-server iżomm kopja waħda tal-lista ta' Have I Been Pwned għal kulħadd. Kull kompjuter jibgħat biss l-ewwel 5 karattri ta' hash tal-password: la l-password u lanqas il-hash sħiħ ma jaslu fis-server.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Għall-amministraturi</h2>
+    <ul>
+      <li><strong>Installazzjoni b'kmand wieħed</strong> fuq Debian jew Ubuntu, b'Docker u PostgreSQL. Jistaqsi għall-isem tas-server, il-port u ċ-ċertifikat: Let's Encrypt b'xejn li jiġġedded awtomatikament, jew iċ-ċertifikat tagħkom.</li>
+      <li><strong>Backups kull lejl</strong>, jinżammu l-aħħar 14, u restore b'kmand wieħed.</li>
+      <li><strong>Aġġornamenti b'kmand wieħed</strong>, wara backup tad-data.</li>
+      <li><strong>Stediniet u permessi</strong> mill-paġna Kumpanija tal-programm.</li>
+      <li><strong>Password ewlenija minsija:</strong> jekk il-kumpanija tixgħel din l-għażla, amministratur jista' jagħti password temporanja lil persuna. In-nies għandhom jiġu infurmati minn qabel, għax f'dak il-mument l-amministratur jista' jaqra wkoll l-elementi personali tagħhom.</li>
+    </ul>
+    <p>Għandkom bżonn xi ħadd li jista' jieħu ħsieb kompjuter Linux.</p>
+  </section>
+
+  <section>
+    <h2>Mistoqsijiet frekwenti</h2>
+    <details><summary>Kemm jiswa?</summary><p>Xejn. Il-programm u s-server huma software ħieles taħt il-liċenzja GPL v3, mingħajr limitu ta' persuni jew kollezzjonijiet.</p></details>
+    <details><summary>Fejn tinsab id-data?</summary><p>Fuq is-server li tinstallaw, fil-kumpanija jew fuq server li tikru. L-ebda data ma tgħaddi minn għand ħaddieħor.</p></details>
+    <details><summary>Nistgħu nużaw l-apps ta' Bitwarden?</summary><p>Iva, għall-kollezzjonijiet normali. Il-kollezzjonijiet ristretti jinfetħu biss f'Passwordkept. Meta tinstallaw is-server, tistgħu wkoll tagħżlu li ma tippermettux l-apps ta' Bitwarden.</p></details>
+    <details><summary>X'jiġri jekk is-server jieqaf?</summary><p>Kull kompjuter iżomm kopja kriptata u jista' jaħdem mingħajr is-server. Il-bidliet magħmula fil-frattemp jintbagħtu meta s-server jerġa' jaħdem.</p></details>
+    <details><summary>Kull persuna għandha wkoll passwords personali?</summary><p>Iva. Ħdejn il-kollezzjonijiet maqsuma, kull persuna għandha l-elementi personali tagħha, li l-kollegi ma jistgħux jarawhom.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept huwa proġett ta' Thomas Stocco. Software ħieles, liċenzja GPL v3, ipprovdut kif inhu u mingħajr garanzija. Il-kodiċi fuq <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Bitwarden huwa trademark ta' Bitwarden, Inc.; Passwordkept mhuwiex affiljat ma' Bitwarden. Data tal-passwords żvelati: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>L-aħħar aġġornament: Diċembru 2026.</p>
+  </div>
+</footer>
+</body>
+</html>

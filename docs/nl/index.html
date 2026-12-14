@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: gratis, open source wachtwoordmanager, gemaakt in Europa</title>
+<meta name="description" content="Passwordkept is een gratis, open source wachtwoordmanager gemaakt in Europa: KeePass-formaat, offline controle op gestolen wachtwoorden, geen account. Voor Windows, macOS en Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passwordkept, de Europese wachtwoordmanager, is gratis">
+<meta property="og:description" content="De Europese wachtwoordmanager die je alle kracht van het KeePass-formaat geeft, plus een controle op gestolen wachtwoorden.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/nl/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="nl_NL">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Passwordkept is een gratis, open source wachtwoordmanager, in Europa ontwikkeld door Thomas Stocco. Hij bewaart je wachtwoorden in een versleuteld bestand in KeePass-formaat en controleert zonder internet of er een is gestolen bij een datalek. Hij werkt op Windows, macOS en Linux en heeft geen account nodig.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/nl/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is Passwordkept echt gratis?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ja. Passwordkept is vrije software onder de GPL v3-licentie: geen abonnementen, betaalde edities of advertenties."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Waar worden mijn wachtwoorden opgeslagen?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "In een versleuteld bestand dat je bewaart waar je wilt: op je computer, op een usb-stick of in een map van Dropbox, OneDrive of Google Drive. Het gaat alleen open met je hoofdwachtwoord."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Hoe weet het dat een wachtwoord is gestolen zonder het via internet te versturen?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept downloadt één keer de openbare lijst met gelekte wachtwoorden van Have I Been Pwned en controleert op je computer. Je wachtwoorden verlaten die nooit."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Hoeveel ruimte heeft de controle op gestolen wachtwoorden nodig?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "De lijst van Have I Been Pwned wordt één keer gedownload: ongeveer 34 GB om te downloaden, ongeveer 6 GB op de schijf. Zonder de lijst meldt de controle nog steeds zwakke en hergebruikte wachtwoorden."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kan ik het op mijn telefoon gebruiken?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ja, met een KeePass-app zoals KeePassDX op Android of Strongbox op iPhone. Zet het bestand in een cloudmap en open het op al je apparaten."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Wat als ik mijn hoofdwachtwoord vergeet?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Dan kan het bestand niet meer worden geopend: niemand kan het herstellen. Kies een lang hoofdwachtwoord dat makkelijk te onthouden is en bewaar een geschreven kopie op een veilige plek."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Moet ik kopieën van het bestand maken?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ja. Bewaar altijd een kopie van je wachtwoordbestand op een veilige plek, bijvoorbeeld op een usb-stick. Passwordkept wordt geleverd zoals het is, zonder garantie en zonder ondersteuning."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Voldoet Passwordkept aan de AVG?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Het volgt het principe van gegevensbescherming door ontwerp: geen account, geen statistieken, en je wachtwoorden worden naar niemand verstuurd."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Vervangt Passwordkept KeePass?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Je hoeft niet te kiezen: Passwordkept gebruikt hetzelfde bestand. Het voegt de controle op gestolen wachtwoorden toe en een interface voor mensen die geen experts zijn."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Wie heeft Passwordkept gemaakt?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept is een persoonlijk project van Thomas Stocco, ontwikkeld in Europa. De code is openbaar op GitHub, waar je fouten kunt melden."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="nl">Nederlands</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><strong lang="nl">Nederlands</strong></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Logo van Passwordkept" width="96" height="96">
+    <h1>Passwordkept, de Europese wachtwoordmanager, is gratis</h1>
+    <p class="tagline">De Europese wachtwoordmanager die je alle kracht van het KeePass-formaat geeft, plus een controle op gestolen wachtwoorden.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Downloaden voor Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Downloaden voor Mac</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac met Intel-processor</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux en andere versies</a> · <span id="dl-version">Gratis</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Het venster van Passwordkept met accounts in mappen en de details van één account" width="1400" height="903"><figcaption>Accounts in mappen, met zoeken en favorieten.</figcaption></figure>
+
+  <section>
+    <h2>Wat Passwordkept is</h2>
+    <p class="lead">Passwordkept is een gratis, open source wachtwoordmanager, in Europa ontwikkeld door Thomas Stocco. Hij bewaart je wachtwoorden in een versleuteld bestand in KeePass-formaat en controleert zonder internet of er een is gestolen bij een datalek. Hij werkt op Windows, macOS en Linux en heeft geen account nodig.</p>
+  </section>
+
+  <section>
+    <h2>In het kort</h2>
+    <ul class="points">
+      <li><strong>Open source</strong>: iedereen kan het controleren.</li>
+      <li><strong>Gratis</strong>, zonder advertenties.</li>
+      <li><strong>Klaar voor quantumcomputers</strong>: 256-bits AES-versleuteling.</li>
+      <li><strong>AVG-vriendelijk</strong>: verzamelt geen gegevens over jou.</li>
+      <li><strong>Eén wachtwoord</strong> om ze allemaal te onthouden.</li>
+      <li><strong>Je wachtwoorden blijven van jou</strong>: op je computer of in je eigen cloud.</li>
+      <li><strong>Waarschuwt je</strong> voor gestolen, zwakke of hergebruikte wachtwoorden.</li>
+      <li><strong>Maakt</strong> sterke wachtwoorden.</li>
+      <li><strong>Vergrendelt zichzelf</strong> als je weg bent.</li>
+      <li><strong>Ook op je telefoon</strong>, met de KeePass-apps.</li>
+      <li><strong>Werkt op Windows, macOS en Linux.</strong></li>
+      <li><strong>Importeert</strong> uit je browser en uit 1Password, werkt met KeePass.</li>
+      <li><strong>Gemaakt in Europa</strong> voor iedereen.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Waarom je een wachtwoordmanager nodig hebt</h2>
+    <p>We gebruiken allemaal tientallen accounts: bank, e-mail, sociale media, webwinkels, overheidsdiensten. Voor elk een ander wachtwoord onthouden is onmogelijk, dus gebruiken we overal hetzelfde of schrijven we het op papier. Als één site wordt gehackt, probeert wie dat wachtwoord steelt het op alle andere.</p>
+    <p>Een wachtwoordmanager onthoudt je wachtwoorden voor je: jij onthoudt er maar één.</p>
+  </section>
+
+  <section>
+    <h2>Wat het doet</h2>
+    <ul>
+      <li><strong>Alles op één plek.</strong> Accounts, notities, extra velden en bijlagen, in mappen, met zoeken en favorieten.</li>
+      <li><strong>Nieuwe, sterke wachtwoorden.</strong> De generator stelt drie wachtwoorden tegelijk voor: één dat makkelijk te onthouden is, één met alle soorten tekens en één met alleen letters en cijfers. Wachtwoorden die al gelekt zijn, worden weggegooid voordat je ze ziet.</li>
+      <li><strong>Waarschuwt je voor wachtwoorden die gevaar lopen.</strong> Het controleert welke van je wachtwoorden voorkomen tussen de wachtwoorden die bij datalekken zijn gestolen, welke zwak zijn en welke je op meer dan één plek gebruikt. Het herkent ook varianten: <em>P@ssw0rd</em> telt als <em>Password</em>.</li>
+      <li><strong>Er gaat niets verloren.</strong> Eerdere versies van elk account worden bewaard, en er is een prullenbak.</li>
+      <li><strong>Vergrendelt zichzelf</strong> na een paar minuten zonder gebruik. Een gekopieerd wachtwoord wordt na 30 seconden van het klembord gewist.</li>
+      <li><strong>Meerdere computers, geen conflicten.</strong> Als hetzelfde bestand op twee computers wordt gewijzigd, worden de wijzigingen samengevoegd.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="De pagina Beveiliging van Passwordkept met hergebruikte en zwakke wachtwoorden" width="1400" height="903" loading="lazy"><figcaption>De beveiligingscontrole: gestolen, zwakke of hergebruikte wachtwoorden in één lijst.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="De generator van Passwordkept die drie wachtwoorden voorstelt" width="1400" height="903" loading="lazy"><figcaption>De generator stelt drie verschillende wachtwoorden voor, klaar om te gebruiken of te kopiëren.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Europees, en het respecteert je privacy</h2>
+    <ul>
+      <li><strong>Jij bepaalt waar je wachtwoorden staan.</strong> Het bestand kan op je computer blijven of in je map van Dropbox, OneDrive of Google Drive, zodat je het ook op je telefoon hebt. Waar het ook staat, het gaat alleen open met je hoofdwachtwoord: de cloudaanbieder ziet een onleesbaar bestand.</li>
+      <li><strong>Geen account nodig.</strong> Niemand vraagt naar je naam, e-mailadres of telefoonnummer.</li>
+      <li><strong>Geen gegevens naar wie dan ook.</strong> Het programma verzamelt geen statistieken over jou en weet niet welke sites je gebruikt.</li>
+      <li><strong>Internet alleen voor downloads.</strong> Het maakt alleen verbinding voor updates en voor de lijst met gestolen wachtwoorden: bestanden die voor iedereen hetzelfde zijn en niets over jou zeggen.</li>
+    </ul>
+    <p>Dit is het AVG-principe "gegevensbescherming door ontwerp": de veiligste manier om gegevens te beschermen is ze niet te verzamelen.</p>
+  </section>
+
+  <section>
+    <h2>Klaar voor quantumcomputers</h2>
+    <p>Toekomstige quantumcomputers zullen veel beveiligingssystemen kunnen kraken die nu op internet worden gebruikt. Wie nu versleutelde gegevens steelt, kan wachten en ze over een paar jaar openen.</p>
+    <ul>
+      <li><strong>Het bestand is versleuteld met 256-bits AES</strong>, het niveau dat beveiligingsdiensten ook geschikt vinden voor het quantumtijdperk.</li>
+      <li><strong>Het hoofdwachtwoord is beschermd met Argon2id</strong>, een methode die is ontworpen om raadpogingen extreem traag te maken.</li>
+      <li><strong>Niets voor quantumcomputers om aan te vallen.</strong> Ze bedreigen vooral de systemen waarmee sleutels via internet worden uitgewisseld. Je kluis gebruikt die niet: hij gaat alleen open met je hoofdwachtwoord.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept en KeePass</h2>
+    <p>Passwordkept gebruikt hetzelfde bestandsformaat als KeePass (KDBX 4 en 3.1). Gebruik je al KeePass, KeePassXC, KeePassDX of Strongbox, dan kun je hetzelfde bestand zonder omzetting met Passwordkept openen en de andere apps blijven gebruiken.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Bestandsformaat</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Prijs</td><td>Gratis</td><td>Gratis</td></tr>
+          <tr><td>Open source</td><td>Ja, GPL v3</td><td>Ja, GPL v2</td></tr>
+          <tr><td>Controle op gestolen wachtwoorden</td><td>Ingebouwd, offline</td><td>Met een plug-in</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Hetzelfde programma</td><td>Gemaakt voor Windows</td></tr>
+          <tr><td>Talen</td><td>Engels, Italiaans, Servisch</td><td>Met vertaalbestanden</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Veelgestelde vragen</h2>
+    <details><summary>Is Passwordkept echt gratis?</summary><p>Ja. Passwordkept is vrije software onder de GPL v3-licentie: geen abonnementen, betaalde edities of advertenties.</p></details>
+    <details><summary>Waar worden mijn wachtwoorden opgeslagen?</summary><p>In een versleuteld bestand dat je bewaart waar je wilt: op je computer, op een usb-stick of in een map van Dropbox, OneDrive of Google Drive. Het gaat alleen open met je hoofdwachtwoord.</p></details>
+    <details><summary>Hoe weet het dat een wachtwoord is gestolen zonder het via internet te versturen?</summary><p>Passwordkept downloadt één keer de openbare lijst met gelekte wachtwoorden van <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> en controleert op je computer. Je wachtwoorden verlaten die nooit.</p></details>
+    <details><summary>Hoeveel ruimte heeft de controle op gestolen wachtwoorden nodig?</summary><p>De lijst van Have I Been Pwned wordt één keer gedownload: ongeveer 34 GB om te downloaden, ongeveer 6 GB op de schijf. Zonder de lijst meldt de controle nog steeds zwakke en hergebruikte wachtwoorden.</p></details>
+    <details><summary>Kan ik het op mijn telefoon gebruiken?</summary><p>Ja, met een KeePass-app zoals KeePassDX op Android of Strongbox op iPhone. Zet het bestand in een cloudmap en open het op al je apparaten.</p></details>
+    <details><summary>Wat als ik mijn hoofdwachtwoord vergeet?</summary><p>Dan kan het bestand niet meer worden geopend: niemand kan het herstellen. Kies een lang hoofdwachtwoord dat makkelijk te onthouden is en bewaar een geschreven kopie op een veilige plek.</p></details>
+    <details><summary>Moet ik kopieën van het bestand maken?</summary><p>Ja. Bewaar altijd een kopie van je wachtwoordbestand op een veilige plek, bijvoorbeeld op een usb-stick. Passwordkept wordt geleverd zoals het is, zonder garantie en zonder ondersteuning.</p></details>
+    <details><summary>Voldoet Passwordkept aan de AVG?</summary><p>Het volgt het principe van gegevensbescherming door ontwerp: geen account, geen statistieken, en je wachtwoorden worden naar niemand verstuurd.</p></details>
+    <details><summary>Vervangt Passwordkept KeePass?</summary><p>Je hoeft niet te kiezen: Passwordkept gebruikt hetzelfde bestand. Het voegt de controle op gestolen wachtwoorden toe en een interface voor mensen die geen experts zijn.</p></details>
+    <details><summary>Wie heeft Passwordkept gemaakt?</summary><p>Passwordkept is een persoonlijk project van Thomas Stocco, ontwikkeld in Europa. De code is openbaar op <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, waar je fouten kunt melden.</p></details>
+  </section>
+
+  <section>
+    <h2>Aan de slag</h2>
+    <ol>
+      <li>Download Passwordkept met de knoppen bovenaan deze pagina.</li>
+      <li>Open het en maak je kluis aan met een lang hoofdwachtwoord dat makkelijk te onthouden is.</li>
+      <li>Voeg je accounts toe of importeer ze.</li>
+      <li>Open de beveiligingscontrole en wijzig eerst de gemarkeerde wachtwoorden.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept is een project van Thomas Stocco. Vrije software, GPL v3-licentie, geleverd zoals het is en zonder garantie. Code op <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Gegevens over gelekte wachtwoorden: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass is een handelsmerk van Dominik Reichl; Passwordkept is niet verbonden aan KeePass of KeePassXC.</p>
+    <p>Voor bedrijven: <a href="business.html">Passwordkept Server</a>, kantoorwachtwoorden gedeeld op een eigen server.</p>
+    <p>Laatst bijgewerkt: december 2026. De schermafbeeldingen tonen de Italiaanse interface; het programma is ook in het Engels en het Servisch beschikbaar.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Gratis · versie " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>

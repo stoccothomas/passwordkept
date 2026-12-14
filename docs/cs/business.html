@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept pro firmy: sdílený správce hesel, zdarma a na vlastním serveru</title>
+<meta name="description" content="Passwordkept pro firmy: firemní hesla sdílená na vlastním serveru, vyhrazené kolekce s postkvantovým šifrováním, spolupráce s aplikacemi Bitwarden. Zdarma a open source.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/cs/business.html">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/business.html">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/business.html">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/business.html">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/business.html">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/business.html">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/business.html">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/business.html">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/business.html">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/business.html">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/business.html">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/business.html">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/business.html">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/business.html">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/business.html">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/business.html">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/business.html">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/business.html">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/business.html">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/business.html">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/business.html">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/business.html">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/business.html">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/preduzeca.html">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+header.hero{position:relative}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="cs">Čeština</summary><ul><li><a href="../aziendale.html" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/business.html" hreflang="en" lang="en">English</a></li><li><a href="../bg/business.html" hreflang="bg" lang="bg">Български</a></li><li><strong lang="cs">Čeština</strong></li><li><a href="../da/business.html" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/business.html" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/business.html" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/business.html" hreflang="es" lang="es">Español</a></li><li><a href="../et/business.html" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/business.html" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/business.html" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/business.html" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/business.html" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/business.html" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/business.html" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/business.html" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/business.html" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/business.html" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/business.html" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/business.html" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/business.html" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/business.html" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/business.html" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/business.html" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/preduzeca.html" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Logo Passwordkept" width="96" height="96">
+    <h1>Passwordkept pro firmy</h1>
+    <p class="tagline">Firemní hesla bezpečně sdílená na vlastním serveru. Zdarma a open source.</p>
+    <div class="buttons">
+      <a class="btn" href="https://github.com/stoccothomas/passwordkept/blob/main/packaging/server/README.md">Nainstalovat server</a>
+      <a class="btn secondary" href="./">Passwordkept pro osobní použití</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Co je Passwordkept Server</h2>
+    <p class="lead">Passwordkept Server je bezplatný open source server, díky kterému může firma sdílet hesla v rámci týmu. Běží na firemním počítači s Linuxem, takže hesla zůstávají ve firmě, a ne v cizím cloudu. Každá osoba používá v počítači program Passwordkept a v telefonu podle potřeby aplikace Bitwarden.</p>
+  </section>
+
+  <section>
+    <h2>Ve zkratce</h2>
+    <ul class="points">
+      <li><strong>Na vašem serveru</strong>: data zůstávají ve firmě.</li>
+      <li><strong>Zdarma</strong>, bez omezení počtu osob.</li>
+      <li><strong>Open source</strong>: kdokoli ho může zkontrolovat.</li>
+      <li><strong>Sdílené kolekce</strong> s oprávněními pro každou osobu.</li>
+      <li><strong>Vyhrazené kolekce</strong> pro bankovnictví, certifikovaný e-mail a administrátorské účty.</li>
+      <li><strong>Postkvantové šifrování</strong> ML-KEM-1024.</li>
+      <li><strong>Záznam</strong> každého otevření vyhrazeného hesla.</li>
+      <li><strong>I v telefonu</strong> s aplikacemi Bitwarden.</li>
+      <li><strong>Kontrola ukradených hesel</strong> pro celou firmu.</li>
+      <li><strong>Instalace jedním příkazem</strong>, s certifikátem a nočními zálohami.</li>
+      <li><strong>Funguje i bez sítě</strong> a změny pak dorovná.</li>
+      <li><strong>Vytvořeno v Evropě.</strong></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Běžné a vyhrazené kolekce</h2>
+    <p>Kolekce jsou složky, které ve firmě sdílíte. Každá je buď běžná, nebo vyhrazená.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Běžná</th><th>Vyhrazená</th></tr></thead>
+        <tbody>
+          <tr><td>Určeno pro</td><td>Každodenní použití</td><td>Bankovnictví, certifikovaný e-mail, administrátorské účty</td></tr>
+          <tr><td>Aplikace Bitwarden v telefonu</td><td>Ano</td><td>Ne, jen Passwordkept</td></tr>
+          <tr><td>Šifrování</td><td>Firemní klíč</td><td>Samostatný klíč, předávaný pouze s postkvantovým šifrováním</td></tr>
+          <tr><td>Záznam</td><td>Změny</td><td>I každé otevření</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Server vaše hesla nepřečte</h2>
+    <ul>
+      <li><strong>Šifrováno v počítači.</strong> Program každé osoby hesla před odesláním zašifruje. Server uchovává jen nečitelná data.</li>
+      <li><strong>Postkvantové klíče.</strong> Klíče vyhrazených kolekcí se v týmu předávají pouze pomocí ML-KEM-1024, postkvantového standardu, který NIST zveřejnil v roce 2024.</li>
+      <li><strong>Otisky k porovnání.</strong> Než se klíče předají nové osobě, správce a tato osoba si společně přečtou otisk, osobně nebo po telefonu. Nikdo se tak nemůže dostat doprostřed.</li>
+      <li><strong>Ukradená hesla, aniž by se prozradila.</strong> Server uchovává jednu kopii seznamu Have I Been Pwned pro všechny. Každý počítač posílá jen prvních 5 znaků hashe hesla: na server se nedostane ani heslo, ani celý hash.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Pro správu serveru</h2>
+    <ul>
+      <li><strong>Instalace jedním příkazem</strong> v systému Debian nebo Ubuntu, pomocí nástrojů Docker a PostgreSQL. Zeptá se na název serveru, port a certifikát: bezplatný Let's Encrypt s automatickou obnovou, nebo váš vlastní.</li>
+      <li><strong>Zálohy každou noc</strong>, uchovává se posledních 14, a obnova jedním příkazem.</li>
+      <li><strong>Aktualizace jedním příkazem</strong>, po záloze dat.</li>
+      <li><strong>Pozvánky a oprávnění</strong> ze stránky Firma v programu.</li>
+      <li><strong>Zapomenuté hlavní heslo:</strong> pokud to firma zapne, může správce osobě přidělit dočasné heslo. Lidé o tom musí být předem informováni, protože v tu chvíli může správce číst i jejich osobní položky.</li>
+    </ul>
+    <p>Potřebujete někoho, kdo se umí postarat o počítač s Linuxem.</p>
+  </section>
+
+  <section>
+    <h2>Časté otázky</h2>
+    <details><summary>Kolik to stojí?</summary><p>Nic. Program i server jsou svobodný software s licencí GPL v3, bez omezení počtu osob nebo kolekcí.</p></details>
+    <details><summary>Kde jsou data?</summary><p>Na serveru, který nainstalujete, ve firmě nebo na pronajatém serveru. Žádná data neprocházejí přes nikoho dalšího.</p></details>
+    <details><summary>Můžeme používat aplikace Bitwarden?</summary><p>Ano, pro běžné kolekce. Vyhrazené kolekce se otevírají jen v Passwordkept. Při instalaci serveru můžete také zvolit, že aplikace Bitwarden nepovolíte.</p></details>
+    <details><summary>Co když se server zastaví?</summary><p>Každý počítač uchovává šifrovanou kopii a může pracovat bez serveru. Změny provedené mezitím se odešlou, jakmile bude server opět dostupný.</p></details>
+    <details><summary>Má každá osoba i osobní hesla?</summary><p>Ano. Vedle sdílených kolekcí má každý své osobní položky, které ostatní v týmu nevidí.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept je projekt, jehož autorem je Thomas Stocco. Svobodný software, licence GPL v3, poskytovaný tak, jak je, a bez záruky. Kód: <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Bitwarden je ochranná známka společnosti Bitwarden, Inc.; Passwordkept není se společností Bitwarden nijak spojen. Data o uniklých heslech: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>Poslední aktualizace: prosinec 2026.</p>
+  </div>
+</footer>
+</body>
+</html>

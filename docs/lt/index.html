@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: nemokama atvirojo kodo slaptažodžių tvarkyklė, sukurta Europoje</title>
+<meta name="description" content="Passwordkept – nemokama atvirojo kodo slaptažodžių tvarkyklė, sukurta Europoje: KeePass formatas, pavogtų slaptažodžių patikra be interneto, jokios paskyros. Skirta Windows, macOS ir Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passwordkept, europietiška slaptažodžių tvarkyklė, yra nemokama">
+<meta property="og:description" content="Europietiška slaptažodžių tvarkyklė, suteikianti jums visą KeePass formato stiprybę ir pavogtų slaptažodžių patikrą.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/lt/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="lt_LT">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Passwordkept – nemokama atvirojo kodo slaptažodžių tvarkyklė, kurią Europoje kuria Thomas Stocco. Ji saugo jūsų slaptažodžius šifruotame KeePass formato faile ir be interneto tikrina, ar kuris nors iš jų nebuvo pavogtas per duomenų nutekėjimą. Veikia Windows, macOS ir Linux, paskyros nereikia.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/lt/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Ar Passwordkept tikrai nemokama?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Taip. Passwordkept – laisvoji programinė įranga pagal GPL v3 licenciją: jokių prenumeratų, mokamų versijų ar reklamų."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kur saugomi mano slaptažodžiai?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Šifruotame faile, kurį laikote kur norite: kompiuteryje, USB atmintinėje arba Dropbox, OneDrive ar Google Drive aplanke. Jis atsidaro tik su jūsų pagrindiniu slaptažodžiu."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kaip ji sužino, kad slaptažodis pavogtas, nesiųsdama jo internetu?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept vieną kartą atsisiunčia viešą nutekėjusių slaptažodžių sąrašą iš Have I Been Pwned ir tikrina jūsų kompiuteryje. Jūsų slaptažodžiai iš jo niekada neišeina."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kiek vietos reikia pavogtų slaptažodžių patikrai?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Have I Been Pwned sąrašas atsisiunčiamas vieną kartą: apie 34 GB atsisiųsti, apie 6 GB diske. Ir be jo patikra vis tiek nurodo silpnus ir pakartotinai naudojamus slaptažodžius."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ar galiu ja naudotis telefone?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Taip, su KeePass programėle, pavyzdžiui, KeePassDX Android telefone arba Strongbox iPhone. Įdėkite failą į debesijos aplanką ir atidarykite jį bet kuriame įrenginyje."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "O jei pamiršiu pagrindinį slaptažodį?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Failo atidaryti nepavyks: niekas negali jo atkurti. Pasirinkite ilgą, lengvai įsimenamą pagrindinį slaptažodį ir laikykite užrašytą kopiją saugioje vietoje."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ar reikia daryti failo kopijas?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Taip. Visada laikykite slaptažodžių failo kopiją saugioje vietoje, pavyzdžiui, USB atmintinėje. Passwordkept teikiama tokia, kokia yra, be garantijos ir be techninės pagalbos."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ar Passwordkept atitinka BDAR?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ji laikosi pritaikytosios duomenų apsaugos principo: jokios paskyros, jokios statistikos, o jūsų slaptažodžiai niekam nesiunčiami."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ar Passwordkept pakeičia KeePass?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Rinktis nereikia: Passwordkept naudoja tą patį failą. Ji prideda pavogtų slaptažodžių patikrą ir sąsają, sukurtą ne specialistams."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kas sukūrė Passwordkept?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept – asmeninis Thomas Stocco projektas, kuriamas Europoje. Kodas viešai skelbiamas GitHub, kur galite pranešti apie klaidas."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="lt">Lietuvių</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><strong lang="lt">Lietuvių</strong></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Passwordkept logotipas" width="96" height="96">
+    <h1>Passwordkept, europietiška slaptažodžių tvarkyklė, yra nemokama</h1>
+    <p class="tagline">Europietiška slaptažodžių tvarkyklė, suteikianti jums visą KeePass formato stiprybę ir pavogtų slaptažodžių patikrą.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Atsisiųsti Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Atsisiųsti Mac</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac su Intel procesoriumi</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux ir kitos versijos</a> · <span id="dl-version">Nemokama</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Passwordkept langas su paskyromis aplankuose ir vienos paskyros informacija" width="1400" height="903"><figcaption>Paskyros aplankuose, su paieška ir mėgstamiausiais.</figcaption></figure>
+
+  <section>
+    <h2>Kas yra Passwordkept</h2>
+    <p class="lead">Passwordkept – nemokama atvirojo kodo slaptažodžių tvarkyklė, kurią Europoje kuria Thomas Stocco. Ji saugo jūsų slaptažodžius šifruotame KeePass formato faile ir be interneto tikrina, ar kuris nors iš jų nebuvo pavogtas per duomenų nutekėjimą. Veikia Windows, macOS ir Linux, paskyros nereikia.</p>
+  </section>
+
+  <section>
+    <h2>Trumpai</h2>
+    <ul class="points">
+      <li><strong>Atvirasis kodas</strong>: bet kas gali jį patikrinti.</li>
+      <li><strong>Nemokama</strong>, be reklamų.</li>
+      <li><strong>Pasirengusi kvantiniams kompiuteriams</strong>: 256 bitų AES šifravimas.</li>
+      <li><strong>Atitinka BDAR dvasią</strong>: nerenka jokių duomenų apie jus.</li>
+      <li><strong>Vienas slaptažodis</strong>, kad prisimintumėte visus kitus.</li>
+      <li><strong>Jūsų slaptažodžiai lieka jūsų</strong>: kompiuteryje arba jūsų debesijoje.</li>
+      <li><strong>Įspėja</strong> apie pavogtus, silpnus ar pakartotinai naudojamus slaptažodžius.</li>
+      <li><strong>Sukuria</strong> stiprius slaptažodžius.</li>
+      <li><strong>Užsirakina pati</strong>, kai pasitraukiate nuo kompiuterio.</li>
+      <li><strong>Ir telefone</strong>, su KeePass programėlėmis.</li>
+      <li><strong>Veikia Windows, macOS ir Linux.</strong></li>
+      <li><strong>Importuoja</strong> iš naršyklės ir 1Password, veikia su KeePass.</li>
+      <li><strong>Sukurta Europoje</strong> visiems.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Kodėl jums reikia slaptažodžių tvarkyklės</h2>
+    <p>Visi naudojamės dešimtimis paskyrų: banko, el. pašto, socialinių tinklų, internetinių parduotuvių, viešųjų paslaugų. Prisiminti skirtingą slaptažodį kiekvienai neįmanoma, todėl galiausiai visur naudojame tą patį arba užsirašome jį ant popieriaus. Kai įsilaužiama į vieną svetainę, slaptažodį pavogęs asmuo išbando jį visose kitose.</p>
+    <p>Slaptažodžių tvarkyklė prisimena slaptažodžius už jus: jums tereikia prisiminti vieną.</p>
+  </section>
+
+  <section>
+    <h2>Ką ji daro</h2>
+    <ul>
+      <li><strong>Viskas vienoje vietoje.</strong> Paskyros, pastabos, papildomi laukai ir priedai aplankuose, su paieška ir mėgstamiausiais.</li>
+      <li><strong>Nauji, stiprūs slaptažodžiai.</strong> Generatorius vienu metu pasiūlo tris slaptažodžius: vieną lengvai įsimenamą, vieną su visų rūšių simboliais, vieną tik iš raidžių ir skaičių. Jau nutekėję slaptažodžiai atmetami dar prieš jums juos pamatant.</li>
+      <li><strong>Įspėja apie pavojuje esančius slaptažodžius.</strong> Ji patikrina, kurie jūsų slaptažodžiai yra tarp pavogtųjų per duomenų nutekėjimus, kurie yra silpni ir kuriuos naudojate daugiau nei vienoje vietoje. Ji atpažįsta ir variantus: <em>P@ssw0rd</em> laikomas tuo pačiu kaip <em>Password</em>.</li>
+      <li><strong>Niekas nedingsta.</strong> Saugomos ankstesnės kiekvienos paskyros versijos, taip pat yra šiukšlinė.</li>
+      <li><strong>Užsirakina pati</strong>, kai kelias minutes nenaudojama. Nukopijuotas slaptažodis po 30 sekundžių ištrinamas iš iškarpinės.</li>
+      <li><strong>Keli kompiuteriai, jokių konfliktų.</strong> Jei tas pats failas pakeičiamas dviejuose kompiuteriuose, pakeitimai sujungiami.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Passwordkept saugumo puslapis su pakartotinai naudojamais ir silpnais slaptažodžiais" width="1400" height="903" loading="lazy"><figcaption>Saugumo patikra: pavogti, silpni ar pakartotinai naudojami slaptažodžiai viename sąraše.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Passwordkept generatorius, siūlantis tris slaptažodžius" width="1400" height="903" loading="lazy"><figcaption>Generatorius pasiūlo tris skirtingus slaptažodžius, paruoštus naudoti ar nukopijuoti.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Europietiška ir gerbia jūsų privatumą</h2>
+    <ul>
+      <li><strong>Jūs sprendžiate, kur laikyti slaptažodžius.</strong> Failas gali likti jūsų kompiuteryje arba būti jūsų Dropbox, OneDrive ar Google Drive aplanke, kad turėtumėte jį ir telefone. Kad ir kur jis būtų, atsidaro tik su jūsų pagrindiniu slaptažodžiu: debesijos paslaugų teikėjas mato tik neįskaitomą failą.</li>
+      <li><strong>Nereikia kurti paskyros.</strong> Niekas neklausia jūsų vardo, el. pašto adreso ar telefono numerio.</li>
+      <li><strong>Jokie duomenys niekam nesiunčiami.</strong> Programa nerenka apie jus jokios statistikos ir nežino, kokiose svetainėse lankotės.</li>
+      <li><strong>Internetas tik atsisiuntimams.</strong> Ji jungiasi tik dėl atnaujinimų ir pavogtų slaptažodžių sąrašo: tai failai, vienodi visiems ir nieko apie jus nepasakantys.</li>
+    </ul>
+    <p>Tai BDAR principas, vadinamas „pritaikytąja duomenų apsauga“: saugiausias būdas apsaugoti duomenis – jų nerinkti.</p>
+  </section>
+
+  <section>
+    <h2>Pasirengusi kvantiniams kompiuteriams</h2>
+    <p>Ateities kvantiniai kompiuteriai galės įveikti daugelį šiandien internete naudojamų saugumo sistemų. Kas dabar pavagia šifruotus duomenis, gali palaukti ir juos atidaryti po kelerių metų.</p>
+    <ul>
+      <li><strong>Failas šifruojamas 256 bitų AES</strong> – tokiu lygiu, kurį saugumo agentūros laiko tinkamu ir kvantinių kompiuterių erai.</li>
+      <li><strong>Pagrindinis slaptažodis apsaugotas Argon2id</strong> – metodu, sukurtu tam, kad spėjimo bandymai būtų itin lėti.</li>
+      <li><strong>Kvantiniams kompiuteriams nėra ką pulti.</strong> Jie daugiausia kelia grėsmę sistemoms, kuriomis internetu keičiamasi raktais. Jūsų saugykla nė vienos jų nenaudoja: ji atsidaro tik su jūsų pagrindiniu slaptažodžiu.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept ir KeePass</h2>
+    <p>Passwordkept naudoja tą patį failo formatą kaip KeePass (KDBX 4 ir 3.1). Jei jau naudojate KeePass, KeePassXC, KeePassDX ar Strongbox, tą patį failą galite atidaryti su Passwordkept be jokio konvertavimo ir toliau naudotis kitomis programomis.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Failo formatas</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Kaina</td><td>Nemokama</td><td>Nemokama</td></tr>
+          <tr><td>Atvirasis kodas</td><td>Taip, GPL v3</td><td>Taip, GPL v2</td></tr>
+          <tr><td>Pavogtų slaptažodžių patikra</td><td>Integruota, be interneto</td><td>Su papildiniu</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Ta pati programa</td><td>Skirta Windows</td></tr>
+          <tr><td>Kalbos</td><td>Anglų, italų, serbų</td><td>Su vertimo failais</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Dažniausiai užduodami klausimai</h2>
+    <details><summary>Ar Passwordkept tikrai nemokama?</summary><p>Taip. Passwordkept – laisvoji programinė įranga pagal GPL v3 licenciją: jokių prenumeratų, mokamų versijų ar reklamų.</p></details>
+    <details><summary>Kur saugomi mano slaptažodžiai?</summary><p>Šifruotame faile, kurį laikote kur norite: kompiuteryje, USB atmintinėje arba Dropbox, OneDrive ar Google Drive aplanke. Jis atsidaro tik su jūsų pagrindiniu slaptažodžiu.</p></details>
+    <details><summary>Kaip ji sužino, kad slaptažodis pavogtas, nesiųsdama jo internetu?</summary><p>Passwordkept vieną kartą atsisiunčia viešą nutekėjusių slaptažodžių sąrašą iš <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> ir tikrina jūsų kompiuteryje. Jūsų slaptažodžiai iš jo niekada neišeina.</p></details>
+    <details><summary>Kiek vietos reikia pavogtų slaptažodžių patikrai?</summary><p>Have I Been Pwned sąrašas atsisiunčiamas vieną kartą: apie 34 GB atsisiųsti, apie 6 GB diske. Ir be jo patikra vis tiek nurodo silpnus ir pakartotinai naudojamus slaptažodžius.</p></details>
+    <details><summary>Ar galiu ja naudotis telefone?</summary><p>Taip, su KeePass programėle, pavyzdžiui, KeePassDX Android telefone arba Strongbox iPhone. Įdėkite failą į debesijos aplanką ir atidarykite jį bet kuriame įrenginyje.</p></details>
+    <details><summary>O jei pamiršiu pagrindinį slaptažodį?</summary><p>Failo atidaryti nepavyks: niekas negali jo atkurti. Pasirinkite ilgą, lengvai įsimenamą pagrindinį slaptažodį ir laikykite užrašytą kopiją saugioje vietoje.</p></details>
+    <details><summary>Ar reikia daryti failo kopijas?</summary><p>Taip. Visada laikykite slaptažodžių failo kopiją saugioje vietoje, pavyzdžiui, USB atmintinėje. Passwordkept teikiama tokia, kokia yra, be garantijos ir be techninės pagalbos.</p></details>
+    <details><summary>Ar Passwordkept atitinka BDAR?</summary><p>Ji laikosi pritaikytosios duomenų apsaugos principo: jokios paskyros, jokios statistikos, o jūsų slaptažodžiai niekam nesiunčiami.</p></details>
+    <details><summary>Ar Passwordkept pakeičia KeePass?</summary><p>Rinktis nereikia: Passwordkept naudoja tą patį failą. Ji prideda pavogtų slaptažodžių patikrą ir sąsają, sukurtą ne specialistams.</p></details>
+    <details><summary>Kas sukūrė Passwordkept?</summary><p>Passwordkept – asmeninis Thomas Stocco projektas, kuriamas Europoje. Kodas viešai skelbiamas <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, kur galite pranešti apie klaidas.</p></details>
+  </section>
+
+  <section>
+    <h2>Kaip pradėti</h2>
+    <ol>
+      <li>Atsisiųskite Passwordkept šio puslapio viršuje esančiais mygtukais.</li>
+      <li>Atidarykite programą ir sukurkite saugyklą su ilgu, lengvai įsimenamu pagrindiniu slaptažodžiu.</li>
+      <li>Pridėkite arba importuokite savo paskyras.</li>
+      <li>Atidarykite saugumo patikrą ir pirmiausia pakeiskite pažymėtus slaptažodžius.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept – Thomas Stocco projektas. Laisvoji programinė įranga, GPL v3 licencija, teikiama tokia, kokia yra, be garantijos. Kodas – <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Nutekėjusių slaptažodžių duomenys: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass yra Dominik Reichl prekių ženklas; Passwordkept nėra susijusi su KeePass ar KeePassXC.</p>
+    <p>Įmonėms: <a href="business.html">Passwordkept Server</a> – biuro slaptažodžiai, bendrinami jūsų pačių serveryje.</p>
+    <p>Paskutinį kartą atnaujinta: 2026 m. gruodžio mėn. Ekrano nuotraukose rodoma itališka sąsaja; programa taip pat yra anglų ir serbų kalbomis.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Nemokama · versija " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: безплатен мениджър на пароли с отворен код, създаден в Европа</title>
+<meta name="description" content="Passwordkept е безплатен мениджър на пароли с отворен код, създаден в Европа: формат KeePass, проверка за откраднати пароли без интернет, без акаунт. За Windows, macOS и Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passwordkept, европейският мениджър на пароли, е безплатен">
+<meta property="og:description" content="Европейският мениджър на пароли, който ви дава цялата сила на формата KeePass и проверка за откраднати пароли.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/bg/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="bg_BG">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Passwordkept е безплатен мениджър на пароли с отворен код, разработван в Европа от Thomas Stocco. Той пази паролите ви в шифрован файл във формат KeePass и проверява без интернет дали някоя от тях не е открадната при изтичане на данни. Работи на Windows, macOS и Linux и не изисква акаунт.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/bg/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Наистина ли Passwordkept е безплатен?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Да. Passwordkept е свободен софтуер с лиценз GPL v3: без абонаменти, платени версии или реклами."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Къде се съхраняват паролите ми?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "В шифрован файл, който държите където пожелаете: на компютъра, на USB флашка или в папка на Dropbox, OneDrive или Google Drive. Той се отваря само с главната ви парола."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Как разбира, че дадена парола е открадната, без да я изпраща по интернет?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept изтегля веднъж публичния списък с изтекли пароли от Have I Been Pwned и проверява на вашия компютър. Паролите ви никога не го напускат."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Колко място е нужно за проверката за откраднати пароли?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Списъкът на Have I Been Pwned се изтегля веднъж: около 34 GB за изтегляне, около 6 GB на диска. И без него проверката пак отбелязва слабите и повторно използваните пароли."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Мога ли да го използвам на телефона си?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Да, с приложение за KeePass, например KeePassDX на Android или Strongbox на iPhone. Сложете файла в папка в облака и го отваряйте от всяко устройство."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ами ако забравя главната си парола?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Файлът не може да бъде отворен: никой не може да го възстанови. Изберете дълга главна парола, която лесно се запомня, и пазете записано копие на сигурно място."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Трябва ли да правя копия на файла?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Да. Винаги пазете копие на файла с паролите на сигурно място, например на USB флашка. Passwordkept се предоставя във вида, в който е, без гаранция и без поддръжка."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Съответства ли Passwordkept на GDPR?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Той следва принципа за защита на данните на етапа на проектирането: без акаунт, без статистика, а паролите ви не се изпращат на никого."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Заменя ли Passwordkept KeePass?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Не е нужно да избирате: Passwordkept използва същия файл. Добавя проверка за откраднати пароли и интерфейс, създаден за хора без технически познания."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Кой създаде Passwordkept?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept е личен проект на Thomas Stocco, разработван в Европа. Кодът е публичен в GitHub, където можете да съобщавате за грешки."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="bg">Български</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><strong lang="bg">Български</strong></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Лого на Passwordkept" width="96" height="96">
+    <h1>Passwordkept, европейският мениджър на пароли, е безплатен</h1>
+    <p class="tagline">Европейският мениджър на пароли, който ви дава цялата сила на формата KeePass и проверка за откраднати пароли.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Изтегли за Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Изтегли за Mac</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac с процесор Intel</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux и други версии</a> · <span id="dl-version">Безплатно</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Прозорецът на Passwordkept с акаунти в папки и подробностите за един акаунт" width="1400" height="903"><figcaption>Акаунти в папки, с търсене и любими.</figcaption></figure>
+
+  <section>
+    <h2>Какво е Passwordkept</h2>
+    <p class="lead">Passwordkept е безплатен мениджър на пароли с отворен код, разработван в Европа от Thomas Stocco. Той пази паролите ви в шифрован файл във формат KeePass и проверява без интернет дали някоя от тях не е открадната при изтичане на данни. Работи на Windows, macOS и Linux и не изисква акаунт.</p>
+  </section>
+
+  <section>
+    <h2>С един поглед</h2>
+    <ul class="points">
+      <li><strong>Отворен код</strong>: всеки може да го провери.</li>
+      <li><strong>Безплатен</strong>, без реклами.</li>
+      <li><strong>Готов за квантовите компютри</strong>: 256-битово AES шифроване.</li>
+      <li><strong>В духа на GDPR</strong>: не събира никакви данни за вас.</li>
+      <li><strong>Една парола</strong>, за да помните всички останали.</li>
+      <li><strong>Паролите ви остават ваши</strong>: на компютъра ви или във вашия облак.</li>
+      <li><strong>Предупреждава ви</strong> за откраднати, слаби или повторно използвани пароли.</li>
+      <li><strong>Създава</strong> силни пароли.</li>
+      <li><strong>Заключва се сам</strong>, когато не сте на компютъра.</li>
+      <li><strong>И на телефона</strong>, с приложенията за KeePass.</li>
+      <li><strong>Работи на Windows, macOS и Linux.</strong></li>
+      <li><strong>Внася</strong> от браузъра ви и от 1Password, работи с KeePass.</li>
+      <li><strong>Създаден в Европа</strong> за всички.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Защо ви е нужен мениджър на пароли</h2>
+    <p>Всички използваме десетки акаунти: банка, имейл, социални мрежи, онлайн магазини, обществени услуги. Невъзможно е да помним различна парола за всеки, затова накрая ползваме една и съща навсякъде или я записваме на хартия. Когато бъде пробит един сайт, който открадне паролата, я пробва във всички останали.</p>
+    <p>Мениджърът на пароли помни паролите вместо вас: вие помните само една.</p>
+  </section>
+
+  <section>
+    <h2>Какво прави</h2>
+    <ul>
+      <li><strong>Всичко на едно място.</strong> Акаунти, бележки, допълнителни полета и прикачени файлове, в папки, с търсене и любими.</li>
+      <li><strong>Нови, силни пароли.</strong> Генераторът предлага по три пароли наведнъж: една лесна за запомняне, една с всички видове знаци и една само с букви и цифри. Вече изтеклите пароли се отхвърлят, преди да ги видите.</li>
+      <li><strong>Предупреждава ви за застрашени пароли.</strong> Проверява кои от паролите ви са сред откраднатите при изтичания на данни, кои са слаби и кои използвате на повече от едно място. Разпознава и вариантите: <em>P@ssw0rd</em> се смята за <em>Password</em>.</li>
+      <li><strong>Нищо не се губи.</strong> Пазят се предишните версии на всеки акаунт, а има и кошче.</li>
+      <li><strong>Заключва се сам</strong> след няколко минути без използване. Копирана парола се изтрива от клипборда след 30 секунди.</li>
+      <li><strong>Няколко компютъра, без конфликти.</strong> Ако един и същ файл бъде променен на два компютъра, промените се обединяват.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Страницата „Сигурност“ на Passwordkept с повторно използвани и слаби пароли" width="1400" height="903" loading="lazy"><figcaption>Проверката за сигурност: откраднати, слаби или повторно използвани пароли в един списък.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Генераторът на Passwordkept предлага три пароли" width="1400" height="903" loading="lazy"><figcaption>Генераторът предлага три различни пароли, готови за използване или копиране.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Европейски и уважава поверителността ви</h2>
+    <ul>
+      <li><strong>Вие решавате къде са паролите ви.</strong> Файлът може да остане на компютъра ви или да бъде в папката ви в Dropbox, OneDrive или Google Drive, за да го имате и на телефона. Където и да е, той се отваря само с главната ви парола: доставчикът на облака вижда нечетим файл.</li>
+      <li><strong>Няма акаунт за създаване.</strong> Никой не ви пита за име, имейл или телефонен номер.</li>
+      <li><strong>Никакви данни не се изпращат на никого.</strong> Програмата не събира статистика за вас и не знае кои сайтове използвате.</li>
+      <li><strong>Интернет само за изтегляния.</strong> Свързва се само за обновявания и за списъка с откраднати пароли: файлове, които са еднакви за всички и не казват нищо за вас.</li>
+    </ul>
+    <p>Това е принципът на GDPR, наречен „защита на данните на етапа на проектирането“: най-сигурният начин да защитиш данните е да не ги събираш.</p>
+  </section>
+
+  <section>
+    <h2>Готов за квантовите компютри</h2>
+    <p>Бъдещите квантови компютри ще могат да разбиват много от системите за сигурност, които днес се използват в интернет. Някой, който открадне шифровани данни сега, може да изчака и да ги отвори след няколко години.</p>
+    <ul>
+      <li><strong>Файлът е шифрован с 256-битов AES</strong> – ниво, което агенциите за сигурност смятат за подходящо и за ерата на квантовите компютри.</li>
+      <li><strong>Главната парола е защитена с Argon2id</strong> – метод, създаден да прави опитите за отгатване изключително бавни.</li>
+      <li><strong>Няма какво да атакуват квантовите компютри.</strong> Те застрашават главно системите за обмен на ключове по интернет. Вашият трезор не използва нито една от тях: отваря се само с главната ви парола.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept и KeePass</h2>
+    <p>Passwordkept използва същия файлов формат като KeePass (KDBX 4 и 3.1). Ако вече използвате KeePass, KeePassXC, KeePassDX или Strongbox, можете да отворите същия файл с Passwordkept, без никакво преобразуване, и да продължите да ползвате другите приложения.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Файлов формат</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Цена</td><td>Безплатно</td><td>Безплатно</td></tr>
+          <tr><td>Отворен код</td><td>Да, GPL v3</td><td>Да, GPL v2</td></tr>
+          <tr><td>Проверка за откраднати пароли</td><td>Вградена, без интернет</td><td>С приставка</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Същата програма</td><td>Създаден за Windows</td></tr>
+          <tr><td>Езици</td><td>Английски, италиански, сръбски</td><td>С файлове за превод</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Често задавани въпроси</h2>
+    <details><summary>Наистина ли Passwordkept е безплатен?</summary><p>Да. Passwordkept е свободен софтуер с лиценз GPL v3: без абонаменти, платени версии или реклами.</p></details>
+    <details><summary>Къде се съхраняват паролите ми?</summary><p>В шифрован файл, който държите където пожелаете: на компютъра, на USB флашка или в папка на Dropbox, OneDrive или Google Drive. Той се отваря само с главната ви парола.</p></details>
+    <details><summary>Как разбира, че дадена парола е открадната, без да я изпраща по интернет?</summary><p>Passwordkept изтегля веднъж публичния списък с изтекли пароли от <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> и проверява на вашия компютър. Паролите ви никога не го напускат.</p></details>
+    <details><summary>Колко място е нужно за проверката за откраднати пароли?</summary><p>Списъкът на Have I Been Pwned се изтегля веднъж: около 34 GB за изтегляне, около 6 GB на диска. И без него проверката пак отбелязва слабите и повторно използваните пароли.</p></details>
+    <details><summary>Мога ли да го използвам на телефона си?</summary><p>Да, с приложение за KeePass, например KeePassDX на Android или Strongbox на iPhone. Сложете файла в папка в облака и го отваряйте от всяко устройство.</p></details>
+    <details><summary>Ами ако забравя главната си парола?</summary><p>Файлът не може да бъде отворен: никой не може да го възстанови. Изберете дълга главна парола, която лесно се запомня, и пазете записано копие на сигурно място.</p></details>
+    <details><summary>Трябва ли да правя копия на файла?</summary><p>Да. Винаги пазете копие на файла с паролите на сигурно място, например на USB флашка. Passwordkept се предоставя във вида, в който е, без гаранция и без поддръжка.</p></details>
+    <details><summary>Съответства ли Passwordkept на GDPR?</summary><p>Той следва принципа за защита на данните на етапа на проектирането: без акаунт, без статистика, а паролите ви не се изпращат на никого.</p></details>
+    <details><summary>Заменя ли Passwordkept KeePass?</summary><p>Не е нужно да избирате: Passwordkept използва същия файл. Добавя проверка за откраднати пароли и интерфейс, създаден за хора без технически познания.</p></details>
+    <details><summary>Кой създаде Passwordkept?</summary><p>Passwordkept е личен проект на Thomas Stocco, разработван в Европа. Кодът е публичен в <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, където можете да съобщавате за грешки.</p></details>
+  </section>
+
+  <section>
+    <h2>Първи стъпки</h2>
+    <ol>
+      <li>Изтеглете Passwordkept с бутоните в горната част на тази страница.</li>
+      <li>Отворете го и създайте своя трезор с дълга главна парола, която лесно се запомня.</li>
+      <li>Добавете или внесете акаунтите си.</li>
+      <li>Отворете проверката за сигурност и първо сменете отбелязаните пароли.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept е проект на Thomas Stocco. Свободен софтуер, лиценз GPL v3, предоставя се във вида, в който е, и без гаранция. Кодът е в <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Данни за изтекли пароли: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass е търговска марка на Dominik Reichl; Passwordkept не е свързан с KeePass или KeePassXC.</p>
+    <p>За фирми: <a href="business.html">Passwordkept Server</a> – служебните пароли, споделени на ваш собствен сървър.</p>
+    <p>Последна актуализация: декември 2026 г. Екранните снимки показват италианския интерфейс; програмата е налична и на английски и сръбски.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Безплатно · версия " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>

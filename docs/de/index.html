@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: kostenloser Open-Source-Passwort-Manager aus Europa</title>
+<meta name="description" content="Passwordkept ist ein kostenloser Open-Source-Passwort-Manager aus Europa: KeePass-Format, Offline-Prüfung auf gestohlene Passwörter, kein Konto. Für Windows, macOS und Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passwordkept, der europäische Passwort-Manager, ist kostenlos">
+<meta property="og:description" content="Der europäische Passwort-Manager, der dir die ganze Stärke des KeePass-Formats bietet – und dazu eine Prüfung auf gestohlene Passwörter.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/de/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="de_DE">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Passwordkept ist ein kostenloser Open-Source-Passwort-Manager, entwickelt in Europa von Thomas Stocco. Er speichert deine Passwörter in einer verschlüsselten Datei im KeePass-Format und prüft ohne Internet, ob eines davon bei einem Datenleck gestohlen wurde. Er läuft unter Windows, macOS und Linux und braucht kein Konto.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/de/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Ist Passwordkept wirklich kostenlos?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ja. Passwordkept ist freie Software unter der Lizenz GPL v3: keine Abos, keine kostenpflichtigen Editionen, keine Werbung."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Wo werden meine Passwörter gespeichert?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "In einer verschlüsselten Datei, die du aufbewahrst, wo du willst: auf deinem Computer, auf einem USB-Stick oder in einem Dropbox-, OneDrive- oder Google-Drive-Ordner. Sie öffnet sich nur mit deinem Master-Passwort."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Wie erkennt es ein gestohlenes Passwort, ohne es über das Internet zu senden?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept lädt die öffentliche Liste geleakter Passwörter von Have I Been Pwned einmal herunter und prüft auf deinem Computer. Deine Passwörter verlassen ihn nie."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Wie viel Speicherplatz braucht die Prüfung auf gestohlene Passwörter?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Die Liste von Have I Been Pwned wird einmal heruntergeladen: etwa 34 GB Download, etwa 6 GB auf der Festplatte. Auch ohne sie meldet die Prüfung schwache und mehrfach verwendete Passwörter."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kann ich es auf dem Smartphone nutzen?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ja, mit einer KeePass-App wie KeePassDX auf Android oder Strongbox auf dem iPhone. Lege die Datei in einen Cloud-Ordner und öffne sie auf jedem Gerät."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Was ist, wenn ich mein Master-Passwort vergesse?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Dann lässt sich die Datei nicht öffnen: Niemand kann sie wiederherstellen. Wähle ein langes Master-Passwort, das du dir leicht merken kannst, und bewahre eine schriftliche Kopie an einem sicheren Ort auf."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Soll ich Kopien der Datei anlegen?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ja. Bewahre immer eine Kopie deiner Passwortdatei an einem sicheren Ort auf, zum Beispiel auf einem USB-Stick. Passwordkept wird so bereitgestellt, wie es ist, ohne Gewährleistung und ohne Support."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ist Passwordkept DSGVO-konform?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Es folgt dem Grundsatz des Datenschutzes durch Technikgestaltung: kein Konto, keine Statistiken, und deine Passwörter werden an niemanden gesendet."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ersetzt Passwordkept KeePass?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Du musst dich nicht entscheiden: Passwordkept nutzt dieselbe Datei. Es ergänzt die Prüfung auf gestohlene Passwörter und eine Oberfläche für Nicht-Fachleute."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Wer hat Passwordkept entwickelt?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept ist ein persönliches Projekt von Thomas Stocco, entwickelt in Europa. Der Code ist öffentlich auf GitHub, wo du Fehler melden kannst."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="de">Deutsch</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><strong lang="de">Deutsch</strong></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Passwordkept-Logo" width="96" height="96">
+    <h1>Passwordkept, der europäische Passwort-Manager, ist kostenlos</h1>
+    <p class="tagline">Der europäische Passwort-Manager, der dir die ganze Stärke des KeePass-Formats bietet – und dazu eine Prüfung auf gestohlene Passwörter.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Für Windows herunterladen</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Für Mac herunterladen</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac mit Intel-Prozessor</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux und andere Versionen</a> · <span id="dl-version">Kostenlos</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Das Passwordkept-Fenster mit Konten in Ordnern und den Details eines Kontos" width="1400" height="903"><figcaption>Konten in Ordnern, mit Suche und Favoriten.</figcaption></figure>
+
+  <section>
+    <h2>Was Passwordkept ist</h2>
+    <p class="lead">Passwordkept ist ein kostenloser Open-Source-Passwort-Manager, entwickelt in Europa von Thomas Stocco. Er speichert deine Passwörter in einer verschlüsselten Datei im KeePass-Format und prüft ohne Internet, ob eines davon bei einem Datenleck gestohlen wurde. Er läuft unter Windows, macOS und Linux und braucht kein Konto.</p>
+  </section>
+
+  <section>
+    <h2>Auf einen Blick</h2>
+    <ul class="points">
+      <li><strong>Open Source</strong>: Jede Person kann es überprüfen.</li>
+      <li><strong>Kostenlos</strong>, ohne Werbung.</li>
+      <li><strong>Bereit für Quantencomputer</strong>: AES-Verschlüsselung mit 256 Bit.</li>
+      <li><strong>DSGVO-freundlich</strong>: sammelt keine Daten über dich.</li>
+      <li><strong>Ein einziges Passwort</strong> für alle anderen.</li>
+      <li><strong>Deine Passwörter bleiben deine</strong>: auf deinem Computer oder in deiner Cloud.</li>
+      <li><strong>Warnt dich</strong> vor gestohlenen, schwachen oder mehrfach verwendeten Passwörtern.</li>
+      <li><strong>Erstellt</strong> starke Passwörter.</li>
+      <li><strong>Sperrt sich selbst</strong>, wenn du nicht da bist.</li>
+      <li><strong>Auch auf dem Smartphone</strong>, mit den KeePass-Apps.</li>
+      <li><strong>Läuft unter Windows, macOS und Linux.</strong></li>
+      <li><strong>Importiert</strong> aus deinem Browser und aus 1Password, funktioniert mit KeePass.</li>
+      <li><strong>In Europa entwickelt</strong>, für alle.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Warum du einen Passwort-Manager brauchst</h2>
+    <p>Wir alle nutzen Dutzende Konten: Bank, E-Mail, soziale Netzwerke, Online-Shops, Behörden. Sich für jedes ein anderes Passwort zu merken, ist unmöglich. Also nehmen wir überall dasselbe oder schreiben es auf Papier. Wird eine einzige Website gehackt, probiert, wer dieses Passwort stiehlt, es bei allen anderen aus.</p>
+    <p>Ein Passwort-Manager merkt sich deine Passwörter für dich: Du merkst dir nur eines.</p>
+  </section>
+
+  <section>
+    <h2>Was es kann</h2>
+    <ul>
+      <li><strong>Alles an einem Ort.</strong> Konten, Notizen, zusätzliche Felder und Anhänge, in Ordnern, mit Suche und Favoriten.</li>
+      <li><strong>Neue, starke Passwörter.</strong> Der Generator schlägt drei Passwörter auf einmal vor: eines, das man sich leicht merkt, eines mit allen Zeichenarten, eines nur mit Buchstaben und Zahlen. Bereits geleakte Passwörter werden aussortiert, bevor du sie siehst.</li>
+      <li><strong>Warnt dich vor gefährdeten Passwörtern.</strong> Es prüft, welche deiner Passwörter unter den bei Datenlecks gestohlenen sind, welche schwach sind und welche du an mehreren Stellen verwendest. Es erkennt auch Varianten: <em>P@ssw0rd</em> zählt als <em>Password</em>.</li>
+      <li><strong>Nichts geht verloren.</strong> Frühere Versionen jedes Kontos werden aufbewahrt, und es gibt einen Papierkorb.</li>
+      <li><strong>Sperrt sich selbst</strong> nach einigen Minuten ohne Nutzung. Ein kopiertes Passwort wird nach 30 Sekunden aus der Zwischenablage gelöscht.</li>
+      <li><strong>Mehrere Computer, keine Konflikte.</strong> Wird dieselbe Datei auf zwei Computern geändert, werden die Änderungen zusammengeführt.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Die Sicherheitsseite von Passwordkept mit mehrfach verwendeten und schwachen Passwörtern" width="1400" height="903" loading="lazy"><figcaption>Die Sicherheitsprüfung: gestohlene, schwache oder mehrfach verwendete Passwörter in einer Liste.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Der Passwordkept-Generator mit drei vorgeschlagenen Passwörtern" width="1400" height="903" loading="lazy"><figcaption>Der Generator schlägt drei verschiedene Passwörter vor, bereit zum Verwenden oder Kopieren.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Europäisch und respektiert deine Privatsphäre</h2>
+    <ul>
+      <li><strong>Du entscheidest, wo deine Passwörter liegen.</strong> Die Datei kann auf deinem Computer bleiben oder in deinen Dropbox-, OneDrive- oder Google-Drive-Ordner, damit du sie auch auf dem Smartphone hast. Wo sie auch liegt, sie öffnet sich nur mit deinem Master-Passwort: Der Cloud-Anbieter sieht eine unlesbare Datei.</li>
+      <li><strong>Kein Konto nötig.</strong> Niemand fragt nach deinem Namen, deiner E-Mail-Adresse oder Telefonnummer.</li>
+      <li><strong>Keine Daten an Dritte.</strong> Das Programm sammelt keine Statistiken über dich und weiß nicht, welche Websites du nutzt.</li>
+      <li><strong>Internet nur für Downloads.</strong> Es verbindet sich nur für Updates und für die Liste gestohlener Passwörter: Dateien, die für alle gleich sind und nichts über dich verraten.</li>
+    </ul>
+    <p>Das ist der DSGVO-Grundsatz „Datenschutz durch Technikgestaltung“: Daten schützt man am sichersten, indem man sie gar nicht erst sammelt.</p>
+  </section>
+
+  <section>
+    <h2>Bereit für Quantencomputer</h2>
+    <p>Künftige Quantencomputer werden viele Sicherheitssysteme knacken können, die heute im Internet verwendet werden. Wer jetzt verschlüsselte Daten stiehlt, könnte warten und sie in ein paar Jahren öffnen.</p>
+    <ul>
+      <li><strong>Die Datei ist mit AES 256 Bit verschlüsselt</strong>, der Stufe, die Sicherheitsbehörden auch für das Quantenzeitalter als geeignet ansehen.</li>
+      <li><strong>Das Master-Passwort ist mit Argon2id geschützt</strong>, einem Verfahren, das Rateversuche extrem langsam macht.</li>
+      <li><strong>Nichts, was Quantencomputer angreifen könnten.</strong> Sie bedrohen vor allem die Systeme, mit denen im Internet Schlüssel ausgetauscht werden. Dein Tresor nutzt keines davon: Er öffnet sich nur mit deinem Master-Passwort.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept und KeePass</h2>
+    <p>Passwordkept nutzt dasselbe Dateiformat wie KeePass (KDBX 4 und 3.1). Wenn du schon KeePass, KeePassXC, KeePassDX oder Strongbox nutzt, kannst du dieselbe Datei ohne Umwandlung mit Passwordkept öffnen und die anderen Apps weiter verwenden.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Dateiformat</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Preis</td><td>Kostenlos</td><td>Kostenlos</td></tr>
+          <tr><td>Open Source</td><td>Ja, GPL v3</td><td>Ja, GPL v2</td></tr>
+          <tr><td>Prüfung auf gestohlene Passwörter</td><td>Integriert, offline</td><td>Mit Plugin</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Dasselbe Programm</td><td>Für Windows gemacht</td></tr>
+          <tr><td>Sprachen</td><td>Englisch, Italienisch, Serbisch</td><td>Mit Übersetzungsdateien</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Häufige Fragen</h2>
+    <details><summary>Ist Passwordkept wirklich kostenlos?</summary><p>Ja. Passwordkept ist freie Software unter der Lizenz GPL v3: keine Abos, keine kostenpflichtigen Editionen, keine Werbung.</p></details>
+    <details><summary>Wo werden meine Passwörter gespeichert?</summary><p>In einer verschlüsselten Datei, die du aufbewahrst, wo du willst: auf deinem Computer, auf einem USB-Stick oder in einem Dropbox-, OneDrive- oder Google-Drive-Ordner. Sie öffnet sich nur mit deinem Master-Passwort.</p></details>
+    <details><summary>Wie erkennt es ein gestohlenes Passwort, ohne es über das Internet zu senden?</summary><p>Passwordkept lädt die öffentliche Liste geleakter Passwörter von <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> einmal herunter und prüft auf deinem Computer. Deine Passwörter verlassen ihn nie.</p></details>
+    <details><summary>Wie viel Speicherplatz braucht die Prüfung auf gestohlene Passwörter?</summary><p>Die Liste von Have I Been Pwned wird einmal heruntergeladen: etwa 34 GB Download, etwa 6 GB auf der Festplatte. Auch ohne sie meldet die Prüfung schwache und mehrfach verwendete Passwörter.</p></details>
+    <details><summary>Kann ich es auf dem Smartphone nutzen?</summary><p>Ja, mit einer KeePass-App wie KeePassDX auf Android oder Strongbox auf dem iPhone. Lege die Datei in einen Cloud-Ordner und öffne sie auf jedem Gerät.</p></details>
+    <details><summary>Was ist, wenn ich mein Master-Passwort vergesse?</summary><p>Dann lässt sich die Datei nicht öffnen: Niemand kann sie wiederherstellen. Wähle ein langes Master-Passwort, das du dir leicht merken kannst, und bewahre eine schriftliche Kopie an einem sicheren Ort auf.</p></details>
+    <details><summary>Soll ich Kopien der Datei anlegen?</summary><p>Ja. Bewahre immer eine Kopie deiner Passwortdatei an einem sicheren Ort auf, zum Beispiel auf einem USB-Stick. Passwordkept wird so bereitgestellt, wie es ist, ohne Gewährleistung und ohne Support.</p></details>
+    <details><summary>Ist Passwordkept DSGVO-konform?</summary><p>Es folgt dem Grundsatz des Datenschutzes durch Technikgestaltung: kein Konto, keine Statistiken, und deine Passwörter werden an niemanden gesendet.</p></details>
+    <details><summary>Ersetzt Passwordkept KeePass?</summary><p>Du musst dich nicht entscheiden: Passwordkept nutzt dieselbe Datei. Es ergänzt die Prüfung auf gestohlene Passwörter und eine Oberfläche für Nicht-Fachleute.</p></details>
+    <details><summary>Wer hat Passwordkept entwickelt?</summary><p>Passwordkept ist ein persönliches Projekt von Thomas Stocco, entwickelt in Europa. Der Code ist öffentlich auf <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, wo du Fehler melden kannst.</p></details>
+  </section>
+
+  <section>
+    <h2>Erste Schritte</h2>
+    <ol>
+      <li>Lade Passwordkept mit den Schaltflächen oben auf dieser Seite herunter.</li>
+      <li>Öffne es und erstelle deinen Tresor mit einem langen Master-Passwort, das du dir leicht merken kannst.</li>
+      <li>Füge deine Konten hinzu oder importiere sie.</li>
+      <li>Öffne die Sicherheitsprüfung und ändere zuerst die markierten Passwörter.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept ist ein Projekt von Thomas Stocco. Freie Software, Lizenz GPL v3, bereitgestellt wie besehen und ohne Gewährleistung. Code auf <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Daten zu geleakten Passwörtern: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass ist eine Marke von Dominik Reichl; Passwordkept steht in keiner Verbindung zu KeePass oder KeePassXC.</p>
+    <p>Für Unternehmen: <a href="business.html">Passwordkept Server</a>, gemeinsame Büro-Passwörter auf einem eigenen Server.</p>
+    <p>Zuletzt aktualisiert: Dezember 2026. Die Screenshots zeigen die italienische Oberfläche; das Programm gibt es auch auf Englisch und Serbisch.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Kostenlos · Version " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept cégeknek: megosztott jelszókezelő, ingyenesen, a saját szerverén</title>
+<meta name="description" content="Passwordkept cégeknek: az iroda jelszavai megosztva a saját szerverén, korlátozott gyűjtemények kvantumbiztos titkosítással, a Bitwarden-alkalmazásokkal is működik. Ingyenes és nyílt forráskódú.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/hu/business.html">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/business.html">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/business.html">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/business.html">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/business.html">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/business.html">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/business.html">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/business.html">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/business.html">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/business.html">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/business.html">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/business.html">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/business.html">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/business.html">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/business.html">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/business.html">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/business.html">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/business.html">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/business.html">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/business.html">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/business.html">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/business.html">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/business.html">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/preduzeca.html">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+header.hero{position:relative}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="hu">Magyar</summary><ul><li><a href="../aziendale.html" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/business.html" hreflang="en" lang="en">English</a></li><li><a href="../bg/business.html" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/business.html" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/business.html" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/business.html" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/business.html" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/business.html" hreflang="es" lang="es">Español</a></li><li><a href="../et/business.html" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/business.html" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/business.html" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/business.html" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/business.html" hreflang="hr" lang="hr">Hrvatski</a></li><li><strong lang="hu">Magyar</strong></li><li><a href="../lt/business.html" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/business.html" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/business.html" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/business.html" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/business.html" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/business.html" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/business.html" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/business.html" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/business.html" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/business.html" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/preduzeca.html" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Passwordkept logó" width="96" height="96">
+    <h1>Passwordkept cégeknek</h1>
+    <p class="tagline">Az iroda jelszavai biztonságosan megosztva, a saját szerverén. Ingyenes és nyílt forráskódú.</p>
+    <div class="buttons">
+      <a class="btn" href="https://github.com/stoccothomas/passwordkept/blob/main/packaging/server/README.md">Telepítse a szervert</a>
+      <a class="btn secondary" href="./">Passwordkept személyes használatra</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Mi a Passwordkept Server?</h2>
+    <p class="lead">A Passwordkept Server ingyenes, nyílt forráskódú szerver, amellyel egy cég megoszthatja a jelszavakat a munkatársak között. A cég egyik Linuxos számítógépén fut, így a jelszavak a cégnél maradnak, nem valaki más felhőjében. Mindenki a Passwordkept programot használja a számítógépén, és igény szerint a Bitwarden-alkalmazásokat a telefonján.</p>
+  </section>
+
+  <section>
+    <h2>Röviden</h2>
+    <ul class="points">
+      <li><strong>Az Ön szerverén</strong>: az adatok a cégnél maradnak.</li>
+      <li><strong>Ingyenes</strong>, a felhasználók számának korlátozása nélkül.</li>
+      <li><strong>Nyílt forráskódú</strong>: bárki ellenőrizheti.</li>
+      <li><strong>Megosztott gyűjtemények</strong> személyenkénti jogosultságokkal.</li>
+      <li><strong>Korlátozott gyűjtemények</strong> banki, hitelesített e-mail- és rendszergazdai fiókokhoz.</li>
+      <li><strong>Kvantumbiztos titkosítás</strong>: ML-KEM-1024.</li>
+      <li><strong>Napló</strong> a korlátozott jelszavak minden megnyitásáról.</li>
+      <li><strong>A telefonon is</strong>, a Bitwarden-alkalmazásokkal.</li>
+      <li><strong>Ellopott jelszavak ellenőrzése</strong> az egész cégnek.</li>
+      <li><strong>Egyetlen paranccsal telepíthető</strong>, tanúsítvánnyal és éjszakai biztonsági mentésekkel.</li>
+      <li><strong>Hálózat nélkül is működik</strong>, utána szinkronizál.</li>
+      <li><strong>Európában készült.</strong></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Normál és korlátozott gyűjtemények</h2>
+    <p>A gyűjtemények azok a mappák, amelyeket a cégen belül megosztanak. Mindegyik vagy normál, vagy korlátozott.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Normál</th><th>Korlátozott</th></tr></thead>
+        <tbody>
+          <tr><td>Mire</td><td>Mindennapi használat</td><td>Banki, hitelesített e-mail- és rendszergazdai fiókok</td></tr>
+          <tr><td>Bitwarden-alkalmazások a telefonon</td><td>Igen</td><td>Nem, csak Passwordkept</td></tr>
+          <tr><td>Titkosítás</td><td>Céges kulcs</td><td>Külön kulcs, amelyet csak kvantumbiztos titkosítással adnak át</td></tr>
+          <tr><td>Napló</td><td>Módosítások</td><td>Minden megnyitás is</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>A szerver nem tudja elolvasni a jelszavakat</h2>
+    <ul>
+      <li><strong>Titkosítás a számítógépen.</strong> Mindenki programja titkosítja a jelszavakat, mielőtt elküldi őket. A szerver csak olvashatatlan adatokat tárol.</li>
+      <li><strong>Kvantumbiztos kulcsok.</strong> A korlátozott gyűjtemények kulcsai csak ML-KEM-1024 segítségével jutnak el a munkatársakhoz; ez a NIST által 2024-ben közzétett kvantumbiztos szabvány.</li>
+      <li><strong>Összehasonlítandó ujjlenyomatok.</strong> Mielőtt egy új felhasználó megkapja a kulcsokat, a rendszergazda és az illető együtt felolvas egy ujjlenyomatot, személyesen vagy telefonon. Így senki sem tud közbeékelődni.</li>
+      <li><strong>Ellopott jelszavak, felfedésük nélkül.</strong> A szerver egyetlen példányt tárol a Have I Been Pwned listájából mindenki számára. Minden számítógép csak a jelszó hash-ének első 5 karakterét küldi el: sem a jelszó, sem a teljes hash nem jut el a szerverig.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Rendszergazdáknak</h2>
+    <ul>
+      <li><strong>Telepítés egyetlen paranccsal</strong> Debianra vagy Ubuntura, Dockerrel és PostgreSQL-lel. Megkérdezi a szerver nevét, a portot és a tanúsítványt: ingyenes, automatikusan megújuló Let's Encrypt vagy saját tanúsítvány.</li>
+      <li><strong>Biztonsági mentés minden éjjel</strong>, az utolsó 14 megőrzésével, és visszaállítás egyetlen paranccsal.</li>
+      <li><strong>Frissítés egyetlen paranccsal</strong>, az adatok biztonsági mentése után.</li>
+      <li><strong>Meghívások és jogosultságok</strong> a program Cég oldaláról.</li>
+      <li><strong>Elfelejtett mesterjelszó:</strong> ha a cég bekapcsolja ezt a lehetőséget, egy rendszergazda ideiglenes jelszót adhat egy felhasználónak. Erről a felhasználókat előre tájékoztatni kell, mert abban a pillanatban a rendszergazda a személyes elemeiket is elolvashatja.</li>
+    </ul>
+    <p>Szüksége lesz valakire, aki el tud látni egy Linuxos számítógépet.</p>
+  </section>
+
+  <section>
+    <h2>Gyakori kérdések</h2>
+    <details><summary>Mennyibe kerül?</summary><p>Semmibe. A program és a szerver szabad szoftver a GPL v3 licenc alatt, a felhasználók és a gyűjtemények számának korlátozása nélkül.</p></details>
+    <details><summary>Hol vannak az adatok?</summary><p>Az Ön által telepített szerveren, a cégnél vagy egy bérelt szerveren. Semmilyen adat nem halad át harmadik félen.</p></details>
+    <details><summary>Használhatjuk a Bitwarden-alkalmazásokat?</summary><p>Igen, a normál gyűjteményekhez. A korlátozott gyűjtemények csak a Passwordkeptben nyílnak meg. A szerver telepítésekor azt is választhatja, hogy nem engedélyezi a Bitwarden-alkalmazásokat.</p></details>
+    <details><summary>Mi történik, ha a szerver leáll?</summary><p>Minden számítógép titkosított másolatot tárol, és a szerver nélkül is tud dolgozni. A közben végzett módosításokat elküldi, amint a szerver újra elérhető.</p></details>
+    <details><summary>Mindenkinek vannak személyes jelszavai is?</summary><p>Igen. A megosztott gyűjtemények mellett mindenkinek megvannak a saját személyes elemei, amelyeket a munkatársak nem látnak.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>A Passwordkept Thomas Stocco projektje. Szabad szoftver, GPL v3 licenc, „ahogy van” alapon, garancia nélkül. A kód a <a href="https://github.com/stoccothomas/passwordkept">GitHubon</a> érhető el.</p>
+    <p>A Bitwarden a Bitwarden, Inc. védjegye; a Passwordkept nem áll kapcsolatban a Bitwardennel. Kiszivárgott jelszavak adatai: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>Utolsó frissítés: 2026. december.</p>
+  </div>
+</footer>
+</body>
+</html>

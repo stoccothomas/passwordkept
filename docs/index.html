@@ -9,6 +9,28 @@
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
 <link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
 <link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
 <link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
@@ -19,6 +41,7 @@
 <meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
 <meta property="og:locale" content="it_IT">
 <style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
 :root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
 @media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
 *{box-sizing:border-box}
@@ -50,9 +73,6 @@ ol li{margin:6px 0}
 figure.shot{margin:18px 0 6px}
 figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
 figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
-.langs{position:absolute;top:14px;right:16px;font-size:14px}
-.langs a{margin-left:10px;text-decoration:none}
-.langs strong{margin-left:10px}
 header.hero{position:relative}
 footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
 </style>
@@ -66,7 +86,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
       "description": "Password manager gratuito e open source sviluppato in Italia. Usa il formato KeePass (KDBX) e controlla senza internet se le password sono tra quelle rubate.",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "Windows, macOS, Linux",
-      "inLanguage": ["it", "en", "sr"],
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
       "isAccessibleForFree": true,
       "license": "https://www.gnu.org/licenses/gpl-3.0.html",
       "url": "https://stoccothomas.github.io/passwordkept/",
@@ -102,7 +122,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 </head>
 <body>
 <header class="hero">
-  <nav class="langs" aria-label="Lingua"><strong>Italiano</strong><a href="en/" hreflang="en" lang="en">English</a><a href="sr/" hreflang="sr" lang="sr">Srpski</a></nav>
+  <details class="langs"><summary lang="it">Italiano</summary><ul><li><strong lang="it">Italiano</strong></li><li><a href="en/" hreflang="en" lang="en">English</a></li><li><a href="bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="da/" hreflang="da" lang="da">Dansk</a></li><li><a href="de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="es/" hreflang="es" lang="es">Español</a></li><li><a href="et/" hreflang="et" lang="et">Eesti</a></li><li><a href="fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
   <div class="wrap">
     <img src="logo.svg" alt="Logo di Passwordkept" width="96" height="96">
     <h1>Passwordkept, il password manager italiano è gratuito</h1>

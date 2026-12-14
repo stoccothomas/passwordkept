@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept ettevõtetele: jagatud paroolihaldur, tasuta ja teie enda serveris</title>
+<meta name="description" content="Passwordkept ettevõtetele: kontori paroolid jagatud teie enda serveris, piiratud kogud kvantkindla krüpteerimisega, töötab Bitwardeni rakendustega. Tasuta ja avatud lähtekoodiga.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/et/business.html">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/business.html">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/business.html">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/business.html">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/business.html">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/business.html">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/business.html">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/business.html">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/business.html">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/business.html">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/business.html">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/business.html">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/business.html">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/business.html">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/business.html">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/business.html">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/business.html">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/business.html">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/business.html">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/business.html">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/business.html">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/business.html">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/business.html">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/preduzeca.html">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+header.hero{position:relative}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="et">Eesti</summary><ul><li><a href="../aziendale.html" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/business.html" hreflang="en" lang="en">English</a></li><li><a href="../bg/business.html" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/business.html" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/business.html" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/business.html" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/business.html" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/business.html" hreflang="es" lang="es">Español</a></li><li><strong lang="et">Eesti</strong></li><li><a href="../fi/business.html" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/business.html" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/business.html" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/business.html" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/business.html" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/business.html" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/business.html" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/business.html" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/business.html" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/business.html" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/business.html" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/business.html" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/business.html" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/business.html" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/business.html" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/preduzeca.html" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Passwordkepti logo" width="96" height="96">
+    <h1>Passwordkept ettevõtetele</h1>
+    <p class="tagline">Kontori paroolid turvaliselt jagatud teie enda serveris. Tasuta ja avatud lähtekoodiga.</p>
+    <div class="buttons">
+      <a class="btn" href="https://github.com/stoccothomas/passwordkept/blob/main/packaging/server/README.md">Paigaldage server</a>
+      <a class="btn secondary" href="./">Passwordkept isiklikuks kasutamiseks</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Mis on Passwordkept Server</h2>
+    <p class="lead">Passwordkept Server on tasuta avatud lähtekoodiga server, millega ettevõte saab kolleegide vahel paroole jagada. See töötab ettevõtte Linuxi arvutis, nii et paroolid jäävad ettevõttesse, mitte kellegi teise pilve. Iga inimene kasutab arvutis Passwordkepti programmi ja soovi korral telefonis Bitwardeni rakendusi.</p>
+  </section>
+
+  <section>
+    <h2>Lühidalt</h2>
+    <ul class="points">
+      <li><strong>Teie serveris</strong>: andmed jäävad ettevõttesse.</li>
+      <li><strong>Tasuta</strong>, kasutajate arvu piiranguta.</li>
+      <li><strong>Avatud lähtekood</strong>: igaüks saab seda kontrollida.</li>
+      <li><strong>Jagatud kogud</strong> isikupõhiste õigustega.</li>
+      <li><strong>Piiratud kogud</strong> pangakontode, registreeritud e-posti ja administraatorikontode jaoks.</li>
+      <li><strong>Kvantkindel krüpteerimine</strong> ML-KEM-1024.</li>
+      <li><strong>Logi</strong> iga piiratud parooli avamise kohta.</li>
+      <li><strong>Ka telefonis</strong> Bitwardeni rakendustega.</li>
+      <li><strong>Varastatud paroolide kontroll</strong> kogu ettevõttele.</li>
+      <li><strong>Paigaldatakse ühe käsuga</strong>, koos sertifikaadi ja öiste varukoopiatega.</li>
+      <li><strong>Töötab ka ilma võrguta</strong> ja sünkroonib hiljem.</li>
+      <li><strong>Valmistatud Euroopas.</strong></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Tavalised ja piiratud kogud</h2>
+    <p>Kogud on kaustad, mida ettevõttes jagate. Iga kogu on kas tavaline või piiratud.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Tavaline</th><th>Piiratud</th></tr></thead>
+        <tbody>
+          <tr><td>Kasutus</td><td>Igapäevane kasutus</td><td>Pangakontod, registreeritud e-post, administraatorikontod</td></tr>
+          <tr><td>Bitwardeni rakendused telefonis</td><td>Jah</td><td>Ei, ainult Passwordkept</td></tr>
+          <tr><td>Krüpteerimine</td><td>Ettevõtte võti</td><td>Eraldi võti, mis antakse üle ainult kvantkindla krüpteerimisega</td></tr>
+          <tr><td>Logi</td><td>Muudatused</td><td>Ka iga avamine</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Server ei saa teie paroole lugeda</h2>
+    <ul>
+      <li><strong>Krüpteeritud arvutis.</strong> Iga inimese programm krüpteerib paroolid enne nende saatmist. Server hoiab ainult loetamatuid andmeid.</li>
+      <li><strong>Kvantkindlad võtmed.</strong> Piiratud kogude võtmed liiguvad kolleegide vahel ainult ML-KEM-1024 abil – see on NIST-i 2024. aastal avaldatud kvantkindel standard.</li>
+      <li><strong>Võrreldavad sõrmejäljed.</strong> Enne kui võtmed uuele inimesele üle antakse, loevad administraator ja see inimene koos läbi sõrmejälje, kohapeal või telefonis. Nii ei saa keegi vahele trügida.</li>
+      <li><strong>Varastatud paroolid neid avaldamata.</strong> Server hoiab kõigi jaoks ühte Have I Been Pwnedi loendi koopiat. Iga arvuti saadab ainult parooli räsi esimesed 5 märki: serverisse ei jõua ei parool ega kogu räsi.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Administraatoritele</h2>
+    <ul>
+      <li><strong>Paigaldus ühe käsuga</strong> Debianis või Ubuntus, koos Dockeri ja PostgreSQL-iga. Paigaldaja küsib serveri nime, porti ja sertifikaati: tasuta Let's Encrypt, mida uuendatakse automaatselt, või teie enda oma.</li>
+      <li><strong>Varukoopiad igal ööl</strong>, viimased 14 säilitatakse, ja taastamine ühe käsuga.</li>
+      <li><strong>Uuendused ühe käsuga</strong>, pärast andmete varundamist.</li>
+      <li><strong>Kutsed ja õigused</strong> programmi lehelt Ettevõte.</li>
+      <li><strong>Unustatud peaparool:</strong> kui ettevõte selle võimaluse sisse lülitab, saab administraator anda inimesele ajutise parooli. Inimestele tuleb sellest eelnevalt teada anda, sest sel hetkel saab administraator lugeda ka nende isiklikke kirjeid.</li>
+    </ul>
+    <p>Teil on vaja kedagi, kes oskab Linuxi arvutit hallata.</p>
+  </section>
+
+  <section>
+    <h2>Korduma kippuvad küsimused</h2>
+    <details><summary>Kui palju see maksab?</summary><p>Mitte midagi. Programm ja server on vaba tarkvara GPL v3 litsentsi all, ilma inimeste või kogude arvu piiranguta.</p></details>
+    <details><summary>Kus andmed asuvad?</summary><p>Teie paigaldatud serveris, kas ettevõttes või renditud serveris. Andmed ei liigu läbi kellegi teise.</p></details>
+    <details><summary>Kas saame kasutada Bitwardeni rakendusi?</summary><p>Jah, tavaliste kogude puhul. Piiratud kogud avanevad ainult Passwordkeptis. Serveri paigaldamisel saate ka valida, et Bitwardeni rakendusi ei lubata.</p></details>
+    <details><summary>Mis saab, kui server seiskub?</summary><p>Iga arvuti hoiab krüpteeritud koopiat ja saab töötada ilma serverita. Vahepeal tehtud muudatused saadetakse, kui server on taas töös.</p></details>
+    <details><summary>Kas igal inimesel on ka isiklikud paroolid?</summary><p>Jah. Lisaks jagatud kogudele on igaühel oma isiklikud kirjed, mida kolleegid ei näe.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept on Thomas Stocco projekt. Vaba tarkvara, GPL v3 litsents, pakutakse sellisena, nagu see on, ja ilma garantiita. Kood on <a href="https://github.com/stoccothomas/passwordkept">GitHubis</a>.</p>
+    <p>Bitwarden on ettevõtte Bitwarden, Inc. kaubamärk; Passwordkept ei ole Bitwardeniga seotud. Lekkinud paroolide andmed: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>Viimati uuendatud: detsember 2026.</p>
+  </div>
+</footer>
+</body>
+</html>

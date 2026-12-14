@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept pour les entreprises : gestionnaire de mots de passe partagé, gratuit et sur votre propre serveur</title>
+<meta name="description" content="Passwordkept pour les entreprises : les mots de passe du bureau partagés sur votre propre serveur, collections réservées avec chiffrement post-quantique, compatible avec les applications Bitwarden. Gratuit et open source.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/fr/business.html">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/business.html">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/business.html">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/business.html">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/business.html">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/business.html">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/business.html">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/business.html">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/business.html">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/business.html">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/business.html">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/business.html">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/business.html">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/business.html">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/business.html">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/business.html">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/business.html">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/business.html">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/business.html">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/business.html">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/business.html">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/business.html">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/business.html">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/preduzeca.html">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+header.hero{position:relative}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="fr">Français</summary><ul><li><a href="../aziendale.html" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/business.html" hreflang="en" lang="en">English</a></li><li><a href="../bg/business.html" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/business.html" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/business.html" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/business.html" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/business.html" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/business.html" hreflang="es" lang="es">Español</a></li><li><a href="../et/business.html" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/business.html" hreflang="fi" lang="fi">Suomi</a></li><li><strong lang="fr">Français</strong></li><li><a href="../ga/business.html" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/business.html" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/business.html" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/business.html" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/business.html" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/business.html" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/business.html" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/business.html" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/business.html" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/business.html" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/business.html" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/business.html" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/business.html" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/preduzeca.html" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Logo de Passwordkept" width="96" height="96">
+    <h1>Passwordkept pour les entreprises</h1>
+    <p class="tagline">Les mots de passe du bureau partagés en toute sécurité, sur votre propre serveur. Gratuit et open source.</p>
+    <div class="buttons">
+      <a class="btn" href="https://github.com/stoccothomas/passwordkept/blob/main/packaging/server/README.md">Installer le serveur</a>
+      <a class="btn secondary" href="./">Passwordkept pour un usage personnel</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Ce qu'est Passwordkept Server</h2>
+    <p class="lead">Passwordkept Server est le serveur gratuit et open source qui permet à une entreprise de partager des mots de passe entre collègues. Il fonctionne sur un ordinateur Linux de l'entreprise : les mots de passe restent dans l'entreprise et non dans le cloud de quelqu'un d'autre. Chaque personne utilise le programme Passwordkept sur son ordinateur et, si vous le souhaitez, les applications Bitwarden sur son téléphone.</p>
+  </section>
+
+  <section>
+    <h2>En bref</h2>
+    <ul class="points">
+      <li><strong>Sur votre serveur</strong> : les données restent dans l'entreprise.</li>
+      <li><strong>Gratuit</strong>, sans limite de personnes.</li>
+      <li><strong>Open source</strong> : tout le monde peut le vérifier.</li>
+      <li><strong>Collections partagées</strong> avec des autorisations par personne.</li>
+      <li><strong>Collections réservées</strong> pour les comptes bancaires, l'e-mail certifié et les comptes d'administration.</li>
+      <li><strong>Chiffrement post-quantique</strong> ML-KEM-1024.</li>
+      <li><strong>Journal</strong> de chaque ouverture d'un mot de passe réservé.</li>
+      <li><strong>Aussi sur le téléphone</strong> avec les applications Bitwarden.</li>
+      <li><strong>Vérification des mots de passe volés</strong> pour toute l'entreprise.</li>
+      <li><strong>Installé en une seule commande</strong>, avec certificat et sauvegardes nocturnes.</li>
+      <li><strong>Fonctionne sans réseau</strong>, puis se met à jour.</li>
+      <li><strong>Fabriqué en Europe.</strong></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Collections normales et réservées</h2>
+    <p>Les collections sont les dossiers que vous partagez dans l'entreprise. Chacune est normale ou réservée.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Normale</th><th>Réservée</th></tr></thead>
+        <tbody>
+          <tr><td>Pour</td><td>Usage quotidien</td><td>Comptes bancaires, e-mail certifié, comptes d'administration</td></tr>
+          <tr><td>Applications Bitwarden sur le téléphone</td><td>Oui</td><td>Non, Passwordkept uniquement</td></tr>
+          <tr><td>Chiffrement</td><td>Clé de l'entreprise</td><td>Clé distincte, transmise uniquement avec un chiffrement post-quantique</td></tr>
+          <tr><td>Journal</td><td>Modifications</td><td>Aussi chaque ouverture</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Le serveur ne peut pas lire vos mots de passe</h2>
+    <ul>
+      <li><strong>Chiffrés sur l'ordinateur.</strong> Le programme de chaque personne chiffre les mots de passe avant de les envoyer. Le serveur ne conserve que des données illisibles.</li>
+      <li><strong>Clés post-quantiques.</strong> Les clés des collections réservées ne circulent entre collègues qu'avec ML-KEM-1024, la norme post-quantique publiée par le NIST en 2024.</li>
+      <li><strong>Des empreintes à comparer.</strong> Avant de transmettre les clés à une nouvelle personne, la personne chargée de l'administration et la nouvelle personne lisent ensemble une empreinte, en face à face ou au téléphone. Ainsi, personne ne peut s'interposer.</li>
+      <li><strong>Les mots de passe volés, sans les révéler.</strong> Le serveur conserve une seule copie de la liste de Have I Been Pwned pour tout le monde. Chaque ordinateur n'envoie que les 5 premiers caractères d'une empreinte (hash) du mot de passe : ni le mot de passe ni l'empreinte complète n'arrivent au serveur.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Pour l'administration</h2>
+    <ul>
+      <li><strong>Installation en une commande</strong> sur Debian ou Ubuntu, avec Docker et PostgreSQL. Elle demande le nom du serveur, le port et le certificat : Let's Encrypt gratuit et renouvelé automatiquement, ou le vôtre.</li>
+      <li><strong>Sauvegardes chaque nuit</strong>, en conservant les 14 dernières, et restauration en une commande.</li>
+      <li><strong>Mises à jour en une commande</strong>, après une sauvegarde des données.</li>
+      <li><strong>Invitations et autorisations</strong> depuis la page Entreprise du programme.</li>
+      <li><strong>Mot de passe principal oublié :</strong> si l'entreprise active cette option, un membre de l'administration peut donner un mot de passe temporaire à une personne. Il faut en informer le personnel à l'avance, car à ce moment-là l'administration peut aussi lire ses éléments personnels.</li>
+    </ul>
+    <p>Il vous faut quelqu'un capable de s'occuper d'un ordinateur Linux.</p>
+  </section>
+
+  <section>
+    <h2>Questions fréquentes</h2>
+    <details><summary>Combien ça coûte ?</summary><p>Rien. Le programme et le serveur sont des logiciels libres sous licence GPL v3, sans limite de personnes ni de collections.</p></details>
+    <details><summary>Où sont les données ?</summary><p>Sur le serveur que vous installez, dans l'entreprise ou sur un serveur que vous louez. Aucune donnée ne passe par un tiers.</p></details>
+    <details><summary>Pouvons-nous utiliser les applications Bitwarden ?</summary><p>Oui, pour les collections normales. Les collections réservées ne s'ouvrent que dans Passwordkept. Lors de l'installation du serveur, vous pouvez aussi choisir de ne pas autoriser les applications Bitwarden.</p></details>
+    <details><summary>Et si le serveur s'arrête ?</summary><p>Chaque ordinateur garde une copie chiffrée et peut fonctionner sans le serveur. Les modifications faites entre-temps sont envoyées au retour du serveur.</p></details>
+    <details><summary>Chaque personne a-t-elle aussi des mots de passe personnels ?</summary><p>Oui. À côté des collections partagées, chaque personne dispose de ses propres éléments personnels, invisibles pour les collègues.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept est un projet de Thomas Stocco. Logiciel libre, licence GPL v3, fourni tel quel et sans garantie. Code sur <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Bitwarden est une marque de Bitwarden, Inc. ; Passwordkept n'est pas affilié à Bitwarden. Données sur les mots de passe divulgués : <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>Dernière mise à jour : décembre 2026.</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ga">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: bainisteoir pasfhocal saor in aisce, foinse oscailte, déanta san Eoraip</title>
+<meta name="description" content="Is bainisteoir pasfhocal saor in aisce, foinse oscailte é Passwordkept, déanta san Eoraip: formáid KeePass, seiceáil as líne ar phasfhocail ghoidte, gan cuntas. Do Windows, macOS agus Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tá Passwordkept, an bainisteoir pasfhocal Eorpach, saor in aisce">
+<meta property="og:description" content="An bainisteoir pasfhocal Eorpach a thugann neart iomlán fhormáid KeePass duit, mar aon le seiceáil ar phasfhocail ghoidte.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/ga/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="ga_IE">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Is bainisteoir pasfhocal saor in aisce, foinse oscailte é Passwordkept, a d'fhorbair Thomas Stocco san Eoraip. Coinníonn sé do phasfhocail i gcomhad criptithe i bhformáid KeePass agus seiceálann sé, gan idirlíon, ar goideadh aon cheann acu i sárú sonraí. Oibríonn sé ar Windows, macOS agus Linux agus níl cuntas ag teastáil.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/ga/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "An bhfuil Passwordkept saor in aisce i ndáiríre?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Tá. Is bogearraí saora é Passwordkept faoin gceadúnas GPL v3: gan síntiúis, eagráin íoctha ná fógraí."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Cá stóráiltear mo phasfhocail?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "I gcomhad criptithe a choinníonn tú cibé áit is mian leat: ar do ríomhaire, ar mhéaróg USB nó i bhfillteán Dropbox, OneDrive nó Google Drive. Ní osclaítear é ach le do mháistirphasfhocal."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Conas a bhíonn a fhios aige gur goideadh pasfhocal gan é a sheoladh ar an idirlíon?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Íoslódálann Passwordkept an liosta poiblí de phasfhocail sceite ó Have I Been Pwned uair amháin agus déanann sé an tseiceáil ar do ríomhaire. Ní fhágann do phasfhocail do ríomhaire choíche."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Cé mhéad spáis a theastaíonn don tseiceáil ar phasfhocail ghoidte?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Íoslódáiltear liosta Have I Been Pwned uair amháin: thart ar 34 GB le híoslódáil, thart ar 6 GB ar an diosca. Gan é, aimsíonn an tseiceáil pasfhocail laga agus pasfhocail athúsáidte fós."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "An féidir liom é a úsáid ar m'fhón póca?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Is féidir, le haip KeePass ar nós KeePassDX ar Android nó Strongbox ar iPhone. Cuir an comhad i bhfillteán néil agus oscail é ó gach gléas."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Cad a tharlaíonn má dhéanaim dearmad ar mo mháistirphasfhocal?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ní féidir an comhad a oscailt: ní féidir le duine ar bith é a aisghabháil. Roghnaigh máistirphasfhocal fada atá éasca le cuimhneamh air agus coinnigh cóip scríofa in áit shábháilte."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ar cheart dom cóipeanna den chomhad a dhéanamh?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ba cheart. Coinnigh cóip de do chomhad pasfhocal in áit shábháilte i gcónaí, mar shampla ar mhéaróg USB. Cuirtear Passwordkept ar fáil mar atá, gan bharántas agus gan tacaíocht."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "An gcomhlíonann Passwordkept an GDPR?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Leanann sé prionsabal na cosanta sonraí trí dhearadh: gan cuntas, gan staitisticí, agus ní sheoltar do phasfhocail chuig aon duine."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "An dtagann Passwordkept in áit KeePass?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ní gá duit rogha a dhéanamh: úsáideann Passwordkept an comhad céanna. Cuireann sé leis an tseiceáil ar phasfhocail ghoidte agus comhéadan atá déanta do dhaoine nach saineolaithe iad."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Cé a rinne Passwordkept?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Is tionscadal pearsanta de chuid Thomas Stocco é Passwordkept, a forbraíodh san Eoraip. Tá an cód poiblí ar GitHub, áit ar féidir leat fabhtanna a thuairisciú."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="ga">Gaeilge</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><strong lang="ga">Gaeilge</strong></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Lógó Passwordkept" width="96" height="96">
+    <h1>Tá Passwordkept, an bainisteoir pasfhocal Eorpach, saor in aisce</h1>
+    <p class="tagline">An bainisteoir pasfhocal Eorpach a thugann neart iomlán fhormáid KeePass duit, mar aon le seiceáil ar phasfhocail ghoidte.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Íoslódáil do Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Íoslódáil do Mac</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac le próiseálaí Intel</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux agus leaganacha eile</a> · <span id="dl-version">Saor in aisce</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Fuinneog Passwordkept le cuntais i bhfillteáin agus sonraí cuntais amháin" width="1400" height="903"><figcaption>Cuntais i bhfillteáin, le cuardach agus ceanáin.</figcaption></figure>
+
+  <section>
+    <h2>Cad é Passwordkept</h2>
+    <p class="lead">Is bainisteoir pasfhocal saor in aisce, foinse oscailte é Passwordkept, a d'fhorbair Thomas Stocco san Eoraip. Coinníonn sé do phasfhocail i gcomhad criptithe i bhformáid KeePass agus seiceálann sé, gan idirlíon, ar goideadh aon cheann acu i sárú sonraí. Oibríonn sé ar Windows, macOS agus Linux agus níl cuntas ag teastáil.</p>
+  </section>
+
+  <section>
+    <h2>Sracfhéachaint</h2>
+    <ul class="points">
+      <li><strong>Foinse oscailte</strong>: is féidir le duine ar bith é a sheiceáil.</li>
+      <li><strong>Saor in aisce</strong>, gan fógraí.</li>
+      <li><strong>Réidh do ríomhairí candamacha</strong>: criptiú AES 256 giotán.</li>
+      <li><strong>Ag teacht le GDPR</strong>: ní bhailíonn sé sonraí fút.</li>
+      <li><strong>Pasfhocal amháin</strong> le cuimhneamh orthu go léir.</li>
+      <li><strong>Fanann do phasfhocail agatsa</strong>: ar do ríomhaire nó i do néal féin.</li>
+      <li><strong>Tugann sé rabhadh</strong> faoi phasfhocail ghoidte, laga nó athúsáidte.</li>
+      <li><strong>Cruthaíonn sé</strong> pasfhocail láidre.</li>
+      <li><strong>Glasálann sé é féin</strong> nuair a bhíonn tú ar shiúl.</li>
+      <li><strong>Ar d'fhón freisin</strong>, leis na haipeanna KeePass.</li>
+      <li><strong>Oibríonn sé ar Windows, macOS agus Linux.</strong></li>
+      <li><strong>Iompórtálann sé</strong> ó do bhrabhsálaí agus ó 1Password, agus oibríonn sé le KeePass.</li>
+      <li><strong>Déanta san Eoraip</strong> do chách.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Cén fáth a dteastaíonn bainisteoir pasfhocal uait</h2>
+    <p>Úsáideann gach duine againn na dosaenacha cuntas: banc, ríomhphost, líonraí sóisialta, siopaí ar líne, seirbhísí poiblí. Ní féidir cuimhneamh ar phasfhocal difriúil do gach ceann, mar sin úsáidimid an ceann céanna i ngach áit nó scríobhaimid ar pháipéar é. Nuair a dhéantar sárú ar shuíomh amháin, baineann an té a ghoid an pasfhocal sin triail as ar na suíomhanna eile go léir.</p>
+    <p>Cuimhníonn bainisteoir pasfhocal ar do phasfhocail duit: ní gá duit cuimhneamh ach ar cheann amháin.</p>
+  </section>
+
+  <section>
+    <h2>Cad a dhéanann sé</h2>
+    <ul>
+      <li><strong>Gach rud in aon áit amháin.</strong> Cuntais, nótaí, réimsí breise agus ceangaltáin, i bhfillteáin, le cuardach agus ceanáin.</li>
+      <li><strong>Pasfhocail nua, láidre.</strong> Tairgeann an gineadóir trí phasfhocal ag an am: ceann atá éasca le cuimhneamh air, ceann le gach cineál carachtair, agus ceann le litreacha agus uimhreacha amháin. Caitear amach pasfhocail atá sceite cheana sula bhfeiceann tú iad.</li>
+      <li><strong>Tugann sé rabhadh faoi phasfhocail i mbaol.</strong> Seiceálann sé cé acu de do phasfhocail atá i measc na bpasfhocal a goideadh i sáruithe sonraí, cé acu atá lag agus cé acu a úsáideann tú i níos mó ná áit amháin. Aithníonn sé leaganacha freisin: áirítear <em>P@ssw0rd</em> mar <em>Password</em>.</li>
+      <li><strong>Ní chailltear faic.</strong> Coinnítear leaganacha níos luaithe de gach cuntas, agus tá bosca athchúrsála ann.</li>
+      <li><strong>Glasálann sé é féin</strong> tar éis cúpla nóiméad gan úsáid. Glantar pasfhocal cóipeáilte den ghearrthaisce tar éis 30 soicind.</li>
+      <li><strong>Roinnt ríomhairí, gan choinbhleachtaí.</strong> Má athraítear an comhad céanna ar dhá ríomhaire, cumasctar na hathruithe.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Leathanach Slándála Passwordkept a thaispeánann pasfhocail athúsáidte agus laga" width="1400" height="903" loading="lazy"><figcaption>An tseiceáil slándála: pasfhocail ghoidte, laga nó athúsáidte in aon liosta amháin.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Gineadóir Passwordkept ag tairiscint trí phasfhocal" width="1400" height="903" loading="lazy"><figcaption>Tairgeann an gineadóir trí phasfhocal éagsúla, réidh le húsáid nó le cóipeáil.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Eorpach, agus tugann sé meas ar do phríobháideachas</h2>
+    <ul>
+      <li><strong>Is tusa a shocraíonn cá mbíonn do phasfhocail.</strong> Is féidir leis an gcomhad fanacht ar do ríomhaire nó dul i d'fhillteán Dropbox, OneDrive nó Google Drive, ionas go mbeidh sé agat ar d'fhón freisin. Cibé áit a bhfuil sé, ní osclaítear é ach le do mháistirphasfhocal: ní fheiceann soláthraí an néil ach comhad nach féidir a léamh.</li>
+      <li><strong>Gan chuntas le cruthú.</strong> Ní iarrann aon duine d'ainm, do sheoladh ríomhphoist ná d'uimhir theileafóin.</li>
+      <li><strong>Ní sheoltar sonraí chuig aon duine.</strong> Ní bhailíonn an clár aon staitisticí fút agus níl a fhios aige cé na suíomhanna a úsáideann tú.</li>
+      <li><strong>Idirlíon d'íoslódálacha amháin.</strong> Ní cheanglaíonn sé ach le haghaidh nuashonruithe agus le haghaidh liosta na bpasfhocal goidte: comhaid atá mar an gcéanna do chách agus nach n-insíonn faic fút.</li>
+    </ul>
+    <p>Seo prionsabal GDPR ar a dtugtar “cosaint sonraí trí dhearadh”: an bealach is sábháilte le sonraí a chosaint ná gan iad a bhailiú.</p>
+  </section>
+
+  <section>
+    <h2>Réidh do ríomhairí candamacha</h2>
+    <p>Beidh ríomhairí candamacha na todhchaí in ann go leor de na córais slándála a úsáidtear ar an idirlíon inniu a bhriseadh. D'fhéadfadh duine a ghoideann sonraí criptithe anois fanacht agus iad a oscailt i gceann cúpla bliain.</p>
+    <ul>
+      <li><strong>Tá an comhad criptithe le AES 256 giotán</strong>, an leibhéal a mheasann gníomhaireachtaí slándála a bheith oiriúnach don ré chandamach freisin.</li>
+      <li><strong>Tá an máistirphasfhocal cosanta le Argon2id</strong>, modh a ceapadh chun iarrachtaí tomhais a dhéanamh thar a bheith mall.</li>
+      <li><strong>Níl faic le hionsaí ag ríomhairí candamacha.</strong> Is iad na córais a úsáidtear chun eochracha a mhalartú ar an idirlíon is mó atá faoi bhagairt acu. Ní úsáideann do thaisce ceann ar bith díobh: ní osclaítear í ach le do mháistirphasfhocal.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept agus KeePass</h2>
+    <p>Úsáideann Passwordkept an fhormáid chomhaid chéanna le KeePass (KDBX 4 agus 3.1). Má úsáideann tú KeePass, KeePassXC, KeePassDX nó Strongbox cheana, is féidir leat an comhad céanna a oscailt le Passwordkept, gan tiontú, agus leanúint ort ag úsáid na n-aipeanna eile.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Formáid chomhaid</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Praghas</td><td>Saor in aisce</td><td>Saor in aisce</td></tr>
+          <tr><td>Foinse oscailte</td><td>Tá, GPL v3</td><td>Tá, GPL v2</td></tr>
+          <tr><td>Seiceáil ar phasfhocail ghoidte</td><td>Ionsuite, as líne</td><td>Le breiseán</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>An clár céanna</td><td>Déanta do Windows</td></tr>
+          <tr><td>Teangacha</td><td>Béarla, Iodáilis, Seirbis</td><td>Le comhaid aistriúcháin</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Ceisteanna coitianta</h2>
+    <details><summary>An bhfuil Passwordkept saor in aisce i ndáiríre?</summary><p>Tá. Is bogearraí saora é Passwordkept faoin gceadúnas GPL v3: gan síntiúis, eagráin íoctha ná fógraí.</p></details>
+    <details><summary>Cá stóráiltear mo phasfhocail?</summary><p>I gcomhad criptithe a choinníonn tú cibé áit is mian leat: ar do ríomhaire, ar mhéaróg USB nó i bhfillteán Dropbox, OneDrive nó Google Drive. Ní osclaítear é ach le do mháistirphasfhocal.</p></details>
+    <details><summary>Conas a bhíonn a fhios aige gur goideadh pasfhocal gan é a sheoladh ar an idirlíon?</summary><p>Íoslódálann Passwordkept an liosta poiblí de phasfhocail sceite ó <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> uair amháin agus déanann sé an tseiceáil ar do ríomhaire. Ní fhágann do phasfhocail do ríomhaire choíche.</p></details>
+    <details><summary>Cé mhéad spáis a theastaíonn don tseiceáil ar phasfhocail ghoidte?</summary><p>Íoslódáiltear liosta Have I Been Pwned uair amháin: thart ar 34 GB le híoslódáil, thart ar 6 GB ar an diosca. Gan é, aimsíonn an tseiceáil pasfhocail laga agus pasfhocail athúsáidte fós.</p></details>
+    <details><summary>An féidir liom é a úsáid ar m'fhón póca?</summary><p>Is féidir, le haip KeePass ar nós KeePassDX ar Android nó Strongbox ar iPhone. Cuir an comhad i bhfillteán néil agus oscail é ó gach gléas.</p></details>
+    <details><summary>Cad a tharlaíonn má dhéanaim dearmad ar mo mháistirphasfhocal?</summary><p>Ní féidir an comhad a oscailt: ní féidir le duine ar bith é a aisghabháil. Roghnaigh máistirphasfhocal fada atá éasca le cuimhneamh air agus coinnigh cóip scríofa in áit shábháilte.</p></details>
+    <details><summary>Ar cheart dom cóipeanna den chomhad a dhéanamh?</summary><p>Ba cheart. Coinnigh cóip de do chomhad pasfhocal in áit shábháilte i gcónaí, mar shampla ar mhéaróg USB. Cuirtear Passwordkept ar fáil mar atá, gan bharántas agus gan tacaíocht.</p></details>
+    <details><summary>An gcomhlíonann Passwordkept an GDPR?</summary><p>Leanann sé prionsabal na cosanta sonraí trí dhearadh: gan cuntas, gan staitisticí, agus ní sheoltar do phasfhocail chuig aon duine.</p></details>
+    <details><summary>An dtagann Passwordkept in áit KeePass?</summary><p>Ní gá duit rogha a dhéanamh: úsáideann Passwordkept an comhad céanna. Cuireann sé leis an tseiceáil ar phasfhocail ghoidte agus comhéadan atá déanta do dhaoine nach saineolaithe iad.</p></details>
+    <details><summary>Cé a rinne Passwordkept?</summary><p>Is tionscadal pearsanta de chuid Thomas Stocco é Passwordkept, a forbraíodh san Eoraip. Tá an cód poiblí ar <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, áit ar féidir leat fabhtanna a thuairisciú.</p></details>
+  </section>
+
+  <section>
+    <h2>Ag tosú</h2>
+    <ol>
+      <li>Íoslódáil Passwordkept leis na cnaipí ag barr an leathanaigh seo.</li>
+      <li>Oscail é agus cruthaigh do thaisce le máistirphasfhocal fada atá éasca le cuimhneamh air.</li>
+      <li>Cuir do chuntais leis nó iompórtáil iad.</li>
+      <li>Oscail an tseiceáil slándála agus athraigh na pasfhocail a bhfuil bratach orthu ar dtús.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Is tionscadal de chuid Thomas Stocco é Passwordkept. Bogearraí saora, ceadúnas GPL v3, curtha ar fáil mar atá agus gan bharántas. Cód ar <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Sonraí na bpasfhocal sceite: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). Is trádmharc de chuid Dominik Reichl é KeePass; níl baint ag Passwordkept le KeePass ná le KeePassXC.</p>
+    <p>Do ghnólachtaí: <a href="business.html">Passwordkept Server</a>, pasfhocail na hoifige roinnte ar fhreastalaí de do chuid féin.</p>
+    <p>Nuashonraithe go deireanach: Nollaig 2026. Taispeánann na gabhálacha scáileáin an comhéadan Iodáilise; tá an clár ar fáil i mBéarla agus i Seirbis freisin.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Saor in aisce · leagan " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>

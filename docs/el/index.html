@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: δωρεάν διαχειριστής κωδικών πρόσβασης ανοιχτού κώδικα, φτιαγμένος στην Ευρώπη</title>
+<meta name="description" content="Το Passwordkept είναι ένας δωρεάν διαχειριστής κωδικών πρόσβασης ανοιχτού κώδικα, φτιαγμένος στην Ευρώπη: μορφή KeePass, έλεγχος για κλεμμένους κωδικούς χωρίς σύνδεση, χωρίς λογαριασμό. Για Windows, macOS και Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Το Passwordkept, ο ευρωπαϊκός διαχειριστής κωδικών πρόσβασης, είναι δωρεάν">
+<meta property="og:description" content="Ο ευρωπαϊκός διαχειριστής κωδικών πρόσβασης που σας δίνει όλη τη δύναμη της μορφής KeePass, μαζί με έλεγχο για κλεμμένους κωδικούς.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/el/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="el_GR">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Το Passwordkept είναι ένας δωρεάν διαχειριστής κωδικών πρόσβασης ανοιχτού κώδικα, που αναπτύχθηκε στην Ευρώπη από τον Thomas Stocco. Φυλάσσει τους κωδικούς σας σε ένα κρυπτογραφημένο αρχείο μορφής KeePass και ελέγχει, χωρίς internet, αν κάποιος από αυτούς έχει κλαπεί σε διαρροή δεδομένων. Λειτουργεί σε Windows, macOS και Linux και δεν χρειάζεται λογαριασμό.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/el/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Είναι το Passwordkept πραγματικά δωρεάν;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ναι. Το Passwordkept είναι ελεύθερο λογισμικό με άδεια GPL v3: χωρίς συνδρομές, εκδόσεις επί πληρωμή ή διαφημίσεις."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Πού αποθηκεύονται οι κωδικοί μου;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Σε ένα κρυπτογραφημένο αρχείο που κρατάτε όπου θέλετε: στον υπολογιστή σας, σε ένα USB stick ή σε έναν φάκελο Dropbox, OneDrive ή Google Drive. Ανοίγει μόνο με τον κύριο κωδικό σας."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Πώς ξέρει ότι ένας κωδικός έχει κλαπεί χωρίς να τον στείλει μέσω internet;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Το Passwordkept κατεβάζει μία φορά τη δημόσια λίστα με τους κωδικούς που έχουν διαρρεύσει από το Have I Been Pwned και κάνει τον έλεγχο στον υπολογιστή σας. Οι κωδικοί σας δεν φεύγουν ποτέ από αυτόν."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Πόσο χώρο χρειάζεται ο έλεγχος για κλεμμένους κωδικούς;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Η λίστα του Have I Been Pwned κατεβαίνει μία φορά: περίπου 34 GB για λήψη, περίπου 6 GB στον δίσκο. Χωρίς αυτήν, ο έλεγχος εντοπίζει και πάλι τους αδύναμους κωδικούς και όσους χρησιμοποιούνται σε πολλά σημεία."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Μπορώ να το χρησιμοποιήσω στο κινητό μου;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ναι, με μια εφαρμογή KeePass όπως το KeePassDX σε Android ή το Strongbox σε iPhone. Βάλτε το αρχείο σε έναν φάκελο cloud και ανοίξτε το από κάθε συσκευή."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Τι γίνεται αν ξεχάσω τον κύριο κωδικό μου;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Το αρχείο δεν ανοίγει: κανείς δεν μπορεί να το ανακτήσει. Επιλέξτε έναν μακρύ κύριο κωδικό που θυμάστε εύκολα και κρατήστε ένα γραπτό αντίγραφο σε ασφαλές μέρος."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Πρέπει να κρατάω αντίγραφα του αρχείου;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ναι. Κρατάτε πάντα ένα αντίγραφο του αρχείου κωδικών σας σε ασφαλές μέρος, για παράδειγμα σε ένα USB stick. Το Passwordkept παρέχεται ως έχει, χωρίς εγγύηση και χωρίς υποστήριξη."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Είναι το Passwordkept συμβατό με τον ΓΚΠΔ;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Ακολουθεί την αρχή της προστασίας των δεδομένων ήδη από τον σχεδιασμό: χωρίς λογαριασμό, χωρίς στατιστικά, και οι κωδικοί σας δεν στέλνονται σε κανέναν."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Αντικαθιστά το Passwordkept το KeePass;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Δεν χρειάζεται να διαλέξετε: το Passwordkept χρησιμοποιεί το ίδιο αρχείο. Προσθέτει τον έλεγχο για κλεμμένους κωδικούς και ένα περιβάλλον φτιαγμένο για μη ειδικούς."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ποιος δημιούργησε το Passwordkept;",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Το Passwordkept είναι προσωπικό έργο του Thomas Stocco και αναπτύχθηκε στην Ευρώπη. Ο κώδικας είναι δημόσιος στο GitHub, όπου μπορείτε να αναφέρετε σφάλματα."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="el">Ελληνικά</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><strong lang="el">Ελληνικά</strong></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Λογότυπο Passwordkept" width="96" height="96">
+    <h1>Το Passwordkept, ο ευρωπαϊκός διαχειριστής κωδικών πρόσβασης, είναι δωρεάν</h1>
+    <p class="tagline">Ο ευρωπαϊκός διαχειριστής κωδικών πρόσβασης που σας δίνει όλη τη δύναμη της μορφής KeePass, μαζί με έλεγχο για κλεμμένους κωδικούς.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Λήψη για Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Λήψη για Mac</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac με επεξεργαστή Intel</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux και άλλες εκδόσεις</a> · <span id="dl-version">Δωρεάν</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Το παράθυρο του Passwordkept με λογαριασμούς σε φακέλους και τα στοιχεία ενός λογαριασμού" width="1400" height="903"><figcaption>Λογαριασμοί σε φακέλους, με αναζήτηση και αγαπημένα.</figcaption></figure>
+
+  <section>
+    <h2>Τι είναι το Passwordkept</h2>
+    <p class="lead">Το Passwordkept είναι ένας δωρεάν διαχειριστής κωδικών πρόσβασης ανοιχτού κώδικα, που αναπτύχθηκε στην Ευρώπη από τον Thomas Stocco. Φυλάσσει τους κωδικούς σας σε ένα κρυπτογραφημένο αρχείο μορφής KeePass και ελέγχει, χωρίς internet, αν κάποιος από αυτούς έχει κλαπεί σε διαρροή δεδομένων. Λειτουργεί σε Windows, macOS και Linux και δεν χρειάζεται λογαριασμό.</p>
+  </section>
+
+  <section>
+    <h2>Με μια ματιά</h2>
+    <ul class="points">
+      <li><strong>Ανοιχτός κώδικας</strong>: ανοιχτός σε κάθε έλεγχο.</li>
+      <li><strong>Δωρεάν</strong>, χωρίς διαφημίσεις.</li>
+      <li><strong>Έτοιμο για τους κβαντικούς υπολογιστές</strong>: κρυπτογράφηση AES 256 bit.</li>
+      <li><strong>Φιλικό προς τον ΓΚΠΔ</strong>: δεν συλλέγει δεδομένα για εσάς.</li>
+      <li><strong>Ένας κωδικός</strong> για να τους θυμάστε όλους.</li>
+      <li><strong>Οι κωδικοί σας μένουν δικοί σας</strong>: στον υπολογιστή σας ή στο cloud σας.</li>
+      <li><strong>Σας προειδοποιεί</strong> για κλεμμένους, αδύναμους ή επαναχρησιμοποιημένους κωδικούς.</li>
+      <li><strong>Δημιουργεί</strong> ισχυρούς κωδικούς.</li>
+      <li><strong>Κλειδώνει μόνο του</strong> όταν λείπετε.</li>
+      <li><strong>Και στο κινητό</strong>, με τις εφαρμογές KeePass.</li>
+      <li><strong>Λειτουργεί σε Windows, macOS και Linux.</strong></li>
+      <li><strong>Εισάγει</strong> δεδομένα από το πρόγραμμα περιήγησης και το 1Password, συνεργάζεται με το KeePass.</li>
+      <li><strong>Φτιαγμένο στην Ευρώπη</strong> για όλους.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Γιατί χρειάζεστε έναν διαχειριστή κωδικών πρόσβασης</h2>
+    <p>Όλοι χρησιμοποιούμε δεκάδες λογαριασμούς: τράπεζα, e-mail, κοινωνικά δίκτυα, ηλεκτρονικά καταστήματα, δημόσιες υπηρεσίες. Είναι αδύνατο να θυμόμαστε διαφορετικό κωδικό για τον καθένα, οπότε καταλήγουμε να χρησιμοποιούμε τον ίδιο παντού ή να τον γράφουμε σε χαρτί. Όταν παραβιάζεται έστω και ένας ιστότοπος, όποιος κλέψει εκείνον τον κωδικό τον δοκιμάζει σε όλους τους άλλους.</p>
+    <p>Ένας διαχειριστής κωδικών πρόσβασης θυμάται τους κωδικούς για εσάς: εσείς θυμάστε μόνο έναν.</p>
+  </section>
+
+  <section>
+    <h2>Τι κάνει</h2>
+    <ul>
+      <li><strong>Όλα σε ένα μέρος.</strong> Λογαριασμοί, σημειώσεις, επιπλέον πεδία και συνημμένα, σε φακέλους, με αναζήτηση και αγαπημένα.</li>
+      <li><strong>Νέοι, ισχυροί κωδικοί.</strong> Η γεννήτρια προτείνει τρεις κωδικούς τη φορά: έναν που θυμάστε εύκολα, έναν με κάθε είδος χαρακτήρα και έναν μόνο με γράμματα και αριθμούς. Οι κωδικοί που έχουν ήδη διαρρεύσει απορρίπτονται πριν τους δείτε.</li>
+      <li><strong>Σας προειδοποιεί για κωδικούς σε κίνδυνο.</strong> Ελέγχει ποιοι από τους κωδικούς σας βρίσκονται ανάμεσα σε αυτούς που κλάπηκαν σε διαρροές δεδομένων, ποιοι είναι αδύναμοι και ποιους χρησιμοποιείτε σε περισσότερα από ένα σημεία. Εντοπίζει και παραλλαγές: το <em>P@ssw0rd</em> μετράει ως <em>Password</em>.</li>
+      <li><strong>Τίποτα δεν χάνεται.</strong> Κρατιούνται οι προηγούμενες εκδόσεις κάθε λογαριασμού και υπάρχει κάδος ανακύκλωσης.</li>
+      <li><strong>Κλειδώνει μόνο του</strong> μετά από λίγα λεπτά αδράνειας. Ένας κωδικός που αντιγράψατε σβήνεται από το πρόχειρο μετά από 30 δευτερόλεπτα.</li>
+      <li><strong>Πολλοί υπολογιστές, καμία σύγκρουση.</strong> Αν το ίδιο αρχείο αλλάξει σε δύο υπολογιστές, οι αλλαγές συγχωνεύονται.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Η σελίδα Ασφάλεια του Passwordkept με επαναχρησιμοποιημένους και αδύναμους κωδικούς" width="1400" height="903" loading="lazy"><figcaption>Ο έλεγχος ασφαλείας: κλεμμένοι, αδύναμοι ή επαναχρησιμοποιημένοι κωδικοί σε μία λίστα.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Η γεννήτρια του Passwordkept προτείνει τρεις κωδικούς" width="1400" height="903" loading="lazy"><figcaption>Η γεννήτρια προτείνει τρεις διαφορετικούς κωδικούς, έτοιμους για χρήση ή αντιγραφή.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Ευρωπαϊκό και σέβεται την ιδιωτικότητά σας</h2>
+    <ul>
+      <li><strong>Εσείς αποφασίζετε πού βρίσκονται οι κωδικοί σας.</strong> Το αρχείο μπορεί να μείνει στον υπολογιστή σας ή να μπει στον φάκελο Dropbox, OneDrive ή Google Drive, ώστε να το έχετε και στο κινητό. Όπου κι αν βρίσκεται, ανοίγει μόνο με τον κύριο κωδικό σας: ο πάροχος cloud βλέπει ένα αρχείο που δεν διαβάζεται.</li>
+      <li><strong>Χωρίς λογαριασμό.</strong> Δεν σας ζητείται όνομα, e-mail ή αριθμός τηλεφώνου.</li>
+      <li><strong>Δεν στέλνονται δεδομένα σε κανέναν.</strong> Το πρόγραμμα δεν συλλέγει στατιστικά για εσάς και δεν ξέρει ποιους ιστότοπους χρησιμοποιείτε.</li>
+      <li><strong>Internet μόνο για λήψεις.</strong> Συνδέεται μόνο για ενημερώσεις και για τη λίστα με τους κλεμμένους κωδικούς: αρχεία ίδια για όλους, που δεν λένε τίποτα για εσάς.</li>
+    </ul>
+    <p>Αυτή είναι η αρχή του ΓΚΠΔ που ονομάζεται «προστασία των δεδομένων ήδη από τον σχεδιασμό»: ο ασφαλέστερος τρόπος να προστατεύονται τα δεδομένα είναι να μη συλλέγονται.</p>
+  </section>
+
+  <section>
+    <h2>Έτοιμο για τους κβαντικούς υπολογιστές</h2>
+    <p>Οι μελλοντικοί κβαντικοί υπολογιστές θα μπορούν να σπάσουν πολλά συστήματα ασφαλείας που χρησιμοποιούνται σήμερα στο internet. Όποιος κλέβει κρυπτογραφημένα δεδομένα τώρα μπορεί να περιμένει και να τα ανοίξει σε λίγα χρόνια.</p>
+    <ul>
+      <li><strong>Το αρχείο κρυπτογραφείται με AES 256 bit</strong>, το επίπεδο που οι υπηρεσίες ασφαλείας θεωρούν κατάλληλο και για την κβαντική εποχή.</li>
+      <li><strong>Ο κύριος κωδικός προστατεύεται με Argon2id</strong>, μια μέθοδο σχεδιασμένη ώστε οι απόπειρες μαντέματος να είναι εξαιρετικά αργές.</li>
+      <li><strong>Κανένας στόχος για τους κβαντικούς υπολογιστές.</strong> Απειλούν κυρίως τα συστήματα που χρησιμοποιούνται για την ανταλλαγή κλειδιών στο internet. Το θησαυροφυλάκιό σας δεν χρησιμοποιεί κανένα: ανοίγει μόνο με τον κύριο κωδικό σας.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept και KeePass</h2>
+    <p>Το Passwordkept χρησιμοποιεί την ίδια μορφή αρχείου με το KeePass (KDBX 4 και 3.1). Αν χρησιμοποιείτε ήδη KeePass, KeePassXC, KeePassDX ή Strongbox, μπορείτε να ανοίξετε το ίδιο αρχείο με το Passwordkept, χωρίς μετατροπή, και να συνεχίσετε να χρησιμοποιείτε τις άλλες εφαρμογές.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Μορφή αρχείου</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Τιμή</td><td>Δωρεάν</td><td>Δωρεάν</td></tr>
+          <tr><td>Ανοιχτός κώδικας</td><td>Ναι, GPL v3</td><td>Ναι, GPL v2</td></tr>
+          <tr><td>Έλεγχος κλεμμένων κωδικών</td><td>Ενσωματωμένος, χωρίς σύνδεση</td><td>Με πρόσθετο</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Ίδιο πρόγραμμα</td><td>Φτιαγμένο για Windows</td></tr>
+          <tr><td>Γλώσσες</td><td>Αγγλικά, Ιταλικά, Σερβικά</td><td>Με αρχεία μετάφρασης</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Συχνές ερωτήσεις</h2>
+    <details><summary>Είναι το Passwordkept πραγματικά δωρεάν;</summary><p>Ναι. Το Passwordkept είναι ελεύθερο λογισμικό με άδεια GPL v3: χωρίς συνδρομές, εκδόσεις επί πληρωμή ή διαφημίσεις.</p></details>
+    <details><summary>Πού αποθηκεύονται οι κωδικοί μου;</summary><p>Σε ένα κρυπτογραφημένο αρχείο που κρατάτε όπου θέλετε: στον υπολογιστή σας, σε ένα USB stick ή σε έναν φάκελο Dropbox, OneDrive ή Google Drive. Ανοίγει μόνο με τον κύριο κωδικό σας.</p></details>
+    <details><summary>Πώς ξέρει ότι ένας κωδικός έχει κλαπεί χωρίς να τον στείλει μέσω internet;</summary><p>Το Passwordkept κατεβάζει μία φορά τη δημόσια λίστα με τους κωδικούς που έχουν διαρρεύσει από το <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> και κάνει τον έλεγχο στον υπολογιστή σας. Οι κωδικοί σας δεν φεύγουν ποτέ από αυτόν.</p></details>
+    <details><summary>Πόσο χώρο χρειάζεται ο έλεγχος για κλεμμένους κωδικούς;</summary><p>Η λίστα του Have I Been Pwned κατεβαίνει μία φορά: περίπου 34 GB για λήψη, περίπου 6 GB στον δίσκο. Χωρίς αυτήν, ο έλεγχος εντοπίζει και πάλι τους αδύναμους κωδικούς και όσους χρησιμοποιούνται σε πολλά σημεία.</p></details>
+    <details><summary>Μπορώ να το χρησιμοποιήσω στο κινητό μου;</summary><p>Ναι, με μια εφαρμογή KeePass όπως το KeePassDX σε Android ή το Strongbox σε iPhone. Βάλτε το αρχείο σε έναν φάκελο cloud και ανοίξτε το από κάθε συσκευή.</p></details>
+    <details><summary>Τι γίνεται αν ξεχάσω τον κύριο κωδικό μου;</summary><p>Το αρχείο δεν ανοίγει: κανείς δεν μπορεί να το ανακτήσει. Επιλέξτε έναν μακρύ κύριο κωδικό που θυμάστε εύκολα και κρατήστε ένα γραπτό αντίγραφο σε ασφαλές μέρος.</p></details>
+    <details><summary>Πρέπει να κρατάω αντίγραφα του αρχείου;</summary><p>Ναι. Κρατάτε πάντα ένα αντίγραφο του αρχείου κωδικών σας σε ασφαλές μέρος, για παράδειγμα σε ένα USB stick. Το Passwordkept παρέχεται ως έχει, χωρίς εγγύηση και χωρίς υποστήριξη.</p></details>
+    <details><summary>Είναι το Passwordkept συμβατό με τον ΓΚΠΔ;</summary><p>Ακολουθεί την αρχή της προστασίας των δεδομένων ήδη από τον σχεδιασμό: χωρίς λογαριασμό, χωρίς στατιστικά, και οι κωδικοί σας δεν στέλνονται σε κανέναν.</p></details>
+    <details><summary>Αντικαθιστά το Passwordkept το KeePass;</summary><p>Δεν χρειάζεται να διαλέξετε: το Passwordkept χρησιμοποιεί το ίδιο αρχείο. Προσθέτει τον έλεγχο για κλεμμένους κωδικούς και ένα περιβάλλον φτιαγμένο για μη ειδικούς.</p></details>
+    <details><summary>Ποιος δημιούργησε το Passwordkept;</summary><p>Το Passwordkept είναι προσωπικό έργο του Thomas Stocco και αναπτύχθηκε στην Ευρώπη. Ο κώδικας είναι δημόσιος στο <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, όπου μπορείτε να αναφέρετε σφάλματα.</p></details>
+  </section>
+
+  <section>
+    <h2>Πρώτα βήματα</h2>
+    <ol>
+      <li>Κατεβάστε το Passwordkept με τα κουμπιά στην κορυφή αυτής της σελίδας.</li>
+      <li>Ανοίξτε το και δημιουργήστε το θησαυροφυλάκιό σας με έναν μακρύ κύριο κωδικό που θυμάστε εύκολα.</li>
+      <li>Προσθέστε ή εισαγάγετε τους λογαριασμούς σας.</li>
+      <li>Ανοίξτε τον έλεγχο ασφαλείας και αλλάξτε πρώτα τους κωδικούς που επισημαίνονται.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Το Passwordkept είναι ένα έργο του Thomas Stocco. Ελεύθερο λογισμικό, άδεια GPL v3, παρέχεται ως έχει και χωρίς εγγύηση. Κώδικας στο <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Δεδομένα κωδικών που έχουν διαρρεύσει: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). Το KeePass είναι εμπορικό σήμα του Dominik Reichl· το Passwordkept δεν συνδέεται με το KeePass ή το KeePassXC.</p>
+    <p>Για επιχειρήσεις: <a href="business.html">Passwordkept Server</a>, οι κωδικοί του γραφείου κοινόχρηστοι σε δικό σας server.</p>
+    <p>Τελευταία ενημέρωση: Δεκέμβριος 2026. Τα στιγμιότυπα οθόνης δείχνουν το ιταλικό περιβάλλον· το πρόγραμμα διατίθεται επίσης στα αγγλικά και στα σερβικά.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Δωρεάν · έκδοση " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: bezplatný open source správca hesiel vytvorený v Európe</title>
+<meta name="description" content="Passwordkept je bezplatný open source správca hesiel vytvorený v Európe: formát KeePass, kontrola ukradnutých hesiel bez internetu, bez účtu. Pre Windows, macOS a Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passwordkept, európsky správca hesiel, je zadarmo">
+<meta property="og:description" content="Európsky správca hesiel, ktorý vám dáva všetku silu formátu KeePass a navyše kontrolu ukradnutých hesiel.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/sk/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="sk_SK">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Passwordkept je bezplatný open source správca hesiel, ktorý v Európe vyvíja Thomas Stocco. Heslá uchováva v zašifrovanom súbore vo formáte KeePass a bez internetu kontroluje, či niektoré z nich nebolo ukradnuté pri úniku údajov. Funguje vo Windows, macOS a Linuxe a nepotrebuje žiadny účet.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/sk/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Je Passwordkept naozaj zadarmo?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Áno. Passwordkept je slobodný softvér s licenciou GPL v3: žiadne predplatné, platené edície ani reklamy."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kde sú uložené moje heslá?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "V zašifrovanom súbore, ktorý si uložíte, kam chcete: v počítači, na USB kľúči alebo v priečinku Dropbox, OneDrive či Google Drive. Otvorí sa len s vaším hlavným heslom."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Ako zistí, že heslo bolo ukradnuté, bez toho, aby ho posielal cez internet?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept raz stiahne verejný zoznam uniknutých hesiel z Have I Been Pwned a kontrolu robí vo vašom počítači. Vaše heslá ho nikdy neopustia."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Koľko miesta potrebuje kontrola ukradnutých hesiel?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Zoznam Have I Been Pwned sa sťahuje len raz: na stiahnutie približne 34 GB, na disku približne 6 GB. Aj bez neho kontrola upozorní na slabé a opakovane použité heslá."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Môžem ho používať v telefóne?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Áno, s aplikáciou pre KeePass, napríklad KeePassDX v Androide alebo Strongbox v iPhone. Uložte súbor do priečinka v cloude a otvárajte ho zo všetkých zariadení."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Čo ak zabudnem hlavné heslo?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Súbor sa potom nedá otvoriť: nikto ho nedokáže obnoviť. Zvoľte si dlhé hlavné heslo, ktoré si ľahko zapamätáte, a jeho písomnú kópiu uschovajte na bezpečnom mieste."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Mám si robiť kópie súboru?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Áno. Vždy majte kópiu súboru s heslami na bezpečnom mieste, napríklad na USB kľúči. Passwordkept sa poskytuje tak, ako je, bez záruky a bez podpory."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Je Passwordkept v súlade s GDPR?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Riadi sa zásadou špecificky navrhnutej ochrany údajov: žiadny účet, žiadne štatistiky a vaše heslá sa nikomu neposielajú."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Nahrádza Passwordkept KeePass?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Nemusíte si vyberať: Passwordkept používa ten istý súbor. Pridáva kontrolu ukradnutých hesiel a rozhranie pre ľudí, ktorí nie sú odborníci."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kto stojí za Passwordkept?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept je osobný projekt, ktorý v Európe vyvíja Thomas Stocco. Kód je verejne dostupný na platforme GitHub, kde môžete nahlasovať chyby."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="sk">Slovenčina</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><strong lang="sk">Slovenčina</strong></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Logo Passwordkept" width="96" height="96">
+    <h1>Passwordkept, európsky správca hesiel, je zadarmo</h1>
+    <p class="tagline">Európsky správca hesiel, ktorý vám dáva všetku silu formátu KeePass a navyše kontrolu ukradnutých hesiel.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Stiahnuť pre Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Stiahnuť pre Mac</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac s procesorom Intel</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux a ďalšie verzie</a> · <span id="dl-version">Zadarmo</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Okno Passwordkept s účtami v priečinkoch a podrobnosťami jedného účtu" width="1400" height="903"><figcaption>Účty v priečinkoch, s vyhľadávaním a obľúbenými.</figcaption></figure>
+
+  <section>
+    <h2>Čo je Passwordkept</h2>
+    <p class="lead">Passwordkept je bezplatný open source správca hesiel, ktorý v Európe vyvíja Thomas Stocco. Heslá uchováva v zašifrovanom súbore vo formáte KeePass a bez internetu kontroluje, či niektoré z nich nebolo ukradnuté pri úniku údajov. Funguje vo Windows, macOS a Linuxe a nepotrebuje žiadny účet.</p>
+  </section>
+
+  <section>
+    <h2>Stručne</h2>
+    <ul class="points">
+      <li><strong>Open source</strong>: ktokoľvek ho môže skontrolovať.</li>
+      <li><strong>Zadarmo</strong>, bez reklám.</li>
+      <li><strong>Pripravený na kvantové počítače</strong>: 256-bitové šifrovanie AES.</li>
+      <li><strong>V duchu GDPR</strong>: nezbiera o vás žiadne údaje.</li>
+      <li><strong>Jedno heslo</strong> si zapamätáte namiesto všetkých.</li>
+      <li><strong>Vaše heslá zostanú vaše</strong>: vo vašom počítači alebo vo vašom cloude.</li>
+      <li><strong>Upozorní vás</strong> na ukradnuté, slabé alebo opakovane použité heslá.</li>
+      <li><strong>Vytvára</strong> silné heslá.</li>
+      <li><strong>Sám sa zamkne</strong>, keď nie ste pri počítači.</li>
+      <li><strong>Aj v telefóne</strong>, s aplikáciami pre KeePass.</li>
+      <li><strong>Funguje vo Windows, macOS a Linuxe.</strong></li>
+      <li><strong>Importuje</strong> z prehliadača a z 1Password, spolupracuje s KeePass.</li>
+      <li><strong>Vytvorené v Európe</strong> pre všetkých.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Prečo potrebujete správcu hesiel</h2>
+    <p>Všetci používame desiatky účtov: banka, e-mail, sociálne siete, e-shopy, verejné služby. Pamätať si pre každý iné heslo je nemožné, a tak nakoniec všade používame to isté alebo si ho píšeme na papier. Keď niekto prenikne na jediný web, ukradnuté heslo sa potom skúša na všetkých ostatných.</p>
+    <p>Správca hesiel si heslá pamätá za vás: vy si pamätáte len jedno.</p>
+  </section>
+
+  <section>
+    <h2>Čo dokáže</h2>
+    <ul>
+      <li><strong>Všetko na jednom mieste.</strong> Účty, poznámky, ďalšie polia a prílohy, v priečinkoch, s vyhľadávaním a obľúbenými.</li>
+      <li><strong>Nové, silné heslá.</strong> Generátor ponúka tri heslá naraz: jedno ľahko zapamätateľné, jedno so všetkými druhmi znakov a jedno len s písmenami a číslicami. Heslá, ktoré už unikli, vyradí skôr, ako ich uvidíte.</li>
+      <li><strong>Upozorní na ohrozené heslá.</strong> Skontroluje, ktoré z vašich hesiel sú medzi heslami ukradnutými pri únikoch údajov, ktoré sú slabé a ktoré používate na viacerých miestach. Rozpozná aj varianty: <em>P@ssw0rd</em> sa počíta ako <em>Password</em>.</li>
+      <li><strong>Nič sa nestratí.</strong> Staršie verzie každého účtu sa uchovávajú a k dispozícii je aj kôš.</li>
+      <li><strong>Sám sa zamkne</strong> po niekoľkých minútach nečinnosti. Skopírované heslo sa zo schránky vymaže po 30 sekundách.</li>
+      <li><strong>Viac počítačov, žiadne konflikty.</strong> Keď sa ten istý súbor zmení na dvoch počítačoch, zmeny sa zlúčia.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Stránka Zabezpečenie v Passwordkept s opakovane použitými a slabými heslami" width="1400" height="903" loading="lazy"><figcaption>Kontrola zabezpečenia: ukradnuté, slabé alebo opakovane použité heslá v jednom zozname.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Generátor Passwordkept ponúka tri heslá" width="1400" height="903" loading="lazy"><figcaption>Generátor ponúka tri rôzne heslá, pripravené na použitie alebo skopírovanie.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Európsky a rešpektuje vaše súkromie</h2>
+    <ul>
+      <li><strong>O tom, kde sú vaše heslá, rozhodujete vy.</strong> Súbor môže zostať vo vašom počítači alebo ísť do vášho priečinka Dropbox, OneDrive či Google Drive, takže ho máte aj v telefóne. Nech je kdekoľvek, otvorí sa len s vaším hlavným heslom: poskytovateľ cloudu vidí nečitateľný súbor.</li>
+      <li><strong>Žiadny účet.</strong> Nikto od vás nechce meno, e-mail ani telefónne číslo.</li>
+      <li><strong>Žiadne údaje sa nikomu neposielajú.</strong> Program o vás nezbiera štatistiky a nevie, ktoré weby používate.</li>
+      <li><strong>Internet len na sťahovanie.</strong> Pripája sa iba kvôli aktualizáciám a zoznamu ukradnutých hesiel: ide o súbory, ktoré sú pre všetkých rovnaké a nič o vás neprezrádzajú.</li>
+    </ul>
+    <p>To je zásada GDPR nazývaná „špecificky navrhnutá ochrana údajov“: najbezpečnejší spôsob, ako chrániť údaje, je vôbec ich nezbierať.</p>
+  </section>
+
+  <section>
+    <h2>Pripravený na kvantové počítače</h2>
+    <p>Budúce kvantové počítače dokážu prelomiť mnohé bezpečnostné systémy, ktoré sa dnes používajú na internete. Zašifrované údaje ukradnuté dnes si tak niekto môže odložiť a otvoriť ich o niekoľko rokov.</p>
+    <ul>
+      <li><strong>Súbor je zašifrovaný 256-bitovým AES</strong>, teda na úrovni, ktorú bezpečnostné agentúry považujú za vhodnú aj pre kvantovú éru.</li>
+      <li><strong>Hlavné heslo je chránené pomocou Argon2id</strong>, metódy navrhnutej tak, aby boli pokusy o uhádnutie mimoriadne pomalé.</li>
+      <li><strong>Kvantové počítače nemajú na čo zaútočiť.</strong> Ohrozujú hlavne systémy na výmenu kľúčov cez internet. Váš trezor žiadny taký nepoužíva: otvorí sa len s vaším hlavným heslom.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept a KeePass</h2>
+    <p>Passwordkept používa ten istý formát súboru ako KeePass (KDBX 4 a 3.1). Ak už používate KeePass, KeePassXC, KeePassDX alebo Strongbox, môžete ten istý súbor otvoriť v Passwordkept bez konverzie a ďalej používať aj ostatné aplikácie.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Formát súboru</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Cena</td><td>Zadarmo</td><td>Zadarmo</td></tr>
+          <tr><td>Open source</td><td>Áno, GPL v3</td><td>Áno, GPL v2</td></tr>
+          <tr><td>Kontrola ukradnutých hesiel</td><td>Vstavaná, bez internetu</td><td>Pomocou pluginu</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Ten istý program</td><td>Vytvorený pre Windows</td></tr>
+          <tr><td>Jazyky</td><td>Angličtina, taliančina, srbčina</td><td>S prekladovými súbormi</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Časté otázky</h2>
+    <details><summary>Je Passwordkept naozaj zadarmo?</summary><p>Áno. Passwordkept je slobodný softvér s licenciou GPL v3: žiadne predplatné, platené edície ani reklamy.</p></details>
+    <details><summary>Kde sú uložené moje heslá?</summary><p>V zašifrovanom súbore, ktorý si uložíte, kam chcete: v počítači, na USB kľúči alebo v priečinku Dropbox, OneDrive či Google Drive. Otvorí sa len s vaším hlavným heslom.</p></details>
+    <details><summary>Ako zistí, že heslo bolo ukradnuté, bez toho, aby ho posielal cez internet?</summary><p>Passwordkept raz stiahne verejný zoznam uniknutých hesiel z <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> a kontrolu robí vo vašom počítači. Vaše heslá ho nikdy neopustia.</p></details>
+    <details><summary>Koľko miesta potrebuje kontrola ukradnutých hesiel?</summary><p>Zoznam Have I Been Pwned sa sťahuje len raz: na stiahnutie približne 34 GB, na disku približne 6 GB. Aj bez neho kontrola upozorní na slabé a opakovane použité heslá.</p></details>
+    <details><summary>Môžem ho používať v telefóne?</summary><p>Áno, s aplikáciou pre KeePass, napríklad KeePassDX v Androide alebo Strongbox v iPhone. Uložte súbor do priečinka v cloude a otvárajte ho zo všetkých zariadení.</p></details>
+    <details><summary>Čo ak zabudnem hlavné heslo?</summary><p>Súbor sa potom nedá otvoriť: nikto ho nedokáže obnoviť. Zvoľte si dlhé hlavné heslo, ktoré si ľahko zapamätáte, a jeho písomnú kópiu uschovajte na bezpečnom mieste.</p></details>
+    <details><summary>Mám si robiť kópie súboru?</summary><p>Áno. Vždy majte kópiu súboru s heslami na bezpečnom mieste, napríklad na USB kľúči. Passwordkept sa poskytuje tak, ako je, bez záruky a bez podpory.</p></details>
+    <details><summary>Je Passwordkept v súlade s GDPR?</summary><p>Riadi sa zásadou špecificky navrhnutej ochrany údajov: žiadny účet, žiadne štatistiky a vaše heslá sa nikomu neposielajú.</p></details>
+    <details><summary>Nahrádza Passwordkept KeePass?</summary><p>Nemusíte si vyberať: Passwordkept používa ten istý súbor. Pridáva kontrolu ukradnutých hesiel a rozhranie pre ľudí, ktorí nie sú odborníci.</p></details>
+    <details><summary>Kto stojí za Passwordkept?</summary><p>Passwordkept je osobný projekt, ktorý v Európe vyvíja Thomas Stocco. Kód je verejne dostupný na platforme <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, kde môžete nahlasovať chyby.</p></details>
+  </section>
+
+  <section>
+    <h2>Ako začať</h2>
+    <ol>
+      <li>Stiahnite si Passwordkept pomocou tlačidiel v hornej časti tejto stránky.</li>
+      <li>Otvorte ho a vytvorte si trezor s dlhým hlavným heslom, ktoré si ľahko zapamätáte.</li>
+      <li>Pridajte alebo importujte svoje účty.</li>
+      <li>Otvorte kontrolu zabezpečenia a najprv zmeňte označené heslá.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept je projekt, ktorého autorom je Thomas Stocco. Slobodný softvér, licencia GPL v3, poskytovaný tak, ako je, a bez záruky. Kód: <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Údaje o uniknutých heslách: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass je ochranná známka Dominika Reichla; Passwordkept nie je nijako prepojený s KeePass ani KeePassXC.</p>
+    <p>Pre firmy: <a href="business.html">Passwordkept Server</a>, firemné heslá zdieľané na vašom vlastnom serveri.</p>
+    <p>Posledná aktualizácia: december 2026. Snímky obrazovky zobrazujú talianske rozhranie; program je dostupný aj v angličtine a srbčine.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Zadarmo · verzia " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>

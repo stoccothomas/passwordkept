@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: tasuta avatud lähtekoodiga paroolihaldur, valmistatud Euroopas</title>
+<meta name="description" content="Passwordkept on tasuta avatud lähtekoodiga paroolihaldur, mis on valmistatud Euroopas: KeePassi vorming, varastatud paroolide kontroll ilma internetita, kontot pole vaja. Windowsile, macOS-ile ja Linuxile.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passwordkept, Euroopa paroolihaldur, on tasuta">
+<meta property="og:description" content="Euroopa paroolihaldur, mis annab sulle KeePassi vormingu kogu tugevuse ja lisaks varastatud paroolide kontrolli.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/et/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="et_EE">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Passwordkept on tasuta avatud lähtekoodiga paroolihaldur, mille on Euroopas välja töötanud Thomas Stocco. See hoiab su paroole krüpteeritud failis KeePassi vormingus ja kontrollib ilma internetita, kas mõni neist on andmelekkes varastatud. See töötab Windowsis, macOS-is ja Linuxis ega vaja kontot.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/et/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Kas Passwordkept on tõesti tasuta?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Jah. Passwordkept on vaba tarkvara GPL v3 litsentsi all: ei tellimusi, tasulisi versioone ega reklaame."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kus mu paroole hoitakse?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Krüpteeritud failis, mida hoiad seal, kus soovid: oma arvutis, USB-mälupulgal või Dropboxi, OneDrive'i või Google Drive'i kaustas. Selle saab avada ainult sinu peaparooliga."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kuidas see teab, et parool on varastatud, ilma et saadaks seda internetti?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept laadib ühe korra alla Have I Been Pwnedi avaliku lekkinud paroolide loendi ja teeb kontrolli sinu arvutis. Sinu paroolid ei lahku sealt kunagi."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kui palju ruumi vajab varastatud paroolide kontroll?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Have I Been Pwnedi loend laaditakse alla ühe korra: umbes 34 GB allalaadimist, umbes 6 GB kettal. Ka ilma selleta märgib kontroll nõrgad ja korduvkasutatud paroolid."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kas saan seda telefonis kasutada?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Jah, KeePassi rakendusega, näiteks KeePassDX Androidis või Strongbox iPhone'is. Pane fail pilvekausta ja ava see igast seadmest."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Mis saab, kui unustan peaparooli?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Siis ei saa faili avada: keegi ei saa seda taastada. Vali pikk peaparool, mida on lihtne meeles pidada, ja hoia selle kirjalikku koopiat turvalises kohas."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kas peaksin failist koopiaid tegema?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Jah. Hoia alati oma paroolifaili koopiat turvalises kohas, näiteks USB-mälupulgal. Passwordkepti pakutakse sellisena, nagu see on, ilma garantiita ja ilma toeta."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kas Passwordkept vastab isikuandmete kaitse üldmäärusele (GDPR)?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "See järgib lõimitud andmekaitse põhimõtet: kontot pole, statistikat pole ja sinu paroole ei saadeta kellelegi."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kas Passwordkept asendab KeePassi?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sa ei pea valima: Passwordkept kasutab sama faili. See lisab varastatud paroolide kontrolli ja liidese, mis on tehtud tavakasutajatele."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kes tegi Passwordkepti?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept on Thomas Stocco isiklik projekt, mis on välja töötatud Euroopas. Kood on avalik GitHubis, kus saad vigadest teatada."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="et">Eesti</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><strong lang="et">Eesti</strong></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Passwordkepti logo" width="96" height="96">
+    <h1>Passwordkept, Euroopa paroolihaldur, on tasuta</h1>
+    <p class="tagline">Euroopa paroolihaldur, mis annab sulle KeePassi vormingu kogu tugevuse ja lisaks varastatud paroolide kontrolli.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Laadi alla Windowsile</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Laadi alla Macile</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Inteli protsessoriga Mac</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux ja muud versioonid</a> · <span id="dl-version">Tasuta</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Passwordkepti aken kaustadesse jaotatud kontode ja ühe konto andmetega" width="1400" height="903"><figcaption>Kontod kaustades, otsingu ja lemmikutega.</figcaption></figure>
+
+  <section>
+    <h2>Mis on Passwordkept</h2>
+    <p class="lead">Passwordkept on tasuta avatud lähtekoodiga paroolihaldur, mille on Euroopas välja töötanud Thomas Stocco. See hoiab su paroole krüpteeritud failis KeePassi vormingus ja kontrollib ilma internetita, kas mõni neist on andmelekkes varastatud. See töötab Windowsis, macOS-is ja Linuxis ega vaja kontot.</p>
+  </section>
+
+  <section>
+    <h2>Lühidalt</h2>
+    <ul class="points">
+      <li><strong>Avatud lähtekood</strong>: igaüks saab seda kontrollida.</li>
+      <li><strong>Tasuta</strong> ja ilma reklaamideta.</li>
+      <li><strong>Valmis kvantarvutite ajastuks</strong>: 256-bitine AES-krüpteerimine.</li>
+      <li><strong>GDPR-sõbralik</strong>: ei kogu sinu kohta andmeid.</li>
+      <li><strong>Üks parool</strong>, mida meeles pidada, kõigi teiste asemel.</li>
+      <li><strong>Sinu paroolid jäävad sinu omaks</strong>: sinu arvutisse või sinu pilve.</li>
+      <li><strong>Hoiatab sind</strong> varastatud, nõrkade või korduvkasutatud paroolide eest.</li>
+      <li><strong>Loob</strong> tugevaid paroole.</li>
+      <li><strong>Lukustub ise</strong>, kui oled eemal.</li>
+      <li><strong>Ka sinu telefonis</strong> KeePassi rakendustega.</li>
+      <li><strong>Töötab Windowsis, macOS-is ja Linuxis.</strong></li>
+      <li><strong>Impordib</strong> andmeid sinu brauserist ja 1Passwordist, töötab koos KeePassiga.</li>
+      <li><strong>Valmistatud Euroopas</strong> kõigile.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Miks sul on paroolihaldurit vaja</h2>
+    <p>Me kõik kasutame kümneid kontosid: pank, e-post, sotsiaalmeedia, e-poed, avalikud teenused. Igaühe jaoks erineva parooli meelespidamine on võimatu, nii et lõpuks kasutame igal pool sama parooli või kirjutame selle paberile. Kui kasvõi üks sait häkitakse, proovib parooli varastaja seda kõigil teistel.</p>
+    <p>Paroolihaldur peab su paroole sinu eest meeles: sina pead meeles vaid ühte.</p>
+  </section>
+
+  <section>
+    <h2>Mida see teeb</h2>
+    <ul>
+      <li><strong>Kõik ühes kohas.</strong> Kontod, märkmed, lisaväljad ja manused kaustades, otsingu ja lemmikutega.</li>
+      <li><strong>Uued tugevad paroolid.</strong> Generaator pakub korraga kolme parooli: ühte kergesti meeldejäävat, ühte igat liiki märkidega ja ühte ainult tähtede ja numbritega. Juba lekkinud paroolid jäetakse välja enne, kui sa neid näed.</li>
+      <li><strong>Hoiatab ohus olevate paroolide eest.</strong> See kontrollib, millised sinu paroolid on andmeleketes varastatute hulgas, millised on nõrgad ja milliseid kasutad rohkem kui ühes kohas. See märkab ka variante: <em>P@ssw0rd</em> loetakse samaks kui <em>Password</em>.</li>
+      <li><strong>Midagi ei lähe kaotsi.</strong> Iga konto varasemad versioonid säilitatakse ja olemas on prügikast.</li>
+      <li><strong>Lukustub ise</strong> pärast mõnda minutit kasutamata olekut. Kopeeritud parool kustutatakse lõikelaualt 30 sekundi pärast.</li>
+      <li><strong>Mitu arvutit, konfliktideta.</strong> Kui sama faili muudetakse kahes arvutis, ühendatakse muudatused.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Passwordkepti turvalisuse leht korduvkasutatud ja nõrkade paroolidega" width="1400" height="903" loading="lazy"><figcaption>Turvakontroll: varastatud, nõrgad või korduvkasutatud paroolid ühes loendis.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Passwordkepti generaator pakub kolme parooli" width="1400" height="903" loading="lazy"><figcaption>Generaator pakub kolme erinevat parooli, mida saab kohe kasutada või kopeerida.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Euroopa päritolu ja austab sinu privaatsust</h2>
+    <ul>
+      <li><strong>Sina otsustad, kus su paroolid on.</strong> Fail võib jääda sinu arvutisse või minna sinu Dropboxi, OneDrive'i või Google Drive'i kausta, nii et see on sul ka telefonis. Kus iganes see on, avaneb see ainult sinu peaparooliga: pilveteenuse pakkuja näeb vaid loetamatut faili.</li>
+      <li><strong>Kontot pole vaja luua.</strong> Keegi ei küsi sinu nime, e-posti ega telefoninumbrit.</li>
+      <li><strong>Andmeid ei saadeta kellelegi.</strong> Programm ei kogu sinu kohta statistikat ega tea, milliseid saite sa kasutad.</li>
+      <li><strong>Internet ainult allalaadimiseks.</strong> Programm ühendub ainult uuenduste ja varastatud paroolide loendi jaoks: need failid on kõigile samad ega ütle sinu kohta midagi.</li>
+    </ul>
+    <p>See on isikuandmete kaitse üldmääruse (GDPR) põhimõte nimega „lõimitud andmekaitse“: kõige turvalisem viis andmeid kaitsta on neid mitte koguda.</p>
+  </section>
+
+  <section>
+    <h2>Valmis kvantarvutite ajastuks</h2>
+    <p>Tulevased kvantarvutid suudavad murda paljusid tänapäeval internetis kasutatavaid turvasüsteeme. Keegi, kes varastab krüpteeritud andmeid praegu, võib oodata ja avada need mõne aasta pärast.</p>
+    <ul>
+      <li><strong>Fail on krüpteeritud 256-bitise AES-iga</strong> – tase, mida julgeolekuasutused peavad sobivaks ka kvantajastul.</li>
+      <li><strong>Peaparool on kaitstud Argon2id-ga</strong> – meetodiga, mis muudab arvamiskatsed äärmiselt aeglaseks.</li>
+      <li><strong>Kvantarvutitel pole midagi rünnata.</strong> Need ohustavad peamiselt süsteeme, millega internetis võtmeid vahetatakse. Sinu hoidla ei kasuta ühtegi neist: see avaneb ainult sinu peaparooliga.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept ja KeePass</h2>
+    <p>Passwordkept kasutab sama failivormingut nagu KeePass (KDBX 4 ja 3.1). Kui kasutad juba KeePassi, KeePassXC-d, KeePassDX-i või Strongboxi, saad sama faili avada Passwordkeptiga ilma teisendamata ja jätkata teiste rakenduste kasutamist.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Failivorming</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Hind</td><td>Tasuta</td><td>Tasuta</td></tr>
+          <tr><td>Avatud lähtekood</td><td>Jah, GPL v3</td><td>Jah, GPL v2</td></tr>
+          <tr><td>Varastatud paroolide kontroll</td><td>Sisseehitatud, võrguühenduseta</td><td>Pistikprogrammiga</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Sama programm</td><td>Tehtud Windowsile</td></tr>
+          <tr><td>Keeled</td><td>Inglise, itaalia, serbia</td><td>Tõlkefailidega</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Korduma kippuvad küsimused</h2>
+    <details><summary>Kas Passwordkept on tõesti tasuta?</summary><p>Jah. Passwordkept on vaba tarkvara GPL v3 litsentsi all: ei tellimusi, tasulisi versioone ega reklaame.</p></details>
+    <details><summary>Kus mu paroole hoitakse?</summary><p>Krüpteeritud failis, mida hoiad seal, kus soovid: oma arvutis, USB-mälupulgal või Dropboxi, OneDrive'i või Google Drive'i kaustas. Selle saab avada ainult sinu peaparooliga.</p></details>
+    <details><summary>Kuidas see teab, et parool on varastatud, ilma et saadaks seda internetti?</summary><p>Passwordkept laadib ühe korra alla <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwnedi</a> avaliku lekkinud paroolide loendi ja teeb kontrolli sinu arvutis. Sinu paroolid ei lahku sealt kunagi.</p></details>
+    <details><summary>Kui palju ruumi vajab varastatud paroolide kontroll?</summary><p>Have I Been Pwnedi loend laaditakse alla ühe korra: umbes 34 GB allalaadimist, umbes 6 GB kettal. Ka ilma selleta märgib kontroll nõrgad ja korduvkasutatud paroolid.</p></details>
+    <details><summary>Kas saan seda telefonis kasutada?</summary><p>Jah, KeePassi rakendusega, näiteks KeePassDX Androidis või Strongbox iPhone'is. Pane fail pilvekausta ja ava see igast seadmest.</p></details>
+    <details><summary>Mis saab, kui unustan peaparooli?</summary><p>Siis ei saa faili avada: keegi ei saa seda taastada. Vali pikk peaparool, mida on lihtne meeles pidada, ja hoia selle kirjalikku koopiat turvalises kohas.</p></details>
+    <details><summary>Kas peaksin failist koopiaid tegema?</summary><p>Jah. Hoia alati oma paroolifaili koopiat turvalises kohas, näiteks USB-mälupulgal. Passwordkepti pakutakse sellisena, nagu see on, ilma garantiita ja ilma toeta.</p></details>
+    <details><summary>Kas Passwordkept vastab isikuandmete kaitse üldmäärusele (GDPR)?</summary><p>See järgib lõimitud andmekaitse põhimõtet: kontot pole, statistikat pole ja sinu paroole ei saadeta kellelegi.</p></details>
+    <details><summary>Kas Passwordkept asendab KeePassi?</summary><p>Sa ei pea valima: Passwordkept kasutab sama faili. See lisab varastatud paroolide kontrolli ja liidese, mis on tehtud tavakasutajatele.</p></details>
+    <details><summary>Kes tegi Passwordkepti?</summary><p>Passwordkept on Thomas Stocco isiklik projekt, mis on välja töötatud Euroopas. Kood on avalik <a href="https://github.com/stoccothomas/passwordkept">GitHubis</a>, kus saad vigadest teatada.</p></details>
+  </section>
+
+  <section>
+    <h2>Alustamine</h2>
+    <ol>
+      <li>Laadi Passwordkept alla selle lehe ülaosas olevate nuppudega.</li>
+      <li>Ava programm ja loo oma hoidla pika peaparooliga, mida on lihtne meeles pidada.</li>
+      <li>Lisa või impordi oma kontod.</li>
+      <li>Ava turvakontroll ja vaheta kõigepealt märgitud paroolid.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept on Thomas Stocco projekt. Vaba tarkvara, GPL v3 litsents, pakutakse sellisena, nagu see on, ja ilma garantiita. Kood on <a href="https://github.com/stoccothomas/passwordkept">GitHubis</a>.</p>
+    <p>Lekkinud paroolide andmed: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass on Dominik Reichli kaubamärk; Passwordkept ei ole seotud KeePassi ega KeePassXC-ga.</p>
+    <p>Ettevõtetele: <a href="business.html">Passwordkept Server</a>, kontori paroolid jagatud sinu enda serveris.</p>
+    <p>Viimati uuendatud: detsember 2026. Ekraanipildid näitavad itaaliakeelset liidest; programm on saadaval ka inglise ja serbia keeles.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Tasuta · versioon " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>

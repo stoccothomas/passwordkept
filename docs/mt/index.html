@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="mt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: maniġer tal-passwords b'xejn u b'sors miftuħ, magħmul fl-Ewropa</title>
+<meta name="description" content="Passwordkept huwa maniġer tal-passwords b'xejn u b'sors miftuħ, magħmul fl-Ewropa: format KeePass, kontroll offline tal-passwords misruqa, mingħajr kont. Għal Windows, macOS u Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="alternate" hreflang="bg" href="https://stoccothomas.github.io/passwordkept/bg/">
+<link rel="alternate" hreflang="cs" href="https://stoccothomas.github.io/passwordkept/cs/">
+<link rel="alternate" hreflang="da" href="https://stoccothomas.github.io/passwordkept/da/">
+<link rel="alternate" hreflang="de" href="https://stoccothomas.github.io/passwordkept/de/">
+<link rel="alternate" hreflang="el" href="https://stoccothomas.github.io/passwordkept/el/">
+<link rel="alternate" hreflang="es" href="https://stoccothomas.github.io/passwordkept/es/">
+<link rel="alternate" hreflang="et" href="https://stoccothomas.github.io/passwordkept/et/">
+<link rel="alternate" hreflang="fi" href="https://stoccothomas.github.io/passwordkept/fi/">
+<link rel="alternate" hreflang="fr" href="https://stoccothomas.github.io/passwordkept/fr/">
+<link rel="alternate" hreflang="ga" href="https://stoccothomas.github.io/passwordkept/ga/">
+<link rel="alternate" hreflang="hr" href="https://stoccothomas.github.io/passwordkept/hr/">
+<link rel="alternate" hreflang="hu" href="https://stoccothomas.github.io/passwordkept/hu/">
+<link rel="alternate" hreflang="lt" href="https://stoccothomas.github.io/passwordkept/lt/">
+<link rel="alternate" hreflang="lv" href="https://stoccothomas.github.io/passwordkept/lv/">
+<link rel="alternate" hreflang="mt" href="https://stoccothomas.github.io/passwordkept/mt/">
+<link rel="alternate" hreflang="nl" href="https://stoccothomas.github.io/passwordkept/nl/">
+<link rel="alternate" hreflang="pl" href="https://stoccothomas.github.io/passwordkept/pl/">
+<link rel="alternate" hreflang="pt" href="https://stoccothomas.github.io/passwordkept/pt/">
+<link rel="alternate" hreflang="ro" href="https://stoccothomas.github.io/passwordkept/ro/">
+<link rel="alternate" hreflang="sk" href="https://stoccothomas.github.io/passwordkept/sk/">
+<link rel="alternate" hreflang="sl" href="https://stoccothomas.github.io/passwordkept/sl/">
+<link rel="alternate" hreflang="sv" href="https://stoccothomas.github.io/passwordkept/sv/">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passwordkept, il-maniġer Ewropew tal-passwords, huwa b'xejn">
+<meta property="og:description" content="Il-maniġer Ewropew tal-passwords li jagħtik is-saħħa kollha tal-format KeePass, flimkien ma' kontroll tal-passwords misruqa.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/mt/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="mt_MT">
+<style>
+.langs{position:absolute;top:12px;right:16px;font-size:14px;z-index:2;text-align:left}.langs summary{cursor:pointer;list-style:none;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:' ▾'}.langs ul{list-style:none;margin:6px 0 0;padding:6px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:70vh;overflow:auto;min-width:150px}.langs li{padding:3px 14px}.langs a{text-decoration:none}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+header.hero{position:relative}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Passwordkept huwa maniġer tal-passwords b'xejn u b'sors miftuħ, żviluppat fl-Ewropa minn Thomas Stocco. Iżomm il-passwords tiegħek f'fajl kriptat fil-format KeePass u jiċċekkja, mingħajr internet, jekk xi waħda minnhom insterqitx f'ksur tad-data. Jaħdem fuq Windows, macOS u Linux u ma jeħtieġ l-ebda kont.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/mt/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Thomas Stocco",
+        "url": "https://github.com/stoccothomas"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Passwordkept verament b'xejn?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Iva. Passwordkept huwa software ħieles taħt il-liċenzja GPL v3: l-ebda abbonament, edizzjonijiet bi ħlas jew reklami."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Fejn jinħażnu l-passwords tiegħi?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "F'fajl kriptat li żżommu fejn trid: fuq il-kompjuter tiegħek, fuq USB stick jew f'folder ta' Dropbox, OneDrive jew Google Drive. Jinfetaħ biss bil-password ewlenija tiegħek."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kif jaf li password insterqet mingħajr ma jibgħatha fuq l-internet?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept iniżżel darba l-lista pubblika tal-passwords żvelati minn Have I Been Pwned u jagħmel il-kontroll fuq il-kompjuter tiegħek. Il-passwords tiegħek qatt ma joħorġu minnu."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Kemm spazju jeħtieġ il-kontroll tal-passwords misruqa?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Il-lista ta' Have I Been Pwned titniżżel darba: madwar 34 GB biex titniżżel, madwar 6 GB fuq id-disk. Mingħajrha, il-kontroll xorta jindika l-passwords dgħajfa u dawk użati aktar minn darba."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Nista' nużah fuq il-mowbajl tiegħi?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Iva, b'app KeePass bħal KeePassDX fuq Android jew Strongbox fuq iPhone. Poġġi l-fajl f'folder fil-cloud u iftħu minn kull apparat."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "X'jiġri jekk ninsa l-password ewlenija tiegħi?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Il-fajl ma jistax jinfetaħ: ħadd ma jista' jirkuprah. Agħżel password ewlenija twila li tiftakarha faċilment u żomm kopja miktuba f'post sigur."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Għandi nagħmel kopji tal-fajl?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Iva. Dejjem żomm kopja tal-fajl tal-passwords tiegħek f'post sigur, pereżempju fuq USB stick. Passwordkept huwa pprovdut kif inhu, mingħajr garanzija u mingħajr appoġġ."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Passwordkept jikkonforma mal-GDPR?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Isegwi l-prinċipju tal-protezzjoni tad-data mid-disinn: l-ebda kont, l-ebda statistika, u l-passwords tiegħek ma jintbagħtu lil ħadd."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Passwordkept jieħu post KeePass?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "M'għandekx għalfejn tagħżel: Passwordkept juża l-istess fajl. Iżid il-kontroll tal-passwords misruqa u interfaċċa magħmula għal min mhux espert."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Min għamel Passwordkept?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Passwordkept huwa proġett personali ta' Thomas Stocco, żviluppat fl-Ewropa. Il-kodiċi huwa pubbliku fuq GitHub, fejn tista' tirrapporta l-bugs."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <details class="langs"><summary lang="mt">Malti</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><strong lang="mt">Malti</strong></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
+  <div class="wrap">
+    <img src="../logo.svg" alt="Logo ta' Passwordkept" width="96" height="96">
+    <h1>Passwordkept, il-maniġer Ewropew tal-passwords, huwa b'xejn</h1>
+    <p class="tagline">Il-maniġer Ewropew tal-passwords li jagħtik is-saħħa kollha tal-format KeePass, flimkien ma' kontroll tal-passwords misruqa.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Niżżel għal Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Niżżel għal Mac</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac bi proċessur Intel</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux u verżjonijiet oħra</a> · <span id="dl-version">B'xejn</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="../img/archivio.jpg" alt="It-tieqa ta' Passwordkept b'kontijiet f'folders u d-dettalji ta' kont wieħed" width="1400" height="903"><figcaption>Kontijiet f'folders, b'tfittxija u favoriti.</figcaption></figure>
+
+  <section>
+    <h2>X'inhu Passwordkept</h2>
+    <p class="lead">Passwordkept huwa maniġer tal-passwords b'xejn u b'sors miftuħ, żviluppat fl-Ewropa minn Thomas Stocco. Iżomm il-passwords tiegħek f'fajl kriptat fil-format KeePass u jiċċekkja, mingħajr internet, jekk xi waħda minnhom insterqitx f'ksur tad-data. Jaħdem fuq Windows, macOS u Linux u ma jeħtieġ l-ebda kont.</p>
+  </section>
+
+  <section>
+    <h2>F'daqqa t'għajn</h2>
+    <ul class="points">
+      <li><strong>Sors miftuħ</strong>: kulħadd jista' jiċċekkjah.</li>
+      <li><strong>B'xejn</strong>, mingħajr reklami.</li>
+      <li><strong>Lest għall-kompjuters kwantistiċi</strong>: kriptaġġ AES ta' 256 bit.</li>
+      <li><strong>Jirrispetta l-GDPR</strong>: ma jiġbor l-ebda data dwarek.</li>
+      <li><strong>Password waħda</strong> biex tiftakarhom kollha.</li>
+      <li><strong>Il-passwords tiegħek jibqgħu tiegħek</strong>: fuq il-kompjuter tiegħek jew fil-cloud tiegħek.</li>
+      <li><strong>Iwissik</strong> dwar passwords misruqa, dgħajfa jew użati aktar minn darba.</li>
+      <li><strong>Joħloq</strong> passwords b'saħħithom.</li>
+      <li><strong>Jissakkar waħdu</strong> meta ma tkunx quddiem il-kompjuter.</li>
+      <li><strong>Fuq il-mowbajl ukoll</strong>, bl-apps ta' KeePass.</li>
+      <li><strong>Jaħdem fuq Windows, macOS u Linux.</strong></li>
+      <li><strong>Jimporta</strong> mill-browser tiegħek u minn 1Password, u jaħdem ma' KeePass.</li>
+      <li><strong>Magħmul fl-Ewropa</strong> għal kulħadd.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Għaliex għandek bżonn maniġer tal-passwords</h2>
+    <p>Ilkoll nużaw għexieren ta' kontijiet: bank, email, netwerks soċjali, ħwienet online, servizzi pubbliċi. Huwa impossibbli li tiftakar password differenti għal kull wieħed, u għalhekk nispiċċaw nużaw l-istess waħda kullimkien jew niktbuha fuq karta. Meta jinkiser sit wieħed biss, min jisraq dik il-password jipprovaha fuq l-oħrajn kollha.</p>
+    <p>Maniġer tal-passwords jiftakar il-passwords minflokok: int tiftakar waħda biss.</p>
+  </section>
+
+  <section>
+    <h2>X'jagħmel</h2>
+    <ul>
+      <li><strong>Kollox f'post wieħed.</strong> Kontijiet, noti, oqsma żejda u attachments, f'folders, b'tfittxija u favoriti.</li>
+      <li><strong>Passwords ġodda u b'saħħithom.</strong> Il-ġeneratur joffri tliet passwords kull darba: waħda faċli biex tiftakarha, waħda b'kull tip ta' karattru, u waħda b'ittri u numri biss. Il-passwords li diġà ħarġu jitwarrbu qabel ma tarahom.</li>
+      <li><strong>Iwissik dwar passwords f'periklu.</strong> Jiċċekkja liema mill-passwords tiegħek jinsabu fost dawk misruqa f'ksur tad-data, liema huma dgħajfa u liema tuża f'aktar minn post wieħed. Jagħraf ukoll il-varjanti: <em>P@ssw0rd</em> jgħodd bħala <em>Password</em>.</li>
+      <li><strong>Xejn ma jintilef.</strong> Il-verżjonijiet preċedenti ta' kull kont jinżammu, u hemm ukoll recycle bin.</li>
+      <li><strong>Jissakkar waħdu</strong> wara ftit minuti mingħajr użu. Password ikkupjata titħassar mill-clipboard wara 30 sekonda.</li>
+      <li><strong>Diversi kompjuters, l-ebda kunflitt.</strong> Jekk l-istess fajl jinbidel fuq żewġ kompjuters, il-bidliet jingħaqdu.</li>
+    </ul>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Il-paġna tas-Sigurtà ta' Passwordkept li turi passwords użati aktar minn darba u dgħajfa" width="1400" height="903" loading="lazy"><figcaption>Il-kontroll tas-sigurtà: passwords misruqa, dgħajfa jew użati aktar minn darba f'lista waħda.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Il-ġeneratur ta' Passwordkept li joffri tliet passwords" width="1400" height="903" loading="lazy"><figcaption>Il-ġeneratur joffri tliet passwords differenti, lesti biex tużahom jew tikkupjahom.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Ewropew, u jirrispetta l-privatezza tiegħek</h2>
+    <ul>
+      <li><strong>Int tiddeċiedi fejn jinsabu l-passwords tiegħek.</strong> Il-fajl jista' jibqa' fuq il-kompjuter tiegħek jew imur fil-folder tiegħek ta' Dropbox, OneDrive jew Google Drive, biex ikollok fuq il-mowbajl ukoll. Kull fejn ikun, jinfetaħ biss bil-password ewlenija tiegħek: il-fornitur tal-cloud jara fajl li ma jinqarax.</li>
+      <li><strong>L-ebda kont x'toħloq.</strong> Ħadd ma jitolbok ismek, l-email jew in-numru tat-telefon.</li>
+      <li><strong>L-ebda data ma tintbagħat lil ħadd.</strong> Il-programm ma jiġbor l-ebda statistika dwarek u ma jafx liema siti tuża.</li>
+      <li><strong>Internet għat-tniżżil biss.</strong> Jikkonnettja biss għall-aġġornamenti u għal-lista tal-passwords misruqa: fajls li huma l-istess għal kulħadd u ma jgħidu xejn dwarek.</li>
+    </ul>
+    <p>Dan huwa l-prinċipju tal-GDPR imsejjaħ “protezzjoni tad-data mid-disinn”: l-aktar mod sigur biex tipproteġi d-data huwa li ma tiġbirhiex.</p>
+  </section>
+
+  <section>
+    <h2>Lest għall-kompjuters kwantistiċi</h2>
+    <p>Il-kompjuters kwantistiċi tal-futur se jkunu jistgħu jkissru ħafna sistemi tas-sigurtà użati llum fuq l-internet. Min jisraq data kriptata issa jista' jistenna u jiftaħha fi ftit snin oħra.</p>
+    <ul>
+      <li><strong>Il-fajl huwa kriptat b'AES ta' 256 bit</strong>, il-livell li l-aġenziji tas-sigurtà jqisu adattat anki għall-era kwantistika.</li>
+      <li><strong>Il-password ewlenija hija protetta b'Argon2id</strong>, metodu mfassal biex kull tentattiv biex tinqata' l-password ikun estremament bil-mod.</li>
+      <li><strong>Xejn x'jattakkaw il-kompjuters kwantistiċi.</strong> Huma jheddu l-aktar is-sistemi użati biex jiġu skambjati ċ-ċwievet fuq l-internet. Il-kaxxa-forti tiegħek ma tuża l-ebda waħda minnhom: tinfetaħ biss bil-password ewlenija tiegħek.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept u KeePass</h2>
+    <p>Passwordkept juża l-istess format tal-fajl bħal KeePass (KDBX 4 u 3.1). Jekk diġà tuża KeePass, KeePassXC, KeePassDX jew Strongbox, tista' tiftaħ l-istess fajl b'Passwordkept, mingħajr konverżjoni, u tkompli tuża l-apps l-oħra.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Format tal-fajl</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Prezz</td><td>B'xejn</td><td>B'xejn</td></tr>
+          <tr><td>Sors miftuħ</td><td>Iva, GPL v3</td><td>Iva, GPL v2</td></tr>
+          <tr><td>Kontroll tal-passwords misruqa</td><td>Integrat, offline</td><td>Bi plugin</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>L-istess programm</td><td>Magħmul għal Windows</td></tr>
+          <tr><td>Lingwi</td><td>Ingliż, Taljan, Serb</td><td>B'fajls tat-traduzzjoni</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Mistoqsijiet frekwenti</h2>
+    <details><summary>Passwordkept verament b'xejn?</summary><p>Iva. Passwordkept huwa software ħieles taħt il-liċenzja GPL v3: l-ebda abbonament, edizzjonijiet bi ħlas jew reklami.</p></details>
+    <details><summary>Fejn jinħażnu l-passwords tiegħi?</summary><p>F'fajl kriptat li żżommu fejn trid: fuq il-kompjuter tiegħek, fuq USB stick jew f'folder ta' Dropbox, OneDrive jew Google Drive. Jinfetaħ biss bil-password ewlenija tiegħek.</p></details>
+    <details><summary>Kif jaf li password insterqet mingħajr ma jibgħatha fuq l-internet?</summary><p>Passwordkept iniżżel darba l-lista pubblika tal-passwords żvelati minn <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> u jagħmel il-kontroll fuq il-kompjuter tiegħek. Il-passwords tiegħek qatt ma joħorġu minnu.</p></details>
+    <details><summary>Kemm spazju jeħtieġ il-kontroll tal-passwords misruqa?</summary><p>Il-lista ta' Have I Been Pwned titniżżel darba: madwar 34 GB biex titniżżel, madwar 6 GB fuq id-disk. Mingħajrha, il-kontroll xorta jindika l-passwords dgħajfa u dawk użati aktar minn darba.</p></details>
+    <details><summary>Nista' nużah fuq il-mowbajl tiegħi?</summary><p>Iva, b'app KeePass bħal KeePassDX fuq Android jew Strongbox fuq iPhone. Poġġi l-fajl f'folder fil-cloud u iftħu minn kull apparat.</p></details>
+    <details><summary>X'jiġri jekk ninsa l-password ewlenija tiegħi?</summary><p>Il-fajl ma jistax jinfetaħ: ħadd ma jista' jirkuprah. Agħżel password ewlenija twila li tiftakarha faċilment u żomm kopja miktuba f'post sigur.</p></details>
+    <details><summary>Għandi nagħmel kopji tal-fajl?</summary><p>Iva. Dejjem żomm kopja tal-fajl tal-passwords tiegħek f'post sigur, pereżempju fuq USB stick. Passwordkept huwa pprovdut kif inhu, mingħajr garanzija u mingħajr appoġġ.</p></details>
+    <details><summary>Passwordkept jikkonforma mal-GDPR?</summary><p>Isegwi l-prinċipju tal-protezzjoni tad-data mid-disinn: l-ebda kont, l-ebda statistika, u l-passwords tiegħek ma jintbagħtu lil ħadd.</p></details>
+    <details><summary>Passwordkept jieħu post KeePass?</summary><p>M'għandekx għalfejn tagħżel: Passwordkept juża l-istess fajl. Iżid il-kontroll tal-passwords misruqa u interfaċċa magħmula għal min mhux espert.</p></details>
+    <details><summary>Min għamel Passwordkept?</summary><p>Passwordkept huwa proġett personali ta' Thomas Stocco, żviluppat fl-Ewropa. Il-kodiċi huwa pubbliku fuq <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, fejn tista' tirrapporta l-bugs.</p></details>
+  </section>
+
+  <section>
+    <h2>Kif tibda</h2>
+    <ol>
+      <li>Niżżel Passwordkept bil-buttuni fin-naħa ta' fuq ta' din il-paġna.</li>
+      <li>Iftħu u oħloq il-kaxxa-forti tiegħek b'password ewlenija twila li tiftakarha faċilment.</li>
+      <li>Żid jew importa l-kontijiet tiegħek.</li>
+      <li>Iftaħ il-kontroll tas-sigurtà u l-ewwel ibdel il-passwords immarkati.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept huwa proġett ta' Thomas Stocco. Software ħieles, liċenzja GPL v3, ipprovdut kif inhu u mingħajr garanzija. Il-kodiċi fuq <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Data tal-passwords żvelati: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass huwa trademark ta' Dominik Reichl; Passwordkept mhuwiex affiljat ma' KeePass jew KeePassXC.</p>
+    <p>Għan-negozji: <a href="business.html">Passwordkept Server</a>, il-passwords tal-uffiċċju maqsuma fuq server tiegħek stess.</p>
+    <p>L-aħħar aġġornament: Diċembru 2026. Ir-ritratti tal-iskrin juru l-interfaċċa bit-Taljan; il-programm huwa disponibbli wkoll bl-Ingliż u bis-Serb.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "B'xejn · verżjoni " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>
