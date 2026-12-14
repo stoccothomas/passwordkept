@@ -67,17 +67,47 @@ public sealed class Loc : INotifyPropertyChanged
     public string Format(string key, params object?[] args) => string.Format(Culture, this[key], args);
 
     /// <summary>
-    /// "{n} …" in the form the language wants for <paramref name="n"/>: the keys <paramref name="key"/>None (0), One, Few and
-    /// Many, each with {0}. Serbian takes One for 1, 21, 31… and Few for 2–4, 22–24…; the others One for 1 only.
+    /// "{n} …" in the form the language wants for <paramref name="n"/>: the keys <paramref name="key"/>None (0), One, Two, Few
+    /// and Many, each with {0}. Which numbers take which form is in <see cref="PluralForm"/>; a language without a Two
+    /// key uses its Few, one without Few uses Many.
     /// </summary>
     public string Count(string key, int n)
     {
         if (n == 0) return this[key + "None"];
-        string form;
-        if (CurrentCode.StartsWith("sr", StringComparison.Ordinal))
-            form = n % 10 == 1 && n % 100 != 11 ? "One" : n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? "Few" : "Many";
-        else form = n == 1 ? "One" : "Many";
+        var form = PluralForm(CurrentCode, n);
+        if (form == "Two" && !_current.ContainsKey(key + "Two")) form = "Few";
+        if (form == "Few" && !_current.ContainsKey(key + "Few")) form = "Many";
         return Format(key + form, n);
+    }
+
+    /// <summary>
+    /// The plural form of <paramref name="n"/> (n &gt; 0) in a language, after the Unicode CLDR rules, folded into
+    /// One, Two, Few and Many. Languages not listed take One for 1 and Many for the rest.
+    /// </summary>
+    public static string PluralForm(string code, int n)
+    {
+        var lang = code.Split('-')[0];
+        int d = n % 10, h = n % 100;
+        bool teen = h is >= 11 and <= 19;
+        return lang switch
+        {
+            // 1, 21, 31… / 2–4, 22–24… / the rest
+            "sr" or "hr" or "bs" => d == 1 && h != 11 ? "One" : d is >= 2 and <= 4 && h is < 12 or > 14 ? "Few" : "Many",
+            "pl" => n == 1 ? "One" : d is >= 2 and <= 4 && h is < 12 or > 14 ? "Few" : "Many",
+            "cs" or "sk" => n == 1 ? "One" : n is >= 2 and <= 4 ? "Few" : "Many",
+            // 1, 101… / 2, 102… / 3–4, 103–104… / the rest
+            "sl" => h == 1 ? "One" : h == 2 ? "Two" : h is 3 or 4 ? "Few" : "Many",
+            // 1, 21… (not 11) / 2–9, 22–29… (not 12–19) / the rest
+            "lt" => d == 1 && !teen ? "One" : d >= 2 && !teen ? "Few" : "Many",
+            "lv" => d == 1 && h != 11 ? "One" : "Many",
+            // 1 / 2–19, 101–119… / 20 and up ("20 de parole")
+            "ro" => n == 1 ? "One" : h is >= 1 and <= 19 ? "Few" : "Many",
+            // 1 / 2 / 3–10 / 11 and up
+            "ga" => n == 1 ? "One" : n == 2 ? "Two" : n <= 10 ? "Few" : "Many",
+            // 1 / 2 / 3–10, 103–110… / the rest
+            "mt" => n == 1 ? "One" : n == 2 ? "Two" : h is >= 3 and <= 10 ? "Few" : "Many",
+            _ => n == 1 ? "One" : "Many",
+        };
     }
 
     /// <summary>Sets the language; empty or null follows the operating system.</summary>

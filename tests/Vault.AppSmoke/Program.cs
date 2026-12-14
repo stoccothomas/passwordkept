@@ -361,6 +361,22 @@ Shot("5-dopo");
     Check(reply.Contains("\"publicKey\"") && reply.Contains("\"success\":\"true\""), $"native host answers through the pipe: {reply[..Math.Min(60, reply.Length)]}");
 }
 
+// Every language: loads, has its own name, and gives a text (not "[key]") for every plural form of every number.
+{
+    var langBefore = Loc.Instance.CurrentCode;
+    Check(Loc.Instance.Available.Count >= 25, $"languages available: {Loc.Instance.Available.Count}");
+    foreach (var lang in Loc.Instance.Available)
+    {
+        Loc.Instance.SetLanguage(lang.Code);
+        var counts = new[] { 1, 2, 3, 4, 5, 7, 11, 12, 21, 22, 25, 101, 102, 103 }.Select(n => Loc.Instance.Count("Import_Accounts", n)).ToList();
+        Check(lang.NativeName != lang.Code && counts.All(t => !t.Contains('[')) && !Loc.Instance["Settings_Language"].StartsWith('['),
+            $"language {lang.Code} ({lang.NativeName}): {counts[1]} / {counts[4]}");
+    }
+    Check(Loc.PluralForm("pl", 22) == "Few" && Loc.PluralForm("pl", 12) == "Many" && Loc.PluralForm("sl", 102) == "Two" && Loc.PluralForm("lt", 11) == "Many"
+          && Loc.PluralForm("ro", 20) == "Many" && Loc.PluralForm("ga", 2) == "Two" && Loc.PluralForm("de", 2) == "Many", "plural rules");
+    Loc.Instance.SetLanguage(langBefore);
+}
+
 // Items leaving their key: the question in plain words (Italian), the secrets found in another item by name, the error log
 // without titles.
 {
@@ -1376,7 +1392,8 @@ else
             sk1.RemoveServerCommand.Execute(null);
             var asideFiles = Directory.GetFiles(Path.GetDirectoryName(pendingCopy)!, Path.GetFileName(pendingCopy) + ".old-*");
             Check(!shell.Settings.OrgKeyPins.Keys.Any(k => k.StartsWith(pinPrefix, StringComparison.Ordinal)) && !File.Exists(pendingCopy) && asideFiles.Length == 1
-                  && sk1.Error == Loc.Instance.Format("Server_RemovedKeptAside", asideFiles[0]) && shell.Settings.ForgetGeneration > generation,
+                  // (the folder given to this test may end with a slash: "T//pk-shots" and "T/pk-shots" are the same place)
+                  && sk1.Error?.Replace("//", "/") == Loc.Instance.Format("Server_RemovedKeptAside", asideFiles[0]).Replace("//", "/") && shell.Settings.ForgetGeneration > generation,
                 "removed: nothing of this server is remembered here any more, the copy with changes put aside and said: " + sk1.Error);
             Check(!sk1.KeysAlarm && sk1.ShowServerForm, "removed: the sign-in form is back");
             foreach (var f in asideFiles) File.Delete(f);
