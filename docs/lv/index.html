@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Passwordkept: bezmaksas atvērtā koda paroļu pārvaldnieks, radīts Eiropā</title>
-<meta name="description" content="Passwordkept ir bezmaksas atvērtā koda paroļu pārvaldnieks, radīts Eiropā: KeePass formāts, nozagto paroļu pārbaude bez interneta, bez konta. Windows, macOS un Linux.">
+<meta name="description" content="Passwordkept ir bezmaksas atvērtā koda paroļu pārvaldnieks, radīts Eiropā: KeePass formāts, nozagto paroļu pārbaude bez interneta, konts nav vajadzīgs. Datoriem ar Windows, macOS un Linux.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/lv/">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
@@ -35,8 +35,8 @@
 <link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Passwordkept, Eiropas paroļu pārvaldnieks, ir bezmaksas">
-<meta property="og:description" content="Eiropas paroļu pārvaldnieks, kas sniedz jums visu KeePass formāta spēku un papildus nozagto paroļu pārbaudi.">
+<meta property="og:title" content="Eiropas paroļu pārvaldnieks Passwordkept ir bezmaksas">
+<meta property="og:description" content="Eiropas paroļu pārvaldnieks: visas KeePass formāta priekšrocības un vēl pārbaude, vai jūsu paroles nav nozagtas.">
 <meta property="og:url" content="https://stoccothomas.github.io/passwordkept/lv/">
 <meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
 <meta property="og:locale" content="lv_LV">
@@ -83,7 +83,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     {
       "@type": "SoftwareApplication",
       "name": "Passwordkept",
-      "description": "Passwordkept ir bezmaksas atvērtā koda paroļu pārvaldnieks, ko Eiropā izstrādā Thomas Stocco. Tas glabā jūsu paroles šifrētā KeePass formāta failā un bez interneta pārbauda, vai kāda no tām nav nozagta datu noplūdē. Darbojas Windows, macOS un Linux, un konts nav vajadzīgs.",
+      "description": "Passwordkept ir bezmaksas atvērtā koda paroļu pārvaldnieks, ko Eiropā izstrādā Thomas Stocco. Tas glabā paroles šifrētā KeePass formāta failā un bez interneta pārbauda, vai kāda no tām nav nozagta datu noplūdē. Darbojas Windows, macOS un Linux datoros, un konts nav vajadzīgs.",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "Windows, macOS, Linux",
       "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
@@ -112,23 +112,23 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Vai Passwordkept tiešām ir bezmaksas?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Jā. Passwordkept ir brīvā programmatūra ar GPL v3 licenci: bez abonementiem, maksas versijām vai reklāmām."
+            "text": "Jā. Passwordkept ir brīvā programmatūra ar GPL v3 licenci: bez abonementiem, maksas versijām un reklāmām."
           }
         },
         {
           "@type": "Question",
-          "name": "Kur tiek glabātas manas paroles?",
+          "name": "Kur glabājas manas paroles?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Šifrētā failā, ko glabājat, kur vēlaties: datorā, USB zibatmiņā vai Dropbox, OneDrive vai Google Drive mapē. To var atvērt tikai ar jūsu galveno paroli."
+            "text": "Šifrētā failā, ko varat glabāt, kur vēlaties: datorā, USB zibatmiņā vai Dropbox, OneDrive vai Google Drive mapē. To var atvērt tikai ar jūsu galveno paroli."
           }
         },
         {
           "@type": "Question",
-          "name": "Kā tas uzzina, ka parole ir nozagta, nesūtot to internetā?",
+          "name": "Kā programma uzzina, ka parole ir nozagta, nesūtot to internetā?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept vienreiz lejupielādē publisko noplūdušo paroļu sarakstu no Have I Been Pwned un pārbauda jūsu datorā. Jūsu paroles to nekad nepamet."
+            "text": "Passwordkept vienreiz lejupielādē publisko noplūdušo paroļu sarakstu no Have I Been Pwned un pārbaudi veic jūsu datorā. Jūsu paroles no datora nekur netiek sūtītas."
           }
         },
         {
@@ -136,7 +136,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Cik daudz vietas vajag nozagto paroļu pārbaudei?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Have I Been Pwned saraksts tiek lejupielādēts vienreiz: aptuveni 34 GB lejupielāde, aptuveni 6 GB diskā. Arī bez tā pārbaude norāda vājas un atkārtoti izmantotas paroles."
+            "text": "Have I Been Pwned sarakstu lejupielādē vienreiz: tie ir aptuveni 34 GB, un diskā tas aizņem aptuveni 6 GB. Arī bez tā pārbaude atrod vājas un atkārtoti izmantotas paroles."
           }
         },
         {
@@ -144,23 +144,23 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Vai to var lietot tālrunī?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Jā, ar KeePass lietotni, piemēram, KeePassDX Android ierīcē vai Strongbox iPhone tālrunī. Ievietojiet failu mākoņa mapē un atveriet to jebkurā ierīcē."
+            "text": "Jā, ar KeePass lietotni, piemēram, KeePassDX Android tālrunī vai Strongbox iPhone tālrunī. Ievietojiet failu mākoņa mapē un atveriet to no jebkuras ierīces."
           }
         },
         {
           "@type": "Question",
-          "name": "Ko darīt, ja aizmirstu galveno paroli?",
+          "name": "Ko darīt, ja aizmirsīšu galveno paroli?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Failu nevarēs atvērt: neviens to nevar atgūt. Izvēlieties garu galveno paroli, ko viegli atcerēties, un glabājiet tās pierakstu drošā vietā."
+            "text": "Failu vairs nevarēs atvērt, un neviens to nevarēs atgūt. Izvēlieties garu, bet viegli atceramu galveno paroli un glabājiet tās pierakstu drošā vietā."
           }
         },
         {
           "@type": "Question",
-          "name": "Vai faila kopijas ir jāveido?",
+          "name": "Vai jāveido faila kopijas?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Jā. Vienmēr glabājiet paroļu faila kopiju drošā vietā, piemēram, USB zibatmiņā. Passwordkept tiek nodrošināts tāds, kāds tas ir, bez garantijas un bez atbalsta."
+            "text": "Jā. Vienmēr glabājiet paroļu faila rezerves kopiju drošā vietā, piemēram, USB zibatmiņā. Passwordkept tiek piedāvāts “tāds, kāds ir”, bez garantijas un bez atbalsta."
           }
         },
         {
@@ -168,7 +168,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Vai Passwordkept atbilst VDAR?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Tas ievēro integrētas datu aizsardzības principu: bez konta, bez statistikas, un jūsu paroles netiek sūtītas nevienam."
+            "text": "Tas ir veidots pēc integrētas datu aizsardzības principa: nav konta, nav statistikas, un jūsu paroles netiek sūtītas nevienam."
           }
         },
         {
@@ -176,7 +176,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Vai Passwordkept aizstāj KeePass?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Jums nav jāizvēlas: Passwordkept izmanto to pašu failu. Tas pievieno nozagto paroļu pārbaudi un saskarni, kas radīta lietotājiem bez īpašām zināšanām."
+            "text": "Nekas nav jāizvēlas: Passwordkept izmanto to pašu failu. Tas pievieno nozagto paroļu pārbaudi un saskarni, kas saprotama arī tiem, kuri nav speciālisti."
           }
         },
         {
@@ -184,7 +184,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Kas izveidoja Passwordkept?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept ir Thomas Stocco personīgs projekts, kas tiek izstrādāts Eiropā. Kods ir publiski pieejams GitHub, kur varat ziņot par kļūdām."
+            "text": "Passwordkept ir personīgs projekts, ko Eiropā izstrādā Thomas Stocco. Kods ir publiski pieejams GitHub, kur varat ziņot par kļūdām."
           }
         }
       ]
@@ -198,10 +198,10 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <details class="langs"><summary lang="lv">Latviešu</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><a href="../fi/" hreflang="fi" lang="fi">Suomi</a></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><strong lang="lv">Latviešu</strong></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
   <div class="wrap">
     <img src="../logo.svg" alt="Passwordkept logotips" width="96" height="96">
-    <h1>Passwordkept, Eiropas paroļu pārvaldnieks, ir bezmaksas</h1>
-    <p class="tagline">Eiropas paroļu pārvaldnieks, kas sniedz jums visu KeePass formāta spēku un papildus nozagto paroļu pārbaudi.</p>
+    <h1>Eiropas paroļu pārvaldnieks Passwordkept ir bezmaksas</h1>
+    <p class="tagline">Eiropas paroļu pārvaldnieks: visas KeePass formāta priekšrocības un vēl pārbaude, vai jūsu paroles nav nozagtas.</p>
     <div class="buttons">
-      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Lejupielādēt operētājsistēmai Windows</a>
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Lejupielādēt Windows datoram</a>
       <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Lejupielādēt Mac datoram</a>
     </div>
     <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac ar Intel procesoru</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux un citas versijas</a> · <span id="dl-version">Bezmaksas</span></p>
@@ -213,72 +213,72 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Kas ir Passwordkept</h2>
-    <p class="lead">Passwordkept ir bezmaksas atvērtā koda paroļu pārvaldnieks, ko Eiropā izstrādā Thomas Stocco. Tas glabā jūsu paroles šifrētā KeePass formāta failā un bez interneta pārbauda, vai kāda no tām nav nozagta datu noplūdē. Darbojas Windows, macOS un Linux, un konts nav vajadzīgs.</p>
+    <p class="lead">Passwordkept ir bezmaksas atvērtā koda paroļu pārvaldnieks, ko Eiropā izstrādā Thomas Stocco. Tas glabā paroles šifrētā KeePass formāta failā un bez interneta pārbauda, vai kāda no tām nav nozagta datu noplūdē. Darbojas Windows, macOS un Linux datoros, un konts nav vajadzīgs.</p>
   </section>
 
   <section>
     <h2>Īsumā</h2>
     <ul class="points">
       <li><strong>Atvērtais kods</strong>: ikviens to var pārbaudīt.</li>
-      <li><strong>Bezmaksas</strong>, bez reklāmām.</li>
+      <li><strong>Bezmaksas</strong> un bez reklāmām.</li>
       <li><strong>Gatavs kvantu datoriem</strong>: 256 bitu AES šifrēšana.</li>
-      <li><strong>Saskaņā ar VDAR</strong>: nevāc nekādus datus par jums.</li>
-      <li><strong>Viena parole</strong>, lai atcerētos visas pārējās.</li>
-      <li><strong>Jūsu paroles paliek jūsu</strong>: jūsu datorā vai jūsu mākonī.</li>
+      <li><strong>Atbilstoši VDAR principiem</strong>: nevāc nekādus datus par jums.</li>
+      <li><strong>Viena parole</strong>, un pārējās vairs nav jāatceras.</li>
+      <li><strong>Paroles paliek jūsu</strong>: datorā vai jūsu izvēlētajā mākonī.</li>
       <li><strong>Brīdina</strong> par nozagtām, vājām vai atkārtoti izmantotām parolēm.</li>
-      <li><strong>Izveido</strong> stipras paroles.</li>
-      <li><strong>Pats bloķējas</strong>, kad neesat pie datora.</li>
-      <li><strong>Arī tālrunī</strong>, ar KeePass lietotnēm.</li>
-      <li><strong>Darbojas Windows, macOS un Linux.</strong></li>
-      <li><strong>Importē</strong> no pārlūka un 1Password, darbojas ar KeePass.</li>
-      <li><strong>Radīts Eiropā</strong> ikvienam.</li>
+      <li><strong>Izveido</strong> spēcīgas paroles.</li>
+      <li><strong>Automātiski bloķējas</strong>, kad neesat pie datora.</li>
+      <li><strong>Arī tālrunī</strong> – ar KeePass lietotnēm.</li>
+      <li><strong>Darbojas Windows, macOS un Linux datoros.</strong></li>
+      <li><strong>Importē</strong> paroles no pārlūka un 1Password, darbojas kopā ar KeePass.</li>
+      <li><strong>Radīts Eiropā</strong> – ikvienam.</li>
     </ul>
   </section>
 
   <section>
-    <h2>Kāpēc jums vajag paroļu pārvaldnieku</h2>
-    <p>Mēs visi izmantojam desmitiem kontu: banka, e-pasts, sociālie tīkli, interneta veikali, valsts pakalpojumi. Atcerēties katram atšķirīgu paroli nav iespējams, tāpēc beigās visur lietojam vienu un to pašu vai pierakstām to uz papīra. Kad tiek uzlauzta viena vietne, tas, kurš nozog paroli, izmēģina to visās pārējās.</p>
-    <p>Paroļu pārvaldnieks atceras paroles jūsu vietā: jums jāatceras tikai viena.</p>
+    <h2>Kāpēc vajag paroļu pārvaldnieku</h2>
+    <p>Mums visiem ir desmitiem kontu: banka, e-pasts, sociālie tīkli, interneta veikali, valsts pakalpojumi. Atcerēties katram citu paroli nav iespējams, tāpēc beigās visur lietojam vienu un to pašu vai pierakstām to uz papīra. Kad uzlauž kādu vietni, tas, kurš nozadzis paroli, izmēģina to visās pārējās.</p>
+    <p>Paroļu pārvaldnieks atceras paroles jūsu vietā – jums jāatceras tikai viena.</p>
   </section>
 
   <section>
-    <h2>Ko tas dara</h2>
+    <h2>Ko tas prot</h2>
     <ul>
-      <li><strong>Viss vienuviet.</strong> Konti, piezīmes, papildu lauki un pielikumi mapēs, ar meklēšanu un izlasi.</li>
-      <li><strong>Jaunas, stipras paroles.</strong> Ģenerators piedāvā trīs paroles vienlaikus: vienu viegli atceramu, vienu ar visu veidu rakstzīmēm, vienu tikai ar burtiem un cipariem. Jau noplūdušās paroles tiek atmestas, pirms jūs tās redzat.</li>
-      <li><strong>Brīdina par apdraudētām parolēm.</strong> Tas pārbauda, kuras no jūsu parolēm ir starp datu noplūdēs nozagtajām, kuras ir vājas un kuras izmantojat vairākās vietās. Tas atpazīst arī variantus: <em>P@ssw0rd</em> tiek uzskatīta par <em>Password</em>.</li>
-      <li><strong>Nekas nepazūd.</strong> Katra konta iepriekšējās versijas tiek saglabātas, un ir arī atkritne.</li>
-      <li><strong>Pats bloķējas</strong> pēc dažām minūtēm bez lietošanas. Nokopēta parole pēc 30 sekundēm tiek izdzēsta no starpliktuves.</li>
-      <li><strong>Vairāki datori, bez konfliktiem.</strong> Ja viens un tas pats fails tiek mainīts divos datoros, izmaiņas tiek apvienotas.</li>
+      <li><strong>Viss vienuviet.</strong> Konti, piezīmes, papildu lauki un pielikumi, sakārtoti mapēs, ar meklēšanu un izlasi.</li>
+      <li><strong>Jaunas, spēcīgas paroles.</strong> Ģenerators vienlaikus piedāvā trīs paroles: vienu viegli atceramu, vienu ar visu veidu rakstzīmēm un vienu tikai ar burtiem un cipariem. Paroles, kas jau ir noplūdušas, tiek atmestas, pirms jūs tās vispār ieraugāt.</li>
+      <li><strong>Brīdina par apdraudētām parolēm.</strong> Programma pārbauda, kuras no jūsu parolēm ir starp datu noplūdēs nozagtajām, kuras ir vājas un kuras izmantojat vairākās vietās. Tā atpazīst arī variantus: <em>P@ssw0rd</em> tiek uzskatīta par to pašu, kas <em>Password</em>.</li>
+      <li><strong>Nekas nepazūd.</strong> Katram kontam tiek glabātas iepriekšējās versijas, un ir arī atkritne.</li>
+      <li><strong>Automātiski bloķējas</strong>, ja dažas minūtes netiek lietots. Nokopētā parole pēc 30 sekundēm tiek izdzēsta no starpliktuves.</li>
+      <li><strong>Vairāki datori bez konfliktiem.</strong> Ja vienu un to pašu failu maina divos datoros, izmaiņas tiek apvienotas.</li>
     </ul>
-    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Passwordkept drošības lapa ar atkārtoti izmantotām un vājām parolēm" width="1400" height="903" loading="lazy"><figcaption>Drošības pārbaude: nozagtas, vājas vai atkārtoti izmantotas paroles vienā sarakstā.</figcaption></figure>
-    <figure class="shot"><img src="../img/generatore.jpg" alt="Passwordkept ģenerators piedāvā trīs paroles" width="1400" height="903" loading="lazy"><figcaption>Ģenerators piedāvā trīs dažādas paroles, gatavas lietošanai vai kopēšanai.</figcaption></figure>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Passwordkept drošības lapa ar atkārtoti izmantotām un vājām parolēm" width="1400" height="903" loading="lazy"><figcaption>Drošības pārbaude: nozagtas, vājas un atkārtoti izmantotas paroles vienā sarakstā.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Passwordkept ģenerators piedāvā trīs paroles" width="1400" height="903" loading="lazy"><figcaption>Ģenerators piedāvā trīs dažādas paroles, ko var uzreiz izmantot vai nokopēt.</figcaption></figure>
   </section>
 
   <section>
-    <h2>Eiropas, un ciena jūsu privātumu</h2>
+    <h2>Eiropas programma, kas ciena jūsu privātumu</h2>
     <ul>
-      <li><strong>Jūs izlemjat, kur glabāt paroles.</strong> Fails var palikt jūsu datorā vai atrasties jūsu Dropbox, OneDrive vai Google Drive mapē, lai tas būtu pieejams arī tālrunī. Lai kur tas atrastos, to var atvērt tikai ar jūsu galveno paroli: mākoņpakalpojuma sniedzējs redz nesalasāmu failu.</li>
-      <li><strong>Nav jāveido konts.</strong> Neviens neprasa jūsu vārdu, e-pastu vai tālruņa numuru.</li>
-      <li><strong>Nekādi dati netiek nevienam sūtīti.</strong> Programma nevāc par jums statistiku un nezina, kādas vietnes izmantojat.</li>
-      <li><strong>Internets tikai lejupielādēm.</strong> Tas pieslēdzas tikai atjauninājumiem un nozagto paroļu sarakstam: tie ir faili, kas visiem ir vienādi un neko par jums neatklāj.</li>
+      <li><strong>Jūs izlemjat, kur glabāt paroles.</strong> Fails var palikt datorā vai atrasties jūsu Dropbox, OneDrive vai Google Drive mapē, lai tas būtu pieejams arī tālrunī. Lai kur tas atrastos, to var atvērt tikai ar jūsu galveno paroli: mākoņpakalpojuma sniedzējs redz tikai nesalasāmu failu.</li>
+      <li><strong>Nav jāveido konts.</strong> Neviens neprasa jūsu vārdu, e-pasta adresi vai tālruņa numuru.</li>
+      <li><strong>Dati netiek sūtīti nevienam.</strong> Programma nevāc par jums statistiku un nezina, kādas vietnes izmantojat.</li>
+      <li><strong>Internets tikai lejupielādēm.</strong> Programma pieslēdzas internetam tikai tad, kad jāsaņem atjauninājumi vai nozagto paroļu saraksts: tie ir faili, kas visiem ir vienādi un neko par jums neatklāj.</li>
     </ul>
-    <p>Tas ir VDAR princips, ko sauc par “integrētu datu aizsardzību”: drošākais veids, kā aizsargāt datus, ir tos nevākt.</p>
+    <p>Tas ir VDAR princips, ko sauc par “integrētu datu aizsardzību”: drošākais veids, kā aizsargāt datus, ir tos nemaz nevākt.</p>
   </section>
 
   <section>
     <h2>Gatavs kvantu datoriem</h2>
-    <p>Nākotnes kvantu datori spēs uzlauzt daudzas mūsdienās internetā izmantotās drošības sistēmas. Kāds, kurš šifrētus datus nozog tagad, var nogaidīt un atvērt tos pēc dažiem gadiem.</p>
+    <p>Nākotnes kvantu datori spēs uzlauzt daudzas drošības sistēmas, ko mūsdienās izmanto internetā. Tas, kurš nozog šifrētus datus tagad, var nogaidīt un atšifrēt tos pēc dažiem gadiem.</p>
     <ul>
-      <li><strong>Fails ir šifrēts ar 256 bitu AES</strong> – līmeni, ko drošības iestādes uzskata par piemērotu arī kvantu datoru laikmetam.</li>
-      <li><strong>Galvenā parole ir aizsargāta ar Argon2id</strong> – metodi, kas radīta, lai minēšanas mēģinājumi būtu ārkārtīgi lēni.</li>
-      <li><strong>Kvantu datoriem nav ko uzbrukt.</strong> Tie galvenokārt apdraud sistēmas, ar kurām internetā apmainās ar atslēgām. Jūsu glabātuve nevienu no tām neizmanto: to var atvērt tikai ar jūsu galveno paroli.</li>
+      <li><strong>Fails ir šifrēts ar 256 bitu AES</strong> – tādu līmeni drošības iestādes uzskata par piemērotu arī kvantu datoru laikmetā.</li>
+      <li><strong>Galvenā parole ir aizsargāta ar Argon2id</strong> – metodi, kas izstrādāta, lai paroles minēšana būtu ārkārtīgi lēna.</li>
+      <li><strong>Kvantu datoriem nav kam uzbrukt.</strong> Tie galvenokārt apdraud sistēmas, ar kurām internetā apmainās ar atslēgām. Jūsu glabātava tādas neizmanto: to var atvērt tikai ar jūsu galveno paroli.</li>
     </ul>
   </section>
 
   <section>
     <h2>Passwordkept un KeePass</h2>
-    <p>Passwordkept izmanto to pašu failu formātu kā KeePass (KDBX 4 un 3.1). Ja jau lietojat KeePass, KeePassXC, KeePassDX vai Strongbox, to pašu failu varat atvērt ar Passwordkept bez jebkādas konvertēšanas un turpināt lietot arī citas lietotnes.</p>
+    <p>Passwordkept izmanto to pašu failu formātu kā KeePass (KDBX 4 un 3.1). Ja jau lietojat KeePass, KeePassXC, KeePassDX vai Strongbox, to pašu failu varat atvērt ar Passwordkept bez konvertēšanas un turpināt lietot arī pārējās lietotnes.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
@@ -296,23 +296,23 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Biežāk uzdotie jautājumi</h2>
-    <details><summary>Vai Passwordkept tiešām ir bezmaksas?</summary><p>Jā. Passwordkept ir brīvā programmatūra ar GPL v3 licenci: bez abonementiem, maksas versijām vai reklāmām.</p></details>
-    <details><summary>Kur tiek glabātas manas paroles?</summary><p>Šifrētā failā, ko glabājat, kur vēlaties: datorā, USB zibatmiņā vai Dropbox, OneDrive vai Google Drive mapē. To var atvērt tikai ar jūsu galveno paroli.</p></details>
-    <details><summary>Kā tas uzzina, ka parole ir nozagta, nesūtot to internetā?</summary><p>Passwordkept vienreiz lejupielādē publisko noplūdušo paroļu sarakstu no <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> un pārbauda jūsu datorā. Jūsu paroles to nekad nepamet.</p></details>
-    <details><summary>Cik daudz vietas vajag nozagto paroļu pārbaudei?</summary><p>Have I Been Pwned saraksts tiek lejupielādēts vienreiz: aptuveni 34 GB lejupielāde, aptuveni 6 GB diskā. Arī bez tā pārbaude norāda vājas un atkārtoti izmantotas paroles.</p></details>
-    <details><summary>Vai to var lietot tālrunī?</summary><p>Jā, ar KeePass lietotni, piemēram, KeePassDX Android ierīcē vai Strongbox iPhone tālrunī. Ievietojiet failu mākoņa mapē un atveriet to jebkurā ierīcē.</p></details>
-    <details><summary>Ko darīt, ja aizmirstu galveno paroli?</summary><p>Failu nevarēs atvērt: neviens to nevar atgūt. Izvēlieties garu galveno paroli, ko viegli atcerēties, un glabājiet tās pierakstu drošā vietā.</p></details>
-    <details><summary>Vai faila kopijas ir jāveido?</summary><p>Jā. Vienmēr glabājiet paroļu faila kopiju drošā vietā, piemēram, USB zibatmiņā. Passwordkept tiek nodrošināts tāds, kāds tas ir, bez garantijas un bez atbalsta.</p></details>
-    <details><summary>Vai Passwordkept atbilst VDAR?</summary><p>Tas ievēro integrētas datu aizsardzības principu: bez konta, bez statistikas, un jūsu paroles netiek sūtītas nevienam.</p></details>
-    <details><summary>Vai Passwordkept aizstāj KeePass?</summary><p>Jums nav jāizvēlas: Passwordkept izmanto to pašu failu. Tas pievieno nozagto paroļu pārbaudi un saskarni, kas radīta lietotājiem bez īpašām zināšanām.</p></details>
-    <details><summary>Kas izveidoja Passwordkept?</summary><p>Passwordkept ir Thomas Stocco personīgs projekts, kas tiek izstrādāts Eiropā. Kods ir publiski pieejams <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, kur varat ziņot par kļūdām.</p></details>
+    <details><summary>Vai Passwordkept tiešām ir bezmaksas?</summary><p>Jā. Passwordkept ir brīvā programmatūra ar GPL v3 licenci: bez abonementiem, maksas versijām un reklāmām.</p></details>
+    <details><summary>Kur glabājas manas paroles?</summary><p>Šifrētā failā, ko varat glabāt, kur vēlaties: datorā, USB zibatmiņā vai Dropbox, OneDrive vai Google Drive mapē. To var atvērt tikai ar jūsu galveno paroli.</p></details>
+    <details><summary>Kā programma uzzina, ka parole ir nozagta, nesūtot to internetā?</summary><p>Passwordkept vienreiz lejupielādē publisko noplūdušo paroļu sarakstu no <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> un pārbaudi veic jūsu datorā. Jūsu paroles no datora nekur netiek sūtītas.</p></details>
+    <details><summary>Cik daudz vietas vajag nozagto paroļu pārbaudei?</summary><p>Have I Been Pwned sarakstu lejupielādē vienreiz: tie ir aptuveni 34 GB, un diskā tas aizņem aptuveni 6 GB. Arī bez tā pārbaude atrod vājas un atkārtoti izmantotas paroles.</p></details>
+    <details><summary>Vai to var lietot tālrunī?</summary><p>Jā, ar KeePass lietotni, piemēram, KeePassDX Android tālrunī vai Strongbox iPhone tālrunī. Ievietojiet failu mākoņa mapē un atveriet to no jebkuras ierīces.</p></details>
+    <details><summary>Ko darīt, ja aizmirsīšu galveno paroli?</summary><p>Failu vairs nevarēs atvērt, un neviens to nevarēs atgūt. Izvēlieties garu, bet viegli atceramu galveno paroli un glabājiet tās pierakstu drošā vietā.</p></details>
+    <details><summary>Vai jāveido faila kopijas?</summary><p>Jā. Vienmēr glabājiet paroļu faila rezerves kopiju drošā vietā, piemēram, USB zibatmiņā. Passwordkept tiek piedāvāts “tāds, kāds ir”, bez garantijas un bez atbalsta.</p></details>
+    <details><summary>Vai Passwordkept atbilst VDAR?</summary><p>Tas ir veidots pēc integrētas datu aizsardzības principa: nav konta, nav statistikas, un jūsu paroles netiek sūtītas nevienam.</p></details>
+    <details><summary>Vai Passwordkept aizstāj KeePass?</summary><p>Nekas nav jāizvēlas: Passwordkept izmanto to pašu failu. Tas pievieno nozagto paroļu pārbaudi un saskarni, kas saprotama arī tiem, kuri nav speciālisti.</p></details>
+    <details><summary>Kas izveidoja Passwordkept?</summary><p>Passwordkept ir personīgs projekts, ko Eiropā izstrādā Thomas Stocco. Kods ir publiski pieejams <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, kur varat ziņot par kļūdām.</p></details>
   </section>
 
   <section>
     <h2>Kā sākt</h2>
     <ol>
       <li>Lejupielādējiet Passwordkept ar pogām šīs lapas augšdaļā.</li>
-      <li>Atveriet to un izveidojiet savu glabātuvi ar garu galveno paroli, ko viegli atcerēties.</li>
+      <li>Atveriet programmu un izveidojiet glabātavu ar garu, bet viegli atceramu galveno paroli.</li>
       <li>Pievienojiet vai importējiet savus kontus.</li>
       <li>Atveriet drošības pārbaudi un vispirms nomainiet atzīmētās paroles.</li>
     </ol>
@@ -321,10 +321,10 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
 <footer>
   <div class="wrap">
-    <p>Passwordkept ir Thomas Stocco projekts. Brīvā programmatūra, GPL v3 licence, tiek nodrošināta tāda, kāda tā ir, bez garantijas. Kods: <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
-    <p>Noplūdušo paroļu dati: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass ir Dominik Reichl preču zīme; Passwordkept nav saistīts ar KeePass vai KeePassXC.</p>
-    <p>Uzņēmumiem: <a href="business.html">Passwordkept Server</a> – biroja paroles, koplietotas jūsu pašu serverī.</p>
-    <p>Pēdējoreiz atjaunināts: 2026. gada decembrī. Ekrānuzņēmumos redzama itāļu valodas saskarne.</p>
+    <p>Passwordkept autors ir Thomas Stocco. Brīvā programmatūra ar GPL v3 licenci, tiek piedāvāta “tāda, kāda ir”, bez garantijas. Kods: <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Noplūdušo paroļu dati: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass preču zīmes īpašnieks ir Dominik Reichl; Passwordkept nav saistīts ne ar KeePass, ne ar KeePassXC.</p>
+    <p>Uzņēmumiem: <a href="business.html">Passwordkept Server</a> – biroja paroļu koplietošana jūsu pašu serverī.</p>
+    <p>Pēdējoreiz atjaunināts 2026. gada decembrī. Ekrānuzņēmumos redzama programmas itāļu valodas saskarne.</p>
   </div>
 </footer>
 

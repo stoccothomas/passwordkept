@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Passwordkept uzņēmumiem: koplietojams paroļu pārvaldnieks, bezmaksas un jūsu pašu serverī</title>
-<meta name="description" content="Passwordkept uzņēmumiem: biroja paroles, koplietotas jūsu pašu serverī, ierobežotie krājumi ar pēckvantu šifrēšanu, darbojas ar Bitwarden lietotnēm. Bezmaksas un atvērtā koda.">
+<meta name="description" content="Passwordkept uzņēmumiem: biroja paroļu koplietošana jūsu pašu serverī, ierobežotas piekļuves krājumi ar pēckvantu šifrēšanu, darbojas ar Bitwarden lietotnēm. Bezmaksas un atvērtā koda.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/lv/business.html">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
@@ -77,7 +77,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <div class="wrap">
     <img src="../logo.svg" alt="Passwordkept logotips" width="96" height="96">
     <h1>Passwordkept uzņēmumiem</h1>
-    <p class="tagline">Droši koplietotas biroja paroles jūsu pašu serverī. Bezmaksas un atvērtā koda.</p>
+    <p class="tagline">Droša biroja paroļu koplietošana jūsu pašu serverī. Bezmaksas un atvērtā koda.</p>
     <div class="buttons">
       <a class="btn" href="https://github.com/stoccothomas/passwordkept/blob/main/packaging/server/README.md">Instalēt serveri</a>
       <a class="btn secondary" href="./">Passwordkept personīgai lietošanai</a>
@@ -88,35 +88,35 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 <main class="wrap">
   <section>
     <h2>Kas ir Passwordkept Server</h2>
-    <p class="lead">Passwordkept Server ir bezmaksas atvērtā koda serveris, kas ļauj uzņēmumam koplietot paroles starp kolēģiem. Tas darbojas uzņēmuma Linux datorā, tāpēc paroles paliek uzņēmumā, nevis kāda cita mākonī. Katrs lietotājs datorā izmanto Passwordkept programmu un, ja vēlaties, tālrunī – Bitwarden lietotnes.</p>
+    <p class="lead">Passwordkept Server ir bezmaksas atvērtā koda serveris, ar kura palīdzību kolēģi uzņēmumā var koplietot paroles. Tas darbojas uzņēmuma Linux datorā, tāpēc paroles paliek uzņēmumā, nevis kāda cita mākonī. Katrs darbinieks datorā izmanto programmu Passwordkept un, ja vēlaties, tālrunī – Bitwarden lietotnes.</p>
   </section>
 
   <section>
     <h2>Īsumā</h2>
     <ul class="points">
       <li><strong>Jūsu serverī</strong>: dati paliek uzņēmumā.</li>
-      <li><strong>Bezmaksas</strong>, bez lietotāju skaita ierobežojuma.</li>
+      <li><strong>Bezmaksas</strong>, lietotāju skaits nav ierobežots.</li>
       <li><strong>Atvērtais kods</strong>: ikviens to var pārbaudīt.</li>
-      <li><strong>Koplietoti krājumi</strong> ar atļaujām katram lietotājam.</li>
-      <li><strong>Ierobežotie krājumi</strong> bankas, reģistrētā e-pasta un administratoru kontiem.</li>
+      <li><strong>Koplietoti krājumi</strong> ar atsevišķām atļaujām katram lietotājam.</li>
+      <li><strong>Ierobežotas piekļuves krājumi</strong> bankas, reģistrētā e-pasta un administratoru kontiem.</li>
       <li><strong>Pēckvantu šifrēšana</strong> ML-KEM-1024.</li>
-      <li><strong>Žurnāls</strong> par katru ierobežotas paroles atvēršanu.</li>
-      <li><strong>Arī tālrunī</strong>, ar Bitwarden lietotnēm.</li>
+      <li><strong>Žurnāls</strong>, kurā reģistrēta katra ierobežotas piekļuves paroles atvēršana.</li>
+      <li><strong>Arī tālrunī</strong> – ar Bitwarden lietotnēm.</li>
       <li><strong>Nozagto paroļu pārbaude</strong> visam uzņēmumam.</li>
-      <li><strong>Instalē ar vienu komandu</strong>, ar sertifikātu un nakts rezerves kopijām.</li>
-      <li><strong>Darbojas bez tīkla</strong>, pēc tam sinhronizējas.</li>
+      <li><strong>Instalējams ar vienu komandu</strong>, ar sertifikātu un rezerves kopijām katru nakti.</li>
+      <li><strong>Darbojas arī bez tīkla</strong> un pēc tam sinhronizējas.</li>
       <li><strong>Radīts Eiropā.</strong></li>
     </ul>
   </section>
 
   <section>
-    <h2>Parastie un ierobežotie krājumi</h2>
-    <p>Krājumi ir mapes, ko koplietojat uzņēmumā. Katrs no tiem ir parasts vai ierobežots.</p>
+    <h2>Parastie un ierobežotas piekļuves krājumi</h2>
+    <p>Krājumi ir mapes, ko koplietojat uzņēmumā. Katrs krājums ir vai nu parasts, vai ar ierobežotu piekļuvi.</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th></th><th>Parasts</th><th>Ierobežots</th></tr></thead>
+        <thead><tr><th></th><th>Parasts</th><th>Ierobežotas piekļuves</th></tr></thead>
         <tbody>
-          <tr><td>Paredzēts</td><td>Ikdienas lietošanai</td><td>Banka, reģistrēts e-pasts, administratoru konti</td></tr>
+          <tr><td>Paredzēts</td><td>Ikdienas darbam</td><td>Banka, reģistrētais e-pasts, administratoru konti</td></tr>
           <tr><td>Bitwarden lietotnes tālrunī</td><td>Jā</td><td>Nē, tikai Passwordkept</td></tr>
           <tr><td>Šifrēšana</td><td>Uzņēmuma atslēga</td><td>Atsevišķa atslēga, ko nodod tikai ar pēckvantu šifrēšanu</td></tr>
           <tr><td>Žurnāls</td><td>Izmaiņas</td><td>Arī katra atvēršana</td></tr>
@@ -128,40 +128,40 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <section>
     <h2>Serveris nevar nolasīt jūsu paroles</h2>
     <ul>
-      <li><strong>Šifrētas datorā.</strong> Katra lietotāja programma šifrē paroles pirms to nosūtīšanas. Serveris glabā tikai nesalasāmus datus.</li>
-      <li><strong>Pēckvantu atslēgas.</strong> Ierobežoto krājumu atslēgas starp kolēģiem tiek nodotas tikai ar ML-KEM-1024 – pēckvantu standartu, ko NIST publicēja 2024. gadā.</li>
-      <li><strong>Pirkstu nospiedumi salīdzināšanai.</strong> Pirms atslēgas tiek nodotas jaunam lietotājam, administrators un šis lietotājs kopā nolasa pirkstu nospiedumu – klātienē vai pa tālruni. Tā neviens nevar iejaukties pa vidu.</li>
-      <li><strong>Nozagtas paroles, tās neatklājot.</strong> Serveris glabā vienu Have I Been Pwned saraksta kopiju visiem. Katrs dators nosūta tikai paroles jaucējvērtības (hash) pirmās 5 rakstzīmes: serverī nenonāk ne parole, ne pilna jaucējvērtība.</li>
+      <li><strong>Šifrēšana datorā.</strong> Katra lietotāja programma šifrē paroles, pirms tās nosūta. Serverī glabājas tikai nesalasāmi dati.</li>
+      <li><strong>Pēckvantu atslēgas.</strong> Ierobežotas piekļuves krājumu atslēgas kolēģiem tiek nodotas tikai ar ML-KEM-1024 – pēckvantu standartu, ko NIST publicēja 2024. gadā.</li>
+      <li><strong>Nospiedumi, ko salīdzināt.</strong> Pirms atslēgas tiek nodotas jaunam lietotājam, administrators un šis lietotājs kopā nolasa atslēgas nospiedumu – klātienē vai pa tālruni. Tā neviens nevar iespraukties pa vidu.</li>
+      <li><strong>Nozagto paroļu pārbaude, tās neatklājot.</strong> Serveris glabā vienu Have I Been Pwned saraksta kopiju visiem. Katrs dators nosūta tikai paroles jaucējvērtības (hash) pirmās 5 rakstzīmes: serverī nenonāk ne parole, ne pilna jaucējvērtība.</li>
     </ul>
   </section>
 
   <section>
     <h2>Administratoriem</h2>
     <ul>
-      <li><strong>Instalēšana ar vienu komandu</strong> Debian vai Ubuntu, ar Docker un PostgreSQL. Tā prasa servera nosaukumu, portu un sertifikātu: bezmaksas Let's Encrypt, kas tiek atjaunots automātiski, vai jūsu pašu.</li>
-      <li><strong>Rezerves kopijas katru nakti</strong>, saglabājot pēdējās 14, un atjaunošana ar vienu komandu.</li>
-      <li><strong>Atjaunināšana ar vienu komandu</strong>, pēc datu rezerves kopijas izveides.</li>
+      <li><strong>Instalēšana ar vienu komandu</strong> Debian vai Ubuntu sistēmā, izmantojot Docker un PostgreSQL. Instalēšanas laikā tiek jautāts servera nosaukums, ports un sertifikāts: bezmaksas Let's Encrypt, kas tiek atjaunots automātiski, vai jūsu pašu sertifikāts.</li>
+      <li><strong>Rezerves kopijas katru nakti</strong> (glabājas pēdējās 14) un atjaunošana ar vienu komandu.</li>
+      <li><strong>Atjaunināšana ar vienu komandu</strong> pēc datu rezerves kopijas izveides.</li>
       <li><strong>Uzaicinājumi un atļaujas</strong> programmas lapā “Uzņēmums”.</li>
-      <li><strong>Aizmirsta galvenā parole:</strong> ja uzņēmums šo iespēju ieslēdz, administrators var piešķirt lietotājam pagaidu paroli. Lietotāji par to jāinformē iepriekš, jo tajā brīdī administrators var nolasīt arī viņu personīgos ierakstus.</li>
+      <li><strong>Aizmirsta galvenā parole:</strong> ja uzņēmums šo iespēju ieslēdz, administrators var piešķirt lietotājam pagaidu paroli. Lietotāji par to ir jābrīdina iepriekš, jo tajā brīdī administrators var nolasīt arī viņu personīgos ierakstus.</li>
     </ul>
-    <p>Jums vajag kādu, kas var uzturēt Linux datoru.</p>
+    <p>Būs vajadzīgs kāds, kas prot uzturēt Linux datoru.</p>
   </section>
 
   <section>
     <h2>Biežāk uzdotie jautājumi</h2>
-    <details><summary>Cik tas maksā?</summary><p>Neko. Programma un serveris ir brīvā programmatūra ar GPL v3 licenci, bez lietotāju vai krājumu skaita ierobežojuma.</p></details>
-    <details><summary>Kur atrodas dati?</summary><p>Jūsu instalētajā serverī – uzņēmumā vai īrētā serverī. Nekādi dati neiet caur trešajām personām.</p></details>
-    <details><summary>Vai varam izmantot Bitwarden lietotnes?</summary><p>Jā, parastajiem krājumiem. Ierobežotie krājumi atveras tikai Passwordkept. Instalējot serveri, varat arī izvēlēties neatļaut Bitwarden lietotnes.</p></details>
-    <details><summary>Ko darīt, ja serveris apstājas?</summary><p>Katrs dators glabā šifrētu kopiju un var strādāt bez servera. Pa to laiku veiktās izmaiņas tiek nosūtītas, kad serveris atkal darbojas.</p></details>
+    <details><summary>Cik tas maksā?</summary><p>Neko. Programma un serveris ir brīvā programmatūra ar GPL v3 licenci, un lietotāju un krājumu skaits nav ierobežots.</p></details>
+    <details><summary>Kur glabājas dati?</summary><p>Jūsu instalētajā serverī – uzņēmumā vai īrētā serverī. Dati neiet caur nevienu citu.</p></details>
+    <details><summary>Vai varam izmantot Bitwarden lietotnes?</summary><p>Jā, parastajiem krājumiem. Ierobežotas piekļuves krājumi atveras tikai Passwordkept. Instalējot serveri, varat arī izvēlēties Bitwarden lietotnes neatļaut.</p></details>
+    <details><summary>Ko darīt, ja serveris apstājas?</summary><p>Katrā datorā glabājas šifrēta kopija, un tas var strādāt bez servera. Pa to laiku veiktās izmaiņas tiek nosūtītas, kad serveris atkal darbojas.</p></details>
     <details><summary>Vai katram lietotājam ir arī personīgās paroles?</summary><p>Jā. Līdzās koplietotajiem krājumiem katram ir savi personīgie ieraksti, ko kolēģi neredz.</p></details>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>Passwordkept ir Thomas Stocco projekts. Brīvā programmatūra, GPL v3 licence, tiek nodrošināta tāda, kāda tā ir, bez garantijas. Kods: <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
-    <p>Bitwarden ir Bitwarden, Inc. preču zīme; Passwordkept nav saistīts ar Bitwarden. Noplūdušo paroļu dati: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
-    <p>Pēdējoreiz atjaunināts: 2026. gada decembrī.</p>
+    <p>Passwordkept autors ir Thomas Stocco. Brīvā programmatūra ar GPL v3 licenci, tiek piedāvāta “tāda, kāda ir”, bez garantijas. Kods: <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Bitwarden preču zīmes īpašnieks ir Bitwarden, Inc.; Passwordkept nav saistīts ar Bitwarden. Noplūdušo paroļu dati: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>Pēdējoreiz atjaunināts 2026. gada decembrī.</p>
   </div>
 </footer>
 </body>
