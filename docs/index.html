@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept: password manager gratuito, open source e italiano</title>
+<meta name="description" content="Passwordkept è il password manager gratuito e open source fatto in Italia: formato KeePass, controllo delle password rubate senza internet, nessun account. Per Windows, macOS e Linux.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passwordkept, il password manager gratuito e italiano">
+<meta property="og:description" content="Tutta la solidità del formato KeePass, con in più il controllo delle password rubate.">
+<meta property="og:url" content="https://stoccothomas.github.io/passwordkept/">
+<meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
+<meta property="og:locale" content="it_IT">
+<style>
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Passwordkept",
+      "description": "Password manager gratuito e open source sviluppato in Italia. Usa il formato KeePass (KDBX) e controlla senza internet se le password sono tra quelle rubate.",
+      "applicationCategory": "SecurityApplication",
+      "operatingSystem": "Windows, macOS, Linux",
+      "inLanguage": ["it", "en", "sr"],
+      "isAccessibleForFree": true,
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "url": "https://stoccothomas.github.io/passwordkept/",
+      "downloadUrl": "https://github.com/stoccothomas/passwordkept/releases",
+      "codeRepository": "https://github.com/stoccothomas/passwordkept",
+      "image": "https://stoccothomas.github.io/passwordkept/logo.png",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+      "author": { "@type": "Person", "name": "Thomas Stocco", "url": "https://github.com/stoccothomas" },
+      "countryOfOrigin": "IT"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "Passwordkept è davvero gratuito?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Sì. Passwordkept è software libero con licenza GPL v3: è gratuito, senza abbonamenti, versioni a pagamento o pubblicità." } },
+        { "@type": "Question", "name": "Dove sono salvate le mie password?",
+          "acceptedAnswer": { "@type": "Answer", "text": "In un file cifrato in formato KeePass che decidi tu dove tenere: sul computer o in una cartella cloud. Si apre solo con la password principale." } },
+        { "@type": "Question", "name": "Come controlla le password rubate senza mandarle su internet?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Scarica una volta l'elenco pubblico delle password trapelate di Have I Been Pwned e fa il controllo sul computer. Le password non escono mai dal computer." } },
+        { "@type": "Question", "name": "Posso usare Passwordkept sul telefono?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Sì, con un'app KeePass come KeePassDX su Android o Strongbox su iPhone, aprendo lo stesso file da una cartella cloud." } },
+        { "@type": "Question", "name": "Cosa succede se dimentico la password principale?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Il file non si può aprire e nessuno può recuperarla. Conviene sceglierne una lunga ma facile da ricordare e conservarne una copia scritta in un posto sicuro." } },
+        { "@type": "Question", "name": "Passwordkept sostituisce KeePass?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Usa lo stesso file di KeePass, quindi non serve scegliere. Aggiunge il controllo delle password rubate e un'interfaccia pensata per chi non è esperto." } },
+        { "@type": "Question", "name": "Passwordkept rispetta il GDPR?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Segue il principio della protezione dei dati fin dalla progettazione: non richiede un account, non raccoglie statistiche e non invia a nessuno le password." } }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <img src="logo.svg" alt="Logo di Passwordkept" width="96" height="96">
+    <h1>Passwordkept, il password manager gratuito e italiano</h1>
+    <p class="tagline">Il password manager italiano che ti offre tutta la solidità del formato KeePass, con in più il controllo delle password rubate.</p>
+    <div class="buttons">
+      <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Scarica per Windows</a>
+      <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Scarica per Mac</a>
+    </div>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac con processore Intel</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux e altre versioni</a> · <span id="dl-version">Gratuito</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <figure class="shot"><img src="img/archivio.jpg" alt="La finestra di Passwordkept con l'elenco degli account divisi in cartelle e i dettagli di un account" width="1400" height="903"><figcaption>Gli account divisi in cartelle, con ricerca e preferiti.</figcaption></figure>
+
+  <section>
+    <h2>Cos'è Passwordkept</h2>
+    <p class="lead">Passwordkept è un password manager gratuito e open source sviluppato in Italia da Thomas Stocco. Conserva le password in un file cifrato in formato KeePass e controlla, senza internet, se qualcuna è tra quelle rubate negli attacchi informatici. Funziona su Windows, macOS e Linux e non richiede la creazione di un account.</p>
+  </section>
+
+  <section>
+    <h2>In breve</h2>
+    <ul class="points">
+      <li><strong>Codice aperto</strong>: chiunque può controllarlo.</li>
+      <li><strong>Gratuito</strong> e senza pubblicità.</li>
+      <li><strong>Pronto per i computer quantistici</strong>: cifratura AES a 256 bit.</li>
+      <li><strong>Rispetta il GDPR</strong>: non raccoglie dati su di te.</li>
+      <li><strong>Usa una sola password</strong> per ricordarle tutte.</li>
+      <li><strong>Le password restano tue</strong>: sul computer o nel tuo cloud.</li>
+      <li><strong>Ti avvisa</strong> delle password rubate, deboli o ripetute.</li>
+      <li><strong>Genera</strong> password robuste.</li>
+      <li><strong>Si blocca da solo</strong> quando non lo usi.</li>
+      <li><strong>Anche sul telefono</strong> con le app KeePass.</li>
+      <li><strong>Compatibile con Windows, macOS e Linux.</strong></li>
+      <li><strong>Importa</strong> dal browser e da 1Password, compatibile con KeePass.</li>
+      <li><strong>Fatto in Italia</strong> per tutti.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Perché serve un password manager</h2>
+    <p>Ogni giorno usiamo decine di account: banca, posta, social, negozi online, servizi pubblici. Ricordare una password diversa per ognuno è impossibile, così finiamo per usare la stessa password ovunque o scriverla su un foglio. Basta che un solo sito venga violato e chi ruba quella password prova ad aprire anche tutti gli altri.</p>
+    <p>Un password manager ricorda le password al posto tuo: tu ne ricordi una sola.</p>
+  </section>
+
+  <section>
+    <h2>Cosa fa</h2>
+    <ul>
+      <li><strong>Tutto in un posto.</strong> Account, note, campi in più e allegati, divisi in cartelle, con ricerca e preferiti.</li>
+      <li><strong>Password nuove e robuste.</strong> Il generatore propone tre password alla volta: una facile da ricordare, una con tutti i tipi di carattere, una con solo lettere e numeri. Scarta quelle già trapelate prima di proporle.</li>
+      <li><strong>Ti avvisa delle password a rischio.</strong> Controlla quali delle tue password compaiono tra quelle rubate negli attacchi informatici, quali sono deboli e quali usi in più posti. Riconosce anche le varianti: <em>P@ssw0rd</em> è trattata come <em>Password</em>.</li>
+      <li><strong>Non perdi niente.</strong> Conserva le versioni precedenti di ogni account e ha un cestino.</li>
+      <li><strong>Si blocca da solo</strong> dopo qualche minuto di inattività. Una password copiata sparisce dagli appunti dopo 30 secondi.</li>
+      <li><strong>Più computer, nessun conflitto.</strong> Se modifichi lo stesso file da due computer, le modifiche vengono unite.</li>
+    </ul>
+    <figure class="shot"><img src="img/sicurezza.jpg" alt="La pagina Sicurezza di Passwordkept che segnala password usate più volte e password deboli" width="1400" height="903" loading="lazy"><figcaption>Il controllo di sicurezza: password rubate, deboli o usate in più posti, in un solo elenco.</figcaption></figure>
+    <figure class="shot"><img src="img/generatore.jpg" alt="Il generatore di Passwordkept che propone tre password: una da ricordare, una con tutti i caratteri, una senza simboli" width="1400" height="903" loading="lazy"><figcaption>Il generatore propone tre password diverse, pronte da usare o copiare.</figcaption></figure>
+  </section>
+
+  <section>
+    <h2>Italiano, europeo, rispettoso della privacy</h2>
+    <ul>
+      <li><strong>Decidi tu dove stanno le tue password.</strong> Il file può restare sul tuo computer o andare nella tua cartella Dropbox, OneDrive o Google Drive per averlo anche sul telefono. Ovunque sia, si apre solo con la tua password principale: chi gestisce il cloud vede un file illeggibile.</li>
+      <li><strong>Nessun account da creare.</strong> Nessuno ti chiede nome, e-mail o numero di telefono.</li>
+      <li><strong>Nessun dato inviato a nessuno.</strong> Il programma non raccoglie statistiche su di te e non sa quali siti usi.</li>
+      <li><strong>Internet solo per scaricare.</strong> Si collega solo per gli aggiornamenti e per l'elenco delle password rubate: file uguali per tutti, che non dicono nulla di te.</li>
+    </ul>
+    <p>È il principio del GDPR chiamato "protezione dei dati fin dalla progettazione": il modo più sicuro di proteggere un dato è non raccoglierlo.</p>
+  </section>
+
+  <section>
+    <h2>Pronto per i computer quantistici</h2>
+    <p>I computer quantistici del futuro potranno rompere molti sistemi di sicurezza usati oggi su internet. Chi ruba dati cifrati adesso potrebbe aspettare e aprirli tra qualche anno.</p>
+    <ul>
+      <li><strong>Il file è cifrato con AES a 256 bit</strong>, il livello che le agenzie di sicurezza indicano come adatto anche all'era quantistica.</li>
+      <li><strong>La password principale è protetta con Argon2id</strong>, un metodo pensato per rendere lentissimi i tentativi di indovinarla.</li>
+      <li><strong>Nessun bersaglio per i computer quantistici.</strong> Minacciano soprattutto i sistemi usati per scambiare chiavi su internet. Il tuo archivio non ne usa: si apre solo con la tua password principale.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Passwordkept e KeePass</h2>
+    <p>Passwordkept usa lo stesso formato di file di KeePass (KDBX 4 e 3.1). Chi usa già KeePass, KeePassXC, KeePassDX o Strongbox può aprire lo stesso file con Passwordkept, senza conversioni, e continuare a usare anche le altre app.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
+        <tbody>
+          <tr><td>Formato del file</td><td>KDBX</td><td>KDBX</td></tr>
+          <tr><td>Prezzo</td><td>Gratuito</td><td>Gratuito</td></tr>
+          <tr><td>Codice aperto</td><td>Sì, GPL v3</td><td>Sì, GPL v2</td></tr>
+          <tr><td>Controllo delle password rubate</td><td>Incluso, senza internet</td><td>Con plugin</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Stesso programma</td><td>Nato per Windows</td></tr>
+          <tr><td>Interfaccia in italiano</td><td>Inclusa</td><td>Con file di traduzione</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Domande frequenti</h2>
+    <details><summary>Passwordkept è davvero gratuito?</summary><p>Sì. Passwordkept è software libero con licenza GPL v3: è gratuito, senza abbonamenti, versioni a pagamento o pubblicità.</p></details>
+    <details><summary>Dove sono salvate le mie password?</summary><p>In un file cifrato che decidi tu dove tenere: sul computer, su una chiavetta o in una cartella Dropbox, OneDrive o Google Drive. Il file si apre solo con la tua password principale.</p></details>
+    <details><summary>Come fa a sapere se una mia password è stata rubata senza mandarla su internet?</summary><p>Passwordkept scarica una volta l'elenco pubblico delle password trapelate di <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> e fa il controllo sul tuo computer. Le tue password non escono mai dal computer.</p></details>
+    <details><summary>Quanto spazio serve per il controllo delle password rubate?</summary><p>L'elenco di Have I Been Pwned si scarica una volta sola: circa 34 GB da scaricare, che occupano circa 6 GB sul disco. Il controllo funziona anche senza scaricarlo, ma allora segnala solo le password deboli e quelle ripetute.</p></details>
+    <details><summary>Posso usarlo sul telefono?</summary><p>Sì, con un'app KeePass: per esempio KeePassDX su Android o Strongbox su iPhone. Metti il file in una cartella cloud e lo apri da tutti i dispositivi.</p></details>
+    <details><summary>Cosa succede se dimentico la password principale?</summary><p>Il file non si può aprire: nessuno può recuperarla. Scegli una password principale lunga ma facile da ricordare e conservane una copia scritta in un posto sicuro.</p></details>
+    <details><summary>Devo fare copie del file?</summary><p>Sì. Tieni sempre una copia del file delle password in un posto sicuro, per esempio su una chiavetta. Passwordkept è dato così com'è, senza garanzia e senza assistenza.</p></details>
+    <details><summary>Passwordkept rispetta il GDPR?</summary><p>Segue il principio della protezione dei dati fin dalla progettazione: non richiede un account, non raccoglie statistiche e non invia a nessuno le tue password.</p></details>
+    <details><summary>Passwordkept sostituisce KeePass?</summary><p>Non serve scegliere: Passwordkept usa lo stesso file. Aggiunge il controllo delle password rubate e un'interfaccia pensata per chi non è esperto.</p></details>
+    <details><summary>Chi ha creato Passwordkept?</summary><p>Passwordkept è un progetto personale di Thomas Stocco, sviluppato in Italia. Il codice è pubblico su <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, dove si possono segnalare gli errori.</p></details>
+  </section>
+
+  <section>
+    <h2>Come iniziare</h2>
+    <ol>
+      <li>Scarica Passwordkept con i pulsanti in cima alla pagina.</li>
+      <li>Aprilo e crea il tuo archivio con una password principale lunga ma facile da ricordare.</li>
+      <li>Aggiungi o importa i tuoi account.</li>
+      <li>Apri il controllo di sicurezza e cambia per prime le password segnalate.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept è un progetto di Thomas Stocco. Software libero, licenza GPL v3, dato così com'è e senza garanzia. Codice su <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Dati delle password trapelate: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass è un marchio di Dominik Reichl; Passwordkept non è affiliato a KeePass né a KeePassXC.</p>
+    <p>Ultimo aggiornamento: dicembre 2026.</p>
+  </div>
+</footer>
+
+<script>
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=1");
+    if (!r.ok) return;
+    const [rel] = await r.json();
+    if (!rel) return;
+    const asset = name => rel.assets.find(a => a.name === name);
+    const win = asset("Passwordkept-Windows.exe");
+    if (win) document.getElementById("dl-win").href = win.browser_download_url;
+    const mac = asset("Passwordkept-macOS-AppleSilicon.zip");
+    if (mac) document.getElementById("dl-mac").href = mac.browser_download_url;
+    const intel = asset("Passwordkept-macOS-Intel.zip");
+    if (intel) document.getElementById("dl-intel").href = intel.browser_download_url;
+    document.getElementById("dl-other").href = rel.html_url;
+    document.getElementById("dl-version").textContent = "Gratuito · versione " + rel.tag_name.replace(/^v/, "");
+  } catch (e) { /* i pulsanti restano sulla pagina delle versioni */ }
+})();
+</script>
+</body>
+</html>
