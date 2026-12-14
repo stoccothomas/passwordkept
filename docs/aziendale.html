@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passwordkept per le aziende: password manager condiviso, gratuito e sul tuo server</title>
+<meta name="description" content="Passwordkept per le aziende: le password dell'ufficio condivise su un server vostro, raccolte riservate con cifratura post-quantistica, compatibile con le app Bitwarden. Gratuito e open source.">
+<meta name="author" content="Thomas Stocco">
+<link rel="canonical" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
+<link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
+<link rel="alternate" hreflang="en" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="alternate" hreflang="sr" href="https://stoccothomas.github.io/passwordkept/sr/preduzeca.html">
+<link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/business.html">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+.langs{position:absolute;top:14px;right:16px;font-size:14px}
+.langs a{margin-left:10px;text-decoration:none}
+.langs strong{margin-left:10px}
+header.hero{position:relative}
+:root{--bg:#0f131a;--panel:#151a23;--line:#263049;--text:#e8ebf2;--muted:#a3abbd;--accent:#7fa6ff;--accent-ink:#0f131a}
+@media (prefers-color-scheme: light){:root{--bg:#f6f7fa;--panel:#fff;--line:#dde2ec;--text:#151a23;--muted:#4b5468;--accent:#2f5fd6;--accent-ink:#fff}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header.hero{padding:56px 0 40px;text-align:center}
+header.hero img{width:96px;height:96px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;margin:18px 0 12px}
+.tagline{font-size:clamp(18px,2.6vw,21px);color:var(--muted);max-width:640px;margin:0 auto 28px}
+.buttons{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+.note{margin-top:14px}
+section{padding:32px 0;border-top:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 14px}
+.lead{font-weight:600}
+ul.points{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+ul.points li{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+ol li{margin:6px 0}
+figure.shot{margin:18px 0 6px}
+figure.shot img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+figure.shot figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <nav class="langs" aria-label="Lingua"><strong>Italiano</strong><a href="en/business.html" hreflang="en" lang="en">English</a><a href="sr/preduzeca.html" hreflang="sr" lang="sr">Srpski</a></nav>
+  <div class="wrap">
+    <img src="logo.svg" alt="Logo di Passwordkept" width="96" height="96">
+    <h1>Passwordkept per le aziende</h1>
+    <p class="tagline">Le password dell'ufficio condivise in sicurezza, su un server vostro. Gratuito e open source.</p>
+    <div class="buttons">
+      <a class="btn" href="https://github.com/stoccothomas/passwordkept/blob/main/packaging/server/README.md">Installa il server</a>
+      <a class="btn secondary" href="./">Passwordkept per uso personale</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Cos'è Passwordkept Server</h2>
+    <p class="lead">Passwordkept Server è il server gratuito e open source che permette a un'azienda di condividere le password tra colleghi. Gira su un computer Linux dell'azienda, quindi le password restano nei vostri locali e non su un cloud esterno. Ogni persona usa il programma Passwordkept sul computer e, se volete, le app Bitwarden sul telefono.</p>
+  </section>
+
+  <section>
+    <h2>In breve</h2>
+    <ul class="points">
+      <li><strong>Sul vostro server</strong>: i dati restano in azienda.</li>
+      <li><strong>Gratuito</strong> e senza limiti di persone.</li>
+      <li><strong>Codice aperto</strong>: chiunque può controllarlo.</li>
+      <li><strong>Raccolte condivise</strong> con permessi per persona.</li>
+      <li><strong>Raccolte riservate</strong> per banca, PEC e amministrazione.</li>
+      <li><strong>Cifratura post-quantistica</strong> ML-KEM-1024.</li>
+      <li><strong>Registro</strong> di ogni apertura delle password riservate.</li>
+      <li><strong>Anche sul telefono</strong> con le app Bitwarden.</li>
+      <li><strong>Controllo delle password rubate</strong> per tutta l'azienda.</li>
+      <li><strong>Si installa con un comando</strong>, con certificato e copie notturne.</li>
+      <li><strong>Funziona anche senza rete</strong>, poi si riallinea.</li>
+      <li><strong>Fatto in Italia.</strong></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Raccolte normali e riservate</h2>
+    <p>Le raccolte sono le cartelle che condividete in azienda. Ognuna è normale o riservata.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Normale</th><th>Riservata</th></tr></thead>
+        <tbody>
+          <tr><td>Per cosa</td><td>L'uso di tutti i giorni</td><td>Banca, PEC, account di amministrazione</td></tr>
+          <tr><td>App Bitwarden sul telefono</td><td>Sì</td><td>No, solo Passwordkept</td></tr>
+          <tr><td>Cifratura</td><td>Chiave dell'azienda</td><td>Chiave separata, consegnata solo con cifratura post-quantistica</td></tr>
+          <tr><td>Registro</td><td>Le modifiche</td><td>Anche ogni apertura</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Il server non legge le vostre password</h2>
+    <ul>
+      <li><strong>Cifratura sul computer.</strong> Il programma di ogni persona cifra le password prima di mandarle. Il server conserva solo dati illeggibili.</li>
+      <li><strong>Chiavi post-quantistiche.</strong> Le chiavi delle raccolte riservate passano tra colleghi solo con ML-KEM-1024, lo standard post-quantistico pubblicato dal NIST nel 2024.</li>
+      <li><strong>Impronte da confrontare.</strong> Prima di consegnare le chiavi a una persona nuova, chi amministra e la persona leggono insieme un'impronta, a voce o al telefono. Così nessuno può infilarsi nel mezzo.</li>
+      <li><strong>Password rubate senza rivelarle.</strong> Il server tiene una sola copia dell'elenco di Have I Been Pwned per tutti. Ogni computer manda solo i primi 5 caratteri di un'impronta della password: né la password né l'impronta intera arrivano al server.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Per chi amministra</h2>
+    <ul>
+      <li><strong>Installazione con un comando</strong> su Debian o Ubuntu, con Docker e PostgreSQL. Chiede il nome del server, la porta e il certificato: Let's Encrypt gratuito e rinnovato da solo, oppure il vostro.</li>
+      <li><strong>Copie di sicurezza ogni notte</strong>, con le ultime 14 conservate, e ripristino con un comando.</li>
+      <li><strong>Aggiornamenti con un comando</strong>, preceduti da una copia dei dati.</li>
+      <li><strong>Inviti e permessi</strong> dalla pagina Azienda del programma.</li>
+      <li><strong>Password principale dimenticata:</strong> se l'azienda lo attiva, chi amministra può dare a una persona una password provvisoria. Le persone vanno avvisate prima, perché in quel momento chi amministra può leggere anche i loro elementi personali.</li>
+    </ul>
+    <p>Serve una persona che sappia gestire un computer Linux. Il server si usa così com'è, senza garanzia e senza assistenza.</p>
+  </section>
+
+  <section>
+    <h2>Domande frequenti</h2>
+    <details><summary>Quanto costa?</summary><p>Niente. Programma e server sono software libero con licenza GPL v3, senza limiti di persone o di raccolte.</p></details>
+    <details><summary>Dove stanno i dati?</summary><p>Sul server che installate voi, in azienda o su un server che affittate. Nessun dato passa da altri.</p></details>
+    <details><summary>Possiamo usare le app Bitwarden?</summary><p>Sì, per le raccolte normali. Le raccolte riservate si aprono solo con Passwordkept. Quando installate il server potete anche decidere di non permettere le app Bitwarden.</p></details>
+    <details><summary>Cosa succede se il server si ferma?</summary><p>Ogni computer tiene una copia cifrata e può lavorare anche senza server. Le modifiche fatte nel frattempo partono quando il server torna disponibile.</p></details>
+    <details><summary>Ogni persona ha anche password personali?</summary><p>Sì. Accanto alle raccolte condivise, ognuno ha i propri elementi personali, che i colleghi non vedono.</p></details>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Passwordkept è un progetto di Thomas Stocco. Software libero, licenza GPL v3, dato così com'è e senza garanzia. Codice su <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Bitwarden è un marchio di Bitwarden, Inc.; Passwordkept non è affiliato a Bitwarden. Dati delle password trapelate: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>Ultimo aggiornamento: dicembre 2026.</p>
+  </div>
+</footer>
+</body>
+</html>
