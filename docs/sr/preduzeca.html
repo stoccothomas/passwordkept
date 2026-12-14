@@ -88,7 +88,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 <main class="wrap">
   <section>
     <h2>Šta je Passwordkept Server</h2>
-    <p class="lead">Passwordkept Server je besplatan open source server preko koga kolege u firmi dele lozinke. Radi na Linux računaru u firmi, pa lozinke ostaju kod vas, a ne na tuđem cloudu. Svako koristi program Passwordkept na računaru, a po želji i Bitwarden aplikacije na telefonu.</p>
+    <p class="lead">Passwordkept Server je besplatan open source server pomoću kojeg kolege u firmi dele lozinke. Radi na Linux računaru u firmi, pa lozinke ostaju kod vas, a ne na tuđem cloudu. Svako koristi program Passwordkept na računaru, a po želji i Bitwarden aplikacije na telefonu.</p>
   </section>
 
   <section>
@@ -131,18 +131,18 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
       <li><strong>Šifrovanje na računaru.</strong> Program svake osobe šifruje lozinke pre slanja. Server čuva samo podatke koje ne može da pročita.</li>
       <li><strong>Post-kvantni ključevi.</strong> Ključevi rezervisanih kolekcija prelaze od kolege do kolege samo uz ML-KEM-1024, post-kvantni standard koji je NIST objavio 2024.</li>
       <li><strong>Otisci za poređenje.</strong> Pre nego što nova osoba dobije ključeve, ona i administrator zajedno pročitaju otisak, uživo ili telefonom. Tako niko ne može da se ubaci između njih.</li>
-      <li><strong>Provera ukradenih lozinki bez otkrivanja.</strong> Server čuva jednu kopiju Have I Been Pwned spiska za sve. Svaki računar šalje samo prvih 5 znakova heša lozinke: do servera ne stižu ni lozinka ni ceo heš.</li>
+      <li><strong>Provera ukradenih lozinki bez otkrivanja.</strong> Server čuva jednu kopiju spiska Have I Been Pwned za sve. Svaki računar šalje samo prvih 5 znakova heša lozinke: do servera ne stižu ni lozinka ni ceo heš.</li>
     </ul>
   </section>
 
   <section>
     <h2>Za administratore</h2>
     <ul>
-      <li><strong>Instalacija jednom komandom</strong> na Debianu ili Ubuntuu, sa Dockerom i PostgreSQL-om. Pita za ime servera, port i sertifikat: besplatan Let's Encrypt koji se sam obnavlja ili vaš sertifikat.</li>
-      <li><strong>Bekap svake noći</strong>, čuva se poslednjih 14, a vraćanje ide jednom komandom.</li>
+      <li><strong>Instalacija jednom komandom</strong> na Debianu ili Ubuntuu, sa Dockerom i PostgreSQL-om. Traži ime servera, port i sertifikat: besplatan Let's Encrypt koji se sam obnavlja ili vaš sertifikat.</li>
+      <li><strong>Bekap svake noći</strong> (čuva se poslednjih 14) i vraćanje jednom komandom.</li>
       <li><strong>Ažuriranje jednom komandom</strong>, posle bekapa podataka.</li>
       <li><strong>Pozivi i dozvole</strong> na stranici Firma u programu.</li>
-      <li><strong>Zaboravljena glavna lozinka:</strong> ako firma uključi ovu opciju, administrator može nekome da da privremenu lozinku. Ljude treba unapred obavestiti, jer u tom trenutku administrator može da vidi i njihove lične stavke.</li>
+      <li><strong>Zaboravljena glavna lozinka:</strong> ako firma uključi ovu opciju, administrator može da dodeli privremenu lozinku. Ljude treba unapred obavestiti, jer u tom trenutku administrator može da vidi i njihove lične stavke.</li>
     </ul>
     <p>Potreban vam je neko ko zna da održava Linux računar.</p>
   </section>
@@ -150,8 +150,8 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <section>
     <h2>Česta pitanja</h2>
     <details><summary>Koliko košta?</summary><p>Ništa. Program i server su slobodan softver pod licencom GPL v3, bez ograničenja broja korisnika ili kolekcija.</p></details>
-    <details><summary>Gde su podaci?</summary><p>Na serveru koji sami instalirate, u firmi ili na serveru koji iznajmljujete. Podaci ne prolaze ni kroz čije druge ruke.</p></details>
-    <details><summary>Možemo li da koristimo Bitwarden aplikacije?</summary><p>Da, za obične kolekcije. Rezervisane kolekcije se otvaraju samo u Passwordkeptu. Pri instalaciji servera možete i da isključite Bitwarden aplikacije.</p></details>
+    <details><summary>Gde su podaci?</summary><p>Na serveru koji sami instalirate, u firmi ili na serveru koji iznajmljujete. Podaci ne prolaze ni preko koga drugog.</p></details>
+    <details><summary>Možemo li da koristimo Bitwarden aplikacije?</summary><p>Da, za obične kolekcije. Rezervisane kolekcije se otvaraju samo u Passwordkeptu. Pri instalaciji servera možete i da zabranite Bitwarden aplikacije.</p></details>
     <details><summary>Šta ako server prestane da radi?</summary><p>Svaki računar čuva šifrovanu kopiju i može da radi i bez servera. Izmene napravljene u međuvremenu šalju se kad server ponovo proradi.</p></details>
     <details><summary>Da li svako ima i svoje lične lozinke?</summary><p>Da. Pored zajedničkih kolekcija, svako ima svoje lične stavke, koje kolege ne vide.</p></details>
   </section>

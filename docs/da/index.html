@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Passwordkept: gratis password manager med åben kildekode, lavet i Europa</title>
-<meta name="description" content="Passwordkept er en gratis password manager med åben kildekode, lavet i Europa: KeePass-format, offline-tjek af stjålne adgangskoder, ingen konto. Til Windows, macOS og Linux.">
+<title>Passwordkept: gratis open source password manager, lavet i Europa</title>
+<meta name="description" content="Passwordkept er en gratis open source password manager, lavet i Europa: KeePass-format, offline-tjek af stjålne adgangskoder og ingen konto. Til Windows, macOS og Linux.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/da/">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
@@ -36,7 +36,7 @@
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Passwordkept, den europæiske password manager, er gratis">
-<meta property="og:description" content="Den europæiske password manager, der giver dig hele styrken i KeePass-formatet plus et tjek af stjålne adgangskoder.">
+<meta property="og:description" content="Den europæiske password manager med alle fordelene ved KeePass-formatet – og et tjek af, om dine adgangskoder er blevet stjålet.">
 <meta property="og:url" content="https://stoccothomas.github.io/passwordkept/da/">
 <meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
 <meta property="og:locale" content="da_DK">
@@ -83,7 +83,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     {
       "@type": "SoftwareApplication",
       "name": "Passwordkept",
-      "description": "Passwordkept er en gratis password manager med åben kildekode, udviklet i Europa af Thomas Stocco. Den gemmer dine adgangskoder i en krypteret fil i KeePass-format og tjekker uden internet, om nogen af dem er blevet stjålet i et datalæk. Den kører på Windows, macOS og Linux og kræver ingen konto.",
+      "description": "Passwordkept er en gratis open source password manager, udviklet i Europa af Thomas Stocco. Den gemmer dine adgangskoder i en krypteret fil i KeePass-format og tjekker uden internet, om nogen af dem er blevet stjålet i et datalæk. Den kører på Windows, macOS og Linux og kræver ingen konto.",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "Windows, macOS, Linux",
       "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
@@ -112,7 +112,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Er Passwordkept virkelig gratis?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Ja. Passwordkept er fri software under GPL v3-licensen: ingen abonnementer, betalte udgaver eller reklamer."
+            "text": "Ja. Passwordkept er fri software under GPL v3-licensen: ingen abonnementer, ingen betalingsversioner og ingen reklamer."
           }
         },
         {
@@ -120,15 +120,15 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Hvor gemmes mine adgangskoder?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "I en krypteret fil, som du gemmer, hvor du vil: på din computer, på et USB-stik eller i en Dropbox-, OneDrive- eller Google Drive-mappe. Den kan kun åbnes med din hovedadgangskode."
+            "text": "I en krypteret fil, som du selv bestemmer, hvor du gemmer: på din computer, på et USB-stik eller i en Dropbox-, OneDrive- eller Google Drive-mappe. Den kan kun åbnes med din hovedadgangskode."
           }
         },
         {
           "@type": "Question",
-          "name": "Hvordan ved den, at en adgangskode er stjålet, uden at sende den over internettet?",
+          "name": "Hvordan kan den vide, at en adgangskode er stjålet, uden at sende den over internettet?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept henter én gang den offentlige liste over lækkede adgangskoder fra Have I Been Pwned og tjekker på din computer. Dine adgangskoder forlader den aldrig."
+            "text": "Passwordkept henter én gang den offentlige liste over lækkede adgangskoder fra Have I Been Pwned og tjekker dem på din egen computer. Dine adgangskoder forlader aldrig computeren."
           }
         },
         {
@@ -136,31 +136,31 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Hvor meget plads kræver tjekket af stjålne adgangskoder?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Listen fra Have I Been Pwned hentes én gang: cirka 34 GB at downloade, cirka 6 GB på disken. Uden den markerer tjekket stadig svage og genbrugte adgangskoder."
+            "text": "Listen fra Have I Been Pwned hentes kun én gang: ca. 34 GB at downloade og ca. 6 GB på disken. Uden listen finder tjekket stadig svage og genbrugte adgangskoder."
           }
         },
         {
           "@type": "Question",
-          "name": "Kan jeg bruge den på min telefon?",
+          "name": "Kan jeg bruge den på mobilen?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Ja, med en KeePass-app som KeePassDX på Android eller Strongbox på iPhone. Læg filen i en cloud-mappe, og åbn den fra alle dine enheder."
+            "text": "Ja, med en KeePass-app som KeePassDX på Android eller Strongbox på iPhone. Læg filen i en cloud-mappe, så kan du åbne den på alle dine enheder."
           }
         },
         {
           "@type": "Question",
-          "name": "Hvad hvis jeg glemmer min hovedadgangskode?",
+          "name": "Hvad sker der, hvis jeg glemmer min hovedadgangskode?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Så kan filen ikke åbnes: ingen kan gendanne den. Vælg en lang hovedadgangskode, der er nem at huske, og opbevar en skreven kopi et sikkert sted."
+            "text": "Så kan filen ikke åbnes, og ingen kan gendanne den. Vælg en lang hovedadgangskode, som er let at huske, og gem en nedskrevet kopi et sikkert sted."
           }
         },
         {
           "@type": "Question",
-          "name": "Skal jeg lave kopier af filen?",
+          "name": "Skal jeg tage backup af filen?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Ja. Hav altid en kopi af din adgangskodefil et sikkert sted, for eksempel på et USB-stik. Passwordkept leveres, som det er, uden garanti og uden support."
+            "text": "Ja. Hav altid en backup af din adgangskodefil et sikkert sted, fx på et USB-stik. Passwordkept leveres, som den er, uden garanti og uden support."
           }
         },
         {
@@ -168,7 +168,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Overholder Passwordkept GDPR?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Det følger princippet om databeskyttelse gennem design: ingen konto, ingen statistik, og dine adgangskoder sendes ikke til nogen."
+            "text": "Den følger princippet om databeskyttelse gennem design: ingen konto, ingen statistik, og dine adgangskoder sendes ikke til nogen."
           }
         },
         {
@@ -176,15 +176,15 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Erstatter Passwordkept KeePass?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Du behøver ikke vælge: Passwordkept bruger den samme fil. Det tilføjer tjekket af stjålne adgangskoder og en brugerflade lavet til ikke-eksperter."
+            "text": "Du behøver ikke vælge: Passwordkept bruger den samme fil. Den tilføjer tjekket af stjålne adgangskoder og en brugerflade, som alle kan finde ud af."
           }
         },
         {
           "@type": "Question",
-          "name": "Hvem har lavet Passwordkept?",
+          "name": "Hvem står bag Passwordkept?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept er et personligt projekt af Thomas Stocco, udviklet i Europa. Koden er offentlig på GitHub, hvor du kan rapportere fejl."
+            "text": "Passwordkept er et personligt projekt af Thomas Stocco, udviklet i Europa. Koden ligger åbent på GitHub, hvor du også kan melde fejl."
           }
         }
       ]
@@ -199,7 +199,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <div class="wrap">
     <img src="../logo.svg" alt="Passwordkept-logo" width="96" height="96">
     <h1>Passwordkept, den europæiske password manager, er gratis</h1>
-    <p class="tagline">Den europæiske password manager, der giver dig hele styrken i KeePass-formatet plus et tjek af stjålne adgangskoder.</p>
+    <p class="tagline">Den europæiske password manager med alle fordelene ved KeePass-formatet – og et tjek af, om dine adgangskoder er blevet stjålet.</p>
     <div class="buttons">
       <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Download til Windows</a>
       <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Download til Mac</a>
@@ -209,83 +209,83 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 </header>
 
 <main class="wrap">
-  <figure class="shot"><img src="../img/archivio.jpg" alt="Passwordkept-vinduet med konti i mapper og detaljerne for én konto" width="1400" height="903"><figcaption>Konti i mapper, med søgning og favoritter.</figcaption></figure>
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Passwordkept-vinduet med konti i mapper og oplysningerne om en konto" width="1400" height="903"><figcaption>Konti i mapper, med søgning og favoritter.</figcaption></figure>
 
   <section>
     <h2>Hvad Passwordkept er</h2>
-    <p class="lead">Passwordkept er en gratis password manager med åben kildekode, udviklet i Europa af Thomas Stocco. Den gemmer dine adgangskoder i en krypteret fil i KeePass-format og tjekker uden internet, om nogen af dem er blevet stjålet i et datalæk. Den kører på Windows, macOS og Linux og kræver ingen konto.</p>
+    <p class="lead">Passwordkept er en gratis open source password manager, udviklet i Europa af Thomas Stocco. Den gemmer dine adgangskoder i en krypteret fil i KeePass-format og tjekker uden internet, om nogen af dem er blevet stjålet i et datalæk. Den kører på Windows, macOS og Linux og kræver ingen konto.</p>
   </section>
 
   <section>
     <h2>Kort fortalt</h2>
     <ul class="points">
-      <li><strong>Åben kildekode</strong>: alle kan tjekke den.</li>
+      <li><strong>Open source</strong>: alle kan tjekke koden.</li>
       <li><strong>Gratis</strong> og uden reklamer.</li>
       <li><strong>Klar til kvantecomputere</strong>: 256-bit AES-kryptering.</li>
       <li><strong>GDPR-venlig</strong>: indsamler ingen data om dig.</li>
-      <li><strong>Én adgangskode</strong> at huske i stedet for dem alle.</li>
-      <li><strong>Dine adgangskoder forbliver dine</strong>: på din computer eller i din cloud.</li>
+      <li><strong>Én adgangskode</strong> at huske i stedet for alle de andre.</li>
+      <li><strong>Dine adgangskoder er dine egne</strong>: på din computer eller i din egen cloud.</li>
       <li><strong>Advarer dig</strong> om stjålne, svage eller genbrugte adgangskoder.</li>
       <li><strong>Laver</strong> stærke adgangskoder.</li>
-      <li><strong>Låser sig selv</strong>, når du er væk.</li>
-      <li><strong>Også på din telefon</strong> med KeePass-apps.</li>
+      <li><strong>Låser sig selv</strong>, når du går fra computeren.</li>
+      <li><strong>Også på mobilen</strong> med KeePass-apps.</li>
       <li><strong>Virker på Windows, macOS og Linux.</strong></li>
-      <li><strong>Importerer</strong> fra din browser og 1Password og virker med KeePass.</li>
+      <li><strong>Importerer</strong> fra din browser og 1Password og virker sammen med KeePass.</li>
       <li><strong>Lavet i Europa</strong> til alle.</li>
     </ul>
   </section>
 
   <section>
-    <h2>Hvorfor du har brug for en password manager</h2>
-    <p>Vi bruger alle snesevis af konti: bank, e-mail, sociale medier, webshops, offentlige tjenester. Det er umuligt at huske en ny adgangskode til hver, så vi ender med at bruge den samme overalt eller skrive den på papir. Når bare ét websted bliver hacket, prøver den, der stjæler adgangskoden, den på alle de andre.</p>
-    <p>En password manager husker dine adgangskoder for dig: du skal kun huske én.</p>
+    <h2>Derfor har du brug for en password manager</h2>
+    <p>Vi har alle et hav af konti: netbank, mail, sociale medier, webshops, offentlige selvbetjeningsløsninger. Det er umuligt at huske en ny adgangskode til hver enkelt, så vi ender med at bruge den samme overalt eller skrive den ned på papir. Når bare én hjemmeside bliver hacket, prøver tyven adgangskoden af på alle de andre.</p>
+    <p>En password manager husker dine adgangskoder for dig – du skal kun huske én.</p>
   </section>
 
   <section>
     <h2>Hvad den gør</h2>
     <ul>
-      <li><strong>Alt samlet ét sted.</strong> Konti, noter, ekstra felter og vedhæftede filer, i mapper, med søgning og favoritter.</li>
-      <li><strong>Nye, stærke adgangskoder.</strong> Generatoren foreslår tre adgangskoder ad gangen: én, der er nem at huske, én med alle slags tegn og én med kun bogstaver og tal. Adgangskoder, der allerede er lækket, sorteres fra, før du ser dem.</li>
-      <li><strong>Advarer dig om adgangskoder i fare.</strong> Den tjekker, hvilke af dine adgangskoder der findes blandt dem, der er stjålet i datalæk, hvilke der er svage, og hvilke du bruger mere end ét sted. Den opdager også varianter: <em>P@ssw0rd</em> tæller som <em>Password</em>.</li>
-      <li><strong>Intet går tabt.</strong> Tidligere versioner af hver konto gemmes, og der er en papirkurv.</li>
-      <li><strong>Låser sig selv</strong> efter nogle minutter uden brug. En kopieret adgangskode slettes fra udklipsholderen efter 30 sekunder.</li>
-      <li><strong>Flere computere, ingen konflikter.</strong> Hvis den samme fil ændres på to computere, flettes ændringerne sammen.</li>
+      <li><strong>Alt samlet ét sted.</strong> Konti, noter, ekstra felter og vedhæftede filer – i mapper, med søgning og favoritter.</li>
+      <li><strong>Nye, stærke adgangskoder.</strong> Generatoren foreslår tre adgangskoder ad gangen: én, der er let at huske, én med alle slags tegn og én med kun bogstaver og tal. Adgangskoder, der allerede er lækket, bliver sorteret fra, før du ser dem.</li>
+      <li><strong>Advarer dig om usikre adgangskoder.</strong> Den tjekker, hvilke af dine adgangskoder der er stjålet i datalæk, hvilke der er svage, og hvilke du bruger flere steder. Den genkender også varianter: <em>P@ssw0rd</em> tæller som <em>Password</em>.</li>
+      <li><strong>Intet går tabt.</strong> Tidligere versioner af alle konti bliver gemt, og der er en papirkurv.</li>
+      <li><strong>Låser sig selv</strong> efter et par minutter uden brug. En kopieret adgangskode bliver slettet fra udklipsholderen efter 30 sekunder.</li>
+      <li><strong>Flere computere, ingen konflikter.</strong> Bliver den samme fil ændret på to computere, flettes ændringerne sammen.</li>
     </ul>
-    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Passwordkepts sikkerhedsside med genbrugte og svage adgangskoder" width="1400" height="903" loading="lazy"><figcaption>Sikkerhedstjekket: stjålne, svage eller genbrugte adgangskoder på én liste.</figcaption></figure>
-    <figure class="shot"><img src="../img/generatore.jpg" alt="Passwordkepts generator, der foreslår tre adgangskoder" width="1400" height="903" loading="lazy"><figcaption>Generatoren foreslår tre forskellige adgangskoder, klar til at bruge eller kopiere.</figcaption></figure>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Sikkerhedssiden i Passwordkept med genbrugte og svage adgangskoder" width="1400" height="903" loading="lazy"><figcaption>Sikkerhedstjekket: stjålne, svage eller genbrugte adgangskoder på én liste.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Generatoren i Passwordkept, der foreslår tre adgangskoder" width="1400" height="903" loading="lazy"><figcaption>Generatoren foreslår tre forskellige adgangskoder, klar til at bruge eller kopiere.</figcaption></figure>
   </section>
 
   <section>
-    <h2>Europæisk og med respekt for dit privatliv</h2>
+    <h2>Europæisk – og med respekt for dit privatliv</h2>
     <ul>
-      <li><strong>Du bestemmer, hvor dine adgangskoder er.</strong> Filen kan blive på din computer eller ligge i din Dropbox-, OneDrive- eller Google Drive-mappe, så du også har den på telefonen. Uanset hvor den er, kan den kun åbnes med din hovedadgangskode: cloududbyderen ser kun en ulæselig fil.</li>
-      <li><strong>Ingen konto at oprette.</strong> Ingen beder om dit navn, din e-mail eller dit telefonnummer.</li>
-      <li><strong>Ingen data sendes til nogen.</strong> Programmet indsamler ingen statistik om dig og ved ikke, hvilke websteder du bruger.</li>
-      <li><strong>Internet kun til downloads.</strong> Programmet går kun på nettet for at hente opdateringer og listen over stjålne adgangskoder: filer, der er ens for alle og intet siger om dig.</li>
+      <li><strong>Du bestemmer, hvor dine adgangskoder ligger.</strong> Filen kan blive på din computer eller ligge i din Dropbox-, OneDrive- eller Google Drive-mappe, så du også har den på mobilen. Uanset hvor den ligger, kan den kun åbnes med din hovedadgangskode: cloududbyderen ser kun en fil, der ikke kan læses.</li>
+      <li><strong>Ingen konto at oprette.</strong> Ingen beder om dit navn, din mailadresse eller dit telefonnummer.</li>
+      <li><strong>Ingen data sendes til nogen.</strong> Programmet indsamler ingen statistik om dig og ved ikke, hvilke hjemmesider du bruger.</li>
+      <li><strong>Kun internet til downloads.</strong> Programmet går kun på nettet for at hente opdateringer og listen over stjålne adgangskoder: filer, der er ens for alle og ikke siger noget om dig.</li>
     </ul>
-    <p>Det er GDPR-princippet kaldet »databeskyttelse gennem design«: den sikreste måde at beskytte data på er ikke at indsamle dem.</p>
+    <p>Det er GDPR-princippet »databeskyttelse gennem design«: den sikreste måde at beskytte data på er slet ikke at indsamle dem.</p>
   </section>
 
   <section>
     <h2>Klar til kvantecomputere</h2>
-    <p>Fremtidens kvantecomputere vil kunne bryde mange af de sikkerhedssystemer, der bruges på internettet i dag. Den, der stjæler krypterede data nu, kan vente og åbne dem om nogle år.</p>
+    <p>Fremtidens kvantecomputere vil kunne bryde mange af de sikkerhedssystemer, internettet bruger i dag. Hvis nogen stjæler krypterede data nu, kan de vente og åbne dem om nogle år.</p>
     <ul>
-      <li><strong>Filen er krypteret med 256-bit AES</strong>, det niveau, som sikkerhedsmyndigheder anser for egnet også i kvantealderen.</li>
-      <li><strong>Hovedadgangskoden er beskyttet med Argon2id</strong>, en metode designet til at gøre gætteforsøg ekstremt langsomme.</li>
-      <li><strong>Intet for kvantecomputere at angribe.</strong> De truer især de systemer, der bruges til at udveksle nøgler over internettet. Din boks bruger ingen af dem: den åbnes kun med din hovedadgangskode.</li>
+      <li><strong>Filen er krypteret med 256-bit AES</strong> – det niveau, som sikkerhedsmyndighederne også anser for tilstrækkeligt i kvantecomputernes tid.</li>
+      <li><strong>Hovedadgangskoden er beskyttet med Argon2id</strong>, en metode, der gør det ekstremt langsomt at prøve at gætte den.</li>
+      <li><strong>Intet, kvantecomputere kan angribe.</strong> De truer især de systemer, der bruges til at udveksle nøgler over internettet. Din boks bruger ingen af dem: den kan kun åbnes med din hovedadgangskode.</li>
     </ul>
   </section>
 
   <section>
     <h2>Passwordkept og KeePass</h2>
-    <p>Passwordkept bruger det samme filformat som KeePass (KDBX 4 og 3.1). Hvis du allerede bruger KeePass, KeePassXC, KeePassDX eller Strongbox, kan du åbne den samme fil med Passwordkept uden konvertering og fortsætte med at bruge de andre apps.</p>
+    <p>Passwordkept bruger samme filformat som KeePass (KDBX 4 og 3.1). Hvis du allerede bruger KeePass, KeePassXC, KeePassDX eller Strongbox, kan du åbne den samme fil i Passwordkept uden at konvertere den – og fortsætte med at bruge de andre apps.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
         <tbody>
           <tr><td>Filformat</td><td>KDBX</td><td>KDBX</td></tr>
           <tr><td>Pris</td><td>Gratis</td><td>Gratis</td></tr>
-          <tr><td>Åben kildekode</td><td>Ja, GPL v3</td><td>Ja, GPL v2</td></tr>
+          <tr><td>Open source</td><td>Ja, GPL v3</td><td>Ja, GPL v2</td></tr>
           <tr><td>Tjek af stjålne adgangskoder</td><td>Indbygget, offline</td><td>Med et plugin</td></tr>
           <tr><td>Windows, macOS, Linux</td><td>Samme program</td><td>Lavet til Windows</td></tr>
           <tr><td>Sprog</td><td>Alle EU-sprog og serbisk</td><td>Med oversættelsesfiler</td></tr>
@@ -296,34 +296,34 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Ofte stillede spørgsmål</h2>
-    <details><summary>Er Passwordkept virkelig gratis?</summary><p>Ja. Passwordkept er fri software under GPL v3-licensen: ingen abonnementer, betalte udgaver eller reklamer.</p></details>
-    <details><summary>Hvor gemmes mine adgangskoder?</summary><p>I en krypteret fil, som du gemmer, hvor du vil: på din computer, på et USB-stik eller i en Dropbox-, OneDrive- eller Google Drive-mappe. Den kan kun åbnes med din hovedadgangskode.</p></details>
-    <details><summary>Hvordan ved den, at en adgangskode er stjålet, uden at sende den over internettet?</summary><p>Passwordkept henter én gang den offentlige liste over lækkede adgangskoder fra <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> og tjekker på din computer. Dine adgangskoder forlader den aldrig.</p></details>
-    <details><summary>Hvor meget plads kræver tjekket af stjålne adgangskoder?</summary><p>Listen fra Have I Been Pwned hentes én gang: cirka 34 GB at downloade, cirka 6 GB på disken. Uden den markerer tjekket stadig svage og genbrugte adgangskoder.</p></details>
-    <details><summary>Kan jeg bruge den på min telefon?</summary><p>Ja, med en KeePass-app som KeePassDX på Android eller Strongbox på iPhone. Læg filen i en cloud-mappe, og åbn den fra alle dine enheder.</p></details>
-    <details><summary>Hvad hvis jeg glemmer min hovedadgangskode?</summary><p>Så kan filen ikke åbnes: ingen kan gendanne den. Vælg en lang hovedadgangskode, der er nem at huske, og opbevar en skreven kopi et sikkert sted.</p></details>
-    <details><summary>Skal jeg lave kopier af filen?</summary><p>Ja. Hav altid en kopi af din adgangskodefil et sikkert sted, for eksempel på et USB-stik. Passwordkept leveres, som det er, uden garanti og uden support.</p></details>
-    <details><summary>Overholder Passwordkept GDPR?</summary><p>Det følger princippet om databeskyttelse gennem design: ingen konto, ingen statistik, og dine adgangskoder sendes ikke til nogen.</p></details>
-    <details><summary>Erstatter Passwordkept KeePass?</summary><p>Du behøver ikke vælge: Passwordkept bruger den samme fil. Det tilføjer tjekket af stjålne adgangskoder og en brugerflade lavet til ikke-eksperter.</p></details>
-    <details><summary>Hvem har lavet Passwordkept?</summary><p>Passwordkept er et personligt projekt af Thomas Stocco, udviklet i Europa. Koden er offentlig på <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, hvor du kan rapportere fejl.</p></details>
+    <details><summary>Er Passwordkept virkelig gratis?</summary><p>Ja. Passwordkept er fri software under GPL v3-licensen: ingen abonnementer, ingen betalingsversioner og ingen reklamer.</p></details>
+    <details><summary>Hvor gemmes mine adgangskoder?</summary><p>I en krypteret fil, som du selv bestemmer, hvor du gemmer: på din computer, på et USB-stik eller i en Dropbox-, OneDrive- eller Google Drive-mappe. Den kan kun åbnes med din hovedadgangskode.</p></details>
+    <details><summary>Hvordan kan den vide, at en adgangskode er stjålet, uden at sende den over internettet?</summary><p>Passwordkept henter én gang den offentlige liste over lækkede adgangskoder fra <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> og tjekker dem på din egen computer. Dine adgangskoder forlader aldrig computeren.</p></details>
+    <details><summary>Hvor meget plads kræver tjekket af stjålne adgangskoder?</summary><p>Listen fra Have I Been Pwned hentes kun én gang: ca. 34 GB at downloade og ca. 6 GB på disken. Uden listen finder tjekket stadig svage og genbrugte adgangskoder.</p></details>
+    <details><summary>Kan jeg bruge den på mobilen?</summary><p>Ja, med en KeePass-app som KeePassDX på Android eller Strongbox på iPhone. Læg filen i en cloud-mappe, så kan du åbne den på alle dine enheder.</p></details>
+    <details><summary>Hvad sker der, hvis jeg glemmer min hovedadgangskode?</summary><p>Så kan filen ikke åbnes, og ingen kan gendanne den. Vælg en lang hovedadgangskode, som er let at huske, og gem en nedskrevet kopi et sikkert sted.</p></details>
+    <details><summary>Skal jeg tage backup af filen?</summary><p>Ja. Hav altid en backup af din adgangskodefil et sikkert sted, fx på et USB-stik. Passwordkept leveres, som den er, uden garanti og uden support.</p></details>
+    <details><summary>Overholder Passwordkept GDPR?</summary><p>Den følger princippet om databeskyttelse gennem design: ingen konto, ingen statistik, og dine adgangskoder sendes ikke til nogen.</p></details>
+    <details><summary>Erstatter Passwordkept KeePass?</summary><p>Du behøver ikke vælge: Passwordkept bruger den samme fil. Den tilføjer tjekket af stjålne adgangskoder og en brugerflade, som alle kan finde ud af.</p></details>
+    <details><summary>Hvem står bag Passwordkept?</summary><p>Passwordkept er et personligt projekt af Thomas Stocco, udviklet i Europa. Koden ligger åbent på <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, hvor du også kan melde fejl.</p></details>
   </section>
 
   <section>
     <h2>Kom i gang</h2>
     <ol>
-      <li>Download Passwordkept med knapperne øverst på denne side.</li>
-      <li>Åbn programmet, og opret din boks med en lang hovedadgangskode, der er nem at huske.</li>
+      <li>Download Passwordkept med knapperne øverst på siden.</li>
+      <li>Åbn programmet, og opret din boks med en lang hovedadgangskode, som er let at huske.</li>
       <li>Tilføj eller importer dine konti.</li>
-      <li>Åbn sikkerhedstjekket, og skift de markerede adgangskoder først.</li>
+      <li>Åbn sikkerhedstjekket, og skift først de markerede adgangskoder.</li>
     </ol>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>Passwordkept er et projekt af Thomas Stocco. Fri software, GPL v3-licens, leveres som det er og uden garanti. Koden findes på <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
-    <p>Data om lækkede adgangskoder: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass er et varemærke tilhørende Dominik Reichl; Passwordkept er ikke tilknyttet KeePass eller KeePassXC.</p>
-    <p>Til virksomheder: <a href="business.html">Passwordkept Server</a>, kontorets adgangskoder delt på din egen server.</p>
+    <p>Passwordkept er et projekt af Thomas Stocco. Fri software under GPL v3-licensen, leveres, som den er, uden garanti. Koden ligger på <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Data om lækkede adgangskoder: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass er et varemærke tilhørende Dominik Reichl; Passwordkept har ingen tilknytning til KeePass eller KeePassXC.</p>
+    <p>Til virksomheder: <a href="business.html">Passwordkept Server</a> – kontorets adgangskoder delt på jeres egen server.</p>
     <p>Senest opdateret: december 2026. Skærmbillederne viser den italienske brugerflade.</p>
   </div>
 </footer>

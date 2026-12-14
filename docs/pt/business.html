@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Passwordkept para empresas: gestor de palavras-passe partilhado, gratuito e no seu próprio servidor</title>
-<meta name="description" content="Passwordkept para empresas: palavras-passe do escritório partilhadas no seu próprio servidor, coleções restritas com cifra pós-quântica, funciona com as apps Bitwarden. Gratuito e de código aberto.">
+<meta name="description" content="Passwordkept para empresas: as palavras-passe do escritório partilhadas no seu próprio servidor, coleções restritas com encriptação pós-quântica, compatível com as apps Bitwarden. Gratuito e de código aberto.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/pt/business.html">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
@@ -88,37 +88,37 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 <main class="wrap">
   <section>
     <h2>O que é o Passwordkept Server</h2>
-    <p class="lead">O Passwordkept Server é o servidor gratuito e de código aberto que permite a uma empresa partilhar palavras-passe entre colegas. Funciona num computador Linux da empresa, por isso as palavras-passe ficam na empresa e não na nuvem de terceiros. Cada pessoa usa o programa Passwordkept no computador e, se quiser, as apps Bitwarden no telemóvel.</p>
+    <p class="lead">O Passwordkept Server é o servidor gratuito e de código aberto com que uma empresa partilha palavras-passe entre colegas. Funciona num computador Linux da própria empresa, por isso as palavras-passe ficam em casa e não na nuvem de terceiros. Cada pessoa usa o programa Passwordkept no computador e, se quiser, as apps Bitwarden no telemóvel.</p>
   </section>
 
   <section>
     <h2>Em resumo</h2>
     <ul class="points">
-      <li><strong>No seu servidor</strong>: os dados ficam na empresa.</li>
-      <li><strong>Gratuito</strong>, sem limite de pessoas.</li>
+      <li><strong>No seu servidor</strong>: os dados não saem da empresa.</li>
+      <li><strong>Gratuito</strong>, sem limite de utilizadores.</li>
       <li><strong>Código aberto</strong>: qualquer pessoa o pode verificar.</li>
-      <li><strong>Coleções partilhadas</strong> com permissões por pessoa.</li>
-      <li><strong>Coleções restritas</strong> para banco, e-mail certificado e contas de administração.</li>
-      <li><strong>Cifra pós-quântica</strong> ML-KEM-1024.</li>
-      <li><strong>Registo</strong> de cada abertura de uma palavra-passe restrita.</li>
-      <li><strong>Também no telemóvel</strong> com as apps Bitwarden.</li>
+      <li><strong>Coleções partilhadas</strong>, com permissões para cada pessoa.</li>
+      <li><strong>Coleções restritas</strong> para o banco, o e-mail certificado e as contas de administrador.</li>
+      <li><strong>Encriptação pós-quântica</strong> ML-KEM-1024.</li>
+      <li><strong>Registo</strong> de cada vez que uma palavra-passe restrita é aberta.</li>
+      <li><strong>Também no telemóvel</strong>, com as apps Bitwarden.</li>
       <li><strong>Verificação de palavras-passe roubadas</strong> para toda a empresa.</li>
-      <li><strong>Instala-se com um só comando</strong>, com certificado e cópias de segurança noturnas.</li>
-      <li><strong>Funciona sem rede</strong> e depois sincroniza.</li>
+      <li><strong>Instala-se com um só comando</strong>, com certificado e backups todas as noites.</li>
+      <li><strong>Funciona sem rede</strong> e sincroniza depois.</li>
       <li><strong>Feito na Europa.</strong></li>
     </ul>
   </section>
 
   <section>
     <h2>Coleções normais e restritas</h2>
-    <p>As coleções são as pastas que partilha na empresa. Cada uma é normal ou restrita.</p>
+    <p>As coleções são as pastas que partilha dentro da empresa. Cada uma pode ser normal ou restrita.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>Normal</th><th>Restrita</th></tr></thead>
         <tbody>
-          <tr><td>Para</td><td>Uso diário</td><td>Banco, e-mail certificado, contas de administração</td></tr>
-          <tr><td>Apps Bitwarden no telemóvel</td><td>Sim</td><td>Não, só Passwordkept</td></tr>
-          <tr><td>Cifra</td><td>Chave da empresa</td><td>Chave separada, entregue apenas com cifra pós-quântica</td></tr>
+          <tr><td>Para</td><td>Uso diário</td><td>Banco, e-mail certificado, contas de administrador</td></tr>
+          <tr><td>Apps Bitwarden no telemóvel</td><td>Sim</td><td>Não, só no Passwordkept</td></tr>
+          <tr><td>Encriptação</td><td>Chave da empresa</td><td>Chave própria, entregue só com encriptação pós-quântica</td></tr>
           <tr><td>Registo</td><td>Alterações</td><td>Também cada abertura</td></tr>
         </tbody>
       </table>
@@ -128,39 +128,39 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <section>
     <h2>O servidor não consegue ler as suas palavras-passe</h2>
     <ul>
-      <li><strong>Cifradas no computador.</strong> O programa de cada pessoa cifra as palavras-passe antes de as enviar. O servidor guarda apenas dados ilegíveis.</li>
-      <li><strong>Chaves pós-quânticas.</strong> As chaves das coleções restritas passam entre colegas apenas com ML-KEM-1024, a norma pós-quântica publicada pelo NIST em 2024.</li>
-      <li><strong>Impressões digitais para comparar.</strong> Antes de as chaves serem entregues a uma nova pessoa, quem administra e essa pessoa leem em conjunto uma impressão digital, presencialmente ou por telefone. Assim ninguém se pode meter no meio.</li>
+      <li><strong>Encriptadas no computador.</strong> O programa de cada pessoa encripta as palavras-passe antes de as enviar. O servidor só guarda dados ilegíveis.</li>
+      <li><strong>Chaves pós-quânticas.</strong> As chaves das coleções restritas só passam de um colega para outro com ML-KEM-1024, a norma pós-quântica publicada pelo NIST em 2024.</li>
+      <li><strong>Impressões digitais para comparar.</strong> Antes de as chaves serem entregues a uma pessoa nova, o administrador e essa pessoa leem juntos uma impressão digital, pessoalmente ou ao telefone. Assim, ninguém se consegue meter no meio.</li>
       <li><strong>Palavras-passe roubadas, sem as revelar.</strong> O servidor guarda uma única cópia da lista do Have I Been Pwned para todos. Cada computador envia apenas os primeiros 5 caracteres de um hash da palavra-passe: nem a palavra-passe nem o hash completo chegam ao servidor.</li>
     </ul>
   </section>
 
   <section>
-    <h2>Para quem administra</h2>
+    <h2>Para administradores</h2>
     <ul>
-      <li><strong>Instalação com um só comando</strong> em Debian ou Ubuntu, com Docker e PostgreSQL. Pede o nome do servidor, a porta e o certificado: Let's Encrypt gratuito e renovado automaticamente, ou o seu próprio.</li>
-      <li><strong>Cópias de segurança todas as noites</strong>, mantendo as últimas 14, e restauro com um só comando.</li>
-      <li><strong>Atualizações com um só comando</strong>, depois de uma cópia de segurança dos dados.</li>
+      <li><strong>Instalação com um só comando</strong> em Debian ou Ubuntu, com Docker e PostgreSQL. Pede o nome do servidor, a porta e o certificado: um Let's Encrypt gratuito e renovado automaticamente, ou um certificado seu.</li>
+      <li><strong>Backups todas as noites</strong>, com os 14 mais recentes guardados, e restauro com um só comando.</li>
+      <li><strong>Atualizações com um só comando</strong>, depois de um backup dos dados.</li>
       <li><strong>Convites e permissões</strong> a partir da página Empresa do programa.</li>
-      <li><strong>Palavra-passe mestra esquecida:</strong> se a empresa ativar esta opção, quem administra pode dar a uma pessoa uma palavra-passe temporária. As pessoas têm de ser informadas antes, porque nesse momento quem administra também pode ler os seus itens pessoais.</li>
+      <li><strong>Palavra-passe mestra esquecida:</strong> se a empresa ativar esta opção, um administrador pode dar a uma pessoa uma palavra-passe temporária. As pessoas têm de ser avisadas com antecedência, porque nesse momento o administrador também consegue ler os itens pessoais delas.</li>
     </ul>
-    <p>Precisa de alguém que saiba cuidar de um computador Linux.</p>
+    <p>Precisa de alguém que saiba tratar de um computador Linux.</p>
   </section>
 
   <section>
     <h2>Perguntas frequentes</h2>
-    <details><summary>Quanto custa?</summary><p>Nada. O programa e o servidor são software livre com licença GPL v3, sem limite de pessoas nem de coleções.</p></details>
-    <details><summary>Onde ficam os dados?</summary><p>No servidor que instalar, na empresa ou num servidor alugado. Nenhum dado passa por terceiros.</p></details>
+    <details><summary>Quanto custa?</summary><p>Nada. O programa e o servidor são software livre, com licença GPL v3, sem limite de utilizadores nem de coleções.</p></details>
+    <details><summary>Onde ficam os dados?</summary><p>No servidor que instalar, na empresa ou num servidor alugado. Os dados não passam por mais ninguém.</p></details>
     <details><summary>Podemos usar as apps Bitwarden?</summary><p>Sim, nas coleções normais. As coleções restritas só abrem no Passwordkept. Ao instalar o servidor, também pode optar por não permitir as apps Bitwarden.</p></details>
-    <details><summary>E se o servidor parar?</summary><p>Cada computador mantém uma cópia cifrada e pode trabalhar sem o servidor. As alterações feitas entretanto são enviadas quando o servidor voltar.</p></details>
+    <details><summary>E se o servidor for abaixo?</summary><p>Cada computador guarda uma cópia encriptada e consegue trabalhar sem o servidor. As alterações feitas entretanto são enviadas quando o servidor voltar.</p></details>
     <details><summary>Cada pessoa também tem palavras-passe pessoais?</summary><p>Sim. Além das coleções partilhadas, cada pessoa tem os seus próprios itens pessoais, que os colegas não veem.</p></details>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>O Passwordkept é um projeto de Thomas Stocco. Software livre, licença GPL v3, fornecido tal como está e sem garantia. Código no <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
-    <p>Bitwarden é uma marca de Bitwarden, Inc.; o Passwordkept não está afiliado à Bitwarden. Dados de palavras-passe divulgadas: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>O Passwordkept é um projeto de Thomas Stocco. Software livre, licença GPL v3, fornecido «tal como está» e sem garantia. Código no <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Bitwarden é uma marca comercial da Bitwarden, Inc.; o Passwordkept não tem qualquer ligação à Bitwarden. Dados de palavras-passe expostas: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
     <p>Última atualização: dezembro de 2026.</p>
   </div>
 </footer>

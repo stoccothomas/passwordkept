@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Passwordkept til virksomheder: delt password manager, gratis og på jeres egen server</title>
-<meta name="description" content="Passwordkept til virksomheder: kontorets adgangskoder delt på jeres egen server, begrænsede samlinger med post-kvante-kryptering, virker med Bitwarden-apps. Gratis og med åben kildekode.">
+<meta name="description" content="Passwordkept til virksomheder: kontorets adgangskoder delt på jeres egen server, begrænsede samlinger med post-kvantekryptering og understøttelse af Bitwardens apps. Gratis og open source.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/da/business.html">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
@@ -77,7 +77,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <div class="wrap">
     <img src="../logo.svg" alt="Passwordkept-logo" width="96" height="96">
     <h1>Passwordkept til virksomheder</h1>
-    <p class="tagline">Kontorets adgangskoder delt sikkert, på jeres egen server. Gratis og med åben kildekode.</p>
+    <p class="tagline">Kontorets adgangskoder delt sikkert på jeres egen server. Gratis og open source.</p>
     <div class="buttons">
       <a class="btn" href="https://github.com/stoccothomas/passwordkept/blob/main/packaging/server/README.md">Installer serveren</a>
       <a class="btn secondary" href="./">Passwordkept til privat brug</a>
@@ -88,23 +88,23 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 <main class="wrap">
   <section>
     <h2>Hvad Passwordkept Server er</h2>
-    <p class="lead">Passwordkept Server er den gratis server med åben kildekode, der lader en virksomhed dele adgangskoder mellem kolleger. Den kører på en Linux-computer i virksomheden, så adgangskoderne bliver i virksomheden og ikke i en andens cloud. Hver person bruger Passwordkept-programmet på computeren og, hvis I ønsker det, Bitwarden-apps på telefonen.</p>
+    <p class="lead">Passwordkept Server er en gratis open source-server, som lader kollegerne i en virksomhed dele adgangskoder. Den kører på en Linux-computer i virksomheden, så adgangskoderne bliver i huset og ikke i en andens cloud. Alle bruger Passwordkept-programmet på computeren og, hvis I vil, Bitwardens apps på mobilen.</p>
   </section>
 
   <section>
     <h2>Kort fortalt</h2>
     <ul class="points">
-      <li><strong>På jeres server</strong>: dataene bliver i virksomheden.</li>
-      <li><strong>Gratis</strong>, uden grænse for antal personer.</li>
-      <li><strong>Åben kildekode</strong>: alle kan tjekke den.</li>
-      <li><strong>Delte samlinger</strong> med rettigheder for hver person.</li>
-      <li><strong>Begrænsede samlinger</strong> til netbank, certificeret e-mail og administratorkonti.</li>
-      <li><strong>Post-kvante-kryptering</strong> ML-KEM-1024.</li>
-      <li><strong>Log</strong> over hver åbning af en begrænset adgangskode.</li>
-      <li><strong>Også på telefonen</strong> med Bitwarden-apps.</li>
+      <li><strong>På jeres egen server</strong>: data bliver i virksomheden.</li>
+      <li><strong>Gratis</strong>, uanset hvor mange I er.</li>
+      <li><strong>Open source</strong>: alle kan tjekke koden.</li>
+      <li><strong>Delte samlinger</strong> med tilladelser for hver enkelt person.</li>
+      <li><strong>Begrænsede samlinger</strong> til netbank, certificeret mail og administratorkonti.</li>
+      <li><strong>Post-kvantekryptering</strong> med ML-KEM-1024.</li>
+      <li><strong>Log</strong> over hver gang en begrænset adgangskode bliver åbnet.</li>
+      <li><strong>Også på mobilen</strong> med Bitwardens apps.</li>
       <li><strong>Tjek af stjålne adgangskoder</strong> for hele virksomheden.</li>
-      <li><strong>Installeres med én kommando</strong>, med certifikat og natlige sikkerhedskopier.</li>
-      <li><strong>Virker uden netværk</strong> og indhenter bagefter.</li>
+      <li><strong>Installeres med én kommando</strong>, med certifikat og backup hver nat.</li>
+      <li><strong>Virker uden netværk</strong> og synkroniserer, når forbindelsen er tilbage.</li>
       <li><strong>Lavet i Europa.</strong></li>
     </ul>
   </section>
@@ -116,9 +116,9 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
       <table>
         <thead><tr><th></th><th>Normal</th><th>Begrænset</th></tr></thead>
         <tbody>
-          <tr><td>Til</td><td>Daglig brug</td><td>Netbank, certificeret e-mail, administratorkonti</td></tr>
-          <tr><td>Bitwarden-apps på telefonen</td><td>Ja</td><td>Nej, kun Passwordkept</td></tr>
-          <tr><td>Kryptering</td><td>Virksomhedens nøgle</td><td>Separat nøgle, som kun overdrages med post-kvante-kryptering</td></tr>
+          <tr><td>Til</td><td>Daglig brug</td><td>Netbank, certificeret mail, administratorkonti</td></tr>
+          <tr><td>Bitwardens apps på mobilen</td><td>Ja</td><td>Nej, kun Passwordkept</td></tr>
+          <tr><td>Kryptering</td><td>Virksomhedens nøgle</td><td>Separat nøgle, som kun overdrages med post-kvantekryptering</td></tr>
           <tr><td>Log</td><td>Ændringer</td><td>Også hver åbning</td></tr>
         </tbody>
       </table>
@@ -128,39 +128,39 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <section>
     <h2>Serveren kan ikke læse jeres adgangskoder</h2>
     <ul>
-      <li><strong>Krypteret på computeren.</strong> Hver persons program krypterer adgangskoderne, før de sendes. Serveren gemmer kun ulæselige data.</li>
-      <li><strong>Post-kvante-nøgler.</strong> Nøglerne til begrænsede samlinger går kun mellem kolleger med ML-KEM-1024, den post-kvante-standard, som NIST offentliggjorde i 2024.</li>
-      <li><strong>Fingeraftryk at sammenligne.</strong> Før nøglerne gives til en ny person, læser administratoren og personen et fingeraftryk sammen, ansigt til ansigt eller i telefonen. Så kan ingen komme ind imellem.</li>
-      <li><strong>Stjålne adgangskoder, uden at afsløre dem.</strong> Serveren har én kopi af listen fra Have I Been Pwned til alle. Hver computer sender kun de første 5 tegn af en hash af adgangskoden: hverken adgangskoden eller hele hashen når frem til serveren.</li>
+      <li><strong>Krypteret på computeren.</strong> Hver medarbejders program krypterer adgangskoderne, før de sendes. Serveren gemmer kun data, der ikke kan læses.</li>
+      <li><strong>Post-kvantesikre nøgler.</strong> Nøglerne til begrænsede samlinger sendes kun mellem kolleger med ML-KEM-1024, den post-kvantestandard, som NIST offentliggjorde i 2024.</li>
+      <li><strong>Fingeraftryk, der skal sammenlignes.</strong> Før nøglerne gives til en ny person, læser administratoren og personen et fingeraftryk op sammen – ansigt til ansigt eller i telefonen. Så kan ingen snige sig ind imellem.</li>
+      <li><strong>Stjålne adgangskoder – uden at afsløre dem.</strong> Serveren har én fælles kopi af listen fra Have I Been Pwned. Hver computer sender kun de første 5 tegn af en hash af adgangskoden: hverken adgangskoden eller hele hashen når frem til serveren.</li>
     </ul>
   </section>
 
   <section>
     <h2>Til administratorer</h2>
     <ul>
-      <li><strong>Installation med én kommando</strong> på Debian eller Ubuntu, med Docker og PostgreSQL. Den spørger om servernavn, port og certifikat: gratis Let's Encrypt, der fornyes automatisk, eller jeres eget.</li>
-      <li><strong>Sikkerhedskopier hver nat</strong>, hvor de seneste 14 gemmes, og gendannelse med én kommando.</li>
-      <li><strong>Opdateringer med én kommando</strong>, efter en sikkerhedskopi af dataene.</li>
-      <li><strong>Invitationer og rettigheder</strong> fra programmets side Virksomhed.</li>
-      <li><strong>Glemt hovedadgangskode:</strong> hvis virksomheden slår det til, kan en administrator give en person en midlertidig adgangskode. Folk skal have besked på forhånd, for i det øjeblik kan administratoren også læse deres personlige elementer.</li>
+      <li><strong>Installation med én kommando</strong> på Debian eller Ubuntu med Docker og PostgreSQL. Den spørger om servernavn, port og certifikat: et gratis Let's Encrypt-certifikat, der fornyes automatisk, eller jeres eget.</li>
+      <li><strong>Backup hver nat</strong>, hvor de seneste 14 gemmes, og gendannelse med én kommando.</li>
+      <li><strong>Opdatering med én kommando</strong>, efter en backup af data.</li>
+      <li><strong>Invitationer og tilladelser</strong> fra siden Virksomhed i programmet.</li>
+      <li><strong>Glemt hovedadgangskode:</strong> hvis virksomheden slår funktionen til, kan en administrator give en medarbejder en midlertidig adgangskode. Medarbejderne skal have besked på forhånd, for i det øjeblik kan administratoren også se deres personlige elementer.</li>
     </ul>
-    <p>I skal have en person, der kan passe en Linux-computer.</p>
+    <p>I skal have en, der kan passe en Linux-computer.</p>
   </section>
 
   <section>
     <h2>Ofte stillede spørgsmål</h2>
-    <details><summary>Hvad koster det?</summary><p>Ingenting. Program og server er fri software under GPL v3-licensen, uden grænse for antal personer eller samlinger.</p></details>
-    <details><summary>Hvor ligger dataene?</summary><p>På den server, I installerer, i virksomheden eller på en server, I lejer. Ingen data går gennem andre.</p></details>
-    <details><summary>Kan vi bruge Bitwarden-apps?</summary><p>Ja, til normale samlinger. Begrænsede samlinger kan kun åbnes i Passwordkept. Når I installerer serveren, kan I også vælge ikke at tillade Bitwarden-apps.</p></details>
-    <details><summary>Hvad hvis serveren går ned?</summary><p>Hver computer har en krypteret kopi og kan arbejde uden serveren. Ændringer foretaget i mellemtiden sendes, når serveren er tilbage.</p></details>
-    <details><summary>Har hver person også personlige adgangskoder?</summary><p>Ja. Ved siden af de delte samlinger har alle deres egne personlige elementer, som kolleger ikke kan se.</p></details>
+    <details><summary>Hvad koster det?</summary><p>Ingenting. Programmet og serveren er fri software under GPL v3-licensen, uden grænse for antal personer eller samlinger.</p></details>
+    <details><summary>Hvor ligger data?</summary><p>På den server, I selv installerer – i virksomheden eller på en server, I lejer. Ingen data går gennem andre.</p></details>
+    <details><summary>Kan vi bruge Bitwardens apps?</summary><p>Ja, til normale samlinger. Begrænsede samlinger kan kun åbnes i Passwordkept. Når I installerer serveren, kan I også vælge at slå Bitwardens apps fra.</p></details>
+    <details><summary>Hvad sker der, hvis serveren går ned?</summary><p>Hver computer har en krypteret kopi og kan arbejde videre uden serveren. Ændringer, der laves i mellemtiden, bliver sendt, når serveren er oppe igen.</p></details>
+    <details><summary>Har den enkelte også sine egne adgangskoder?</summary><p>Ja. Ud over de delte samlinger har alle deres egne personlige elementer, som kollegerne ikke kan se.</p></details>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>Passwordkept er et projekt af Thomas Stocco. Fri software, GPL v3-licens, leveres som det er og uden garanti. Koden findes på <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
-    <p>Bitwarden er et varemærke tilhørende Bitwarden, Inc.; Passwordkept er ikke tilknyttet Bitwarden. Data om lækkede adgangskoder: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>Passwordkept er et projekt af Thomas Stocco. Fri software under GPL v3-licensen, leveres, som den er, uden garanti. Koden ligger på <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Bitwarden er et varemærke tilhørende Bitwarden, Inc.; Passwordkept har ingen tilknytning til Bitwarden. Data om lækkede adgangskoder: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
     <p>Senest opdateret: december 2026.</p>
   </div>
 </footer>

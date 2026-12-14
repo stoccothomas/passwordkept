@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Passwordkept: gestor de contraseñas gratuito y de código abierto, hecho en Europa</title>
-<meta name="description" content="Passwordkept es un gestor de contraseñas gratuito y de código abierto hecho en Europa: formato KeePass, comprobación sin conexión de contraseñas robadas, sin cuenta. Para Windows, macOS y Linux.">
+<meta name="description" content="Passwordkept es un gestor de contraseñas gratuito y de código abierto hecho en Europa: formato KeePass, comprobación sin conexión de contraseñas robadas y sin necesidad de cuenta. Para Windows, macOS y Linux.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/es/">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
@@ -36,7 +36,7 @@
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Passwordkept, el gestor de contraseñas europeo, es gratuito">
-<meta property="og:description" content="El gestor de contraseñas europeo que te da toda la solidez del formato KeePass y, además, una comprobación de contraseñas robadas.">
+<meta property="og:description" content="El gestor de contraseñas europeo con toda la solidez del formato KeePass y que, además, comprueba si te han robado alguna contraseña.">
 <meta property="og:url" content="https://stoccothomas.github.io/passwordkept/es/">
 <meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
 <meta property="og:locale" content="es_ES">
@@ -83,7 +83,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     {
       "@type": "SoftwareApplication",
       "name": "Passwordkept",
-      "description": "Passwordkept es un gestor de contraseñas gratuito y de código abierto, desarrollado en Europa por Thomas Stocco. Guarda tus contraseñas en un archivo cifrado en formato KeePass y comprueba, sin internet, si alguna ha sido robada en una filtración de datos. Funciona en Windows, macOS y Linux y no necesita cuenta.",
+      "description": "Passwordkept es un gestor de contraseñas gratuito y de código abierto, desarrollado en Europa por Thomas Stocco. Guarda tus contraseñas en un archivo cifrado en formato KeePass y comprueba, sin conexión a internet, si alguna ha sido robada en una filtración de datos. Funciona en Windows, macOS y Linux y no hace falta crear ninguna cuenta.",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "Windows, macOS, Linux",
       "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
@@ -128,15 +128,15 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "¿Cómo sabe que una contraseña ha sido robada sin enviarla por internet?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept descarga una vez la lista pública de contraseñas filtradas de Have I Been Pwned y hace la comprobación en tu ordenador. Tus contraseñas nunca salen de él."
+            "text": "Passwordkept descarga una sola vez la lista pública de contraseñas filtradas de Have I Been Pwned y hace la comprobación en tu ordenador. Tus contraseñas nunca salen de él."
           }
         },
         {
           "@type": "Question",
-          "name": "¿Cuánto espacio necesita la comprobación de contraseñas robadas?",
+          "name": "¿Cuánto espacio ocupa la comprobación de contraseñas robadas?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "La lista de Have I Been Pwned se descarga una sola vez: unos 34 GB de descarga y unos 6 GB en el disco. Sin ella, la comprobación sigue avisando de las contraseñas débiles y repetidas."
+            "text": "La lista de Have I Been Pwned se descarga una sola vez: unos 34 GB de descarga, que luego ocupan unos 6 GB en el disco. Sin ella, Passwordkept te sigue avisando de las contraseñas débiles y reutilizadas."
           }
         },
         {
@@ -152,7 +152,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "¿Y si olvido mi contraseña maestra?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "El archivo no se puede abrir: nadie puede recuperarlo. Elige una contraseña maestra larga y fácil de recordar, y guarda una copia escrita en un lugar seguro."
+            "text": "No podrás abrir el archivo y nadie podrá recuperarlo. Elige una contraseña maestra larga pero fácil de recordar y guarda una copia por escrito en un lugar seguro."
           }
         },
         {
@@ -160,7 +160,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "¿Debo hacer copias del archivo?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Sí. Guarda siempre una copia de tu archivo de contraseñas en un lugar seguro, por ejemplo en una memoria USB. Passwordkept se ofrece tal cual, sin garantía y sin soporte."
+            "text": "Sí. Guarda siempre una copia de tu archivo de contraseñas en un lugar seguro, por ejemplo en una memoria USB. Passwordkept se ofrece tal cual, sin garantía y sin soporte técnico."
           }
         },
         {
@@ -176,7 +176,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "¿Passwordkept sustituye a KeePass?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No tienes que elegir: Passwordkept usa el mismo archivo. Añade la comprobación de contraseñas robadas y una interfaz pensada para quien no es especialista."
+            "text": "No tienes que elegir: Passwordkept usa el mismo archivo. Añade la comprobación de contraseñas robadas y una interfaz pensada para quien no es experto."
           }
         },
         {
@@ -199,7 +199,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <div class="wrap">
     <img src="../logo.svg" alt="Logotipo de Passwordkept" width="96" height="96">
     <h1>Passwordkept, el gestor de contraseñas europeo, es gratuito</h1>
-    <p class="tagline">El gestor de contraseñas europeo que te da toda la solidez del formato KeePass y, además, una comprobación de contraseñas robadas.</p>
+    <p class="tagline">El gestor de contraseñas europeo con toda la solidez del formato KeePass y que, además, comprueba si te han robado alguna contraseña.</p>
     <div class="buttons">
       <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Descargar para Windows</a>
       <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Descargar para Mac</a>
@@ -213,19 +213,19 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Qué es Passwordkept</h2>
-    <p class="lead">Passwordkept es un gestor de contraseñas gratuito y de código abierto, desarrollado en Europa por Thomas Stocco. Guarda tus contraseñas en un archivo cifrado en formato KeePass y comprueba, sin internet, si alguna ha sido robada en una filtración de datos. Funciona en Windows, macOS y Linux y no necesita cuenta.</p>
+    <p class="lead">Passwordkept es un gestor de contraseñas gratuito y de código abierto, desarrollado en Europa por Thomas Stocco. Guarda tus contraseñas en un archivo cifrado en formato KeePass y comprueba, sin conexión a internet, si alguna ha sido robada en una filtración de datos. Funciona en Windows, macOS y Linux y no hace falta crear ninguna cuenta.</p>
   </section>
 
   <section>
     <h2>De un vistazo</h2>
     <ul class="points">
-      <li><strong>Código abierto</strong>: cualquiera puede revisarlo.</li>
+      <li><strong>Código abierto</strong>: cualquiera puede revisar el código.</li>
       <li><strong>Gratis</strong> y sin anuncios.</li>
       <li><strong>Preparado para los ordenadores cuánticos</strong>: cifrado AES de 256 bits.</li>
       <li><strong>Respetuoso con el RGPD</strong>: no recoge ningún dato sobre ti.</li>
       <li><strong>Una sola contraseña</strong> para recordarlas todas.</li>
       <li><strong>Tus contraseñas siguen siendo tuyas</strong>: en tu ordenador o en tu nube.</li>
-      <li><strong>Te avisa</strong> de las contraseñas robadas, débiles o repetidas.</li>
+      <li><strong>Te avisa</strong> de las contraseñas robadas, débiles o reutilizadas.</li>
       <li><strong>Crea</strong> contraseñas seguras.</li>
       <li><strong>Se bloquea solo</strong> cuando no estás.</li>
       <li><strong>También en el móvil</strong>, con las apps de KeePass.</li>
@@ -236,43 +236,43 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   </section>
 
   <section>
-    <h2>Por qué necesitas un gestor de contraseñas</h2>
-    <p>Todo el mundo usa decenas de cuentas: banco, correo electrónico, redes sociales, tiendas online, servicios públicos. Recordar una contraseña distinta para cada una es imposible, así que acabamos usando la misma en todas partes o apuntándola en un papel. Cuando un solo sitio sufre un ataque, quien roba esa contraseña la prueba en todos los demás.</p>
-    <p>Un gestor de contraseñas recuerda tus contraseñas por ti: tú solo recuerdas una.</p>
+    <h2>¿Por qué necesitas un gestor de contraseñas?</h2>
+    <p>Todos usamos decenas de cuentas: el banco, el correo, las redes sociales, las tiendas online, los servicios públicos. Recordar una contraseña distinta para cada una es imposible, así que acabamos usando la misma en todas partes o apuntándola en un papel. Y basta con que roben los datos de un solo sitio para que el ladrón pruebe esa contraseña en todos los demás.</p>
+    <p>Un gestor de contraseñas las recuerda por ti: tú solo tienes que acordarte de una.</p>
   </section>
 
   <section>
     <h2>Qué hace</h2>
     <ul>
       <li><strong>Todo en un solo lugar.</strong> Cuentas, notas, campos adicionales y archivos adjuntos, en carpetas, con búsqueda y favoritos.</li>
-      <li><strong>Contraseñas nuevas y seguras.</strong> El generador propone tres contraseñas a la vez: una fácil de recordar, una con todo tipo de caracteres y una solo con letras y números. Las contraseñas ya filtradas se descartan antes de que las veas.</li>
+      <li><strong>Contraseñas nuevas y seguras.</strong> El generador te propone tres a la vez: una fácil de recordar, otra con todo tipo de caracteres y otra solo con letras y números. Las que ya se han filtrado se descartan antes de que llegues a verlas.</li>
       <li><strong>Te avisa de las contraseñas en riesgo.</strong> Comprueba cuáles de tus contraseñas aparecen entre las robadas en filtraciones de datos, cuáles son débiles y cuáles usas en más de un sitio. También detecta variantes: <em>P@ssw0rd</em> cuenta como <em>Password</em>.</li>
       <li><strong>No se pierde nada.</strong> Se guardan las versiones anteriores de cada cuenta y hay una papelera.</li>
       <li><strong>Se bloquea solo</strong> tras unos minutos sin uso. Una contraseña copiada se borra del portapapeles a los 30 segundos.</li>
       <li><strong>Varios ordenadores, sin conflictos.</strong> Si el mismo archivo se modifica en dos ordenadores, los cambios se combinan.</li>
     </ul>
-    <figure class="shot"><img src="../img/sicurezza.jpg" alt="La página Seguridad de Passwordkept con contraseñas repetidas y débiles" width="1400" height="903" loading="lazy"><figcaption>La comprobación de seguridad: contraseñas robadas, débiles o repetidas en una sola lista.</figcaption></figure>
-    <figure class="shot"><img src="../img/generatore.jpg" alt="El generador de Passwordkept proponiendo tres contraseñas" width="1400" height="903" loading="lazy"><figcaption>El generador propone tres contraseñas distintas, listas para usar o copiar.</figcaption></figure>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="La página Seguridad de Passwordkept con contraseñas reutilizadas y débiles" width="1400" height="903" loading="lazy"><figcaption>La comprobación de seguridad: contraseñas robadas, débiles o reutilizadas, todas en una lista.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="El generador de Passwordkept con tres contraseñas propuestas" width="1400" height="903" loading="lazy"><figcaption>El generador propone tres contraseñas distintas, listas para usar o copiar.</figcaption></figure>
   </section>
 
   <section>
     <h2>Europeo y respetuoso con tu privacidad</h2>
     <ul>
-      <li><strong>Tú decides dónde están tus contraseñas.</strong> El archivo puede quedarse en tu ordenador o ir a tu carpeta de Dropbox, OneDrive o Google Drive, para tenerlo también en el móvil. Esté donde esté, solo se abre con tu contraseña maestra: el proveedor de la nube ve un archivo ilegible.</li>
-      <li><strong>Sin cuenta que crear.</strong> Nadie te pide tu nombre, tu correo ni tu número de teléfono.</li>
-      <li><strong>No envía datos a nadie.</strong> El programa no recoge estadísticas sobre ti y no sabe qué sitios usas.</li>
-      <li><strong>Internet solo para descargas.</strong> Se conecta solo para las actualizaciones y para la lista de contraseñas robadas: archivos iguales para todo el mundo que no dicen nada sobre ti.</li>
+      <li><strong>Tú decides dónde están tus contraseñas.</strong> El archivo puede quedarse en tu ordenador o ir a tu carpeta de Dropbox, OneDrive o Google Drive, para tenerlo también en el móvil. Esté donde esté, solo se abre con tu contraseña maestra: el proveedor de la nube solo ve un archivo ilegible.</li>
+      <li><strong>No hace falta crear una cuenta.</strong> Nadie te pide tu nombre, tu correo ni tu teléfono.</li>
+      <li><strong>No envía datos a nadie.</strong> El programa no recopila estadísticas sobre ti y no sabe qué webs visitas.</li>
+      <li><strong>Internet, solo para descargas.</strong> Únicamente se conecta para buscar actualizaciones y descargar la lista de contraseñas robadas: archivos iguales para todos, que no dicen nada de ti.</li>
     </ul>
-    <p>Es el principio del RGPD llamado «protección de datos desde el diseño»: la forma más segura de proteger los datos es no recogerlos.</p>
+    <p>Es el principio del RGPD llamado «protección de datos desde el diseño»: la forma más segura de proteger los datos es no recopilarlos.</p>
   </section>
 
   <section>
     <h2>Preparado para los ordenadores cuánticos</h2>
-    <p>Los futuros ordenadores cuánticos podrán romper muchos sistemas de seguridad que hoy se usan en internet. Quien robe ahora datos cifrados podría esperar y abrirlos dentro de unos años.</p>
+    <p>Los ordenadores cuánticos del futuro podrán romper muchos de los sistemas de seguridad que hoy se usan en internet. Quien robe ahora datos cifrados podría guardarlos y abrirlos dentro de unos años.</p>
     <ul>
       <li><strong>El archivo está cifrado con AES de 256 bits</strong>, el nivel que las agencias de seguridad consideran adecuado también para la era cuántica.</li>
       <li><strong>La contraseña maestra está protegida con Argon2id</strong>, un método diseñado para que los intentos de adivinarla sean extremadamente lentos.</li>
-      <li><strong>Nada que puedan atacar los ordenadores cuánticos.</strong> Amenazan sobre todo a los sistemas que se usan para intercambiar claves por internet. Tu caja fuerte no usa ninguno: solo se abre con tu contraseña maestra.</li>
+      <li><strong>Nada que atacar para un ordenador cuántico.</strong> Estos ordenadores amenazan sobre todo a los sistemas que se usan para intercambiar claves por internet. Tu caja fuerte no usa ninguno: solo se abre con tu contraseña maestra.</li>
     </ul>
   </section>
 
@@ -298,23 +298,23 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <h2>Preguntas frecuentes</h2>
     <details><summary>¿Passwordkept es gratis de verdad?</summary><p>Sí. Passwordkept es software libre con licencia GPL v3: sin suscripciones, sin ediciones de pago y sin anuncios.</p></details>
     <details><summary>¿Dónde se guardan mis contraseñas?</summary><p>En un archivo cifrado que guardas donde quieras: en tu ordenador, en una memoria USB o en una carpeta de Dropbox, OneDrive o Google Drive. Solo se abre con tu contraseña maestra.</p></details>
-    <details><summary>¿Cómo sabe que una contraseña ha sido robada sin enviarla por internet?</summary><p>Passwordkept descarga una vez la lista pública de contraseñas filtradas de <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> y hace la comprobación en tu ordenador. Tus contraseñas nunca salen de él.</p></details>
-    <details><summary>¿Cuánto espacio necesita la comprobación de contraseñas robadas?</summary><p>La lista de Have I Been Pwned se descarga una sola vez: unos 34 GB de descarga y unos 6 GB en el disco. Sin ella, la comprobación sigue avisando de las contraseñas débiles y repetidas.</p></details>
+    <details><summary>¿Cómo sabe que una contraseña ha sido robada sin enviarla por internet?</summary><p>Passwordkept descarga una sola vez la lista pública de contraseñas filtradas de <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> y hace la comprobación en tu ordenador. Tus contraseñas nunca salen de él.</p></details>
+    <details><summary>¿Cuánto espacio ocupa la comprobación de contraseñas robadas?</summary><p>La lista de Have I Been Pwned se descarga una sola vez: unos 34 GB de descarga, que luego ocupan unos 6 GB en el disco. Sin ella, Passwordkept te sigue avisando de las contraseñas débiles y reutilizadas.</p></details>
     <details><summary>¿Puedo usarlo en el móvil?</summary><p>Sí, con una app de KeePass como KeePassDX en Android o Strongbox en iPhone. Pon el archivo en una carpeta en la nube y ábrelo desde todos tus dispositivos.</p></details>
-    <details><summary>¿Y si olvido mi contraseña maestra?</summary><p>El archivo no se puede abrir: nadie puede recuperarlo. Elige una contraseña maestra larga y fácil de recordar, y guarda una copia escrita en un lugar seguro.</p></details>
-    <details><summary>¿Debo hacer copias del archivo?</summary><p>Sí. Guarda siempre una copia de tu archivo de contraseñas en un lugar seguro, por ejemplo en una memoria USB. Passwordkept se ofrece tal cual, sin garantía y sin soporte.</p></details>
+    <details><summary>¿Y si olvido mi contraseña maestra?</summary><p>No podrás abrir el archivo y nadie podrá recuperarlo. Elige una contraseña maestra larga pero fácil de recordar y guarda una copia por escrito en un lugar seguro.</p></details>
+    <details><summary>¿Debo hacer copias del archivo?</summary><p>Sí. Guarda siempre una copia de tu archivo de contraseñas en un lugar seguro, por ejemplo en una memoria USB. Passwordkept se ofrece tal cual, sin garantía y sin soporte técnico.</p></details>
     <details><summary>¿Passwordkept cumple el RGPD?</summary><p>Sigue el principio de protección de datos desde el diseño: sin cuenta, sin estadísticas, y tus contraseñas no se envían a nadie.</p></details>
-    <details><summary>¿Passwordkept sustituye a KeePass?</summary><p>No tienes que elegir: Passwordkept usa el mismo archivo. Añade la comprobación de contraseñas robadas y una interfaz pensada para quien no es especialista.</p></details>
+    <details><summary>¿Passwordkept sustituye a KeePass?</summary><p>No tienes que elegir: Passwordkept usa el mismo archivo. Añade la comprobación de contraseñas robadas y una interfaz pensada para quien no es experto.</p></details>
     <details><summary>¿Quién ha creado Passwordkept?</summary><p>Passwordkept es un proyecto personal de Thomas Stocco, desarrollado en Europa. El código es público en <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, donde puedes informar de errores.</p></details>
   </section>
 
   <section>
     <h2>Primeros pasos</h2>
     <ol>
-      <li>Descarga Passwordkept con los botones de la parte superior de esta página.</li>
+      <li>Descarga Passwordkept con los botones de arriba.</li>
       <li>Ábrelo y crea tu caja fuerte con una contraseña maestra larga y fácil de recordar.</li>
       <li>Añade o importa tus cuentas.</li>
-      <li>Abre la comprobación de seguridad y cambia primero las contraseñas señaladas.</li>
+      <li>Abre la comprobación de seguridad y empieza por cambiar las contraseñas señaladas.</li>
     </ol>
   </section>
 </main>
@@ -323,7 +323,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <div class="wrap">
     <p>Passwordkept es un proyecto de Thomas Stocco. Software libre, licencia GPL v3, ofrecido tal cual y sin garantía. Código en <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
     <p>Datos de contraseñas filtradas: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass es una marca de Dominik Reichl; Passwordkept no está afiliado a KeePass ni a KeePassXC.</p>
-    <p>Para empresas: <a href="business.html">Passwordkept Server</a>, las contraseñas de la oficina compartidas en un servidor propio.</p>
+    <p>Para empresas: <a href="business.html">Passwordkept Server</a>, para compartir las contraseñas de la oficina en un servidor propio.</p>
     <p>Última actualización: diciembre de 2026. Las capturas muestran la interfaz en italiano.</p>
   </div>
 </footer>
