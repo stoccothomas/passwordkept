@@ -36,7 +36,7 @@
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Eurooppalainen salasanojen hallintaohjelma Passwordkept on ilmainen">
-<meta property="og:description" content="Eurooppalainen salasanojen hallintaohjelma, jossa on KeePass-muodon koko vahvuus ja lisäksi varastettujen salasanojen tarkistus.">
+<meta property="og:description" content="Eurooppalainen salasanojen hallintaohjelma, joka tarjoaa kaikki KeePass-muodon vahvuudet ja lisäksi varastettujen salasanojen tarkistuksen.">
 <meta property="og:url" content="https://stoccothomas.github.io/passwordkept/fi/">
 <meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
 <meta property="og:locale" content="fi_FI">
@@ -126,7 +126,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
         },
         {
           "@type": "Question",
-          "name": "Miten ohjelma tietää, että salasana on varastettu, jos se ei lähetä salasanaa internetiin?",
+          "name": "Mistä ohjelma tietää, että salasana on varastettu, jos se ei lähetä salasanaa internetiin?",
           "acceptedAnswer": {
             "@type": "Answer",
             "text": "Passwordkept lataa kerran Have I Been Pwned -palvelun julkisen listan vuotaneista salasanoista ja tekee tarkistuksen tietokoneellasi. Salasanasi eivät koskaan lähde koneelta."
@@ -200,7 +200,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <div class="wrap">
     <img src="../logo.svg" alt="Passwordkeptin logo" width="96" height="96">
     <h1>Eurooppalainen salasanojen hallintaohjelma Passwordkept on ilmainen</h1>
-    <p class="tagline">Eurooppalainen salasanojen hallintaohjelma, jossa on KeePass-muodon koko vahvuus ja lisäksi varastettujen salasanojen tarkistus.</p>
+    <p class="tagline">Eurooppalainen salasanojen hallintaohjelma, joka tarjoaa kaikki KeePass-muodon vahvuudet ja lisäksi varastettujen salasanojen tarkistuksen.</p>
     <div class="buttons">
       <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Lataa Windowsille</a>
       <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Lataa Macille</a>
@@ -273,7 +273,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <ul>
       <li><strong>Tiedosto on salattu 256-bittisellä AES-salauksella</strong>, jota tietoturvaviranomaiset pitävät riittävänä myös kvanttiaikana.</li>
       <li><strong>Pääsalasanaa suojaa Argon2id</strong>, menetelmä, joka tekee salasanan arvailusta äärimmäisen hidasta.</li>
-      <li><strong>Kvanttitietokoneille ei ole hyökkäyskohtaa.</strong> Ne uhkaavat lähinnä järjestelmiä, joilla avaimia vaihdetaan internetissä. Salasanaholvisi ei käytä sellaisia lainkaan: se aukeaa vain pääsalasanallasi.</li>
+      <li><strong>Kvanttitietokoneille ei ole hyökkäyskohdetta.</strong> Ne uhkaavat lähinnä järjestelmiä, joilla avaimia vaihdetaan internetissä. Salasanaholvisi ei käytä sellaisia lainkaan: se aukeaa vain pääsalasanallasi.</li>
     </ul>
   </section>
 
@@ -305,7 +305,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <h2>Usein kysyttyä</h2>
     <details><summary>Onko Passwordkept oikeasti ilmainen?</summary><p>On. Passwordkept on vapaa ohjelmisto GPL v3 -lisenssillä: ei tilausmaksuja, maksullisia versioita eikä mainoksia.</p></details>
     <details><summary>Missä salasanani ovat tallessa?</summary><p>Salatussa tiedostossa, jota voit pitää missä haluat: tietokoneella, USB-tikulla tai Dropbox-, OneDrive- tai Google Drive -kansiossa. Tiedosto aukeaa vain pääsalasanallasi.</p></details>
-    <details><summary>Miten ohjelma tietää, että salasana on varastettu, jos se ei lähetä salasanaa internetiin?</summary><p>Passwordkept lataa kerran <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> -palvelun julkisen listan vuotaneista salasanoista ja tekee tarkistuksen tietokoneellasi. Salasanasi eivät koskaan lähde koneelta.</p></details>
+    <details><summary>Mistä ohjelma tietää, että salasana on varastettu, jos se ei lähetä salasanaa internetiin?</summary><p>Passwordkept lataa kerran <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> -palvelun julkisen listan vuotaneista salasanoista ja tekee tarkistuksen tietokoneellasi. Salasanasi eivät koskaan lähde koneelta.</p></details>
     <details><summary>Paljonko tilaa varastettujen salasanojen tarkistus vie?</summary><p>Have I Been Pwned -lista ladataan vain kerran: ladattavaa on noin 34 Gt, ja levyllä se vie noin 6 Gt. Ilman listaakin tarkistus löytää heikot salasanat ja ne, joita käytät monessa paikassa.</p></details>
     <details><summary>Voinko käyttää sitä puhelimella?</summary><p>Voit, kun käytät KeePass-sovellusta, kuten KeePassDX:ää Androidilla tai Strongboxia iPhonella. Laita tiedosto pilvikansioon, niin voit avata sen kaikilla laitteillasi.</p></details>
     <details><summary>Entä jos unohdan pääsalasanani?</summary><p>Silloin tiedostoa ei voi avata, eikä kukaan pysty palauttamaan sitä. Valitse pitkä pääsalasana, joka on helppo muistaa, ja säilytä paperille kirjoitettu kopio turvallisessa paikassa.</p></details>

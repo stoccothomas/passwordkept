@@ -119,7 +119,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
         <tbody>
           <tr><td>Za kaj</td><td>Vsakdanje delo</td><td>Spletna banka, uradna e-pošta, skrbniški računi</td></tr>
           <tr><td>Aplikacije Bitwarden na telefonu</td><td>Da</td><td>Ne, samo Passwordkept</td></tr>
-          <tr><td>Šifriranje</td><td>Ključ podjetja</td><td>Ločen ključ, ki se preda samo s postkvantnim šifriranjem</td></tr>
+          <tr><td>Šifriranje</td><td>Ključ podjetja</td><td>Ločen ključ, izročen samo s postkvantnim šifriranjem</td></tr>
           <tr><td>Dnevnik</td><td>Spremembe</td><td>Tudi vsako odpiranje</td></tr>
         </tbody>
       </table>
@@ -131,7 +131,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <ul>
       <li><strong>Šifrirano že v računalniku.</strong> Program vsakega uporabnika gesla šifrira, preden jih pošlje. Strežnik hrani samo neberljive podatke.</li>
       <li><strong>Postkvantni ključi.</strong> Ključi omejenih zbirk potujejo med sodelavci samo prek ML-KEM-1024, postkvantnega standarda, ki ga je NIST objavil leta 2024.</li>
-      <li><strong>Prstni odtisi za primerjavo.</strong> Preden nov sodelavec dobi ključe, skupaj s skrbnikom prebereta prstni odtis, v živo ali po telefonu. Tako se nihče ne more vriniti vmes.</li>
+      <li><strong>Prstni odtisi za primerjavo.</strong> Preden nov sodelavec dobi ključe, skupaj s skrbnikom prebereta prstni odtis, osebno ali po telefonu. Tako se nihče ne more vriniti vmes.</li>
       <li><strong>Ukradena gesla, ne da bi jih razkrili.</strong> Strežnik hrani eno kopijo seznama Have I Been Pwned za vse. Vsak računalnik pošlje samo prvih 5 znakov zgoščene vrednosti (hash) gesla: na strežnik ne pride ne geslo ne celotna zgoščena vrednost.</li>
     </ul>
   </section>
@@ -140,9 +140,9 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <h2>Za skrbnike</h2>
     <ul>
       <li><strong>Namestitev z enim ukazom</strong> v sistemu Debian ali Ubuntu, z Dockerjem in PostgreSQL. Vpraša za ime strežnika, vrata in certifikat: brezplačen Let's Encrypt s samodejnim podaljševanjem ali vaš lasten.</li>
-      <li><strong>Varnostne kopije vsako noč</strong>, hrani se zadnjih 14, obnovitev pa z enim ukazom.</li>
+      <li><strong>Varnostne kopije vsako noč</strong> (hrani se zadnjih 14) in obnovitev z enim ukazom.</li>
       <li><strong>Posodobitve z enim ukazom</strong>, vedno po varnostni kopiji podatkov.</li>
-      <li><strong>Povabila in dovoljenja</strong> na strani Podjetje v programu.</li>
+      <li><strong>Povabila in dovoljenja</strong> nastavite na strani Podjetje v programu.</li>
       <li><strong>Pozabljeno glavno geslo:</strong> če podjetje to omogoči, lahko skrbnik uporabniku dodeli začasno geslo. Ljudi je treba o tem obvestiti vnaprej, saj lahko skrbnik takrat prebere tudi njihove osebne vnose.</li>
     </ul>
     <p>Potrebujete nekoga, ki zna skrbeti za računalnik z Linuxom.</p>

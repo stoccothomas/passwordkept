@@ -88,8 +88,8 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
 <main class="wrap">
   <section>
-    <h2>Hvad Passwordkept Server er</h2>
-    <p class="lead">Passwordkept Server er en gratis open source-server, som lader kollegerne i en virksomhed dele adgangskoder. Den kører på en Linux-computer i virksomheden, så adgangskoderne bliver i huset og ikke i en andens cloud. Alle bruger Passwordkept-programmet på computeren og, hvis I vil, Bitwardens apps på mobilen.</p>
+    <h2>Hvad er Passwordkept Server?</h2>
+    <p class="lead">Passwordkept Server er en gratis open source-server, der gør det muligt for kollegerne i en virksomhed at dele adgangskoder. Den kører på en Linux-computer i virksomheden, så adgangskoderne bliver i huset og ikke i en andens cloud. Alle bruger Passwordkept-programmet på computeren og, hvis I vil, Bitwardens apps på mobilen.</p>
   </section>
 
   <section>
@@ -98,7 +98,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
       <li><strong>På jeres egen server</strong>: data bliver i virksomheden.</li>
       <li><strong>Gratis</strong>, uanset hvor mange I er.</li>
       <li><strong>Open source</strong>: alle kan tjekke koden.</li>
-      <li><strong>Delte samlinger</strong> med tilladelser for hver enkelt person.</li>
+      <li><strong>Delte samlinger</strong> med tilladelser pr. person.</li>
       <li><strong>Begrænsede samlinger</strong> til netbank, certificeret mail og administratorkonti.</li>
       <li><strong>Post-kvantekryptering</strong> med ML-KEM-1024.</li>
       <li><strong>Log</strong> over hver gang en begrænset adgangskode bliver åbnet.</li>
@@ -131,7 +131,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <ul>
       <li><strong>Krypteret på computeren.</strong> Hver medarbejders program krypterer adgangskoderne, før de sendes. Serveren gemmer kun data, der ikke kan læses.</li>
       <li><strong>Post-kvantesikre nøgler.</strong> Nøglerne til begrænsede samlinger sendes kun mellem kolleger med ML-KEM-1024, den post-kvantestandard, som NIST offentliggjorde i 2024.</li>
-      <li><strong>Fingeraftryk, der skal sammenlignes.</strong> Før nøglerne gives til en ny person, læser administratoren og personen et fingeraftryk op sammen – ansigt til ansigt eller i telefonen. Så kan ingen snige sig ind imellem.</li>
+      <li><strong>Fingeraftryk til sammenligning.</strong> Før nøglerne gives til en ny person, læser administratoren og personen et fingeraftryk op sammen – ansigt til ansigt eller i telefonen. Så kan ingen snige sig ind imellem.</li>
       <li><strong>Stjålne adgangskoder – uden at afsløre dem.</strong> Serveren har én fælles kopi af listen fra Have I Been Pwned. Hver computer sender kun de første 5 tegn af en hash af adgangskoden: hverken adgangskoden eller hele hashen når frem til serveren.</li>
     </ul>
   </section>
@@ -140,7 +140,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <h2>Til administratorer</h2>
     <ul>
       <li><strong>Installation med én kommando</strong> på Debian eller Ubuntu med Docker og PostgreSQL. Den spørger om servernavn, port og certifikat: et gratis Let's Encrypt-certifikat, der fornyes automatisk, eller jeres eget.</li>
-      <li><strong>Backup hver nat</strong>, hvor de seneste 14 gemmes, og gendannelse med én kommando.</li>
+      <li><strong>Backup hver nat</strong>: de seneste 14 gemmes, og gendannelse sker med én kommando.</li>
       <li><strong>Opdatering med én kommando</strong>, efter en backup af data.</li>
       <li><strong>Invitationer og tilladelser</strong> fra siden Virksomhed i programmet.</li>
       <li><strong>Glemt hovedadgangskode:</strong> hvis virksomheden slår funktionen til, kan en administrator give en medarbejder en midlertidig adgangskode. Medarbejderne skal have besked på forhånd, for i det øjeblik kan administratoren også se deres personlige elementer.</li>
@@ -150,7 +150,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Sprog</h2>
-    <p>Passwordkept findes på 25 sprog. Det starter på computerens sprog, og sproget kan skiftes under Indstillinger.</p>
+    <p>Passwordkept findes på 25 sprog. Den starter på computerens sprog, som kan skiftes under Indstillinger.</p>
     <p class="langlist"><span lang="it">Italiano</span> <span lang="en">English</span> <span lang="bg">Български</span> <span lang="cs">Čeština</span> <span lang="da">Dansk</span> <span lang="de">Deutsch</span> <span lang="el">Ελληνικά</span> <span lang="es">Español</span> <span lang="et">Eesti</span> <span lang="fi">Suomi</span> <span lang="fr">Français</span> <span lang="ga">Gaeilge</span> <span lang="hr">Hrvatski</span> <span lang="hu">Magyar</span> <span lang="lt">Lietuvių</span> <span lang="lv">Latviešu</span> <span lang="mt">Malti</span> <span lang="nl">Nederlands</span> <span lang="pl">Polski</span> <span lang="pt">Português</span> <span lang="ro">Română</span> <span lang="sk">Slovenčina</span> <span lang="sl">Slovenščina</span> <span lang="sv">Svenska</span> <span lang="sr">Srpski</span></p>
   </section>
 

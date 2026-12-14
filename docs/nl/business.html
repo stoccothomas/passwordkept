@@ -89,7 +89,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 <main class="wrap">
   <section>
     <h2>Wat is Passwordkept Server?</h2>
-    <p class="lead">Passwordkept Server is de gratis server, open source, waarmee een bedrijf wachtwoorden deelt tussen collega's. Hij draait op een Linux-computer van het bedrijf, zodat de wachtwoorden binnen het bedrijf blijven en niet in de cloud van een ander. Op de computer gebruikt iedereen het programma Passwordkept, en op de telefoon desgewenst de Bitwarden-apps.</p>
+    <p class="lead">Passwordkept Server is gratis en open source: een server waarmee een bedrijf wachtwoorden kan delen met collega's. Hij draait op een Linux-computer van het bedrijf, zodat de wachtwoorden binnen het bedrijf blijven en niet in de cloud van een ander. Op de computer gebruikt iedereen het programma Passwordkept, en op de telefoon desgewenst de Bitwarden-apps.</p>
   </section>
 
   <section>
@@ -132,16 +132,16 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
       <li><strong>Versleuteld op de computer.</strong> Het programma van iedere gebruiker versleutelt de wachtwoorden voordat het ze verstuurt. De server bewaart alleen onleesbare gegevens.</li>
       <li><strong>Post-quantumsleutels.</strong> De sleutels van afgeschermde verzamelingen worden tussen collega's alleen uitgewisseld met ML-KEM-1024, de post-quantumstandaard die NIST in 2024 heeft gepubliceerd.</li>
       <li><strong>Vingerafdrukken vergelijken.</strong> Voordat een nieuwe collega de sleutels krijgt, lezen de beheerder en die collega samen een vingerafdruk voor, persoonlijk of telefonisch. Zo kan niemand zich ertussen dringen.</li>
-      <li><strong>Gestolen wachtwoorden herkennen, zonder ze prijs te geven.</strong> De server bewaart één kopie van de lijst van Have I Been Pwned voor iedereen. Elke computer verstuurt alleen de eerste 5 tekens van een hash van het wachtwoord: noch het wachtwoord, noch de volledige hash komt bij de server.</li>
+      <li><strong>Gestolen wachtwoorden herkennen, zonder ze prijs te geven.</strong> De server bewaart één kopie van de lijst van Have I Been Pwned voor iedereen. Elke computer verstuurt alleen de eerste 5 tekens van een hash van het wachtwoord: noch het wachtwoord, noch de volledige hash bereikt de server.</li>
     </ul>
   </section>
 
   <section>
     <h2>Voor beheerders</h2>
     <ul>
-      <li><strong>Installatie met één opdracht</strong> op Debian of Ubuntu, met Docker en PostgreSQL. Er wordt gevraagd naar de servernaam, de poort en het certificaat: een gratis certificaat van Let's Encrypt dat automatisch wordt vernieuwd, of je eigen certificaat.</li>
+      <li><strong>Installatie met één opdracht</strong> op Debian of Ubuntu, met Docker en PostgreSQL. Er wordt gevraagd naar de servernaam, de poort en het certificaat: een gratis Let's Encrypt-certificaat dat automatisch wordt vernieuwd, of je eigen certificaat.</li>
       <li><strong>Elke nacht een back-up</strong>, de laatste 14 blijven bewaard, en terugzetten met één opdracht.</li>
-      <li><strong>Updaten met één opdracht</strong>, nadat er een back-up van de gegevens is gemaakt.</li>
+      <li><strong>Updaten met één opdracht</strong>, na een back-up van de gegevens.</li>
       <li><strong>Uitnodigingen en rechten</strong> via de pagina Bedrijf in het programma.</li>
       <li><strong>Hoofdwachtwoord vergeten:</strong> als het bedrijf dit inschakelt, kan een beheerder iemand een tijdelijk wachtwoord geven. Vertel dit vooraf aan je medewerkers, want op dat moment kan de beheerder ook hun persoonlijke items lezen.</li>
     </ul>
@@ -150,7 +150,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Talen</h2>
-    <p>Passwordkept is beschikbaar in 25 talen. Het start in de taal van de computer, en de taal is te wijzigen bij Instellingen.</p>
+    <p>Passwordkept is beschikbaar in 25 talen. Het start in de taal van de computer; die kun je wijzigen bij Instellingen.</p>
     <p class="langlist"><span lang="it">Italiano</span> <span lang="en">English</span> <span lang="bg">Български</span> <span lang="cs">Čeština</span> <span lang="da">Dansk</span> <span lang="de">Deutsch</span> <span lang="el">Ελληνικά</span> <span lang="es">Español</span> <span lang="et">Eesti</span> <span lang="fi">Suomi</span> <span lang="fr">Français</span> <span lang="ga">Gaeilge</span> <span lang="hr">Hrvatski</span> <span lang="hu">Magyar</span> <span lang="lt">Lietuvių</span> <span lang="lv">Latviešu</span> <span lang="mt">Malti</span> <span lang="nl">Nederlands</span> <span lang="pl">Polski</span> <span lang="pt">Português</span> <span lang="ro">Română</span> <span lang="sk">Slovenčina</span> <span lang="sl">Slovenščina</span> <span lang="sv">Svenska</span> <span lang="sr">Srpski</span></p>
   </section>
 
@@ -167,7 +167,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 <footer>
   <div class="wrap">
     <p>Passwordkept is een project van Thomas Stocco. Vrije software onder de GPL v3-licentie, geleverd in de huidige staat en zonder garantie. Code op <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
-    <p>Bitwarden is een handelsmerk van Bitwarden, Inc.; Passwordkept is niet verbonden aan Bitwarden. Gegevens over gelekte wachtwoorden: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
+    <p>Bitwarden is een handelsmerk van Bitwarden, Inc.; Passwordkept is niet gelieerd aan Bitwarden. Gegevens over gelekte wachtwoorden: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
     <p>Laatst bijgewerkt: december 2026.</p>
   </div>
 </footer>

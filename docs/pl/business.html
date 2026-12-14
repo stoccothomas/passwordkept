@@ -89,7 +89,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 <main class="wrap">
   <section>
     <h2>Czym jest Passwordkept Server</h2>
-    <p class="lead">Passwordkept Server to darmowy serwer open source, dzięki któremu pracownicy firmy mogą wspólnie korzystać z haseł. Działa na firmowym komputerze z Linuksem, więc hasła zostają w firmie, a nie w cudzej chmurze. Każdy używa na komputerze programu Passwordkept, a na telefonie, jeśli chcesz, także aplikacji Bitwarden.</p>
+    <p class="lead">Passwordkept Server to darmowy serwer open source, dzięki któremu pracownicy firmy mogą wspólnie korzystać z haseł. Działa na firmowym komputerze z Linuksem, więc hasła zostają w firmie, a nie w cudzej chmurze. Każdy używa na komputerze programu Passwordkept, a na telefonie opcjonalnie także aplikacji Bitwarden.</p>
   </section>
 
   <section>
@@ -131,7 +131,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <ul>
       <li><strong>Szyfrowanie na komputerze.</strong> Program każdego użytkownika szyfruje hasła, zanim je wyśle. Serwer przechowuje tylko nieczytelne dane.</li>
       <li><strong>Klucze postkwantowe.</strong> Klucze kolekcji zastrzeżonych są przekazywane między pracownikami wyłącznie za pomocą ML-KEM-1024, postkwantowego standardu opublikowanego przez NIST w 2024 roku.</li>
-      <li><strong>Odciski kluczy do porównania.</strong> Zanim klucze trafią do nowej osoby, administrator i ta osoba wspólnie odczytują odcisk klucza, na żywo albo przez telefon. Dzięki temu nikt nie przechwyci kluczy po drodze.</li>
+      <li><strong>Odciski kluczy do porównania.</strong> Zanim klucze trafią do nowego użytkownika, administrator i ten użytkownik wspólnie odczytują odcisk klucza, osobiście albo przez telefon. Dzięki temu nikt nie przechwyci kluczy po drodze.</li>
       <li><strong>Wykradzione hasła wykryte bez ich ujawniania.</strong> Serwer przechowuje jedną, wspólną dla wszystkich kopię listy Have I Been Pwned. Każdy komputer wysyła tylko pierwsze 5 znaków skrótu (hasha) hasła: do serwera nie trafia ani hasło, ani cały skrót.</li>
     </ul>
   </section>
@@ -140,7 +140,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     <h2>Dla administratorów</h2>
     <ul>
       <li><strong>Instalacja jednym poleceniem</strong> na Debianie lub Ubuntu, z Dockerem i PostgreSQL. Instalator pyta o nazwę serwera, port i certyfikat: darmowy Let's Encrypt odnawiany automatycznie albo Twój własny.</li>
-      <li><strong>Kopie zapasowe co noc</strong>, z 14 ostatnimi zachowanymi, i przywracanie jednym poleceniem.</li>
+      <li><strong>Kopie zapasowe co noc</strong>, z zachowaniem 14 ostatnich, i przywracanie jednym poleceniem.</li>
       <li><strong>Aktualizacja jednym poleceniem</strong>, po wcześniejszym wykonaniu kopii zapasowej danych.</li>
       <li><strong>Zaproszenia i uprawnienia</strong> ustawiasz na stronie Firma w programie.</li>
       <li><strong>Zapomniane hasło główne:</strong> jeśli firma włączy tę opcję, administrator może nadać użytkownikowi hasło tymczasowe. Trzeba o tym wcześniej uprzedzić pracowników, bo w tym momencie administrator może też odczytać ich osobiste elementy.</li>
