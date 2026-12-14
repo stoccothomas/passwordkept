@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Passwordkept pro firmy: sdílený správce hesel, zdarma a na vlastním serveru</title>
-<meta name="description" content="Passwordkept pro firmy: firemní hesla sdílená na vlastním serveru, vyhrazené kolekce s postkvantovým šifrováním, spolupráce s aplikacemi Bitwarden. Zdarma a open source.">
+<meta name="description" content="Passwordkept pro firmy: firemní hesla sdílená na vlastním serveru, vyhrazené sbírky s postkvantovým šifrováním, podpora aplikací Bitwarden. Zdarma a open source.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/cs/business.html">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/aziendale.html">
@@ -88,37 +88,37 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 <main class="wrap">
   <section>
     <h2>Co je Passwordkept Server</h2>
-    <p class="lead">Passwordkept Server je bezplatný open source server, díky kterému může firma sdílet hesla v rámci týmu. Běží na firemním počítači s Linuxem, takže hesla zůstávají ve firmě, a ne v cizím cloudu. Každá osoba používá v počítači program Passwordkept a v telefonu podle potřeby aplikace Bitwarden.</p>
+    <p class="lead">Passwordkept Server je bezplatný open source server, přes který si kolegové ve firmě sdílejí hesla. Běží na firemním počítači s Linuxem, takže hesla zůstávají ve firmě, a ne v cizím cloudu. Každý používá v počítači program Passwordkept a v telefonu, pokud chcete, aplikace Bitwarden.</p>
   </section>
 
   <section>
     <h2>Ve zkratce</h2>
     <ul class="points">
       <li><strong>Na vašem serveru</strong>: data zůstávají ve firmě.</li>
-      <li><strong>Zdarma</strong>, bez omezení počtu osob.</li>
-      <li><strong>Open source</strong>: kdokoli ho může zkontrolovat.</li>
-      <li><strong>Sdílené kolekce</strong> s oprávněními pro každou osobu.</li>
-      <li><strong>Vyhrazené kolekce</strong> pro bankovnictví, certifikovaný e-mail a administrátorské účty.</li>
+      <li><strong>Zdarma</strong>, bez omezení počtu uživatelů.</li>
+      <li><strong>Open source</strong>: kdokoli si ho může zkontrolovat.</li>
+      <li><strong>Sdílené sbírky</strong> s oprávněními pro jednotlivé uživatele.</li>
+      <li><strong>Vyhrazené sbírky</strong> pro internetové bankovnictví, datové schránky a administrátorské účty.</li>
       <li><strong>Postkvantové šifrování</strong> ML-KEM-1024.</li>
-      <li><strong>Záznam</strong> každého otevření vyhrazeného hesla.</li>
-      <li><strong>I v telefonu</strong> s aplikacemi Bitwarden.</li>
-      <li><strong>Kontrola ukradených hesel</strong> pro celou firmu.</li>
-      <li><strong>Instalace jedním příkazem</strong>, s certifikátem a nočními zálohami.</li>
-      <li><strong>Funguje i bez sítě</strong> a změny pak dorovná.</li>
-      <li><strong>Vytvořeno v Evropě.</strong></li>
+      <li><strong>Záznam</strong> o každém otevření vyhrazeného hesla.</li>
+      <li><strong>I v telefonu</strong>, díky aplikacím Bitwarden.</li>
+      <li><strong>Kontrola uniklých hesel</strong> pro celou firmu.</li>
+      <li><strong>Instalace jedním příkazem</strong>, včetně certifikátu a nočních záloh.</li>
+      <li><strong>Funguje i bez sítě</strong> a změny pak synchronizuje.</li>
+      <li><strong>Vyvinuto v Evropě.</strong></li>
     </ul>
   </section>
 
   <section>
-    <h2>Běžné a vyhrazené kolekce</h2>
-    <p>Kolekce jsou složky, které ve firmě sdílíte. Každá je buď běžná, nebo vyhrazená.</p>
+    <h2>Běžné a vyhrazené sbírky</h2>
+    <p>Sbírky jsou složky, které ve firmě sdílíte. Každá je buď běžná, nebo vyhrazená.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>Běžná</th><th>Vyhrazená</th></tr></thead>
         <tbody>
-          <tr><td>Určeno pro</td><td>Každodenní použití</td><td>Bankovnictví, certifikovaný e-mail, administrátorské účty</td></tr>
+          <tr><td>Určeno pro</td><td>Každodenní práce</td><td>Internetové bankovnictví, datové schránky, administrátorské účty</td></tr>
           <tr><td>Aplikace Bitwarden v telefonu</td><td>Ano</td><td>Ne, jen Passwordkept</td></tr>
-          <tr><td>Šifrování</td><td>Firemní klíč</td><td>Samostatný klíč, předávaný pouze s postkvantovým šifrováním</td></tr>
+          <tr><td>Šifrování</td><td>Firemní klíč</td><td>Samostatný klíč, předávaný jen s postkvantovým šifrováním</td></tr>
           <tr><td>Záznam</td><td>Změny</td><td>I každé otevření</td></tr>
         </tbody>
       </table>
@@ -128,38 +128,38 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <section>
     <h2>Server vaše hesla nepřečte</h2>
     <ul>
-      <li><strong>Šifrováno v počítači.</strong> Program každé osoby hesla před odesláním zašifruje. Server uchovává jen nečitelná data.</li>
-      <li><strong>Postkvantové klíče.</strong> Klíče vyhrazených kolekcí se v týmu předávají pouze pomocí ML-KEM-1024, postkvantového standardu, který NIST zveřejnil v roce 2024.</li>
-      <li><strong>Otisky k porovnání.</strong> Než se klíče předají nové osobě, správce a tato osoba si společně přečtou otisk, osobně nebo po telefonu. Nikdo se tak nemůže dostat doprostřed.</li>
-      <li><strong>Ukradená hesla, aniž by se prozradila.</strong> Server uchovává jednu kopii seznamu Have I Been Pwned pro všechny. Každý počítač posílá jen prvních 5 znaků hashe hesla: na server se nedostane ani heslo, ani celý hash.</li>
+      <li><strong>Šifruje se v počítači.</strong> Program každého uživatele hesla před odesláním zašifruje. Server uchovává jen nečitelná data.</li>
+      <li><strong>Postkvantové klíče.</strong> Klíče vyhrazených sbírek si kolegové předávají jen pomocí ML-KEM-1024, postkvantového standardu, který NIST zveřejnil v roce 2024.</li>
+      <li><strong>Otisky ke kontrole.</strong> Než nový uživatel dostane klíče, přečte si se správcem společně otisk klíče, osobně nebo po telefonu. Nikdo se tak nemůže nepozorovaně vložit mezi ně.</li>
+      <li><strong>Kontrola uniklých hesel bez jejich prozrazení.</strong> Server uchovává jednu společnou kopii seznamu Have I Been Pwned. Každý počítač posílá jen prvních 5 znaků hashe hesla: na server se nedostane ani heslo, ani celý hash.</li>
     </ul>
   </section>
 
   <section>
-    <h2>Pro správu serveru</h2>
+    <h2>Pro správce</h2>
     <ul>
-      <li><strong>Instalace jedním příkazem</strong> v systému Debian nebo Ubuntu, pomocí nástrojů Docker a PostgreSQL. Zeptá se na název serveru, port a certifikát: bezplatný Let's Encrypt s automatickou obnovou, nebo váš vlastní.</li>
+      <li><strong>Instalace jedním příkazem</strong> na Debianu nebo Ubuntu, s Dockerem a PostgreSQL. Instalátor se zeptá na název serveru, port a certifikát: bezplatný Let's Encrypt s automatickou obnovou, nebo váš vlastní.</li>
       <li><strong>Zálohy každou noc</strong>, uchovává se posledních 14, a obnova jedním příkazem.</li>
-      <li><strong>Aktualizace jedním příkazem</strong>, po záloze dat.</li>
-      <li><strong>Pozvánky a oprávnění</strong> ze stránky Firma v programu.</li>
-      <li><strong>Zapomenuté hlavní heslo:</strong> pokud to firma zapne, může správce osobě přidělit dočasné heslo. Lidé o tom musí být předem informováni, protože v tu chvíli může správce číst i jejich osobní položky.</li>
+      <li><strong>Aktualizace jedním příkazem</strong>, vždy po záloze dat.</li>
+      <li><strong>Pozvánky a oprávnění</strong> nastavíte na stránce Firma v programu.</li>
+      <li><strong>Zapomenuté hlavní heslo:</strong> pokud to firma zapne, může správce uživateli přidělit dočasné heslo. Lidé to musí vědět předem, protože v tu chvíli může správce číst i jejich osobní položky.</li>
     </ul>
     <p>Potřebujete někoho, kdo se umí postarat o počítač s Linuxem.</p>
   </section>
 
   <section>
     <h2>Časté otázky</h2>
-    <details><summary>Kolik to stojí?</summary><p>Nic. Program i server jsou svobodný software s licencí GPL v3, bez omezení počtu osob nebo kolekcí.</p></details>
-    <details><summary>Kde jsou data?</summary><p>Na serveru, který nainstalujete, ve firmě nebo na pronajatém serveru. Žádná data neprocházejí přes nikoho dalšího.</p></details>
-    <details><summary>Můžeme používat aplikace Bitwarden?</summary><p>Ano, pro běžné kolekce. Vyhrazené kolekce se otevírají jen v Passwordkept. Při instalaci serveru můžete také zvolit, že aplikace Bitwarden nepovolíte.</p></details>
-    <details><summary>Co když se server zastaví?</summary><p>Každý počítač uchovává šifrovanou kopii a může pracovat bez serveru. Změny provedené mezitím se odešlou, jakmile bude server opět dostupný.</p></details>
-    <details><summary>Má každá osoba i osobní hesla?</summary><p>Ano. Vedle sdílených kolekcí má každý své osobní položky, které ostatní v týmu nevidí.</p></details>
+    <details><summary>Kolik to stojí?</summary><p>Nic. Program i server jsou svobodný software pod licencí GPL v3, bez omezení počtu uživatelů i sbírek.</p></details>
+    <details><summary>Kde jsou data?</summary><p>Na serveru, který si nainstalujete: ve firmě, nebo na pronajatém serveru. Data neprocházejí přes nikoho dalšího.</p></details>
+    <details><summary>Můžeme používat aplikace Bitwarden?</summary><p>Ano, u běžných sbírek. Vyhrazené sbírky se otevírají jen v Passwordkept. Při instalaci serveru můžete aplikace Bitwarden také úplně zakázat.</p></details>
+    <details><summary>Co když server přestane fungovat?</summary><p>Každý počítač má šifrovanou kopii a může pracovat i bez serveru. Změny provedené mezitím se odešlou, jakmile bude server zase v provozu.</p></details>
+    <details><summary>Má každý i svá osobní hesla?</summary><p>Ano. Kromě sdílených sbírek má každý své osobní položky, které kolegové nevidí.</p></details>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>Passwordkept je projekt, jehož autorem je Thomas Stocco. Svobodný software, licence GPL v3, poskytovaný tak, jak je, a bez záruky. Kód: <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
+    <p>Passwordkept je projekt, jehož autorem je Thomas Stocco. Svobodný software pod licencí GPL v3, poskytovaný „tak, jak je“, bez jakékoli záruky. Kód najdete na <a href="https://github.com/stoccothomas/passwordkept">GitHubu</a>.</p>
     <p>Bitwarden je ochranná známka společnosti Bitwarden, Inc.; Passwordkept není se společností Bitwarden nijak spojen. Data o uniklých heslech: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0).</p>
     <p>Poslední aktualizace: prosinec 2026.</p>
   </div>

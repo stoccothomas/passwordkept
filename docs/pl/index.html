@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Passwordkept: darmowy menedżer haseł open source stworzony w Europie</title>
-<meta name="description" content="Passwordkept to darmowy menedżer haseł open source stworzony w Europie: format KeePass, sprawdzanie wykradzionych haseł offline, bez zakładania konta. Na Windows, macOS i Linux.">
+<meta name="description" content="Passwordkept to darmowy menedżer haseł open source stworzony w Europie: format KeePass, sprawdzanie wykradzionych haseł offline i żadnego zakładania konta. Dla systemów Windows, macOS i Linux.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/pl/">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
@@ -36,7 +36,7 @@
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Passwordkept, europejski menedżer haseł, jest darmowy">
-<meta property="og:description" content="Europejski menedżer haseł, który daje ci całą siłę formatu KeePass, a do tego sprawdza, czy twoje hasła nie zostały wykradzione.">
+<meta property="og:description" content="Europejski menedżer haseł, który daje Ci całą moc formatu KeePass, a do tego sprawdza, czy któreś z Twoich haseł nie wyciekło.">
 <meta property="og:url" content="https://stoccothomas.github.io/passwordkept/pl/">
 <meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
 <meta property="og:locale" content="pl_PL">
@@ -83,7 +83,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     {
       "@type": "SoftwareApplication",
       "name": "Passwordkept",
-      "description": "Passwordkept to darmowy menedżer haseł open source, który Thomas Stocco rozwija w Europie. Przechowuje twoje hasła w zaszyfrowanym pliku w formacie KeePass i bez internetu sprawdza, czy któreś z nich nie wyciekło podczas kradzieży danych. Działa na Windows, macOS i Linux i nie wymaga konta.",
+      "description": "Passwordkept to darmowy menedżer haseł open source, który Thomas Stocco rozwija w Europie. Przechowuje Twoje hasła w zaszyfrowanym pliku w formacie KeePass i bez łączenia się z internetem sprawdza, czy któreś z nich nie zostało wykradzione podczas wycieku danych. Działa w systemach Windows, macOS i Linux i nie wymaga zakładania konta.",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "Windows, macOS, Linux",
       "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
@@ -112,31 +112,31 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Czy Passwordkept jest naprawdę darmowy?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Tak. Passwordkept to wolne oprogramowanie na licencji GPL v3: bez abonamentów, płatnych wersji i reklam."
+            "text": "Tak. Passwordkept to wolne oprogramowanie na licencji GPL v3: bez abonamentu, płatnych wersji i reklam."
           }
         },
         {
           "@type": "Question",
-          "name": "Gdzie są przechowywane moje hasła?",
+          "name": "Gdzie są zapisane moje hasła?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "W zaszyfrowanym pliku, który trzymasz, gdzie chcesz: na komputerze, na pendrivie albo w folderze Dropbox, OneDrive lub Google Drive. Otwiera się tylko po podaniu hasła głównego."
+            "text": "W zaszyfrowanym pliku, który trzymasz tam, gdzie chcesz: na komputerze, na pendrivie albo w chmurze, w folderze na Dropboxie, OneDrive lub Dysku Google. Otworzysz go tylko hasłem głównym."
           }
         },
         {
           "@type": "Question",
-          "name": "Skąd wiadomo, że hasło zostało wykradzione, skoro nie jest wysyłane przez internet?",
+          "name": "Skąd program wie, że hasło wyciekło, skoro nie wysyła go do internetu?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept jednorazowo pobiera z Have I Been Pwned publiczną listę haseł, które wyciekły, i sprawdza je na twoim komputerze. Twoje hasła nigdy go nie opuszczają."
+            "text": "Passwordkept raz pobiera z Have I Been Pwned publiczną listę haseł, które wyciekły, i porównuje je na Twoim komputerze. Twoje hasła nigdy go nie opuszczają."
           }
         },
         {
           "@type": "Question",
-          "name": "Ile miejsca potrzebuje sprawdzanie wykradzionych haseł?",
+          "name": "Ile miejsca zajmuje sprawdzanie wykradzionych haseł?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Listę Have I Been Pwned pobiera się jeden raz: około 34 GB do pobrania i około 6 GB na dysku. Bez niej program nadal wskazuje hasła słabe i używane wielokrotnie."
+            "text": "Listę Have I Been Pwned pobiera się tylko raz: to około 34 GB do pobrania i około 6 GB na dysku. Bez niej program i tak wskaże hasła słabe i używane w kilku miejscach."
           }
         },
         {
@@ -144,15 +144,15 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Czy mogę go używać na telefonie?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Tak, z aplikacją zgodną z KeePass, na przykład KeePassDX na Androidzie lub Strongbox na iPhonie. Umieść plik w folderze w chmurze i otwieraj go na każdym urządzeniu."
+            "text": "Tak, w aplikacji obsługującej KeePass, np. KeePassDX na Androidzie albo Strongbox na iPhonie. Wrzuć plik do folderu w chmurze i otwieraj go na każdym urządzeniu."
           }
         },
         {
           "@type": "Question",
-          "name": "Co jeśli zapomnę hasła głównego?",
+          "name": "A jeśli zapomnę hasła głównego?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Pliku nie da się otworzyć: nikt nie może go odzyskać. Wybierz długie hasło główne, które łatwo zapamiętać, i przechowuj jego zapisaną kopię w bezpiecznym miejscu."
+            "text": "Wtedy pliku nie da się otworzyć i nikt go nie odzyska. Wybierz długie hasło główne, które łatwo zapamiętasz, i trzymaj jego zapisaną kopię w bezpiecznym miejscu."
           }
         },
         {
@@ -160,7 +160,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Czy warto robić kopie pliku?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Tak. Zawsze trzymaj kopię pliku z hasłami w bezpiecznym miejscu, na przykład na pendrivie. Passwordkept jest dostarczany w stanie, w jakim jest, bez gwarancji i bez wsparcia technicznego."
+            "text": "Tak. Zawsze trzymaj kopię pliku z hasłami w bezpiecznym miejscu, np. na pendrivie. Passwordkept jest udostępniany „tak jak jest”, bez gwarancji i bez wsparcia technicznego."
           }
         },
         {
@@ -168,7 +168,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Czy Passwordkept jest zgodny z RODO?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Stosuje zasadę uwzględniania ochrony danych już w fazie projektowania: bez konta, bez statystyk, a twoje hasła nie są nikomu wysyłane."
+            "text": "Stosuje zasadę uwzględniania ochrony danych już w fazie projektowania: nie ma konta ani statystyk, a Twoje hasła nie trafiają do nikogo."
           }
         },
         {
@@ -176,15 +176,15 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Czy Passwordkept zastępuje KeePass?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Nie musisz wybierać: Passwordkept używa tego samego pliku. Dodaje sprawdzanie wykradzionych haseł i interfejs stworzony dla osób bez wiedzy technicznej."
+            "text": "Nie musisz wybierać: Passwordkept korzysta z tego samego pliku. Dodaje sprawdzanie wykradzionych haseł i interfejs zrozumiały także dla osób, które nie znają się na komputerach."
           }
         },
         {
           "@type": "Question",
-          "name": "Kto stworzył Passwordkept?",
+          "name": "Kto stoi za Passwordkept?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept to osobisty projekt, który Thomas Stocco rozwija w Europie. Kod jest publiczny w serwisie GitHub, gdzie możesz zgłaszać błędy."
+            "text": "Passwordkept to prywatny projekt, który Thomas Stocco rozwija w Europie. Kod jest publicznie dostępny na GitHubie, gdzie możesz zgłaszać błędy."
           }
         }
       ]
@@ -199,7 +199,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <div class="wrap">
     <img src="../logo.svg" alt="Logo Passwordkept" width="96" height="96">
     <h1>Passwordkept, europejski menedżer haseł, jest darmowy</h1>
-    <p class="tagline">Europejski menedżer haseł, który daje ci całą siłę formatu KeePass, a do tego sprawdza, czy twoje hasła nie zostały wykradzione.</p>
+    <p class="tagline">Europejski menedżer haseł, który daje Ci całą moc formatu KeePass, a do tego sprawdza, czy któreś z Twoich haseł nie wyciekło.</p>
     <div class="buttons">
       <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Pobierz na Windows</a>
       <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Pobierz na Maca</a>
@@ -209,76 +209,76 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 </header>
 
 <main class="wrap">
-  <figure class="shot"><img src="../img/archivio.jpg" alt="Okno Passwordkept z kontami w folderach i szczegółami jednego konta" width="1400" height="903"><figcaption>Konta w folderach, z wyszukiwaniem i ulubionymi.</figcaption></figure>
+  <figure class="shot"><img src="../img/archivio.jpg" alt="Okno Passwordkept z kontami w folderach i szczegółami jednego konta" width="1400" height="903"><figcaption>Konta w folderach, z wyszukiwarką i ulubionymi.</figcaption></figure>
 
   <section>
     <h2>Czym jest Passwordkept</h2>
-    <p class="lead">Passwordkept to darmowy menedżer haseł open source, który Thomas Stocco rozwija w Europie. Przechowuje twoje hasła w zaszyfrowanym pliku w formacie KeePass i bez internetu sprawdza, czy któreś z nich nie wyciekło podczas kradzieży danych. Działa na Windows, macOS i Linux i nie wymaga konta.</p>
+    <p class="lead">Passwordkept to darmowy menedżer haseł open source, który Thomas Stocco rozwija w Europie. Przechowuje Twoje hasła w zaszyfrowanym pliku w formacie KeePass i bez łączenia się z internetem sprawdza, czy któreś z nich nie zostało wykradzione podczas wycieku danych. Działa w systemach Windows, macOS i Linux i nie wymaga zakładania konta.</p>
   </section>
 
   <section>
     <h2>W skrócie</h2>
     <ul class="points">
-      <li><strong>Open source</strong>: każdy może go sprawdzić.</li>
-      <li><strong>Darmowy</strong>, bez reklam.</li>
+      <li><strong>Open source</strong>: każdy może sprawdzić kod.</li>
+      <li><strong>Darmowy</strong> i bez reklam.</li>
       <li><strong>Gotowy na komputery kwantowe</strong>: 256-bitowe szyfrowanie AES.</li>
-      <li><strong>Przyjazny RODO</strong>: nie zbiera żadnych danych o tobie.</li>
+      <li><strong>Zgodny z duchem RODO</strong>: nie zbiera o Tobie żadnych danych.</li>
       <li><strong>Jedno hasło</strong> do zapamiętania zamiast wszystkich.</li>
-      <li><strong>Twoje hasła zostają twoje</strong>: na twoim komputerze lub w twojej chmurze.</li>
-      <li><strong>Ostrzega</strong> przed hasłami wykradzionymi, słabymi lub używanymi wielokrotnie.</li>
-      <li><strong>Tworzy</strong> silne hasła.</li>
-      <li><strong>Blokuje się sam</strong>, gdy odchodzisz od komputera.</li>
-      <li><strong>Także na telefonie</strong>, z aplikacjami KeePass.</li>
-      <li><strong>Działa na Windows, macOS i Linux.</strong></li>
-      <li><strong>Importuje</strong> z przeglądarki i z 1Password, współpracuje z KeePass.</li>
+      <li><strong>Twoje hasła należą do Ciebie</strong>: są na Twoim komputerze albo w Twojej chmurze.</li>
+      <li><strong>Ostrzega</strong> przed hasłami wykradzionymi, słabymi i używanymi w kilku miejscach.</li>
+      <li><strong>Generuje</strong> silne hasła.</li>
+      <li><strong>Sam się blokuje</strong>, gdy odejdziesz od komputera.</li>
+      <li><strong>Także na telefonie</strong>, w aplikacjach obsługujących KeePass.</li>
+      <li><strong>Działa w systemach Windows, macOS i Linux.</strong></li>
+      <li><strong>Importuje</strong> hasła z przeglądarki i z 1Password, współpracuje z KeePass.</li>
       <li><strong>Stworzony w Europie</strong> dla wszystkich.</li>
     </ul>
   </section>
 
   <section>
-    <h2>Dlaczego potrzebujesz menedżera haseł</h2>
-    <p>Wszyscy korzystamy z dziesiątek kont: bank, e-mail, media społecznościowe, sklepy internetowe, usługi publiczne. Zapamiętanie innego hasła do każdego z nich jest niemożliwe, więc w końcu używamy wszędzie tego samego albo zapisujemy je na kartce. Gdy jedna strona zostanie zhakowana, wykradzione hasło jest od razu wypróbowywane na wszystkich pozostałych.</p>
-    <p>Menedżer haseł pamięta hasła za ciebie: ty pamiętasz tylko jedno.</p>
+    <h2>Po co Ci menedżer haseł</h2>
+    <p>Każdy z nas ma dziesiątki kont: w banku, poczcie e-mail, mediach społecznościowych, sklepach internetowych, e-urzędach. Nie da się zapamiętać osobnego hasła do każdego z nich, więc w końcu wszędzie używamy tego samego albo zapisujemy je na kartce. Gdy jedna strona zostanie zhakowana, złodziej od razu próbuje wykradzionego hasła na wszystkich pozostałych.</p>
+    <p>Menedżer haseł pamięta je za Ciebie: Ty pamiętasz tylko jedno.</p>
   </section>
 
   <section>
     <h2>Co potrafi</h2>
     <ul>
-      <li><strong>Wszystko w jednym miejscu.</strong> Konta, notatki, dodatkowe pola i załączniki, w folderach, z wyszukiwaniem i ulubionymi.</li>
-      <li><strong>Nowe, silne hasła.</strong> Generator proponuje trzy hasła naraz: jedno łatwe do zapamiętania, jedno ze wszystkimi rodzajami znaków i jedno tylko z liter i cyfr. Hasła, które już wyciekły, są odrzucane, zanim je zobaczysz.</li>
-      <li><strong>Ostrzega przed zagrożonymi hasłami.</strong> Sprawdza, które z twoich haseł są wśród wykradzionych podczas wycieków danych, które są słabe, a których używasz w więcej niż jednym miejscu. Wykrywa też warianty: <em>P@ssw0rd</em> liczy się jak <em>Password</em>.</li>
-      <li><strong>Nic nie ginie.</strong> Wcześniejsze wersje każdego konta są zachowywane, a do tego jest kosz.</li>
-      <li><strong>Blokuje się sam</strong> po kilku minutach bezczynności. Skopiowane hasło jest usuwane ze schowka po 30 sekundach.</li>
-      <li><strong>Kilka komputerów, bez konfliktów.</strong> Jeśli ten sam plik zostanie zmieniony na dwóch komputerach, zmiany zostaną scalone.</li>
+      <li><strong>Wszystko w jednym miejscu.</strong> Konta, notatki, dodatkowe pola i załączniki, poukładane w folderach, z wyszukiwarką i ulubionymi.</li>
+      <li><strong>Nowe, silne hasła.</strong> Generator proponuje od razu trzy hasła: jedno łatwe do zapamiętania, jedno ze wszystkimi rodzajami znaków i jedno tylko z liter i cyfr. Hasła, które już kiedyś wyciekły, są odrzucane, zanim je zobaczysz.</li>
+      <li><strong>Ostrzega przed zagrożonymi hasłami.</strong> Sprawdza, które z Twoich haseł znalazły się w wyciekach danych, które są słabe i których używasz w kilku miejscach. Rozpoznaje też przeróbki: <em>P@ssw0rd</em> to dla niego to samo co <em>Password</em>.</li>
+      <li><strong>Nic nie ginie.</strong> Program zachowuje wcześniejsze wersje każdego konta, a usunięte elementy trafiają do kosza.</li>
+      <li><strong>Sam się blokuje</strong> po kilku minutach bezczynności. Skopiowane hasło znika ze schowka po 30 sekundach.</li>
+      <li><strong>Kilka komputerów, zero konfliktów.</strong> Jeśli ten sam plik zostanie zmieniony na dwóch komputerach, zmiany zostaną połączone.</li>
     </ul>
-    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Strona Bezpieczeństwo w Passwordkept z hasłami słabymi i używanymi wielokrotnie" width="1400" height="903" loading="lazy"><figcaption>Kontrola bezpieczeństwa: hasła wykradzione, słabe lub używane wielokrotnie na jednej liście.</figcaption></figure>
-    <figure class="shot"><img src="../img/generatore.jpg" alt="Generator Passwordkept proponujący trzy hasła" width="1400" height="903" loading="lazy"><figcaption>Generator proponuje trzy różne hasła, gotowe do użycia lub skopiowania.</figcaption></figure>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Strona Bezpieczeństwo w Passwordkept z hasłami słabymi i używanymi w kilku miejscach" width="1400" height="903" loading="lazy"><figcaption>Kontrola bezpieczeństwa: hasła wykradzione, słabe i używane w kilku miejscach na jednej liście.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Generator Passwordkept z trzema propozycjami haseł" width="1400" height="903" loading="lazy"><figcaption>Generator proponuje trzy różne hasła, gotowe do użycia lub skopiowania.</figcaption></figure>
   </section>
 
   <section>
-    <h2>Europejski i szanuje twoją prywatność</h2>
+    <h2>Europejski i dba o Twoją prywatność</h2>
     <ul>
-      <li><strong>Ty decydujesz, gdzie są twoje hasła.</strong> Plik może zostać na twoim komputerze albo trafić do folderu Dropbox, OneDrive lub Google Drive, dzięki czemu masz go też na telefonie. Gdziekolwiek jest, otwiera się tylko po podaniu hasła głównego: dostawca chmury widzi nieczytelny plik.</li>
-      <li><strong>Bez zakładania konta.</strong> Nikt nie pyta o twoje imię, e-mail ani numer telefonu.</li>
-      <li><strong>Żadne dane nie są nikomu wysyłane.</strong> Program nie zbiera o tobie statystyk i nie wie, z jakich stron korzystasz.</li>
-      <li><strong>Internet tylko do pobierania.</strong> Program łączy się wyłącznie po aktualizacje i listę wykradzionych haseł: pliki jednakowe dla wszystkich, które nic o tobie nie mówią.</li>
+      <li><strong>Ty decydujesz, gdzie są Twoje hasła.</strong> Plik może zostać na komputerze albo trafić do folderu na Dropboxie, OneDrive lub Dysku Google, żeby był też na telefonie. Gdziekolwiek jest, otworzysz go tylko hasłem głównym: dostawca chmury widzi jedynie nieczytelny plik.</li>
+      <li><strong>Bez zakładania konta.</strong> Nikt nie pyta Cię o imię, e-mail ani numer telefonu.</li>
+      <li><strong>Nikomu nic nie wysyła.</strong> Program nie zbiera o Tobie statystyk i nie wie, z jakich stron korzystasz.</li>
+      <li><strong>Internet tylko do pobierania.</strong> Program łączy się z siecią wyłącznie po aktualizacje i listę wykradzionych haseł: to pliki takie same dla wszystkich, które nic o Tobie nie mówią.</li>
     </ul>
-    <p>To zasada RODO zwana „uwzględnianiem ochrony danych w fazie projektowania”: najbezpieczniejszy sposób ochrony danych to po prostu ich nie zbierać.</p>
+    <p>To zasada RODO zwana „uwzględnianiem ochrony danych w fazie projektowania”: najlepiej chronić dane, po prostu ich nie zbierając.</p>
   </section>
 
   <section>
     <h2>Gotowy na komputery kwantowe</h2>
-    <p>Przyszłe komputery kwantowe będą w stanie złamać wiele zabezpieczeń używanych dziś w internecie. Ktoś, kto teraz wykradnie zaszyfrowane dane, może poczekać i otworzyć je za kilka lat.</p>
+    <p>Przyszłe komputery kwantowe będą w stanie złamać wiele zabezpieczeń, z których dziś korzysta internet. Ktoś, kto teraz wykradnie zaszyfrowane dane, może poczekać i odczytać je za kilka lat.</p>
     <ul>
-      <li><strong>Plik jest szyfrowany 256-bitowym AES</strong>, czyli na poziomie, który agencje bezpieczeństwa uznają za odpowiedni także w erze kwantowej.</li>
-      <li><strong>Hasło główne jest chronione za pomocą Argon2id</strong>, metody zaprojektowanej tak, by próby odgadnięcia były niezwykle powolne.</li>
-      <li><strong>Komputery kwantowe nie mają czego atakować.</strong> Zagrażają głównie systemom wymiany kluczy przez internet. Twój sejf nie używa żadnego z nich: otwiera się tylko po podaniu hasła głównego.</li>
+      <li><strong>Plik jest szyfrowany 256-bitowym AES</strong>, czyli na poziomie, który agencje bezpieczeństwa uznają za wystarczający także w erze komputerów kwantowych.</li>
+      <li><strong>Hasło główne chroni algorytm Argon2id</strong>, zaprojektowany tak, by każda próba odgadnięcia hasła trwała bardzo długo.</li>
+      <li><strong>Komputery kwantowe nie mają czego atakować.</strong> Zagrażają głównie systemom wymiany kluczy w internecie. Twój sejf z żadnego z nich nie korzysta: otwiera się wyłącznie hasłem głównym.</li>
     </ul>
   </section>
 
   <section>
     <h2>Passwordkept i KeePass</h2>
-    <p>Passwordkept używa tego samego formatu pliku co KeePass (KDBX 4 i 3.1). Jeśli już korzystasz z KeePass, KeePassXC, KeePassDX lub Strongbox, możesz otworzyć ten sam plik w Passwordkept bez konwersji i dalej używać pozostałych aplikacji.</p>
+    <p>Passwordkept używa tego samego formatu pliku co KeePass (KDBX 4 i 3.1). Jeśli już korzystasz z KeePass, KeePassXC, KeePassDX albo Strongbox, otworzysz ten sam plik w Passwordkept bez żadnej konwersji i nadal możesz używać pozostałych aplikacji.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
@@ -286,9 +286,9 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           <tr><td>Format pliku</td><td>KDBX</td><td>KDBX</td></tr>
           <tr><td>Cena</td><td>Darmowy</td><td>Darmowy</td></tr>
           <tr><td>Open source</td><td>Tak, GPL v3</td><td>Tak, GPL v2</td></tr>
-          <tr><td>Sprawdzanie wykradzionych haseł</td><td>Wbudowane, offline</td><td>Z wtyczką</td></tr>
-          <tr><td>Windows, macOS, Linux</td><td>Ten sam program</td><td>Stworzony dla Windows</td></tr>
-          <tr><td>Języki</td><td>Wszystkie języki UE i serbski</td><td>Z plikami tłumaczeń</td></tr>
+          <tr><td>Sprawdzanie wykradzionych haseł</td><td>Wbudowane, offline</td><td>Przez wtyczkę</td></tr>
+          <tr><td>Windows, macOS, Linux</td><td>Ten sam program</td><td>Przeznaczony dla Windows</td></tr>
+          <tr><td>Języki</td><td>Wszystkie języki UE i serbski</td><td>Przez pliki tłumaczeń</td></tr>
         </tbody>
       </table>
     </div>
@@ -296,35 +296,35 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Najczęściej zadawane pytania</h2>
-    <details><summary>Czy Passwordkept jest naprawdę darmowy?</summary><p>Tak. Passwordkept to wolne oprogramowanie na licencji GPL v3: bez abonamentów, płatnych wersji i reklam.</p></details>
-    <details><summary>Gdzie są przechowywane moje hasła?</summary><p>W zaszyfrowanym pliku, który trzymasz, gdzie chcesz: na komputerze, na pendrivie albo w folderze Dropbox, OneDrive lub Google Drive. Otwiera się tylko po podaniu hasła głównego.</p></details>
-    <details><summary>Skąd wiadomo, że hasło zostało wykradzione, skoro nie jest wysyłane przez internet?</summary><p>Passwordkept jednorazowo pobiera z <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> publiczną listę haseł, które wyciekły, i sprawdza je na twoim komputerze. Twoje hasła nigdy go nie opuszczają.</p></details>
-    <details><summary>Ile miejsca potrzebuje sprawdzanie wykradzionych haseł?</summary><p>Listę Have I Been Pwned pobiera się jeden raz: około 34 GB do pobrania i około 6 GB na dysku. Bez niej program nadal wskazuje hasła słabe i używane wielokrotnie.</p></details>
-    <details><summary>Czy mogę go używać na telefonie?</summary><p>Tak, z aplikacją zgodną z KeePass, na przykład KeePassDX na Androidzie lub Strongbox na iPhonie. Umieść plik w folderze w chmurze i otwieraj go na każdym urządzeniu.</p></details>
-    <details><summary>Co jeśli zapomnę hasła głównego?</summary><p>Pliku nie da się otworzyć: nikt nie może go odzyskać. Wybierz długie hasło główne, które łatwo zapamiętać, i przechowuj jego zapisaną kopię w bezpiecznym miejscu.</p></details>
-    <details><summary>Czy warto robić kopie pliku?</summary><p>Tak. Zawsze trzymaj kopię pliku z hasłami w bezpiecznym miejscu, na przykład na pendrivie. Passwordkept jest dostarczany w stanie, w jakim jest, bez gwarancji i bez wsparcia technicznego.</p></details>
-    <details><summary>Czy Passwordkept jest zgodny z RODO?</summary><p>Stosuje zasadę uwzględniania ochrony danych już w fazie projektowania: bez konta, bez statystyk, a twoje hasła nie są nikomu wysyłane.</p></details>
-    <details><summary>Czy Passwordkept zastępuje KeePass?</summary><p>Nie musisz wybierać: Passwordkept używa tego samego pliku. Dodaje sprawdzanie wykradzionych haseł i interfejs stworzony dla osób bez wiedzy technicznej.</p></details>
-    <details><summary>Kto stworzył Passwordkept?</summary><p>Passwordkept to osobisty projekt, który Thomas Stocco rozwija w Europie. Kod jest publiczny w serwisie <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>, gdzie możesz zgłaszać błędy.</p></details>
+    <details><summary>Czy Passwordkept jest naprawdę darmowy?</summary><p>Tak. Passwordkept to wolne oprogramowanie na licencji GPL v3: bez abonamentu, płatnych wersji i reklam.</p></details>
+    <details><summary>Gdzie są zapisane moje hasła?</summary><p>W zaszyfrowanym pliku, który trzymasz tam, gdzie chcesz: na komputerze, na pendrivie albo w chmurze, w folderze na Dropboxie, OneDrive lub Dysku Google. Otworzysz go tylko hasłem głównym.</p></details>
+    <details><summary>Skąd program wie, że hasło wyciekło, skoro nie wysyła go do internetu?</summary><p>Passwordkept raz pobiera z <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> publiczną listę haseł, które wyciekły, i porównuje je na Twoim komputerze. Twoje hasła nigdy go nie opuszczają.</p></details>
+    <details><summary>Ile miejsca zajmuje sprawdzanie wykradzionych haseł?</summary><p>Listę Have I Been Pwned pobiera się tylko raz: to około 34 GB do pobrania i około 6 GB na dysku. Bez niej program i tak wskaże hasła słabe i używane w kilku miejscach.</p></details>
+    <details><summary>Czy mogę go używać na telefonie?</summary><p>Tak, w aplikacji obsługującej KeePass, np. KeePassDX na Androidzie albo Strongbox na iPhonie. Wrzuć plik do folderu w chmurze i otwieraj go na każdym urządzeniu.</p></details>
+    <details><summary>A jeśli zapomnę hasła głównego?</summary><p>Wtedy pliku nie da się otworzyć i nikt go nie odzyska. Wybierz długie hasło główne, które łatwo zapamiętasz, i trzymaj jego zapisaną kopię w bezpiecznym miejscu.</p></details>
+    <details><summary>Czy warto robić kopie pliku?</summary><p>Tak. Zawsze trzymaj kopię pliku z hasłami w bezpiecznym miejscu, np. na pendrivie. Passwordkept jest udostępniany „tak jak jest”, bez gwarancji i bez wsparcia technicznego.</p></details>
+    <details><summary>Czy Passwordkept jest zgodny z RODO?</summary><p>Stosuje zasadę uwzględniania ochrony danych już w fazie projektowania: nie ma konta ani statystyk, a Twoje hasła nie trafiają do nikogo.</p></details>
+    <details><summary>Czy Passwordkept zastępuje KeePass?</summary><p>Nie musisz wybierać: Passwordkept korzysta z tego samego pliku. Dodaje sprawdzanie wykradzionych haseł i interfejs zrozumiały także dla osób, które nie znają się na komputerach.</p></details>
+    <details><summary>Kto stoi za Passwordkept?</summary><p>Passwordkept to prywatny projekt, który Thomas Stocco rozwija w Europie. Kod jest publicznie dostępny na <a href="https://github.com/stoccothomas/passwordkept">GitHubie</a>, gdzie możesz zgłaszać błędy.</p></details>
   </section>
 
   <section>
     <h2>Jak zacząć</h2>
     <ol>
-      <li>Pobierz Passwordkept za pomocą przycisków na górze tej strony.</li>
-      <li>Otwórz program i utwórz swój sejf z długim hasłem głównym, które łatwo zapamiętać.</li>
-      <li>Dodaj lub zaimportuj swoje konta.</li>
-      <li>Otwórz kontrolę bezpieczeństwa i najpierw zmień wskazane hasła.</li>
+      <li>Pobierz Passwordkept przyciskami na górze tej strony.</li>
+      <li>Uruchom program i utwórz sejf z długim hasłem głównym, które łatwo zapamiętasz.</li>
+      <li>Dodaj swoje konta albo je zaimportuj.</li>
+      <li>Otwórz kontrolę bezpieczeństwa i zacznij od zmiany wskazanych haseł.</li>
     </ol>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>Passwordkept to projekt, którego autorem jest Thomas Stocco. Wolne oprogramowanie na licencji GPL v3, dostarczane w stanie, w jakim jest, i bez gwarancji. Kod w serwisie <a href="https://github.com/stoccothomas/passwordkept">GitHub</a>.</p>
-    <p>Dane o hasłach, które wyciekły: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass jest znakiem towarowym, którego właścicielem jest Dominik Reichl; Passwordkept nie jest powiązany z KeePass ani z KeePassXC.</p>
-    <p>Dla firm: <a href="business.html">Passwordkept Server</a>, wspólne hasła biura na własnym serwerze.</p>
-    <p>Ostatnia aktualizacja: grudzień 2026. Zrzuty ekranu pokazują interfejs w języku włoskim.</p>
+    <p>Passwordkept to projekt, którego autorem jest Thomas Stocco. Wolne oprogramowanie na licencji GPL v3, udostępniane „tak jak jest”, bez żadnej gwarancji. Kod znajdziesz na <a href="https://github.com/stoccothomas/passwordkept">GitHubie</a>.</p>
+    <p>Dane o hasłach, które wyciekły: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass jest znakiem towarowym Dominika Reichla; Passwordkept nie jest powiązany z KeePass ani KeePassXC.</p>
+    <p>Dla firm: <a href="business.html">Passwordkept Server</a>, firmowe hasła udostępniane na własnym serwerze.</p>
+    <p>Ostatnia aktualizacja: grudzień 2026. Zrzuty ekranu pokazują włoską wersję interfejsu.</p>
   </div>
 </footer>
 
