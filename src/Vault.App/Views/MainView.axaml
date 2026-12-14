@@ -93,7 +93,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:NavItem">
                 <Button Theme="{StaticResource RowButton}" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SelectNavCommand}" CommandParameter="{Binding}"
-                        DragDrop.AllowDrop="True">
+                        DragDrop.AllowDrop="True" ToolTip.Tip="{Binding Label}">
                   <Button.ContextMenu>
                     <ContextMenu>
                       <MenuItem Header="{l:T Folder_New}" Command="{Binding Owner.NewSubfolderCommand}" CommandParameter="{Binding}"/>
