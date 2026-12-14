@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Passwordkept: ilmainen, avoimen lähdekoodin salasanojen hallintaohjelma, tehty Euroopassa</title>
-<meta name="description" content="Passwordkept on ilmainen, avoimen lähdekoodin salasanojen hallintaohjelma, joka on tehty Euroopassa: KeePass-muoto, varastettujen salasanojen tarkistus ilman verkkoyhteyttä, ei tiliä. Windowsille, macOSille ja Linuxille.">
+<title>Passwordkept: ilmainen ja avoimen lähdekoodin salasanojen hallintaohjelma, tehty Euroopassa</title>
+<meta name="description" content="Passwordkept on Euroopassa tehty ilmainen ja avoimen lähdekoodin salasanojen hallintaohjelma: KeePass-muotoinen tiedosto, varastettujen salasanojen tarkistus ilman verkkoyhteyttä, eikä käyttäjätiliä tarvita. Windowsille, macOSille ja Linuxille.">
 <meta name="author" content="Thomas Stocco">
 <link rel="canonical" href="https://stoccothomas.github.io/passwordkept/fi/">
 <link rel="alternate" hreflang="it" href="https://stoccothomas.github.io/passwordkept/">
@@ -35,8 +35,8 @@
 <link rel="alternate" hreflang="x-default" href="https://stoccothomas.github.io/passwordkept/en/">
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Passwordkept, eurooppalainen salasanojen hallintaohjelma, on ilmainen">
-<meta property="og:description" content="Eurooppalainen salasanojen hallintaohjelma, joka antaa sinulle KeePass-muodon koko vahvuuden ja lisäksi varastettujen salasanojen tarkistuksen.">
+<meta property="og:title" content="Eurooppalainen salasanojen hallintaohjelma Passwordkept on ilmainen">
+<meta property="og:description" content="Eurooppalainen salasanojen hallintaohjelma, jossa on KeePass-muodon koko vahvuus ja lisäksi varastettujen salasanojen tarkistus.">
 <meta property="og:url" content="https://stoccothomas.github.io/passwordkept/fi/">
 <meta property="og:image" content="https://stoccothomas.github.io/passwordkept/logo.png">
 <meta property="og:locale" content="fi_FI">
@@ -83,7 +83,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
     {
       "@type": "SoftwareApplication",
       "name": "Passwordkept",
-      "description": "Passwordkept on ilmainen, avoimen lähdekoodin salasanojen hallintaohjelma, jonka Thomas Stocco on kehittänyt Euroopassa. Se säilyttää salasanasi salatussa tiedostossa KeePass-muodossa ja tarkistaa ilman internetiä, onko jokin niistä varastettu tietomurrossa. Se toimii Windowsissa, macOSissa ja Linuxissa eikä vaadi tiliä.",
+      "description": "Passwordkept on ilmainen ja avoimen lähdekoodin salasanojen hallintaohjelma, jonka on kehittänyt Thomas Stocco Euroopassa. Se tallentaa salasanasi salattuun tiedostoon KeePass-muodossa ja tarkistaa ilman internetyhteyttä, onko jokin niistä varastettu tietomurrossa. Se toimii Windowsissa, macOSissa ja Linuxissa, eikä se vaadi käyttäjätiliä.",
       "applicationCategory": "SecurityApplication",
       "operatingSystem": "Windows, macOS, Linux",
       "inLanguage": ["it", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "sr"],
@@ -109,42 +109,42 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
       "mainEntity": [
         {
           "@type": "Question",
-          "name": "Onko Passwordkept todella ilmainen?",
+          "name": "Onko Passwordkept oikeasti ilmainen?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Kyllä. Passwordkept on vapaata ohjelmistoa GPL v3 -lisenssillä: ei tilauksia, maksullisia versioita eikä mainoksia."
+            "text": "On. Passwordkept on vapaa ohjelmisto GPL v3 -lisenssillä: ei tilausmaksuja, maksullisia versioita eikä mainoksia."
           }
         },
         {
           "@type": "Question",
-          "name": "Missä salasanani säilytetään?",
+          "name": "Missä salasanani ovat tallessa?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Salatussa tiedostossa, jonka pidät missä haluat: tietokoneellasi, USB-tikulla tai Dropbox-, OneDrive- tai Google Drive -kansiossa. Sen voi avata vain pääsalasanallasi."
+            "text": "Salatussa tiedostossa, jota voit pitää missä haluat: tietokoneella, USB-tikulla tai Dropbox-, OneDrive- tai Google Drive -kansiossa. Tiedosto aukeaa vain pääsalasanallasi."
           }
         },
         {
           "@type": "Question",
-          "name": "Miten se tietää, että salasana on varastettu, lähettämättä sitä internetiin?",
+          "name": "Miten ohjelma tietää, että salasana on varastettu, jos se ei lähetä salasanaa internetiin?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept lataa kerran Have I Been Pwned -palvelun julkisen listan vuotaneista salasanoista ja tekee tarkistuksen tietokoneellasi. Salasanasi eivät koskaan lähde koneeltasi."
+            "text": "Passwordkept lataa kerran Have I Been Pwned -palvelun julkisen listan vuotaneista salasanoista ja tekee tarkistuksen tietokoneellasi. Salasanasi eivät koskaan lähde koneelta."
           }
         },
         {
           "@type": "Question",
-          "name": "Paljonko tilaa varastettujen salasanojen tarkistus vaatii?",
+          "name": "Paljonko tilaa varastettujen salasanojen tarkistus vie?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Have I Been Pwned -lista ladataan kerran: noin 34 GB ladattavaa ja noin 6 GB levyllä. Ilman sitäkin tarkistus merkitsee heikot ja uudelleenkäytetyt salasanat."
+            "text": "Have I Been Pwned -lista ladataan vain kerran: ladattavaa on noin 34 Gt, ja levyllä se vie noin 6 Gt. Ilman listaakin tarkistus löytää heikot salasanat ja ne, joita käytät monessa paikassa."
           }
         },
         {
           "@type": "Question",
-          "name": "Voinko käyttää sitä puhelimessa?",
+          "name": "Voinko käyttää sitä puhelimella?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Kyllä, KeePass-sovelluksella, kuten KeePassDX:llä Androidissa tai Strongboxilla iPhonessa. Laita tiedosto pilvikansioon ja avaa se kaikilta laitteiltasi."
+            "text": "Voit, kun käytät KeePass-sovellusta, kuten KeePassDX:ää Androidilla tai Strongboxia iPhonella. Laita tiedosto pilvikansioon, niin voit avata sen kaikilla laitteillasi."
           }
         },
         {
@@ -152,23 +152,23 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Entä jos unohdan pääsalasanani?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Tiedostoa ei voi avata: kukaan ei voi palauttaa sitä. Valitse pitkä pääsalasana, joka on helppo muistaa, ja säilytä kirjoitettu kopio turvallisessa paikassa."
+            "text": "Silloin tiedostoa ei voi avata, eikä kukaan pysty palauttamaan sitä. Valitse pitkä pääsalasana, joka on helppo muistaa, ja säilytä paperille kirjoitettu kopio turvallisessa paikassa."
           }
         },
         {
           "@type": "Question",
-          "name": "Pitäisikö tiedostosta tehdä kopioita?",
+          "name": "Kannattaako tiedostosta ottaa varmuuskopioita?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Kyllä. Pidä aina kopio salasanatiedostostasi turvallisessa paikassa, esimerkiksi USB-tikulla. Passwordkept toimitetaan sellaisenaan, ilman takuuta ja ilman tukea."
+            "text": "Kannattaa. Säilytä aina kopio salasanatiedostostasi turvallisessa paikassa, esimerkiksi USB-tikulla. Passwordkept toimitetaan sellaisenaan, ilman takuuta ja ilman tukea."
           }
         },
         {
           "@type": "Question",
-          "name": "Onko Passwordkept GDPR:n mukainen?",
+          "name": "Noudattaako Passwordkept EU:n tietosuoja-asetusta (GDPR)?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Se noudattaa sisäänrakennetun tietosuojan periaatetta: ei tiliä, ei tilastoja, eikä salasanojasi lähetetä kenellekään."
+            "text": "Se noudattaa sisäänrakennetun tietosuojan periaatetta: ei käyttäjätiliä, ei tilastointia, eikä salasanojasi lähetetä kenellekään."
           }
         },
         {
@@ -176,15 +176,15 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           "name": "Korvaako Passwordkept KeePassin?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Sinun ei tarvitse valita: Passwordkept käyttää samaa tiedostoa. Se tuo lisäksi varastettujen salasanojen tarkistuksen ja käyttöliittymän, joka on tehty tavallisille käyttäjille."
+            "text": "Sinun ei tarvitse valita: Passwordkept käyttää samaa tiedostoa. Lisäksi siinä on varastettujen salasanojen tarkistus ja käyttöliittymä, joka on tehty tavallisille käyttäjille."
           }
         },
         {
           "@type": "Question",
-          "name": "Kuka teki Passwordkeptin?",
+          "name": "Kuka Passwordkeptin on tehnyt?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Passwordkept on Thomas Stoccon henkilökohtainen projekti, joka on kehitetty Euroopassa. Koodi on julkisesti GitHubissa, jossa voit ilmoittaa virheistä."
+            "text": "Passwordkept on Thomas Stoccon oma projekti, ja se on kehitetty Euroopassa. Koodi on julkisesti saatavilla GitHubissa, jossa voit myös ilmoittaa virheistä."
           }
         }
       ]
@@ -198,13 +198,13 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   <details class="langs"><summary lang="fi">Suomi</summary><ul><li><a href="../" hreflang="it" lang="it">Italiano</a></li><li><a href="../en/" hreflang="en" lang="en">English</a></li><li><a href="../bg/" hreflang="bg" lang="bg">Български</a></li><li><a href="../cs/" hreflang="cs" lang="cs">Čeština</a></li><li><a href="../da/" hreflang="da" lang="da">Dansk</a></li><li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li><li><a href="../el/" hreflang="el" lang="el">Ελληνικά</a></li><li><a href="../es/" hreflang="es" lang="es">Español</a></li><li><a href="../et/" hreflang="et" lang="et">Eesti</a></li><li><strong lang="fi">Suomi</strong></li><li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li><li><a href="../ga/" hreflang="ga" lang="ga">Gaeilge</a></li><li><a href="../hr/" hreflang="hr" lang="hr">Hrvatski</a></li><li><a href="../hu/" hreflang="hu" lang="hu">Magyar</a></li><li><a href="../lt/" hreflang="lt" lang="lt">Lietuvių</a></li><li><a href="../lv/" hreflang="lv" lang="lv">Latviešu</a></li><li><a href="../mt/" hreflang="mt" lang="mt">Malti</a></li><li><a href="../nl/" hreflang="nl" lang="nl">Nederlands</a></li><li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li><li><a href="../pt/" hreflang="pt" lang="pt">Português</a></li><li><a href="../ro/" hreflang="ro" lang="ro">Română</a></li><li><a href="../sk/" hreflang="sk" lang="sk">Slovenčina</a></li><li><a href="../sl/" hreflang="sl" lang="sl">Slovenščina</a></li><li><a href="../sv/" hreflang="sv" lang="sv">Svenska</a></li><li><a href="../sr/" hreflang="sr" lang="sr">Srpski</a></li></ul></details>
   <div class="wrap">
     <img src="../logo.svg" alt="Passwordkeptin logo" width="96" height="96">
-    <h1>Passwordkept, eurooppalainen salasanojen hallintaohjelma, on ilmainen</h1>
-    <p class="tagline">Eurooppalainen salasanojen hallintaohjelma, joka antaa sinulle KeePass-muodon koko vahvuuden ja lisäksi varastettujen salasanojen tarkistuksen.</p>
+    <h1>Eurooppalainen salasanojen hallintaohjelma Passwordkept on ilmainen</h1>
+    <p class="tagline">Eurooppalainen salasanojen hallintaohjelma, jossa on KeePass-muodon koko vahvuus ja lisäksi varastettujen salasanojen tarkistus.</p>
     <div class="buttons">
       <a class="btn" id="dl-win" href="https://github.com/stoccothomas/passwordkept/releases">Lataa Windowsille</a>
       <a class="btn" id="dl-mac" href="https://github.com/stoccothomas/passwordkept/releases">Lataa Macille</a>
     </div>
-    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Mac, jossa Intel-suoritin</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux ja muut versiot</a> · <span id="dl-version">Ilmainen</span></p>
+    <p class="small note"><a id="dl-intel" href="https://github.com/stoccothomas/passwordkept/releases">Intel-prosessorilla varustettu Mac</a> · <a id="dl-other" href="https://github.com/stoccothomas/passwordkept/releases">Linux ja muut versiot</a> · <span id="dl-version">Ilmainen</span></p>
   </div>
 </header>
 
@@ -213,72 +213,72 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
 
   <section>
     <h2>Mikä Passwordkept on</h2>
-    <p class="lead">Passwordkept on ilmainen, avoimen lähdekoodin salasanojen hallintaohjelma, jonka Thomas Stocco on kehittänyt Euroopassa. Se säilyttää salasanasi salatussa tiedostossa KeePass-muodossa ja tarkistaa ilman internetiä, onko jokin niistä varastettu tietomurrossa. Se toimii Windowsissa, macOSissa ja Linuxissa eikä vaadi tiliä.</p>
+    <p class="lead">Passwordkept on ilmainen ja avoimen lähdekoodin salasanojen hallintaohjelma, jonka on kehittänyt Thomas Stocco Euroopassa. Se tallentaa salasanasi salattuun tiedostoon KeePass-muodossa ja tarkistaa ilman internetyhteyttä, onko jokin niistä varastettu tietomurrossa. Se toimii Windowsissa, macOSissa ja Linuxissa, eikä se vaadi käyttäjätiliä.</p>
   </section>
 
   <section>
     <h2>Lyhyesti</h2>
     <ul class="points">
-      <li><strong>Avoin lähdekoodi</strong>: kuka tahansa voi tarkistaa sen.</li>
-      <li><strong>Ilmainen</strong>, ei mainoksia.</li>
+      <li><strong>Avoin lähdekoodi</strong>: kuka tahansa voi tarkistaa koodin.</li>
+      <li><strong>Ilmainen</strong> ja mainokseton.</li>
       <li><strong>Valmis kvanttitietokoneiden aikaan</strong>: 256-bittinen AES-salaus.</li>
-      <li><strong>GDPR-ystävällinen</strong>: ei kerää sinusta mitään tietoja.</li>
-      <li><strong>Yksi salasana</strong> muistettavana kaikkien muiden sijaan.</li>
-      <li><strong>Salasanasi pysyvät sinun</strong>: tietokoneellasi tai omassa pilvessäsi.</li>
-      <li><strong>Varoittaa</strong> varastetuista, heikoista tai uudelleenkäytetyistä salasanoista.</li>
+      <li><strong>GDPR huomioitu</strong>: ohjelma ei kerää sinusta mitään tietoja.</li>
+      <li><strong>Yksi salasana</strong> muistettavana, kaikki muut ohjelman muistissa.</li>
+      <li><strong>Salasanasi pysyvät sinulla</strong>: tietokoneellasi tai omassa pilvessäsi.</li>
+      <li><strong>Varoittaa</strong> varastetuista, heikoista ja toistuvista salasanoista.</li>
       <li><strong>Luo</strong> vahvoja salasanoja.</li>
-      <li><strong>Lukitsee itsensä</strong>, kun olet poissa.</li>
-      <li><strong>Myös puhelimessa</strong> KeePass-sovelluksilla.</li>
+      <li><strong>Lukittuu automaattisesti</strong>, kun olet poissa koneelta.</li>
+      <li><strong>Myös puhelimessa</strong> KeePass-sovellusten avulla.</li>
       <li><strong>Toimii Windowsissa, macOSissa ja Linuxissa.</strong></li>
-      <li><strong>Tuo tiedot</strong> selaimesta ja 1Passwordista, toimii yhdessä KeePassin kanssa.</li>
+      <li><strong>Tuo salasanat</strong> selaimesta ja 1Passwordista ja toimii yhdessä KeePassin kanssa.</li>
       <li><strong>Tehty Euroopassa</strong> kaikille.</li>
     </ul>
   </section>
 
   <section>
     <h2>Miksi tarvitset salasanojen hallintaohjelman</h2>
-    <p>Meillä kaikilla on kymmeniä tilejä: pankki, sähköposti, sosiaalinen media, verkkokaupat, julkiset palvelut. Eri salasanan muistaminen jokaiseen on mahdotonta, joten päädymme käyttämään samaa kaikkialla tai kirjoittamaan sen paperille. Kun yksikin sivusto murretaan, salasanan varastaja kokeilee sitä kaikkiin muihin.</p>
-    <p>Salasanojen hallintaohjelma muistaa salasanasi puolestasi: sinun tarvitsee muistaa vain yksi.</p>
+    <p>Meillä kaikilla on kymmeniä tilejä: pankki, sähköposti, sosiaalinen media, verkkokaupat, julkiset palvelut. Eri salasanaa jokaiseen on mahdoton muistaa, joten päädymme käyttämään samaa salasanaa kaikkialla tai kirjoitamme sen paperille. Kun yksikin sivusto joutuu tietomurron kohteeksi, salasanan varastanut kokeilee sitä kaikkiin muihin palveluihin.</p>
+    <p>Salasanojen hallintaohjelma muistaa salasanat puolestasi: sinun tarvitsee muistaa vain yksi.</p>
   </section>
 
   <section>
     <h2>Mitä se tekee</h2>
     <ul>
-      <li><strong>Kaikki yhdessä paikassa.</strong> Tilit, muistiinpanot, lisäkentät ja liitteet kansioissa, haun ja suosikkien kera.</li>
-      <li><strong>Uusia, vahvoja salasanoja.</strong> Generaattori ehdottaa kolmea salasanaa kerrallaan: yhtä helposti muistettavaa, yhtä, jossa on kaikenlaisia merkkejä, ja yhtä, jossa on vain kirjaimia ja numeroita. Jo vuotaneet salasanat hylätään ennen kuin näet ne.</li>
-      <li><strong>Varoittaa vaarassa olevista salasanoista.</strong> Se tarkistaa, mitkä salasanoistasi löytyvät tietomurroissa varastettujen joukosta, mitkä ovat heikkoja ja mitä käytät useassa paikassa. Se tunnistaa myös muunnelmat: <em>P@ssw0rd</em> lasketaan samaksi kuin <em>Password</em>.</li>
-      <li><strong>Mikään ei katoa.</strong> Jokaisen tilin aiemmat versiot säilytetään, ja mukana on roskakori.</li>
-      <li><strong>Lukitsee itsensä</strong>, kun sitä ei ole käytetty muutamaan minuuttiin. Kopioitu salasana poistetaan leikepöydältä 30 sekunnin kuluttua.</li>
-      <li><strong>Useita tietokoneita, ei ristiriitoja.</strong> Jos samaa tiedostoa muutetaan kahdella tietokoneella, muutokset yhdistetään.</li>
+      <li><strong>Kaikki yhdessä paikassa.</strong> Tilit, muistiinpanot, lisäkentät ja liitteet kansioissa. Mukana myös haku ja suosikit.</li>
+      <li><strong>Uusia, vahvoja salasanoja.</strong> Generaattori tarjoaa kerralla kolme salasanaa: yhden helposti muistettavan, yhden, jossa on kaikenlaisia merkkejä, ja yhden, jossa on vain kirjaimia ja numeroita. Jo vuotaneet salasanat karsitaan pois, ennen kuin näet ne.</li>
+      <li><strong>Varoittaa vaarassa olevista salasanoista.</strong> Ohjelma tarkistaa, mitkä salasanoistasi löytyvät tietomurroissa varastettujen joukosta, mitkä ovat heikkoja ja mitä käytät useammassa kuin yhdessä paikassa. Se tunnistaa myös muunnelmat: <em>P@ssw0rd</em> on sille sama kuin <em>Password</em>.</li>
+      <li><strong>Mikään ei katoa.</strong> Jokaisen tilin aiemmat versiot säilyvät, ja käytössä on myös roskakori.</li>
+      <li><strong>Lukittuu automaattisesti</strong>, kun ohjelmaa ei ole käytetty muutamaan minuuttiin. Kopioitu salasana poistetaan leikepöydältä 30 sekunnin kuluttua.</li>
+      <li><strong>Monta tietokonetta ilman ristiriitoja.</strong> Jos samaa tiedostoa muokataan kahdella koneella, muutokset yhdistetään.</li>
     </ul>
-    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Passwordkeptin Turvallisuus-sivu, jossa näkyvät uudelleenkäytetyt ja heikot salasanat" width="1400" height="903" loading="lazy"><figcaption>Turvallisuustarkistus: varastetut, heikot tai uudelleenkäytetyt salasanat yhdellä listalla.</figcaption></figure>
-    <figure class="shot"><img src="../img/generatore.jpg" alt="Passwordkeptin generaattori ehdottaa kolmea salasanaa" width="1400" height="903" loading="lazy"><figcaption>Generaattori ehdottaa kolmea eri salasanaa, jotka voit ottaa käyttöön tai kopioida.</figcaption></figure>
+    <figure class="shot"><img src="../img/sicurezza.jpg" alt="Passwordkeptin Turvallisuus-sivu, jossa näkyvät toistuvat ja heikot salasanat" width="1400" height="903" loading="lazy"><figcaption>Turvallisuustarkistus: varastetut, heikot ja toistuvat salasanat samalla listalla.</figcaption></figure>
+    <figure class="shot"><img src="../img/generatore.jpg" alt="Passwordkeptin salasanageneraattori tarjoaa kolme salasanaa" width="1400" height="903" loading="lazy"><figcaption>Generaattori tarjoaa kolme erilaista salasanaa, jotka voit ottaa heti käyttöön tai kopioida.</figcaption></figure>
   </section>
 
   <section>
-    <h2>Eurooppalainen, ja se kunnioittaa yksityisyyttäsi</h2>
+    <h2>Eurooppalainen ja yksityisyyttäsi kunnioittava</h2>
     <ul>
-      <li><strong>Sinä päätät, missä salasanasi ovat.</strong> Tiedosto voi pysyä tietokoneellasi tai olla Dropbox-, OneDrive- tai Google Drive -kansiossasi, jolloin se on myös puhelimessasi. Missä tahansa se onkin, sen voi avata vain pääsalasanallasi: pilvipalvelun tarjoaja näkee vain lukukelvottoman tiedoston.</li>
+      <li><strong>Sinä päätät, missä salasanasi ovat.</strong> Tiedosto voi olla tietokoneellasi tai Dropbox-, OneDrive- tai Google Drive -kansiossasi, jolloin se on käytössäsi myös puhelimessa. Missä tahansa tiedosto onkin, se aukeaa vain pääsalasanallasi: pilvipalvelu näkee vain lukukelvottoman tiedoston.</li>
       <li><strong>Tiliä ei tarvitse luoda.</strong> Kukaan ei kysy nimeäsi, sähköpostiosoitettasi tai puhelinnumeroasi.</li>
-      <li><strong>Tietoja ei lähetetä kenellekään.</strong> Ohjelma ei kerää sinusta tilastoja eikä tiedä, mitä sivustoja käytät.</li>
-      <li><strong>Internet vain latauksiin.</strong> Ohjelma ottaa yhteyden vain päivityksiä ja varastettujen salasanojen listaa varten: ne ovat kaikille samoja tiedostoja eivätkä kerro sinusta mitään.</li>
+      <li><strong>Tietoja ei lähetetä kenellekään.</strong> Ohjelma ei kerää sinusta tilastoja eikä tiedä, millä sivustoilla käyt.</li>
+      <li><strong>Internetiä vain latauksiin.</strong> Ohjelma muodostaa yhteyden vain päivityksiä ja varastettujen salasanojen listaa varten. Ne ovat kaikille samoja tiedostoja, eivätkä ne kerro sinusta mitään.</li>
     </ul>
-    <p>Tämä on GDPR:n periaate nimeltä ”sisäänrakennettu tietosuoja”: turvallisin tapa suojata tietoja on olla keräämättä niitä.</p>
+    <p>Tätä EU:n tietosuoja-asetuksen (GDPR) periaatetta kutsutaan ”sisäänrakennetuksi tietosuojaksi”: tietoja suojaa parhaiten se, ettei niitä kerätä lainkaan.</p>
   </section>
 
   <section>
     <h2>Valmis kvanttitietokoneiden aikaan</h2>
-    <p>Tulevaisuuden kvanttitietokoneet pystyvät murtamaan monia nykyään internetissä käytettyjä suojausjärjestelmiä. Joku, joka varastaa salattua tietoa nyt, voi odottaa ja avata sen muutaman vuoden päästä.</p>
+    <p>Tulevaisuuden kvanttitietokoneet pystyvät murtamaan monia suojausmenetelmiä, joita internetissä nykyään käytetään. Joku voi varastaa salattua tietoa jo nyt ja avata sen muutaman vuoden päästä.</p>
     <ul>
-      <li><strong>Tiedosto on salattu 256-bittisellä AES:llä</strong>, jota turvallisuusviranomaiset pitävät riittävänä myös kvanttiaikana.</li>
-      <li><strong>Pääsalasana on suojattu Argon2id:llä</strong>, menetelmällä, joka tekee arvausyrityksistä äärimmäisen hitaita.</li>
-      <li><strong>Kvanttitietokoneilla ei ole mitään hyökättävää.</strong> Ne uhkaavat lähinnä järjestelmiä, joilla avaimia vaihdetaan internetissä. Holvisi ei käytä niistä yhtäkään: se aukeaa vain pääsalasanallasi.</li>
+      <li><strong>Tiedosto on salattu 256-bittisellä AES-salauksella</strong>, jota tietoturvaviranomaiset pitävät riittävänä myös kvanttiaikana.</li>
+      <li><strong>Pääsalasanaa suojaa Argon2id</strong>, menetelmä, joka tekee salasanan arvailusta äärimmäisen hidasta.</li>
+      <li><strong>Kvanttitietokoneille ei ole hyökkäyskohtaa.</strong> Ne uhkaavat lähinnä järjestelmiä, joilla avaimia vaihdetaan internetissä. Salasanaholvisi ei käytä sellaisia lainkaan: se aukeaa vain pääsalasanallasi.</li>
     </ul>
   </section>
 
   <section>
     <h2>Passwordkept ja KeePass</h2>
-    <p>Passwordkept käyttää samaa tiedostomuotoa kuin KeePass (KDBX 4 ja 3.1). Jos käytät jo KeePassia, KeePassXC:tä, KeePassDX:ää tai Strongboxia, voit avata saman tiedoston Passwordkeptillä ilman muuntamista ja jatkaa muiden sovellusten käyttöä.</p>
+    <p>Passwordkept käyttää samaa tiedostomuotoa kuin KeePass (KDBX 4 ja 3.1). Jos käytät jo KeePassia, KeePassXC:tä, KeePassDX:ää tai Strongboxia, voit avata saman tiedoston Passwordkeptillä ilman muuntamista ja käyttää muita sovelluksia edelleen rinnalla.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>Passwordkept</th><th>KeePass</th></tr></thead>
@@ -286,7 +286,7 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
           <tr><td>Tiedostomuoto</td><td>KDBX</td><td>KDBX</td></tr>
           <tr><td>Hinta</td><td>Ilmainen</td><td>Ilmainen</td></tr>
           <tr><td>Avoin lähdekoodi</td><td>Kyllä, GPL v3</td><td>Kyllä, GPL v2</td></tr>
-          <tr><td>Varastettujen salasanojen tarkistus</td><td>Sisäänrakennettu, ilman verkkoyhteyttä</td><td>Lisäosalla</td></tr>
+          <tr><td>Varastettujen salasanojen tarkistus</td><td>Sisäänrakennettu, toimii ilman verkkoa</td><td>Lisäosalla</td></tr>
           <tr><td>Windows, macOS, Linux</td><td>Sama ohjelma</td><td>Tehty Windowsille</td></tr>
           <tr><td>Kielet</td><td>Kaikki EU:n kielet ja serbia</td><td>Käännöstiedostoilla</td></tr>
         </tbody>
@@ -295,36 +295,36 @@ footer{padding:32px 0 48px;border-top:1px solid var(--line);font-size:14px;color
   </section>
 
   <section>
-    <h2>Usein kysytyt kysymykset</h2>
-    <details><summary>Onko Passwordkept todella ilmainen?</summary><p>Kyllä. Passwordkept on vapaata ohjelmistoa GPL v3 -lisenssillä: ei tilauksia, maksullisia versioita eikä mainoksia.</p></details>
-    <details><summary>Missä salasanani säilytetään?</summary><p>Salatussa tiedostossa, jonka pidät missä haluat: tietokoneellasi, USB-tikulla tai Dropbox-, OneDrive- tai Google Drive -kansiossa. Sen voi avata vain pääsalasanallasi.</p></details>
-    <details><summary>Miten se tietää, että salasana on varastettu, lähettämättä sitä internetiin?</summary><p>Passwordkept lataa kerran <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> -palvelun julkisen listan vuotaneista salasanoista ja tekee tarkistuksen tietokoneellasi. Salasanasi eivät koskaan lähde koneeltasi.</p></details>
-    <details><summary>Paljonko tilaa varastettujen salasanojen tarkistus vaatii?</summary><p>Have I Been Pwned -lista ladataan kerran: noin 34 GB ladattavaa ja noin 6 GB levyllä. Ilman sitäkin tarkistus merkitsee heikot ja uudelleenkäytetyt salasanat.</p></details>
-    <details><summary>Voinko käyttää sitä puhelimessa?</summary><p>Kyllä, KeePass-sovelluksella, kuten KeePassDX:llä Androidissa tai Strongboxilla iPhonessa. Laita tiedosto pilvikansioon ja avaa se kaikilta laitteiltasi.</p></details>
-    <details><summary>Entä jos unohdan pääsalasanani?</summary><p>Tiedostoa ei voi avata: kukaan ei voi palauttaa sitä. Valitse pitkä pääsalasana, joka on helppo muistaa, ja säilytä kirjoitettu kopio turvallisessa paikassa.</p></details>
-    <details><summary>Pitäisikö tiedostosta tehdä kopioita?</summary><p>Kyllä. Pidä aina kopio salasanatiedostostasi turvallisessa paikassa, esimerkiksi USB-tikulla. Passwordkept toimitetaan sellaisenaan, ilman takuuta ja ilman tukea.</p></details>
-    <details><summary>Onko Passwordkept GDPR:n mukainen?</summary><p>Se noudattaa sisäänrakennetun tietosuojan periaatetta: ei tiliä, ei tilastoja, eikä salasanojasi lähetetä kenellekään.</p></details>
-    <details><summary>Korvaako Passwordkept KeePassin?</summary><p>Sinun ei tarvitse valita: Passwordkept käyttää samaa tiedostoa. Se tuo lisäksi varastettujen salasanojen tarkistuksen ja käyttöliittymän, joka on tehty tavallisille käyttäjille.</p></details>
-    <details><summary>Kuka teki Passwordkeptin?</summary><p>Passwordkept on Thomas Stoccon henkilökohtainen projekti, joka on kehitetty Euroopassa. Koodi on julkisesti <a href="https://github.com/stoccothomas/passwordkept">GitHubissa</a>, jossa voit ilmoittaa virheistä.</p></details>
+    <h2>Usein kysyttyä</h2>
+    <details><summary>Onko Passwordkept oikeasti ilmainen?</summary><p>On. Passwordkept on vapaa ohjelmisto GPL v3 -lisenssillä: ei tilausmaksuja, maksullisia versioita eikä mainoksia.</p></details>
+    <details><summary>Missä salasanani ovat tallessa?</summary><p>Salatussa tiedostossa, jota voit pitää missä haluat: tietokoneella, USB-tikulla tai Dropbox-, OneDrive- tai Google Drive -kansiossa. Tiedosto aukeaa vain pääsalasanallasi.</p></details>
+    <details><summary>Miten ohjelma tietää, että salasana on varastettu, jos se ei lähetä salasanaa internetiin?</summary><p>Passwordkept lataa kerran <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> -palvelun julkisen listan vuotaneista salasanoista ja tekee tarkistuksen tietokoneellasi. Salasanasi eivät koskaan lähde koneelta.</p></details>
+    <details><summary>Paljonko tilaa varastettujen salasanojen tarkistus vie?</summary><p>Have I Been Pwned -lista ladataan vain kerran: ladattavaa on noin 34 Gt, ja levyllä se vie noin 6 Gt. Ilman listaakin tarkistus löytää heikot salasanat ja ne, joita käytät monessa paikassa.</p></details>
+    <details><summary>Voinko käyttää sitä puhelimella?</summary><p>Voit, kun käytät KeePass-sovellusta, kuten KeePassDX:ää Androidilla tai Strongboxia iPhonella. Laita tiedosto pilvikansioon, niin voit avata sen kaikilla laitteillasi.</p></details>
+    <details><summary>Entä jos unohdan pääsalasanani?</summary><p>Silloin tiedostoa ei voi avata, eikä kukaan pysty palauttamaan sitä. Valitse pitkä pääsalasana, joka on helppo muistaa, ja säilytä paperille kirjoitettu kopio turvallisessa paikassa.</p></details>
+    <details><summary>Kannattaako tiedostosta ottaa varmuuskopioita?</summary><p>Kannattaa. Säilytä aina kopio salasanatiedostostasi turvallisessa paikassa, esimerkiksi USB-tikulla. Passwordkept toimitetaan sellaisenaan, ilman takuuta ja ilman tukea.</p></details>
+    <details><summary>Noudattaako Passwordkept EU:n tietosuoja-asetusta (GDPR)?</summary><p>Se noudattaa sisäänrakennetun tietosuojan periaatetta: ei käyttäjätiliä, ei tilastointia, eikä salasanojasi lähetetä kenellekään.</p></details>
+    <details><summary>Korvaako Passwordkept KeePassin?</summary><p>Sinun ei tarvitse valita: Passwordkept käyttää samaa tiedostoa. Lisäksi siinä on varastettujen salasanojen tarkistus ja käyttöliittymä, joka on tehty tavallisille käyttäjille.</p></details>
+    <details><summary>Kuka Passwordkeptin on tehnyt?</summary><p>Passwordkept on Thomas Stoccon oma projekti, ja se on kehitetty Euroopassa. Koodi on julkisesti saatavilla <a href="https://github.com/stoccothomas/passwordkept">GitHubissa</a>, jossa voit myös ilmoittaa virheistä.</p></details>
   </section>
 
   <section>
     <h2>Näin pääset alkuun</h2>
     <ol>
-      <li>Lataa Passwordkept tämän sivun yläosan painikkeista.</li>
-      <li>Avaa ohjelma ja luo holvisi pitkällä pääsalasanalla, joka on helppo muistaa.</li>
-      <li>Lisää tai tuo tilisi.</li>
-      <li>Avaa turvallisuustarkistus ja vaihda ensin merkityt salasanat.</li>
+      <li>Lataa Passwordkept tämän sivun yläreunan painikkeista.</li>
+      <li>Avaa ohjelma ja luo salasanaholvi pitkällä pääsalasanalla, joka on helppo muistaa.</li>
+      <li>Lisää tilisi tai tuo ne toisesta ohjelmasta.</li>
+      <li>Avaa turvallisuustarkistus ja vaihda ensimmäiseksi ne salasanat, joista ohjelma varoittaa.</li>
     </ol>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>Passwordkept on Thomas Stoccon projekti. Vapaa ohjelmisto, GPL v3 -lisenssi, toimitetaan sellaisenaan ja ilman takuuta. Koodi on <a href="https://github.com/stoccothomas/passwordkept">GitHubissa</a>.</p>
-    <p>Vuotaneiden salasanojen tiedot: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass on Dominik Reichlin tavaramerkki; Passwordkept ei ole sidoksissa KeePassiin tai KeePassXC:hen.</p>
-    <p>Yrityksille: <a href="business.html">Passwordkept Server</a>, toimiston salasanat jaettuna omalla palvelimellasi.</p>
-    <p>Päivitetty viimeksi: joulukuu 2026. Kuvakaappauksissa näkyy italiankielinen käyttöliittymä.</p>
+    <p>Passwordkept on Thomas Stoccon projekti. Vapaa ohjelmisto GPL v3 -lisenssillä, toimitetaan sellaisenaan ilman takuuta. Koodi on <a href="https://github.com/stoccothomas/passwordkept">GitHubissa</a>.</p>
+    <p>Vuotaneiden salasanojen tiedot: <a href="https://haveibeenpwned.com/Passwords">Have I Been Pwned</a> (CC BY 4.0). KeePass on Dominik Reichlin tavaramerkki. Passwordkept ei liity KeePassiin eikä KeePassXC:hen.</p>
+    <p>Yrityksille: <a href="business.html">Passwordkept Server</a>, jolla toimiston salasanat jaetaan omalla palvelimella.</p>
+    <p>Päivitetty viimeksi joulukuussa 2026. Kuvakaappauksissa näkyy italiankielinen käyttöliittymä.</p>
   </div>
 </footer>
 
