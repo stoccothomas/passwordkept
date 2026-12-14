@@ -531,6 +531,30 @@ public sealed class SecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task Who_may_change_an_item_may_move_it_but_not_who_cannot_see_its_password()
+    {
+        var co = await NewCompany();
+        var siti = await Collection(co, "Siti", false);
+        var fornitori = await Collection(co, "Fornitori", false);
+        var nascoste = await Collection(co, "Nascoste", false);
+        var lettura = await Collection(co, "Lettura", false);
+        var (chiara, _) = await Join(co, "chiara@esempio.it", 2, [Grant(siti), Grant(fornitori), Grant(lettura, readOnly: true),
+            new { id = nascoste, readOnly = false, hidePasswords = true, manage = false }]);
+        Guid[] Cols(string id) => _server.Db(db => db.CollectionCiphers.Where(cc => cc.CipherId == Guid.Parse(id)).Select(cc => cc.CollectionId).ToArray());
+        var sito = await Item(co, co.Owner, "Sito", siti);
+        Assert.True((await chiara.Http.PutAsJsonAsync($"/api/ciphers/{sito}/collections", new { collectionIds = new[] { fornitori } })).IsSuccessStatusCode);
+        Assert.Equal(new[] { fornitori }, Cols(sito));
+        // Read-only: she may not delete it, so she may not move it.
+        var letto = await Item(co, co.Owner, "Letto", lettura);
+        Assert.Equal(HttpStatusCode.Forbidden, (await chiara.Http.PutAsJsonAsync($"/api/ciphers/{letto}/collections", new { collectionIds = new[] { fornitori } })).StatusCode);
+        Assert.Equal(new[] { lettura }, Cols(letto));
+        // Password hidden from her: moved where she sees passwords, she would see it.
+        var nascosto = await Item(co, co.Owner, "Nascosto", nascoste);
+        Assert.Equal(HttpStatusCode.Forbidden, (await chiara.Http.PutAsJsonAsync($"/api/ciphers/{nascosto}/collections", new { collectionIds = new[] { fornitori } })).StatusCode);
+        Assert.Equal(new[] { nascoste }, Cols(nascosto));
+    }
+
+    [Fact]
     public async Task A_member_cannot_take_an_item_out_of_the_reserved_collections()
     {
         var co = await NewCompany();

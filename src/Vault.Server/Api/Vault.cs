@@ -546,7 +546,9 @@ public static class VaultApi
         var a = await Access.One(db, c, id);
         if (a?.Cipher.OrganizationId is not { } org) return Results.NotFound();
         var m = (await Access.ConfirmedMemberships(db, c.User.Id)).First(x => x.OrganizationId == org);
-        if (!await Access.SeesAll(db, m) && !a.Manage) return Json.Error("You cannot move this item.", 403);
+        // Moving is creating it there and deleting it here: whoever may change the item may move it. Not who sees it
+        // without its password: put where the password shows, it would show to them.
+        if (!await Access.SeesAll(db, m) && !a.Manage && !(a.Edit && a.ViewPassword)) return Json.Error("You cannot move this item.", 403);
         var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
         if (Ids(body) is not { } cols) return Json.Error("Invalid collection id.");
         var reach = await Access.Collections(db, m);
