@@ -1,5 +1,5 @@
 # Passwordkept Server
-# Original project by TECH.TEAM Informatica - Stocco Thomas
+# Original project by Thomas Stocco
 # SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
 #
 # docker build -t passwordkept-server .   (from the root of the repository, submodules included)

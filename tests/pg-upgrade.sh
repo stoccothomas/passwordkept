@@ -1,6 +1,6 @@
 #!/bin/bash
 # Passwordkept - password manager
-# Original project by TECH.TEAM Informatica - Stocco Thomas
+# Original project by Thomas Stocco
 # SPDX-License-Identifier: GPL-3.0-or-later (with additional terms, see LICENSE-ADDITIONAL-TERMS.md)
 #
 # Upgrade of a real server with its data: PostgreSQL 17 in Docker, filled by the published image of the previous

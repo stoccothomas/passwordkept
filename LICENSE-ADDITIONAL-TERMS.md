@@ -6,7 +6,7 @@ with the following additional term, as permitted by section 7(b) of that licence
 > **Attribution.** Every copy and every modified version of this program, in source or object form,
 > must preserve the attribution notice
 >
-> **"Original project by TECH.TEAM Informatica - Stocco Thomas"**
+> **"Original project by Thomas Stocco"**
 >
 > in the source files that carry it, in the README, and in the program's "About" or settings screen
 > (the "Appropriate Legal Notices" of section 5(d)). Modified versions must also state clearly that

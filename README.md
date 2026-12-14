@@ -68,12 +68,12 @@ dotnet build Passwordkept.slnx
 
 The KeePassXC tests run where KeePassXC is installed; the leaked-password steps of the app test where the Passwordlisted database is found.
 
-## Support
+## Warranty and support
 
-Passwordkept is made by TECH.TEAM Informatica - Stocco Thomas. TECH.TEAM Informatica gives the official paid support in Italy and manages the partners who give support in their countries.
+Passwordkept is a personal project by Thomas Stocco, given free of charge and as is, without any warranty (sections 15 and 16 of the GPL). Nobody gives official support for it. Keep a copy of your file in a safe place. Bug reports are welcome as GitHub issues.
 
 ## Licence
 
-GNU GPL v3 or later, with an additional attribution term (section 7b): see `LICENSE` and `LICENSE-ADDITIONAL-TERMS.md`. In short: use it, study it, change it, share it, as long as the code stays open and *"Original project by TECH.TEAM Informatica - Stocco Thomas"* stays visible.
+GNU GPL v3 or later, with an additional attribution term (section 7b): see `LICENSE` and `LICENSE-ADDITIONAL-TERMS.md`. In short: use it, study it, change it, share it, as long as the code stays open and *"Original project by Thomas Stocco"* stays visible.
 
 Data and components: leaked passwords from [Pwned Passwords](https://haveibeenpwned.com/Passwords) by Have I Been Pwned (CC BY 4.0); word lists of the generator as listed in [Passwordlisted](https://github.com/stoccothomas/passwordlisted/blob/main/src/Passwordlisted.App/Words/README.md) (EFF, diceware, srLex); [Avalonia](https://avaloniaui.net/) (MIT), [Bouncy Castle](https://www.bouncycastle.org/) (MIT, Twofish and Salsa20), [Konscious Argon2](https://github.com/kmaragon/Konscious.Security.Cryptography) (MIT), [Public Suffix List](https://publicsuffix.org/) by Mozilla (MPL 2.0: site names of passkeys, duplicates). KeePass is a trademark of Dominik Reichl; Passwordkept is not affiliated with KeePass or KeePassXC.
