@@ -92,7 +92,7 @@
         </StackPanel>
         <StackPanel Spacing="6">
           <TextBlock Text="{l:T Unlock_Password}" Classes="flabel"/>
-          <Border Classes="field" Height="42" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="10,0,2,0">
+          <Border Classes="field" Height="42" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="0,0,2,0">
             <Grid ColumnDefinitions="*,Auto">
               <TextBox Classes="bare" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding Reveal}" AutomationProperties.Name="{l:T Unlock_Password}"
                        Background="Transparent" BorderThickness="0" FontSize="15" VerticalContentAlignment="Center">
