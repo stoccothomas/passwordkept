@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Uut versiooni ei õnnestunud alla laadida ({0}).\n\nKas avada leht, kust saad selle ise alla laadida?",
   "Update_Unsigned": "Sellel versioonil pole Passwordkepti hooldaja allkirja, seega seda automaatselt ei paigaldata. Võid selle saidilt alla laadida, kui tead, et see on õige.",
   "Update_Manual": "Laadi alla saidilt",
+  "About_License": "GPLv3 litsents",
+  "About_Website": "Veebisait",
   "Update_Download": "Laadi alla",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Otsi uusi versioone automaatselt",

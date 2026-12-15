@@ -46,6 +46,7 @@ builder.Services.AddSingleton<Audit>();
 builder.Services.AddSingleton<UpdateCheck>();
 builder.Services.AddSingleton<LeakStore>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LeakStore>());
+builder.Services.AddHostedService<EventCleanup>();
 builder.Services.AddDbContext<VaultDb>(o =>
 {
     if (settings.Database == "postgres") o.UseNpgsql(settings.ConnectionString);

@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Uutta versiota ei voitu ladata ({0}).\n\nAvataanko sivu, josta sen voi ladata itse?",
   "Update_Unsigned": "Tässä versiossa ei ole Passwordkeptin ylläpitäjän allekirjoitusta, joten sitä ei asenneta automaattisesti. Voit ladata sen sivustolta, jos tiedät sen olevan oikea.",
   "Update_Manual": "Lataa sivustolta",
+  "About_License": "GPLv3-lisenssi",
+  "About_Website": "Verkkosivusto",
   "Update_Download": "Lataa",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Tarkista uudet versiot automaattisesti",

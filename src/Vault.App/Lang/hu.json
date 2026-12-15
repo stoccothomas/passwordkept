@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Nem sikerült letölteni az új verziót ({0}).\n\nMegnyitod a letöltési oldalt a kézi letöltéshez?",
   "Update_Unsigned": "Ezen a verzión nincs rajta a Passwordkept karbantartójának aláírása, ezért a program nem telepíti automatikusan. Letöltheted a webhelyről, ha biztos vagy benne, hogy ez a megfelelő verzió.",
   "Update_Manual": "Letöltés a webhelyről",
+  "About_License": "GPLv3 licenc",
+  "About_Website": "Webhely",
   "Update_Download": "Letöltés",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Új verzió automatikus keresése",

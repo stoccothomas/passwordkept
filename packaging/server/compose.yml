@@ -2,10 +2,17 @@
 # itself with the certificate in ./certs. Settings in .env next to this file (written by install.sh).
 # Manage it with pk-server (status, logs, update, backup, renew...), not by hand.
 name: passwordkept-server
+# Docker's own logs (pk-server logs) are rotated: at most 5 files of 10 MB per service, so the disk never fills up.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 services:
   server:
     image: ${PK_IMAGE:-ghcr.io/stoccothomas/passwordkept-server}:${PK_VERSION:-latest}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -36,6 +43,7 @@ services:
   db:
     image: postgres:17
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: passwordkept
       POSTGRES_USER: passwordkept

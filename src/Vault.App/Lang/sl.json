@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Nove različice ni bilo mogoče prenesti ({0}).\n\nOdprem stran za ročni prenos?",
   "Update_Unsigned": "Ta različica nima podpisa vzdrževalca Passwordkept, zato se ne namesti samodejno. Prenesete jo lahko s spletnega mesta, če veste, da je prava.",
   "Update_Manual": "Prenesi s spletnega mesta",
+  "About_License": "Licenca GPLv3",
+  "About_Website": "Spletno mesto",
   "Update_Download": "Prenesi",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Samodejno preverjaj nove različice",

@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Il-verżjoni l-ġdida ma setgħetx titniżżel ({0}).\n\nTiftaħ il-paġna biex tniżżlu manwalment?",
   "Update_Unsigned": "Din il-verżjoni m'għandhiex il-firma ta' min iżomm Passwordkept, għalhekk ma tiġix installata awtomatikament. Tista' tniżżilha mis-sit jekk taf li hija t-tajba.",
   "Update_Manual": "Niżżel mis-sit web",
+  "About_License": "Liċenzja GPLv3",
+  "About_Website": "Sit web",
   "Update_Download": "Niżżel",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Iċċekkja awtomatikament għal verżjoni ġdida",

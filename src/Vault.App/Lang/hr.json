@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Nova verzija nije se mogla preuzeti ({0}).\n\nOtvoriti stranicu za ručno preuzimanje?",
   "Update_Unsigned": "Ova verzija nema potpis održavatelja Passwordkepta, pa se ne instalira automatski. Možete je preuzeti s web-mjesta ako ste sigurni da je prava.",
   "Update_Manual": "Preuzmi s web-mjesta",
+  "About_License": "Licenca GPLv3",
+  "About_Website": "Web-mjesto",
   "Update_Download": "Preuzmi",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Automatski provjeravaj nove verzije",

@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Jauno versiju neizdevās lejupielādēt ({0}).\n\nAtvērt lapu, lai to lejupielādētu manuāli?",
   "Update_Unsigned": "Šai versijai nav Passwordkept uzturētāja paraksta, tāpēc to neinstalē automātiski. Varat to lejupielādēt no vietnes, ja zināt, ka tā ir īstā.",
   "Update_Manual": "Lejupielādēt no vietnes",
+  "About_License": "GPLv3 licence",
+  "About_Website": "Vietne",
   "Update_Download": "Lejupielādēt",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Automātiski pārbaudīt, vai ir jauna versija",

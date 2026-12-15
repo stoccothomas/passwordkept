@@ -102,6 +102,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [RelayCommand] private Task DownloadUpdateAsync() => _main.OpenNewReleaseCommand.ExecuteAsync(null);
     [RelayCommand] private void OpenReleasePage() => _main.OpenReleasePageCommand.Execute(null);
+    [RelayCommand] private void OpenLicense() => Ui.OpenUrl(AppInfo.LicenseUrl);
+    [RelayCommand] private void OpenWebsite() => Ui.OpenUrl(AppInfo.WebsiteUrl(Loc.Instance.CurrentCode));
     /// <summary>"Aggiorna" where the program replaces itself (Windows), "Scarica" elsewhere.</summary>
     public string UpdateButtonText => Loc.Instance[Vault.Core.Updates.SelfUpdate.Supported ? "Update_Install" : "Update_Download"];
 

@@ -1526,7 +1526,13 @@
                   <TextBlock Text="{Binding UpdateMessage}" IsVisible="{Binding UpdateMessage, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
-              <TextBlock Text="{l:T Attribution}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+              <StackPanel Spacing="4">
+                <TextBlock Text="{l:T Attribution}" FontSize="12.5" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+                <WrapPanel ItemSpacing="8">
+                  <Button Theme="{StaticResource PlainButton}" Command="{Binding OpenLicenseCommand}" Content="{l:T About_License}"/>
+                  <Button Theme="{StaticResource PlainButton}" Command="{Binding OpenWebsiteCommand}" Content="{l:T About_Website}"/>
+                </WrapPanel>
+              </StackPanel>
             </StackPanel>
             <StackPanel Spacing="18" IsVisible="{Binding OnSecurity}">
               <Border Classes="card" Padding="20,8">

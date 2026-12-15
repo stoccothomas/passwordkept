@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Den nye version kunne ikke downloades ({0}).\n\nVil du åbne siden og downloade den manuelt?",
   "Update_Unsigned": "Denne version har ikke signaturen fra den, der vedligeholder Passwordkept, så den installeres ikke automatisk. Du kan downloade den fra hjemmesiden, hvis du ved, at det er den rigtige.",
   "Update_Manual": "Download fra hjemmesiden",
+  "About_License": "GPLv3-licens",
+  "About_Website": "Hjemmeside",
   "Update_Download": "Download",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Søg automatisk efter en ny version",

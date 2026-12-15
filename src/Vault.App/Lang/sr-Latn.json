@@ -518,6 +518,8 @@
   "Update_NoWrite": "U folder programa ne može da se upisuje, pa ažuriranje ovde nije moguće.\n\nOtvoriti stranicu za ručno preuzimanje?",
   "Update_DownloadFailed": "Nova verzija nije mogla da se preuzme ({0}).\n\nOtvoriti stranicu za ručno preuzimanje?",
   "Update_Manual": "Preuzmi sa sajta",
+  "About_License": "Licenca GPLv3",
+  "About_Website": "Sajt",
   "Server_NewKeysMade": "Passwordkept je napravio nove ključeve za ovaj nalog. Ako ste ovaj nalog već koristili sa Passwordkeptom, javite administratoru: server nije dao ranije ključeve i otisak treba ponovo proveriti sa vama.",
   "Company_RecoveryKeyNote": "Sa ključevima ide i ključ za oporavak naloga, koji otvara naloge osoba upisanih u oporavak. Prema serveru, {0} ima ulogu {1}: nastavite samo ako je to tačno.",
   "Recovery_NeverChecked": "Otisak ove osobe nikada nije proveren na ovom računaru, pa Passwordkept ne može da potvrdi da je ključ za oporavak njen. Oporavak treba uraditi sa računara na kom je ova osoba potvrđena.",

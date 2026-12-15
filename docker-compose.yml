@@ -3,11 +3,18 @@
 # - the server itself, with the certificate files: docker-compose.https.yml (see .env.example);
 # - behind the reverse proxy of the company (or Caddy, Traefik, nginx) with its certificate: then name the
 #   proxy in PK_TRUSTED_PROXIES, or the server ignores the client address and HTTPS the proxy reports.
+# Docker's own logs (pk-server logs) are rotated: at most 5 files of 10 MB per service, so the disk never fills up.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 services:
   server:
     image: passwordkept-server
     build: .
     restart: unless-stopped
+    logging: *logging
     depends_on:
       db:
         condition: service_healthy
@@ -31,6 +38,7 @@ services:
   db:
     image: postgres:17
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: passwordkept
       POSTGRES_USER: passwordkept

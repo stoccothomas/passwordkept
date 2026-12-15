@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Naujos versijos atsisiųsti nepavyko ({0}).\n\nAtidaryti puslapį ir atsisiųsti rankiniu būdu?",
   "Update_Unsigned": "Šios versijos nepasirašė „Passwordkept“ prižiūrėtojas, todėl ji neįdiegiama automatiškai. Galite ją atsisiųsti iš svetainės, jei žinote, kad tai tikroji versija.",
   "Update_Manual": "Atsisiųsti iš svetainės",
+  "About_License": "GPLv3 licencija",
+  "About_Website": "Svetainė",
   "Update_Download": "Atsisiųsti",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Automatiškai tikrinti, ar yra nauja versija",

@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Novú verziu sa nepodarilo stiahnuť ({0}).\n\nOtvoriť stránku a stiahnuť ju ručne?",
   "Update_Unsigned": "Táto verzia nemá podpis autora Passwordkept, preto sa nenainštaluje automaticky. Môžete si ju stiahnuť z webovej stránky, ak viete, že je to tá správna.",
   "Update_Manual": "Stiahnuť z webovej stránky",
+  "About_License": "Licencia GPLv3",
+  "About_Website": "Webová stránka",
   "Update_Download": "Stiahnuť",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Automaticky hľadať novú verziu",

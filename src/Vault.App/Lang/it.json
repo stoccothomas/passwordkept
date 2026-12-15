@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Impossibile scaricare la nuova versione ({0}).\n\nVuoi aprire la pagina per scaricarla manualmente?",
   "Update_Unsigned": "Questa versione non ha la firma di chi sviluppa Passwordkept, quindi non verrà installata automaticamente. Puoi scaricarla dal sito, se sai che è quella giusta.",
   "Update_Manual": "Scarica dal sito",
+  "About_License": "Licenza GPLv3",
+  "About_Website": "Sito web",
   "Update_Download": "Scarica",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Cerca automaticamente gli aggiornamenti",

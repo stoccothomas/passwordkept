@@ -375,6 +375,8 @@
   "Update_DownloadFailed": "Níorbh fhéidir an leagan nua a íoslódáil ({0}).\n\nAn leathanach a oscailt chun é a íoslódáil de láimh?",
   "Update_Unsigned": "Níl an leagan seo sínithe ag cothabhálaí Passwordkept, mar sin ní shuiteáiltear go huathoibríoch é. Is féidir leat é a íoslódáil ón suíomh má tá a fhios agat gurb é an ceann ceart é.",
   "Update_Manual": "Íoslódáil ón suíomh gréasáin",
+  "About_License": "Ceadúnas GPLv3",
+  "About_Website": "Suíomh gréasáin",
   "Update_Download": "Íoslódáil",
   "Update_ThisVersion": "Passwordkept {0}",
   "Update_Auto": "Seiceáil go huathoibríoch an bhfuil leagan nua ann",
