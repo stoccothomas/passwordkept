@@ -83,6 +83,10 @@ lego_run() {
   local args=(run --path /data --email "$ACME_EMAIL" --dns "$ACME_PROVIDER" -d "$PK_NAME")
   [ "${ACME_TOS_ACCEPTED:-no}" = yes ] || die "condizioni di Let's Encrypt non accettate: rilancia install.sh." "Let's Encrypt terms not accepted: run install.sh again."
   args+=(--accept-tos)
+  # RSA: Let's Encrypt then signs with YR1/YR2, chained up to ISRG Root X1, which phones trust since Android 7.1.1.
+  # With an EC key (lego's default) the chain ends at ISRG Root X2, unknown to Android before 14: the Bitwarden app
+  # there refuses the server ("cannot verify the server certificate").
+  args+=(--key-type "${ACME_KEY_TYPE:-RSA2048}")
   [ -n "${ACME_WAIT:-}" ] && [ "${ACME_WAIT}" != 0 ] && args+=(--dns.propagation.wait "$ACME_WAIT")
   [ -n "${ACME_SERVER:-}" ] && args+=(--server "$ACME_SERVER")
   [ "${FORCE:-0}" = 1 ] && args+=(--renew-force)
