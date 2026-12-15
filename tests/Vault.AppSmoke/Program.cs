@@ -389,14 +389,14 @@ Shot("5-dopo");
     Check(full == "• Posta B: password, codice monouso, campo «Password», campo senza nome e altro contenuto (3 password precedenti, 1 campo nascosto, senza chiave propria all'arrivo, chiave aggiunta su questo computer)",
         "leaving line, extra fields apart: " + full);
     var notRead = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, null, 0, 0, KeyGivenHere: true));
-    Check(notRead == "• Posta B: non sono riuscito a leggerlo tutto", "leaving line, not read: " + notRead);
+    Check(notRead == "• Posta B: lettura incompleta", "leaving line, not read: " + notRead);
     var same = LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Posta B", true, null, 0, 0, Same: [new Vault.Core.Server.SameSecret("Password", "Home banking", true)])], move: true);
     Check(same == "La password di «Posta B» è uguale a quella di «Home banking», che resta riservata.\nSe non l'hai riusata tu, il server potrebbe averla copiata: non spostare.",
         "same password named: " + same);
     Check(LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Posta B", true, null, 0, 0)], move: true) is null, "an item with its own key and nothing in common: no question");
     var keyless = LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["UserName", "Password"], 0, 0)], move: true)!;
-    Check(keyless.StartsWith("Non posso verificare il contenuto di questi elementi, perché sono stati salvati senza una chiave propria.", StringComparison.Ordinal)
-          && keyless.EndsWith("Sposta solo se riconosci questi campi.", StringComparison.Ordinal), "keyless question: " + keyless);
+    Check(keyless.StartsWith("Passwordkept non può verificare il contenuto di questi elementi, perché sono stati salvati senza una chiave propria.", StringComparison.Ordinal)
+          && keyless.EndsWith("Sposta questi elementi solo se riconosci i loro campi.", StringComparison.Ordinal), "keyless question: " + keyless);
     // An item that looks odd (its title is its licence key): asked like one without a key, with the reason on its own line.
     var suspect = LeavingQuestion.Text([new Vault.Core.Server.LeavingItem(id, "Licenza", true, ["Password"], 0, 0, Suspect: Vault.Core.Server.SuspectReason.NameIsSecret)], move: true)!;
     Check(suspect.Contains("• Licenza: password (nessuna password precedente, nessun campo nascosto)\n  il titolo è uguale a uno dei suoi valori segreti", StringComparison.Ordinal),
