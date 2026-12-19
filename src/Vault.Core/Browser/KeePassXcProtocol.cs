@@ -31,6 +31,8 @@ public interface IBrowserVault
     Task<string?> LinkAsync(string idKey);
     /// <summary>The logins for the page; never the ones of other sites.</summary>
     Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl);
+    /// <summary>The OTP secret of an account as it is now (null when it has none, or is gone): read again at every code.</summary>
+    Task<string?> OtpAsync(string uuid);
     /// <summary>Saves a login from the browser: a new account, or a new password for an existing one.</summary>
     Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid);
     /// <summary>True when an account keeps a passkey for the site with one of these ids (the page wants no second one).</summary>
@@ -74,8 +76,8 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         /// <summary>The link the session proved, its key, and the archive it is in (its hash).</summary>
         public string? LinkId, LinkKey, Database;
         public long LastUsed;
-        /// <summary>The accounts given to this session's pages with their OTP secret: "get-totp" answers only for these.</summary>
-        public Dictionary<string, string> Otps { get; } = [];
+        /// <summary>The accounts with an OTP given to this session's pages: "get-totp" answers only for these.</summary>
+        public HashSet<string> Otps { get; } = [];
 
         public void Forget()
         {
@@ -212,7 +214,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                     if (Totp.Parse(l.Otp) is { } otp)
                     {
                         e["totp"] = otp.Code(DateTimeOffset.UtcNow);
-                        session.Otps[l.Uuid] = l.Otp!;
+                        session.Otps.Add(l.Uuid);
                     }
                     entries.Add(e);
                 }
@@ -259,9 +261,12 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
             {
                 if (!session.Associated) return Error(action, AssociationFailed);
                 if (message is null) return Error(action, CannotDecrypt);
-                // A fresh code (the one from get-logins may be old by now), only for an account already given to a page.
-                if (!StillBound(session, hash) || !session.Otps.TryGetValue(Str(message, "uuid"), out var secret) || Totp.Parse(secret) is not { } totp)
-                    return Error(action, NoLogins);
+                // A fresh code (the one from get-logins may be old by now), only for an account already given to a page, from
+                // the secret as it is now: changed, removed or no longer the person's, it gives no code.
+                var uuid = Str(message, "uuid");
+                if (!StillBound(session, hash) || !session.Otps.Contains(uuid)) return Error(action, NoLogins);
+                var secret = await vault.OtpAsync(uuid);
+                if (!StillBound(session, hash) || Totp.Parse(secret) is not { } totp) return Error(action, NoLogins);
                 return Encrypt(action, reply, session, new JsonObject { ["totp"] = totp.Code(DateTimeOffset.UtcNow) });
             }
 

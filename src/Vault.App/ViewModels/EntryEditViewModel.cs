@@ -50,7 +50,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
             Url = entry.Url;
             Notes = entry.Notes;
             LoadParts(entry);
-            Otp = entry.ExtraFields.FirstOrDefault(c => Totp.IsField(c.Name))?.Value ?? "";
+            Otp = _loadedOtp = entry.ExtraFields.FirstOrDefault(c => Totp.IsField(c.Name))?.Value ?? "";
             foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal) && !Totp.IsField(c.Name)))
                 CustomFields.Add(new CustomFieldRow(this) { Name = c.Name, Value = c.Value, Protected = c.Protected });
             PasskeyText = entry.Passkey is { } pk ? Loc.Instance.Format("Edit_Passkey", pk.UserName.Length > 0 ? $"{pk.RpId} · {pk.UserName}" : pk.RpId) : null;
@@ -148,6 +148,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
     public partial string? OtpProblem { get; private set; }
     public bool HasOtpProblem => OtpProblem is not null;
     [ObservableProperty] public partial bool RevealOtp { get; set; }
+    private readonly string _loadedOtp = "";
     [RelayCommand] private void ToggleRevealOtp() => RevealOtp = !RevealOtp;
 
     /// <summary>
@@ -165,9 +166,9 @@ public sealed partial class EntryEditViewModel : ObservableObject
     {
         var totp = Totp.Parse(value);
         // Said as soon as it is clear: a whole key or link pasted that is not one. A field being typed is left alone.
-        OtpProblem = totp is null && value.Trim().Length >= 16 ? Loc.Instance["Edit_OtpInvalid"] : null;
+        OtpProblem = totp is null && value != _loadedOtp && value.Trim().Length >= 16 ? Loc.Instance["Edit_OtpInvalid"] : null;
         ShowOtpNow();
-        if (totp is not null && _otpTimer is null)
+        if (totp is not null && _otpTimer is null && IsAccount)
         {
             _otpTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             // Until this editor is closed (it is on screen only after it is made).
@@ -184,13 +185,13 @@ public sealed partial class EntryEditViewModel : ObservableObject
     private void ShowOtpNow()
     {
         var code = Totp.Parse(Otp)?.Code(DateTimeOffset.UtcNow);
-        OtpNow = code is null ? null : Loc.Instance.Format("Edit_OtpNow", code.Length == 6 ? code[..3] + " " + code[3..] : code);
+        OtpNow = code is null ? null : Loc.Instance.Format("Edit_OtpNow", Totp.Grouped(code));
     }
 
     [RelayCommand]
     private async Task CopyOtpNowAsync()
     {
-        if (Totp.Parse(Otp)?.Code(DateTimeOffset.UtcNow) is not { } code) return;
+        if (Totp.Parse(Otp)?.CodeToCopy(DateTimeOffset.UtcNow) is not { } code) return;
         await _main.CopyAsync(code, true);
         OtpNowCopied = true;
         await Task.Delay(1500);
@@ -203,7 +204,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
     {
         var path = await Ui.PickImageAsync(Loc.Instance["Edit_OtpQr"]);
         if (path is null) return;
-        UseQr(QrReader.ReadFile(path));
+        UseQr(await QrReader.ReadFileAsync(path));
     }
 
     /// <summary>The same from a screenshot copied (Win+Shift+S, Cmd+Ctrl+Shift+4): nothing to save first.</summary>
@@ -250,7 +251,8 @@ public sealed partial class EntryEditViewModel : ObservableObject
     {
         if (!CheckParts()) return;
         SaveProblem = null;
-        if (IsAccount && Otp.Trim().Length > 0 && Totp.Parse(Otp) is null) { OtpProblem = Loc.Instance["Edit_OtpInvalid"]; return; }
+        // Only what the person typed is checked: a value from another app that is not read here (Steam's) stays as it was.
+        if (IsAccount && Otp != _loadedOtp && Otp.Trim().Length > 0 && Totp.Parse(Otp) is null) { OtpProblem = Loc.Instance["Edit_OtpInvalid"]; return; }
         // Into another folder or collection that takes it out of its key (personal into the organization, out of the
         // reserved key): the same question as a move, with everything that leaves with it, before anything is changed. What
         // stops it is said here, in the editor.

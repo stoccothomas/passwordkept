@@ -14,18 +14,20 @@ namespace Vault.App.Services;
 /// <summary>Reads the QR code in a picture (a screenshot of the page that shows it): its text, or null.</summary>
 public static class QrReader
 {
-    public static string? ReadFile(string path)
+    /// <summary>The picture is decoded away from the window: a full-screen screenshot takes a moment.</summary>
+    public static async Task<string?> ReadFileAsync(string path)
     {
         try
         {
             using var stream = File.OpenRead(path);
             using var bitmap = new Bitmap(stream);
-            return Read(bitmap);
+            return await ReadAsync(bitmap).ConfigureAwait(false);
         }
         catch (Exception) { return null; }
     }
 
-    public static string? Read(Bitmap bitmap)
+
+    public static Task<string?> ReadAsync(Bitmap bitmap)
     {
         var size = bitmap.PixelSize;
         int stride = size.Width * 4;
@@ -34,11 +36,16 @@ public static class QrReader
         try { bitmap.CopyPixels(new PixelRect(size), handle.AddrOfPinnedObject(), pixels.Length, stride); }
         finally { handle.Free(); }
         var format = bitmap.Format == PixelFormats.Rgba8888 ? RGBLuminanceSource.BitmapFormat.RGBA32 : RGBLuminanceSource.BitmapFormat.BGRA32;
+        return Task.Run(() => Decode(pixels, size.Width, size.Height, format));
+    }
+
+    private static string? Decode(byte[] pixels, int width, int height, RGBLuminanceSource.BitmapFormat format)
+    {
         var reader = new BarcodeReaderGeneric
         {
             AutoRotate = true,
             Options = new DecodingOptions { TryHarder = true, PossibleFormats = [BarcodeFormat.QR_CODE] },
         };
-        return reader.Decode(new RGBLuminanceSource(pixels, size.Width, size.Height, format))?.Text;
+        return reader.Decode(new RGBLuminanceSource(pixels, width, height, format))?.Text;
     }
 }

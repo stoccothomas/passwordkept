@@ -131,7 +131,7 @@ public static class Ui
         try
         {
             using var bitmap = await clipboard.TryGetBitmapAsync();
-            return bitmap is null ? null : QrReader.Read(bitmap);
+            return bitmap is null ? null : await QrReader.ReadAsync(bitmap);
         }
         catch (Exception) { return null; }
     }

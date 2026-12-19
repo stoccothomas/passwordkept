@@ -1057,13 +1057,15 @@ public sealed class ServerVault : IVaultStore
         || (passkeyMapped && MappedPasskeyNames.Contains(name));
 
     /// <summary>
-    /// The passkey fields Bitwarden's passkey holds. The others (KeePassDX's PRF secret, Strongbox's old id, KeePassXC's
-    /// old user name) travel as hidden fields of the item, so a site that needs them still works after the server.
+    /// The passkey fields Bitwarden's passkey holds. The others (KeePassDX's PRF secret) travel as hidden fields of the
+    /// item, so a site that needs them still works after the server.
     /// </summary>
     private static readonly HashSet<string> MappedPasskeyNames =
     [
         Browser.Passkey.UserNameField, Browser.Passkey.CredentialIdField, Browser.Passkey.PrivateKeyField, Browser.Passkey.RelyingPartyField,
         Browser.Passkey.UserHandleField, Browser.Passkey.FlagBeField, Browser.Passkey.FlagBsField, Browser.Passkey.CounterField,
+        // Its value is the passkey's id, which Bitwarden keeps as the credential id.
+        Browser.Passkey.GeneratedUserIdField,
     ];
 
     // ---------------------------------------------------------------- passkeys, as Bitwarden keeps them

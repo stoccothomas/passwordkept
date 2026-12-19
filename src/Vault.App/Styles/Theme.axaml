@@ -368,15 +368,6 @@
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="LetterSpacing" Value="1.5"/>
   </Style>
-  <Style Selector="ProgressBar.otp">
-    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
-    <Setter Property="Background" Value="{StaticResource Line}"/>
-    <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="CornerRadius" Value="2"/>
-  </Style>
-  <Style Selector="ProgressBar.otp.expiring">
-    <Setter Property="Foreground" Value="{StaticResource Orange}"/>
-  </Style>
 
   <Style Selector="ProgressBar">
     <Setter Property="Foreground" Value="{StaticResource StripeFill}"/>
@@ -386,6 +377,16 @@
     <Setter Property="Height" Value="10"/>
     <Setter Property="MinHeight" Value="10"/>
     <Setter Property="CornerRadius" Value="2"/>
+  </Style>
+  <!-- The OTP code's bar: after the generic ProgressBar, so it wins -->
+  <Style Selector="ProgressBar.otp">
+    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+    <Setter Property="Background" Value="{StaticResource Line}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="2"/>
+  </Style>
+  <Style Selector="ProgressBar.otp.expiring">
+    <Setter Property="Foreground" Value="{StaticResource Orange}"/>
   </Style>
   <!-- Password strength bar under the password field: red, amber, green -->
   <Style Selector="ProgressBar.strength">

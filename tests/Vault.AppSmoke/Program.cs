@@ -148,7 +148,9 @@ Shot("2-account");
         using (var fb = wb.Lock()) System.Runtime.InteropServices.Marshal.Copy(qr.Pixels, 0, fb.Address, qr.Pixels.Length);
         wb.Save(png);
     }
-    Check(Vault.App.Services.QrReader.ReadFile(png) == link, "the QR code is read from a picture");
+    string? read = null;
+    RunTask(async () => read = await Vault.App.Services.QrReader.ReadFileAsync(png));
+    Check(read == link, "the QR code is read from a picture");
     File.Delete(png);
     main.Editing.CancelCommand.Execute(null); Pump();
 }

@@ -91,6 +91,13 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
     private static IEnumerable<string> Sites(VaultEntry e) =>
         new[] { e.Url }.Concat(e.CustomFields.Where(c => c.Name.StartsWith("KP2A_URL", StringComparison.Ordinal)).Select(c => c.Value));
 
+    public Task<string?> OtpAsync(string uuid)
+    {
+        if (Main is not { } main || LoginUpdate.ArchiveId(uuid) is not { } id || main.Database.FindEntry(id) is not { IsInRecycleBin: false } e)
+            return Task.FromResult<string?>(null);
+        return Task.FromResult(e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value);
+    }
+
     public async Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid)
     {
         if (Main is not { } main) return false;
@@ -154,13 +161,15 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
         var pick = await main.AskChoiceAsync(loc.Format("Passkey_AskUse", rpId), entries.Select(Describe).ToList(), loc["Passkey_Use"]);
         if (pick is not { } i || Main != main) return (null, WebAuthn.Canceled);
         var key = entries[i].Passkey!;
-        // A passkey that counts (made by a Bitwarden app): one more at every sign-in, kept before the page gets it.
-        if (key.Counter > 0)
+        // A passkey that counts (made by a Bitwarden app): one more at every sign-in, kept before the page gets it, where
+        // the person may change the item (elsewhere the count stays, as the server keeps it). The item shown stays.
+        var mayEdit = main.Server?.Rights(entries[i]) is not ({ CanEdit: false } or { CanViewPassword: false });
+        if (key.Counter > 0 && mayEdit)
         {
             key = key with { Counter = key.Counter + 1 };
             var next = key.Counter;
             entries[i].EditWithoutHistory(x => x.Set(Passkey.CounterField, next.ToString(), false));
-            await main.CommitAsync(entries[i], closeEditor: false);
+            await main.CommitAsync(null, closeEditor: false);
         }
         return (key, 0);
     }

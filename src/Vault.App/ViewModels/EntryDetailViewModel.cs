@@ -72,7 +72,7 @@ public sealed partial class FieldRow : ObservableObject
     /// <summary>What the value shows when visible, when it is not the value itself (the card number in groups).</summary>
     public string? DisplayText { get; init; }
 
-    public string Shown => Otp is not null ? (Value.Length == 6 ? Value[..3] + " " + Value[3..] : Value)
+    public string Shown => Otp is not null ? Totp.Grouped(Value)
         : IsSecret && !Revealed ? MaskedText ?? new string('•', Math.Clamp(Value.Length, 8, 24)) : DisplayText ?? Value;
 
     [ObservableProperty] public partial bool Copied { get; private set; }
@@ -83,13 +83,7 @@ public sealed partial class FieldRow : ObservableObject
     private async Task CopyAsync()
     {
         if (IsLocked) return;
-        // A code about to change is not worth typing: wait for the next one and copy that.
-        if (Otp is not null && Otp.SecondsLeft(DateTimeOffset.UtcNow) < 3)
-        {
-            await Task.Delay(Otp.SecondsLeft(DateTimeOffset.UtcNow) * 1000 + 200);
-            Tick(DateTimeOffset.UtcNow);
-        }
-        await _main.CopyAsync(Value, IsSecret || Otp is not null);
+        await _main.CopyAsync(Otp?.CodeToCopy(DateTimeOffset.UtcNow) ?? Value, IsSecret || Otp is not null);
         Copied = true;
         await Task.Delay(1500);
         Copied = false;

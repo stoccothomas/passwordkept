@@ -30,8 +30,14 @@ public sealed class Totp
         Secret = secret; Digits = digits; Period = period; Algorithm = algorithm; Issuer = issuer; Account = account;
     }
 
-    /// <summary>True for the field that keeps the secret, written in any case.</summary>
-    public static bool IsField(string name) => string.Equals(name, FieldName, StringComparison.OrdinalIgnoreCase);
+    /// <summary>True for the field that keeps the secret ("otp" exactly, as the other apps write it; "OTP" is a field of the person).</summary>
+    public static bool IsField(string name) => name == FieldName;
+
+    /// <summary>"123 456": a six-digit code in two halves, easier to read and type.</summary>
+    public static string Grouped(string code) => code.Length == 6 ? code[..3] + " " + code[3..] : code;
+
+    /// <summary>The code worth copying: when the one shown is about to change, the next one (copied, then typed, still valid).</summary>
+    public string CodeToCopy(DateTimeOffset now) => SecondsLeft(now) < 3 ? Code(now.AddSeconds(SecondsLeft(now))) : Code(now);
 
     /// <summary>An otpauth://totp/ link or a bare Base32 secret (spaces and dashes allowed); null when it is neither.</summary>
     public static Totp? Parse(string? text)

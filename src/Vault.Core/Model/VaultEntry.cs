@@ -322,6 +322,8 @@ public sealed class VaultEntry
             foreach (var name in _entry.CustomFields.Select(f => f.Name)
                          .Where(n => n.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal)).ToList())
                 Remove(name);
+            if (_entry.Tags.Contains("Passkey", StringComparer.OrdinalIgnoreCase))
+                Tags = _entry.Tags.Where(t => !string.Equals(t, "Passkey", StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
         public void Remove(string key)

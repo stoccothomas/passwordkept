@@ -85,6 +85,7 @@ public sealed class BrowserTests
                 .Where(_ => SiteMatch.Matches("https://banca.it", url)).ToList());
         public Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid) { Saved.Add((url, userName, password, uuid)); return Task.FromResult(true); }
         public string? Otp { get; set; }
+        public Task<string?> OtpAsync(string uuid) => Task.FromResult(uuid == "aa" ? Otp : null);
         public string GeneratePassword() => "generata";
         public void Lock() => LockedByBrowser = true;
         public int ShownForUnlock;
@@ -204,6 +205,10 @@ public sealed class BrowserTests
         Assert.Equal(expected(), (string?)fresh["totp"]);
         var other = await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "bb" });
         Assert.Equal("15", (string?)other["errorCode"]);
+        // Removed meanwhile: no code from the old secret.
+        vault.Otp = null;
+        var gone = await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "aa" });
+        Assert.Equal("15", (string?)gone["errorCode"]);
     }
 
     [Fact]
