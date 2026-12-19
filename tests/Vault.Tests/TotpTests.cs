@@ -64,6 +64,28 @@ public sealed class TotpTests
         Assert.Equal("mario@example.com", totp.Account);
     }
 
+    [Fact]
+    public void A_bare_secret_is_kept_as_a_link_others_read()
+    {
+        var stored = Totp.ToStored("gezd gnbv gy3t qojq gezd gnbv gy3t qojq", "Banca Esempio", "anna@esempio.it");
+        Assert.Equal("otpauth://totp/Banca%20Esempio:anna%40esempio.it?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&period=30&digits=6&issuer=Banca%20Esempio", stored);
+        Assert.Equal("Banca Esempio", Totp.Parse(stored)!.Issuer);
+        var link = "otpauth://totp/X:y?secret=GEZDGNBVGY3TQOJQ&digits=8";
+        Assert.Equal(link, Totp.ToStored(link, "A", "b"));
+    }
+
+    [Fact]
+    public void KeePass_2_fields_give_the_same_codes()
+    {
+        var hex = Convert.ToHexString(Encoding.ASCII.GetBytes(Seed256));
+        var totp = Totp.FromEntry([("TimeOtp-Secret-Hex", hex), ("TimeOtp-Length", "8"), ("TimeOtp-Algorithm", "HMAC-SHA-256")])!;
+        Assert.Equal("46119246", totp.Code(DateTimeOffset.FromUnixTimeSeconds(59)));
+        Assert.Equal("94287082", Totp.FromEntry([("TimeOtp-Secret", Seed1), ("TimeOtp-Length", "8")])!.Code(DateTimeOffset.FromUnixTimeSeconds(59)));
+        Assert.Equal("287082", Totp.FromEntry([("TimeOtp-Secret-Base32", B32(Seed1))])!.Code(DateTimeOffset.FromUnixTimeSeconds(59)));
+        Assert.Equal("46119246", Totp.Parse(totp.ToLink())!.Code(DateTimeOffset.FromUnixTimeSeconds(59)));
+        Assert.Null(Totp.FromEntry([("Note", "x")]));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("password123")]

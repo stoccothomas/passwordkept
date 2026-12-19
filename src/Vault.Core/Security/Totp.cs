@@ -60,6 +60,70 @@ public sealed class Totp
         return new Totp(secret, digits, period, algorithm.Value, issuer.Trim(), account);
     }
 
+    /// <summary>
+    /// The secret of an entry: its "otp" field, or the fields KeePass 2 writes itself ("TimeOtp-Secret-Base32" and the
+    /// others, with "TimeOtp-Length", "-Period", "-Algorithm"). Null when it has neither.
+    /// </summary>
+    public static Totp? FromEntry(IEnumerable<(string Name, string Value)> fields)
+    {
+        var list = fields.ToList();
+        if (list.FirstOrDefault(f => IsField(f.Name)) is { Value: { Length: > 0 } otp } && Parse(otp) is { } found) return found;
+        string? Get(string name) => list.FirstOrDefault(f => f.Name == name).Value is { Length: > 0 } v ? v : null;
+        byte[]? secret = null;
+        try
+        {
+            secret = Get("TimeOtp-Secret-Base32") is { } b32 ? Base32(b32)
+                : Get("TimeOtp-Secret-Hex") is { } hex ? Convert.FromHexString(new string(hex.Where(Uri.IsHexDigit).ToArray()))
+                : Get("TimeOtp-Secret-Base64") is { } b64 ? Convert.FromBase64String(b64.Trim())
+                : Get("TimeOtp-Secret") is { } utf8 ? Encoding.UTF8.GetBytes(utf8)
+                : null;
+        }
+        catch (FormatException) { return null; }
+        if (secret is not { Length: > 0 }) return null;
+        int digits = int.TryParse(Get("TimeOtp-Length"), out var d) && d is >= 6 and <= 8 ? d : 6;
+        int period = int.TryParse(Get("TimeOtp-Period"), out var p) && p is >= 10 and <= 300 ? p : 30;
+        var algorithm = (Get("TimeOtp-Algorithm") ?? "HMAC-SHA-1").ToUpperInvariant() switch
+        {
+            "HMAC-SHA-256" => HashAlgorithmName.SHA256,
+            "HMAC-SHA-512" => HashAlgorithmName.SHA512,
+            _ => HashAlgorithmName.SHA1,
+        };
+        return new Totp(secret, digits, period, algorithm, "", "");
+    }
+
+    /// <summary>True for the KeePass 2 fields of the secret: shown as the code, not as fields.</summary>
+    public static bool IsKeePassField(string name) => name.StartsWith("TimeOtp-", StringComparison.Ordinal);
+
+    /// <summary>
+    /// What to keep in the field: a link as it is, a bare secret made into a link (KeePassXC reads only links; Bitwarden
+    /// and the others read both). The site and the account name it, as the apps that read it show them.
+    /// </summary>
+    public static string ToStored(string text, string issuer, string account)
+    {
+        text = text.Trim();
+        if (text.StartsWith("otpauth://", StringComparison.OrdinalIgnoreCase) || Base32(text) is not { Length: >= 10 }) return text;
+        var secret = new string(text.Where(c => c is not (' ' or '-' or '=')).Select(char.ToUpperInvariant).ToArray());
+        string E(string v) => Uri.EscapeDataString(v.Trim());
+        var label = issuer.Trim().Length > 0 ? E(issuer) + (account.Trim().Length > 0 ? ":" + E(account) : "") : E(account.Trim().Length > 0 ? account : "Passwordkept");
+        return $"otpauth://totp/{label}?secret={secret}&period=30&digits=6" + (issuer.Trim().Length > 0 ? "&issuer=" + E(issuer) : "");
+    }
+
+    /// <summary>The same secret as an otpauth:// link.</summary>
+    public string ToLink()
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var sb = new StringBuilder();
+        int buffer = 0, bits = 0;
+        foreach (var b in Secret)
+        {
+            buffer = (buffer << 8) | b; bits += 8;
+            while (bits >= 5) { sb.Append(alphabet[(buffer >> (bits - 5)) & 31]); bits -= 5; }
+        }
+        if (bits > 0) sb.Append(alphabet[(buffer << (5 - bits)) & 31]);
+        var algorithm = Algorithm == HashAlgorithmName.SHA256 ? "SHA256" : Algorithm == HashAlgorithmName.SHA512 ? "SHA512" : "SHA1";
+        return $"otpauth://totp/Passwordkept?secret={sb}&period={Period}&digits={Digits}&algorithm={algorithm}";
+    }
+
     /// <summary>The code valid at that moment.</summary>
     public string Code(DateTimeOffset now) => CodeAt(now.ToUnixTimeSeconds() / Period);
 

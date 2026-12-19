@@ -34,6 +34,26 @@ public sealed class KeePassXcTests : IDisposable
         return output;
     }
 
+    /// <summary>The OTP secret written by Passwordkept gives KeePassXC the same code (keepassxc-cli show --totp).</summary>
+    [Theory]
+    [InlineData("otpauth://totp/Microsoft:anna?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Microsoft")]
+    [InlineData("otpauth://totp/Esempio:anna?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&algorithm=SHA256&digits=8&period=60")]
+    [InlineData("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")]
+    public void KeePassXC_makes_the_same_OTP_code(string secret)
+    {
+        if (Cli is null) return;
+        var path = F("otp.kdbx");
+        var v = VaultDatabase.Create("Nostro", new CompositeKey("pw"), Kdf.NewArgon2id(iterations: 2, memory: 8 << 20));
+        v.Root.AddEntry("Conto", "anna", "x").Edit(e => e.Set(Vault.Core.Security.Totp.FieldName, Vault.Core.Security.Totp.ToStored(secret, "Conto", "anna"), protect: true));
+        v.Save(path);
+        for (var attempt = 0; ; attempt++)
+        {
+            var theirs = Run("pw\n", "show", "-q", "-t", path, "Conto").Trim().Split('\n')[^1].Trim();
+            var ours = Vault.Core.Security.Totp.Parse(secret)!.Code(DateTimeOffset.UtcNow);
+            if (theirs == ours || attempt == 1) { Assert.Equal(ours, theirs); break; }
+        }
+    }
+
     [Fact]
     public void KeePassXC_file_with_history_attachment_and_bin_is_read()
     {

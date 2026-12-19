@@ -280,7 +280,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
                 e.Remove(old.Name);
             if (_removePasskey) e.RemovePasskey();
             foreach (var c in keep) e.Set(c.Name.Trim(), c.Value, c.Protected);
-            if (Otp.Trim().Length > 0) e.Set(Totp.FieldName, Otp.Trim(), true);
+            if (Otp.Trim().Length > 0) e.Set(Totp.FieldName, Totp.ToStored(Otp, Title, UserName), true);
             foreach (var name in _removedAttachments) e.RemoveAttachment(name);
             foreach (var (name, data) in _newAttachments) e.AddAttachment(name, data);
         });

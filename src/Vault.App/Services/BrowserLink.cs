@@ -82,10 +82,14 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
                 Convert.ToHexString(Convert.FromBase64String(e.Uuid)).ToLowerInvariant(), e.Title, e.UserName, e.Password,
                 e.Group.IsRoot ? "" : e.Group.Name, e.Expires && e.ExpiryTime < DateTime.UtcNow)
             {
-                Otp = e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value,
+                Otp = e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value ?? KeePassOtp(e),
             })
             .ToList();
     }
+
+    /// <summary>A KeePass 2 secret ("TimeOtp-..." fields) as a link the browser protocol reads, or null.</summary>
+    private static string? KeePassOtp(VaultEntry e) =>
+        Vault.Core.Security.Totp.FromEntry(e.CustomFields.Select(f => (f.Name, f.Value))) is { } t ? t.ToLink() : null;
 
     /// <summary>The site of an account, and the further ones KeePassXC and Keepass2Android keep in "KP2A_URL" fields.</summary>
     private static IEnumerable<string> Sites(VaultEntry e) =>
