@@ -46,6 +46,21 @@ print(json.dumps(t))" | A encode | A create item | J "d['id']")
 A sync >/dev/null
 check "item created and read back" "$(A get password "$ID")" "Pàss€ ☃ 🔑"
 check "item in its folder" "$(A get item "$ID" | J "d['folderId']")" "$FID"
+# Two-step sign-in: the secret kept by the server, the code made by bw (as the Bitwarden extension does) is the right one.
+OTPID=$(A get template item | python3 -c "
+import json,sys
+t=json.load(sys.stdin); t['name']='Microsoft 365'
+t['login']={'username':'anna@esempio.it','password':'x','uris':[],'totp':'otpauth://totp/Microsoft:anna?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Microsoft'}
+print(json.dumps(t))" | A encode | A create item | J "d['id']")
+A sync >/dev/null
+TOTP_NOW() { python3 -c "
+import hmac,hashlib,struct,time,base64
+k=base64.b32decode('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'); h=hmac.new(k,struct.pack('>Q',int(time.time())//30),hashlib.sha1).digest()
+o=h[-1]&15; print('%06d'%((struct.unpack('>I',h[o:o+4])[0]&0x7fffffff)%1000000))"; }
+GOT=$(A get totp "$OTPID" 2>&1); WANT=$(TOTP_NOW)
+[ "$GOT" != "$WANT" ] && { sleep 2; GOT=$(A get totp "$OTPID" 2>&1); WANT=$(TOTP_NOW); }
+check "OTP code from bw" "$GOT" "$WANT"
+A delete item "$OTPID" --permanent >/dev/null
 EDIT=$(A get item "$ID" | python3 -c "import json,sys; i=json.load(sys.stdin); i['login']['password']='nuova password lunga'; print(json.dumps(i))" | A encode | A edit item "$ID")
 check "edit" "$(echo "$EDIT" | J "d['login']['password']")" "nuova password lunga"
 check "old password in history" "$(echo "$EDIT" | J "d['passwordHistory'][0]['password']")" "Pàss€ ☃ 🔑"
