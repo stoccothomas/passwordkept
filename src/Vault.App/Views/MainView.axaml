@@ -428,7 +428,9 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <StackPanel Spacing="5">
                         <TextBlock Text="{Binding Label}" Classes="flabel"/>
-                        <SelectableTextBlock Text="{Binding Shown}" Classes="fvalue" Classes.mono="{Binding IsMono}" TextWrapping="Wrap"/>
+                        <SelectableTextBlock Text="{Binding Shown}" Classes="fvalue" Classes.mono="{Binding IsMono}" Classes.otp="{Binding IsOtp}" TextWrapping="Wrap" ToolTip.Tip="{Binding OtpTip}"/>
+                        <ProgressBar IsVisible="{Binding IsOtp}" Classes="otp" Classes.expiring="{Binding OtpExpiring}" Minimum="0" Maximum="1" Value="{Binding OtpLeft}"
+                                     Height="3" MinHeight="3" Width="120" HorizontalAlignment="Left" ToolTip.Tip="{Binding OtpTip}" AutomationProperties.AccessibilityView="Raw"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                         <Button Theme="{StaticResource PlainButton}" Width="36" Height="36" Padding="0" IsVisible="{Binding CanReveal}" Command="{Binding ToggleRevealCommand}" AutomationProperties.Name="{Binding Label, Converter={x:Static c:Converters.ShowName}}" ToolTip.Tip="{l:T Common_Show}">
@@ -853,11 +855,31 @@
             <TextBox Classes="edit" Text="{Binding Url}" AutomationProperties.Name="{l:T Field_Url}"/>
           </StackPanel>
           <StackPanel Spacing="6" IsVisible="{Binding IsAccount}">
-            <TextBlock Text="{l:T Field_Otp}" Classes="flabel"/>
-            <TextBox Classes="edit mono" Text="{Binding Otp}" PasswordChar="•" RevealPassword="{Binding Reveal}" AutomationProperties.Name="{l:T Field_Otp}"/>
+            <TextBlock Text="{l:T Edit_OtpLabel}" Classes="flabel"/>
+            <WrapPanel>
+              <Button Theme="{StaticResource LinkButton}" Content="{l:T Edit_OtpQr}" Command="{Binding ReadQrCommand}" Margin="0,0,24,0"/>
+              <Button Theme="{StaticResource LinkButton}" Content="{l:T Edit_OtpQrPaste}" Command="{Binding PasteQrCommand}"/>
+            </WrapPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Classes="edit mono" Text="{Binding Otp}" PasswordChar="•" RevealPassword="{Binding RevealOtp}" AutomationProperties.Name="{l:T Edit_OtpLabel}"/>
+              <Button Grid.Column="1" Theme="{StaticResource PlainButton}" Width="40" Height="40" Padding="0" Command="{Binding ToggleRevealOtpCommand}" AutomationProperties.Name="{l:T Common_Show}" ToolTip.Tip="{l:T Common_Show}">
+                <Panel>
+                  <c:StrokeIcon Data="{x:Static c:Icons.Eye}" Stroke="{StaticResource Muted}" Width="17" Height="17" IsVisible="{Binding !RevealOtp}"/>
+                  <c:StrokeIcon Data="{x:Static c:Icons.EyeOff}" Stroke="{StaticResource Muted}" Width="17" Height="17" IsVisible="{Binding RevealOtp}"/>
+                </Panel>
+              </Button>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasOtpNow}">
+              <TextBlock Text="{Binding OtpNow}" Classes="mono" FontSize="14.5" Foreground="{StaticResource CleanTitle}" VerticalAlignment="Center"/>
+              <Button Theme="{StaticResource PlainButton}" Width="32" Height="32" Padding="0" Command="{Binding CopyOtpNowCommand}" AutomationProperties.Name="{l:T Common_Copy}" ToolTip.Tip="{l:T Common_Copy}">
+                <Panel>
+                  <c:StrokeIcon Data="{x:Static c:Icons.Copy}" Stroke="{StaticResource Muted}" Width="16" Height="16" IsVisible="{Binding !OtpNowCopied}"/>
+                  <c:StrokeIcon Data="{x:Static c:Icons.Check}" Stroke="{StaticResource CleanIcon}" Width="16" Height="16" IsVisible="{Binding OtpNowCopied}"/>
+                </Panel>
+              </Button>
+            </StackPanel>
+            <TextBlock Text="{Binding OtpProblem}" IsVisible="{Binding HasOtpProblem}" FontSize="13" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
             <TextBlock Text="{l:T Edit_OtpHint}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding OtpProblem}" IsVisible="{Binding OtpProblem, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
-            <Button Theme="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="{l:T Edit_OtpQr}" Command="{Binding ReadQrCommand}"/>
           </StackPanel>
           <StackPanel Spacing="6">
             <TextBlock Text="{l:T Field_Folder}" Classes="flabel"/>

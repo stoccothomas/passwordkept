@@ -142,9 +142,60 @@ public sealed partial class EntryEditViewModel : ObservableObject
     [RelayCommand] private void ToggleGenerator() => ShowGenerator = !ShowGenerator;
     [RelayCommand] private void AddField() => CustomFields.Add(new CustomFieldRow(this));
 
-    /// <summary>Why the picture gave no OTP secret, under the field.</summary>
-    [ObservableProperty] public partial string? OtpProblem { get; private set; }
-    partial void OnOtpChanged(string value) => OtpProblem = null;
+    /// <summary>What is wrong with the secret (not a key, no QR code in the picture), under the field.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOtpProblem))]
+    public partial string? OtpProblem { get; private set; }
+    public bool HasOtpProblem => OtpProblem is not null;
+    [ObservableProperty] public partial bool RevealOtp { get; set; }
+    [RelayCommand] private void ToggleRevealOtp() => RevealOtp = !RevealOtp;
+
+    /// <summary>
+    /// The code of the moment, as soon as the secret is right: it shows the secret works, and the site that is being set up
+    /// asks for one to confirm.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOtpNow))]
+    public partial string? OtpNow { get; private set; }
+    public bool HasOtpNow => OtpNow is not null;
+    [ObservableProperty] public partial bool OtpNowCopied { get; private set; }
+    private Avalonia.Threading.DispatcherTimer? _otpTimer;
+
+    partial void OnOtpChanged(string value)
+    {
+        var totp = Totp.Parse(value);
+        // Said as soon as it is clear: a whole key or link pasted that is not one. A field being typed is left alone.
+        OtpProblem = totp is null && value.Trim().Length >= 16 ? Loc.Instance["Edit_OtpInvalid"] : null;
+        ShowOtpNow();
+        if (totp is not null && _otpTimer is null)
+        {
+            _otpTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            // Until this editor is closed (it is on screen only after it is made).
+            var seen = false;
+            _otpTimer.Tick += (_, _) =>
+            {
+                if (ReferenceEquals(_main.Editing, this)) { seen = true; ShowOtpNow(); }
+                else if (seen) _otpTimer.Stop();
+            };
+            _otpTimer.Start();
+        }
+    }
+
+    private void ShowOtpNow()
+    {
+        var code = Totp.Parse(Otp)?.Code(DateTimeOffset.UtcNow);
+        OtpNow = code is null ? null : Loc.Instance.Format("Edit_OtpNow", code.Length == 6 ? code[..3] + " " + code[3..] : code);
+    }
+
+    [RelayCommand]
+    private async Task CopyOtpNowAsync()
+    {
+        if (Totp.Parse(Otp)?.Code(DateTimeOffset.UtcNow) is not { } code) return;
+        await _main.CopyAsync(code, true);
+        OtpNowCopied = true;
+        await Task.Delay(1500);
+        OtpNowCopied = false;
+    }
 
     /// <summary>The QR code of the site from a picture of it (a screenshot): its otpauth:// link goes in the field.</summary>
     [RelayCommand]
@@ -152,7 +203,15 @@ public sealed partial class EntryEditViewModel : ObservableObject
     {
         var path = await Ui.PickImageAsync(Loc.Instance["Edit_OtpQr"]);
         if (path is null) return;
-        var text = QrReader.ReadFile(path);
+        UseQr(QrReader.ReadFile(path));
+    }
+
+    /// <summary>The same from a screenshot copied (Win+Shift+S, Cmd+Ctrl+Shift+4): nothing to save first.</summary>
+    [RelayCommand]
+    private async Task PasteQrAsync() => UseQr(await Ui.ReadQrFromClipboardAsync());
+
+    private void UseQr(string? text)
+    {
         if (text is not null && Totp.Parse(text) is not null) Otp = text;
         else OtpProblem = Loc.Instance["Edit_OtpQrNone"];
     }
@@ -191,7 +250,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
     {
         if (!CheckParts()) return;
         SaveProblem = null;
-        if (IsAccount && Otp.Trim().Length > 0 && Totp.Parse(Otp) is null) { SaveProblem = Loc.Instance["Edit_OtpInvalid"]; return; }
+        if (IsAccount && Otp.Trim().Length > 0 && Totp.Parse(Otp) is null) { OtpProblem = Loc.Instance["Edit_OtpInvalid"]; return; }
         // Into another folder or collection that takes it out of its key (personal into the organization, out of the
         // reserved key): the same question as a move, with everything that leaves with it, before anything is changed. What
         // stops it is said here, in the editor.

@@ -124,6 +124,18 @@ public static class Ui
         return file?.TryGetLocalPath();
     }
 
+    /// <summary>The text of the QR code in the picture on the clipboard, or null.</summary>
+    public static async Task<string?> ReadQrFromClipboardAsync()
+    {
+        if (TopLevel?.Clipboard is not { } clipboard) return null;
+        try
+        {
+            using var bitmap = await clipboard.TryGetBitmapAsync();
+            return bitmap is null ? null : QrReader.Read(bitmap);
+        }
+        catch (Exception) { return null; }
+    }
+
     public static async Task<string?> PickImageAsync(string title)
     {
         if (TopLevel?.StorageProvider is not { } sp) return null;

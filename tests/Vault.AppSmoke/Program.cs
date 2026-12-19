@@ -132,7 +132,12 @@ Shot("2-account");
     Shot("2b-otp");
     main.Detail.EditCommand.Execute(null); Pump();
     Check(main.Editing!.Otp.StartsWith("otpauth://") && main.Editing.CustomFields.All(c => c.Name != "otp"), "the editor has the OTP in its field");
-    main.Editing.Reveal = true; Pump();
+    Check(main.Editing.HasOtpNow && !main.Editing.HasOtpProblem, $"the editor shows the code of the moment: {main.Editing.OtpNow}");
+    main.Editing.Otp = "otpauth://totp/x?secret=NOT-A-KEY-1"; Pump();
+    Check(main.Editing.HasOtpProblem && !main.Editing.HasOtpNow, $"a wrong key is said under the field: {main.Editing.OtpProblem}");
+    Shot("2d-otp-sbagliata");
+    main.Editing.Otp = "otpauth://totp/Microsoft:utente@azienda.example?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Microsoft";
+    main.Editing.RevealOtp = true; Pump();
     Shot("2c-otp-modifica");
     // The site's QR code from a screenshot: made here as a picture, read back to the same link.
     var link = "otpauth://totp/Esempio:anna?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Esempio";

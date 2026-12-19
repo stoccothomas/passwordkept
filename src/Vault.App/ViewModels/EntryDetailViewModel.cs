@@ -25,22 +25,35 @@ public sealed partial class FieldRow : ObservableObject
         IsMono = mono || secret;
     }
 
-    public string Label { get; private set; }
+    public string Label { get; }
     public string Value { get; private set; }
 
     /// <summary>The two-step sign-in code: the row shows the code of the moment and how long it lasts.</summary>
     public Totp? Otp { get; init; }
 
-    /// <summary>For the code row: the code and the seconds left, again (every second, while the item is shown).</summary>
+    public bool IsOtp => Otp is not null;
+    /// <summary>How much of the code's time is left, 1 to 0: the bar under the code.</summary>
+    [ObservableProperty] public partial double OtpLeft { get; private set; }
+    /// <summary>The last seconds of the code: the bar turns orange.</summary>
+    [ObservableProperty] public partial bool OtpExpiring { get; private set; }
+    /// <summary>"Cambia tra 12 s", for the pointer: not in the label, which a screen reader would read every second.</summary>
+    [ObservableProperty] public partial string? OtpTip { get; private set; }
+
+    /// <summary>For the code row: the code and the time left, again (every second, while the item is shown).</summary>
     public void Tick(DateTimeOffset now)
     {
         if (Otp is null) return;
         var code = Otp.Code(now);
-        Value = code;
-        Label = Loc.Instance.Format("Field_OtpLeft", Otp.SecondsLeft(now));
-        OnPropertyChanged(nameof(Value));
-        OnPropertyChanged(nameof(Label));
-        OnPropertyChanged(nameof(Shown));
+        if (code != Value)
+        {
+            Value = code;
+            OnPropertyChanged(nameof(Value));
+            OnPropertyChanged(nameof(Shown));
+        }
+        var left = Otp.SecondsLeft(now);
+        OtpLeft = (double)left / Otp.Period;
+        OtpExpiring = left <= 5;
+        OtpTip = Loc.Instance.Format("Field_OtpLeft", left);
     }
     public bool IsSecret { get; }
     public bool IsLink { get; }
@@ -70,6 +83,12 @@ public sealed partial class FieldRow : ObservableObject
     private async Task CopyAsync()
     {
         if (IsLocked) return;
+        // A code about to change is not worth typing: wait for the next one and copy that.
+        if (Otp is not null && Otp.SecondsLeft(DateTimeOffset.UtcNow) < 3)
+        {
+            await Task.Delay(Otp.SecondsLeft(DateTimeOffset.UtcNow) * 1000 + 200);
+            Tick(DateTimeOffset.UtcNow);
+        }
         await _main.CopyAsync(Value, IsSecret || Otp is not null);
         Copied = true;
         await Task.Delay(1500);
@@ -144,7 +163,9 @@ public sealed partial class EntryDetailViewModel : ObservableObject
             // The two-step sign-in secret: shown as the code of the moment, never as the secret. Not to who may not see the password.
             if (Totp.IsField(c.Name) && Totp.Parse(c.Value) is { } otp)
             {
-                if (!Locked) fields.Add(_otpRow = new FieldRow(main, "", "", secret: false, mono: true) { Otp = otp });
+                // Hidden by the organization: the item has a second step, but its code is not for this user.
+                if (Locked) fields.Add(new FieldRow(main, loc["Field_Otp"], loc["Otp_Hidden"], secret: false));
+                else fields.Add(_otpRow = new FieldRow(main, loc["Field_Otp"], "", secret: false, mono: true) { Otp = otp });
                 continue;
             }
             fields.Add(new FieldRow(main, c.Name, c.Value, c.Protected, locked: Locked));

@@ -356,8 +356,26 @@
     <Setter Property="CornerRadius" Value="4"/>
     <Setter Property="ClipToBounds" Value="True"/>
   </Style>
-  <Style Selector="TextBlock.mono">
+  <Style Selector=":is(TextBlock).mono">
     <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+  </Style>
+  <Style Selector="TextBox.mono">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}"/>
+  </Style>
+  <!-- The two-step sign-in code: typed by hand, so larger, and its bar that empties as the code runs out -->
+  <Style Selector=":is(TextBlock).otp">
+    <Setter Property="FontSize" Value="22"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="LetterSpacing" Value="1.5"/>
+  </Style>
+  <Style Selector="ProgressBar.otp">
+    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+    <Setter Property="Background" Value="{StaticResource Line}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="2"/>
+  </Style>
+  <Style Selector="ProgressBar.otp.expiring">
+    <Setter Property="Foreground" Value="{StaticResource Orange}"/>
   </Style>
 
   <Style Selector="ProgressBar">
