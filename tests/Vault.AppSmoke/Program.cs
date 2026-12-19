@@ -191,7 +191,7 @@ Shot("3-sicurezza");
     Shot("3e-titolo-lungo");
     longOne.Delete(); longOne.Delete(); // through the recycle bin and out
     main.SelectNavCommand.Execute(main.Nav[0]); Pump();
-    Check(win.Title?.StartsWith("Passwordkept 0.") == true, $"version in the title: {win.Title}");
+    Check(System.Text.RegularExpressions.Regex.IsMatch(win.Title ?? "", @"^Passwordkept \d+\.\d+\.\d+"), $"version in the title: {win.Title}");
     var backups = Path.Combine(outDir, Vault.Core.Model.ArchiveBackup.FolderName);
     WaitFor(() => Directory.Exists(backups) && Directory.GetFiles(backups, "Personale *.kdbx").Length > 0, 300);
     Check(Directory.Exists(backups) && Directory.GetFiles(backups, "Personale *.kdbx").Length == 1, "one backup next to the archive at the first unlock");
