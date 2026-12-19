@@ -61,7 +61,9 @@ public sealed partial class FieldRow : ObservableObject
     /// <summary>A secret the organization hides from this user: filled in by the browser, never shown or copied.</summary>
     public bool IsLocked { get; }
     public bool CanReveal => IsSecret && !IsLocked;
-    public bool CanCopy => !IsLocked;
+    public bool CanCopy => !IsLocked && !NoCopy;
+    /// <summary>A row that only says something ("hidden by the company"): nothing to copy.</summary>
+    public bool NoCopy { get; init; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Shown))]
@@ -163,7 +165,7 @@ public sealed partial class EntryDetailViewModel : ObservableObject
                 if (otpShown) continue;
                 otpShown = true;
                 // Hidden by the organization: the item has a second step, but its code is not for this user.
-                if (Locked) fields.Add(new FieldRow(main, loc["Field_Otp"], loc["Otp_Hidden"], secret: false));
+                if (Locked) fields.Add(new FieldRow(main, loc["Field_Otp"], loc["Otp_Hidden"], secret: false) { NoCopy = true });
                 else fields.Add(_otpRow = new FieldRow(main, loc["Field_Otp"], "", secret: false, mono: true) { Otp = otp });
                 continue;
             }

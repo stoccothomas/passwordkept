@@ -345,7 +345,7 @@ public static class WebAuthn
             var seedOnly = priv.WithPreferredFormat(Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters.Format.SeedOnly);
             return (priv.Parameters.Name, Org.BouncyCastle.Pkcs.PrivateKeyInfoFactory.CreatePrivateKeyInfo(seedOnly).GetDerEncoded());
         }
-        catch (Exception e) when (e is ArgumentException or InvalidCastException or InvalidOperationException) { return null; }
+        catch (Exception e) when (e is ArgumentException or InvalidCastException or InvalidOperationException or IOException) { return null; }
     }
 
     /// <summary>An ML-DSA key from Bitwarden (PKCS#8 DER of the level it says) as the PEM kept in an account; null if it is not one.</summary>
@@ -373,7 +373,9 @@ public static class WebAuthn
             var oid = info.PrivateKeyAlgorithm.Algorithm.Id;
             if (oid == "1.3.101.112") return KeyKind.Ed25519;
             if (oid == "1.2.840.113549.1.1.1") return KeyKind.Rs256;
-            if (oid is "2.16.840.1.101.3.4.3.17" or "2.16.840.1.101.3.4.3.18" or "2.16.840.1.101.3.4.3.19") return KeyKind.MlDsa;
+            // Only a key that really is one (its seed and expanded key agree): a field from another app may hold anything.
+            if (oid is "2.16.840.1.101.3.4.3.17" or "2.16.840.1.101.3.4.3.18" or "2.16.840.1.101.3.4.3.19")
+                return Org.BouncyCastle.Security.PrivateKeyFactory.CreateKey(info) is Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters ? KeyKind.MlDsa : KeyKind.None;
             if (oid == "1.2.840.10045.2.1")
             {
                 using var ec = ECDsa.Create();

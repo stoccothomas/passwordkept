@@ -82,6 +82,8 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
                 Convert.ToHexString(Convert.FromBase64String(e.Uuid)).ToLowerInvariant(), e.Title, e.UserName, e.Password,
                 e.Group.IsRoot ? "" : e.Group.Name, e.Expires && e.ExpiryTime < DateTime.UtcNow)
             {
+                // Also for an item whose password the organization hides: the browser fills the code as it fills the password,
+                // and the person sees neither (Passwordkept shows them only "hidden by the company").
                 Otp = e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value,
             })
             .ToList();
@@ -164,7 +166,7 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
         // A passkey that counts (made by a Bitwarden app): one more at every sign-in, kept before the page gets it, where
         // the person may change the item (elsewhere the count stays, as the server keeps it). The item shown stays.
         var mayEdit = main.Server?.Rights(entries[i]) is not ({ CanEdit: false } or { CanViewPassword: false });
-        if (key.Counter > 0 && mayEdit)
+        if (key.Counter is > 0 and < uint.MaxValue && mayEdit)
         {
             key = key with { Counter = key.Counter + 1 };
             var next = key.Counter;

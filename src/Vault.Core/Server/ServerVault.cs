@@ -1244,7 +1244,8 @@ public sealed class ServerVault : IVaultStore
             {
                 var name = names.GetValueOrDefault(f.Name, f.Name);
                 var was = known.FirstOrDefault(k => Str(k["name"]) == name);
-                var t = (int?)was?["type"] is 2 ? 2 : f.Protected ? 1 : 0;
+                // A passkey's own field (KeePassDX's PRF secret) is hidden whatever the other app wrote.
+                var t = (int?)was?["type"] is 2 ? 2 : f.Protected || f.Name.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal) ? 1 : 0;
                 return (JsonNode)new JsonObject { ["name"] = name, ["value"] = f.Value, ["type"] = t, ["linkedId"] = null };
             }).Concat(known.Where(k => (int?)k["type"] == 3).Select(k => k.DeepClone())).ToArray();
             p["fields"] = fields.Length == 0 ? null : new JsonArray(fields);

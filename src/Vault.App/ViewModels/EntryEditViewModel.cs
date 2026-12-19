@@ -209,7 +209,12 @@ public sealed partial class EntryEditViewModel : ObservableObject
 
     /// <summary>The same from a screenshot copied (Win+Shift+S, Cmd+Ctrl+Shift+4): nothing to save first.</summary>
     [RelayCommand]
-    private async Task PasteQrAsync() => UseQr(await Ui.ReadQrFromClipboardAsync());
+    private async Task PasteQrAsync()
+    {
+        UseQr(await Ui.ReadQrFromClipboardAsync());
+        // The picture of the QR code is the secret itself: not left on the clipboard once it is in Passwordkept.
+        if (OtpProblem is null) await Ui.ClearClipboardAsync();
+    }
 
     private void UseQr(string? text)
     {

@@ -124,6 +124,14 @@ public static class Ui
         return file?.TryGetLocalPath();
     }
 
+    /// <summary>Empties the clipboard (the QR code picture once read).</summary>
+    public static async Task ClearClipboardAsync()
+    {
+        if (TopLevel?.Clipboard is not { } clipboard) return;
+        try { await clipboard.ClearAsync(); }
+        catch (Exception) { }
+    }
+
     /// <summary>The text of the QR code in the picture on the clipboard, or null.</summary>
     public static async Task<string?> ReadQrFromClipboardAsync()
     {

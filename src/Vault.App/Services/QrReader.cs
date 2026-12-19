@@ -19,24 +19,36 @@ public static class QrReader
     {
         try
         {
-            using var stream = File.OpenRead(path);
-            using var bitmap = new Bitmap(stream);
-            return await ReadAsync(bitmap).ConfigureAwait(false);
+            // Opened away from the window too: a large picture takes a moment to unpack.
+            return await Task.Run(async () =>
+            {
+                await using var stream = File.OpenRead(path);
+                using var bitmap = new Bitmap(stream);
+                return await ReadAsync(bitmap).ConfigureAwait(false);
+            }).ConfigureAwait(false);
         }
         catch (Exception) { return null; }
     }
 
 
+    private const long MaxPixels = 40_000_000;
+
     public static Task<string?> ReadAsync(Bitmap bitmap)
     {
         var size = bitmap.PixelSize;
+        // A screenshot is a few million pixels; a picture made to fill the memory is refused.
+        if ((long)size.Width * size.Height > MaxPixels || size.Width <= 0 || size.Height <= 0) return Task.FromResult<string?>(null);
         int stride = size.Width * 4;
         var pixels = new byte[stride * size.Height];
         var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
         try { bitmap.CopyPixels(new PixelRect(size), handle.AddrOfPinnedObject(), pixels.Length, stride); }
         finally { handle.Free(); }
         var format = bitmap.Format == PixelFormats.Rgba8888 ? RGBLuminanceSource.BitmapFormat.RGBA32 : RGBLuminanceSource.BitmapFormat.BGRA32;
-        return Task.Run(() => Decode(pixels, size.Width, size.Height, format));
+        return Task.Run(() =>
+        {
+            try { return Decode(pixels, size.Width, size.Height, format); }
+            finally { Array.Clear(pixels); }
+        });
     }
 
     private static string? Decode(byte[] pixels, int width, int height, RGBLuminanceSource.BitmapFormat format)
