@@ -171,7 +171,11 @@ public sealed partial class EntryDetailViewModel : ObservableObject
         }
         // The passkey as one line: for which site and person. Its key is never shown.
         if (entry.Passkey is { } pk)
-            fields.Add(new FieldRow(main, loc["Field_Passkey"], pk.UserName.Length > 0 ? $"{pk.RpId} · {pk.UserName}" : pk.RpId, secret: false));
+        {
+            // Which kind it is, when it is the one a quantum computer cannot forge.
+            var parts = new[] { pk.RpId, pk.UserName, Vault.Core.Browser.WebAuthn.IsPostQuantum(pk) ? loc["Passkey_PostQuantum"] : "" };
+            fields.Add(new FieldRow(main, loc["Field_Passkey"], string.Join(" · ", parts.Where(x => x.Length > 0)), secret: false));
+        }
         // The fields the person added: under their own heading after a card, an identity or a key.
         if (fields.Count > 0) sections.Add(new FieldSection(sections.Count > 0 ? loc["Section_Other"] : null, fields));
         Sections = sections;

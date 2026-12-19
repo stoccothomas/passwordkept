@@ -283,6 +283,7 @@
   "Passkey_Replace": "Umesto postojećeg u {0}",
   "Passkey_Title": "{0} (pristupni ključ)",
   "Field_Passkey": "Pristupni ključ",
+  "Passkey_PostQuantum": "postkvantni",
   "Field_Otp": "OTP KOD",
   "Field_OtpLeft": "Menja se za {0} s",
   "Edit_OtpHint": "Kada sajt prikaže QR kod za verifikaciju u dva koraka, napravite snimak ekrana i pročitajte ga gore. Ili nalepite ključ koji sajt ispiše ispod QR koda.",

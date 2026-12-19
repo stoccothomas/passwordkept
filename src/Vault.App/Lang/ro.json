@@ -290,6 +290,7 @@
   "Passkey_Replace": "În locul celei din {0}",
   "Passkey_Title": "{0} (cheie de acces)",
   "Field_Passkey": "Cheie de acces",
+  "Passkey_PostQuantum": "post-cuantică",
   "Field_Otp": "COD OTP",
   "Field_OtpLeft": "Se schimbă în {0} s",
   "Edit_OtpHint": "Când site-ul vă arată codul QR pentru verificarea în doi pași, faceți o captură de ecran și citiți-o mai sus. Sau lipiți cheia pe care site-ul o scrie sub codul QR.",

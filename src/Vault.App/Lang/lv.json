@@ -290,6 +290,7 @@
   "Passkey_Replace": "Esošās vietā kontā {0}",
   "Passkey_Title": "{0} (piekļuves atslēga)",
   "Field_Passkey": "Piekļuves atslēga",
+  "Passkey_PostQuantum": "pēckvantu",
   "Field_Otp": "OTP KODS",
   "Field_OtpLeft": "Mainās pēc {0} s",
   "Edit_OtpHint": "Kad vietne parāda divpakāpju verifikācijas QR kodu, uzņemiet ekrānuzņēmumu un nolasiet to augstāk. Vai ielīmējiet atslēgu, ko vietne raksta zem QR koda.",

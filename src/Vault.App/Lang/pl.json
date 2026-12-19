@@ -290,6 +290,7 @@
   "Passkey_Replace": "Zamiast klucza w {0}",
   "Passkey_Title": "{0} (klucz dostępu)",
   "Field_Passkey": "Klucz dostępu",
+  "Passkey_PostQuantum": "postkwantowy",
   "Field_Otp": "KOD OTP",
   "Field_OtpLeft": "Zmieni się za {0} s",
   "Edit_OtpHint": "Gdy strona pokaże kod QR do weryfikacji dwuetapowej, zrób zrzut ekranu i odczytaj go powyżej. Albo wklej klucz, który strona wypisuje pod kodem QR.",

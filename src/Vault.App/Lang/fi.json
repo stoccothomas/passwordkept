@@ -290,6 +290,7 @@
   "Passkey_Replace": "Korvaa pääsyavain kohteessa: {0}",
   "Passkey_Title": "{0} (pääsyavain)",
   "Field_Passkey": "Pääsyavain",
+  "Passkey_PostQuantum": "kvanttiturvallinen",
   "Field_Otp": "OTP-KOODI",
   "Field_OtpLeft": "Vaihtuu {0} s kuluttua",
   "Edit_OtpHint": "Kun sivusto näyttää kaksivaiheisen vahvistuksen QR-koodin, ota kuvakaappaus ja lue se yllä. Tai liitä avain, jonka sivusto kirjoittaa QR-koodin alle.",

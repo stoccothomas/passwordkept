@@ -290,6 +290,7 @@
   "Passkey_Replace": "Minflok dik fil-kont {0}",
   "Passkey_Title": "{0} (passkey)",
   "Field_Passkey": "Passkey",
+  "Passkey_PostQuantum": "post-kwantistiku",
   "Field_Otp": "KODIĊI OTP",
   "Field_OtpLeft": "Jinbidel fi {0} s",
   "Edit_OtpHint": "Meta s-sit juri l-kodiċi QR għall-verifika f’żewġ passi, ħu screenshot u aqrah hawn fuq. Jew waħħal iċ-ċavetta li s-sit jikteb taħt il-kodiċi QR.",

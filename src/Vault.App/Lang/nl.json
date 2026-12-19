@@ -290,6 +290,7 @@
   "Passkey_Replace": "In plaats van die in {0}",
   "Passkey_Title": "{0} (passkey)",
   "Field_Passkey": "Passkey",
+  "Passkey_PostQuantum": "post-kwantum",
   "Field_Otp": "OTP-CODE",
   "Field_OtpLeft": "Verandert over {0} s",
   "Edit_OtpHint": "Als de website de QR-code voor verificatie in twee stappen toont, maak een screenshot en lees die hierboven in. Of plak de sleutel die de website onder de QR-code zet.",

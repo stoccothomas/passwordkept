@@ -290,6 +290,7 @@
   "Passkey_Replace": "Namiesto kľúča v {0}",
   "Passkey_Title": "{0} (prístupový kľúč)",
   "Field_Passkey": "Prístupový kľúč",
+  "Passkey_PostQuantum": "postkvantový",
   "Field_Otp": "KÓD OTP",
   "Field_OtpLeft": "Zmení sa o {0} s",
   "Edit_OtpHint": "Keď stránka zobrazí QR kód na dvojstupňové overenie, urobte snímku obrazovky a načítajte ju vyššie. Alebo vložte kľúč, ktorý stránka vypíše pod QR kódom.",

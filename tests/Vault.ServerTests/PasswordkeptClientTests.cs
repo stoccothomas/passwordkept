@@ -600,6 +600,20 @@ public sealed class PasswordkeptClientTests : IDisposable
         Assert.Equal(mine.CredentialId, Find(again.Database, "Posta (passkey)").Passkey?.CredentialId);
         Assert.Equal("cHJmLXNlZ3JldG8", Find(again.Database, "Posta (passkey)").Get("KPEX_PASSKEY_PRF"));
 
+        // A post-quantum passkey: kept as Bitwarden keeps one (ML-DSA-65, no curve, PKCS#8 with the seed only), read back the same.
+        var (pq, _) = WebAuthn.Create(new WebAuthn.Registration("quantum.it", "Quantum", "anna", "YW5uYQ", [], true, "{}", []) { Algorithm = -49 });
+        var quantum = vault.Database.Root.AddEntry("Quantum (passkey)", "anna", "", "https://quantum.it");
+        quantum.Edit(ed => ed.SetPasskey(pq));
+        vault.Database.Save();
+        c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!, x!["name"], k) == "Quantum (passkey)")!;
+        f = c["login"]!["fido2Credentials"]![0]!;
+        Assert.Equal(("ML-DSA-65", ""), (Client.Open(c, f["keyAlgorithm"], k), Client.Open(c, f["keyCurve"], k)));
+        Assert.Equal(54, WebAuthn.TryDecode(Client.Open(c, f["keyValue"], k))!.Length);
+        Assert.Null(c["fields"]);
+        var pqBack = Find((await Open(await Account("anna@esempio.it", register: false))).Database, "Quantum (passkey)").Passkey!;
+        Assert.Equal(pq.CredentialId, pqBack.CredentialId);
+        Assert.Equal("ML-DSA-65", WebAuthn.MlDsaForBitwarden(pqBack)!.Value.Name);
+
         // Removed here: gone on the server.
         posta.Edit(ed => ed.RemovePasskey());
         vault.Database.Save();

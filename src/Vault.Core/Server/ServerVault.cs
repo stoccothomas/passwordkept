@@ -1077,19 +1077,26 @@ public sealed class ServerVault : IVaultStore
     private static Browser.Passkey? PasskeyOf(JsonObject? login)
     {
         if ((login?["fido2Credentials"] as JsonArray)?.FirstOrDefault() is not JsonObject f) return null;
-        if (Str(f["keyAlgorithm"]) != "ECDSA" || Str(f["keyCurve"]) != "P-256") return null;
+        var algorithm = Str(f["keyAlgorithm"]);
         var der = Browser.WebAuthn.TryDecode(Str(f["keyValue"]));
         var id = CredentialIdFromBitwarden(Str(f["credentialId"]));
         var rp = Str(f["rpId"]);
         if (der is not { Length: > 0 } || id is null || rp.Length == 0) return null;
-        string pem;
-        try
+        string? pem;
+        if (algorithm.StartsWith("ML-DSA-", StringComparison.Ordinal) && Str(f["keyCurve"]) == "")
+            pem = Browser.WebAuthn.MlDsaPem(der, algorithm);
+        else if (algorithm == "ECDSA" && Str(f["keyCurve"]) == "P-256")
         {
-            using var ec = ECDsa.Create();
-            ec.ImportPkcs8PrivateKey(der, out _);
-            pem = ec.ExportPkcs8PrivateKeyPem().ReplaceLineEndings("\n") + "\n";
+            try
+            {
+                using var ec = ECDsa.Create();
+                ec.ImportPkcs8PrivateKey(der, out _);
+                pem = ec.ExportPkcs8PrivateKeyPem().ReplaceLineEndings("\n") + "\n";
+            }
+            catch (CryptographicException) { return null; }
         }
-        catch (CryptographicException) { return null; }
+        else return null;
+        if (pem is null) return null;
         return new Browser.Passkey(id, pem, rp, Str(f["userName"]), Str(f["userHandle"]))
         {
             Counter = uint.TryParse(Str(f["counter"]), out var counter) ? counter : 0,
@@ -1101,6 +1108,9 @@ public sealed class ServerVault : IVaultStore
         if (id.StartsWith("b64.", StringComparison.Ordinal)) return Browser.WebAuthn.TryDecode(id[4..]) is { Length: > 0 } ? id[4..] : null;
         return Guid.TryParse(id, out var g) ? Browser.WebAuthn.B64Url(g.ToByteArray(bigEndian: true)) : null;
     }
+
+    /// <summary>A passkey Bitwarden keeps as a passkey: ES256, or ML-DSA with its seed. The others travel as hidden fields.</summary>
+    private static bool FitsBitwarden(Browser.Passkey key) => Browser.WebAuthn.IsEs256(key) || Browser.WebAuthn.MlDsaForBitwarden(key) is not null;
 
     private static string CredentialIdForBitwarden(string id) =>
         Browser.WebAuthn.TryDecode(id) is { Length: 16 } raw ? new Guid(raw, bigEndian: true).ToString() : "b64." + id;
@@ -1114,11 +1124,18 @@ public sealed class ServerVault : IVaultStore
         var old = login["fido2Credentials"] as JsonArray;
         var oldFirst = old?.FirstOrDefault() as JsonObject;
         // A passkey Passwordkept cannot read stays, unless the person just put a new one in its place.
-        if (oldFirst is not null && PasskeyOf(login) is null && !(e.Passkey is { } newer && Browser.WebAuthn.IsEs256(newer))) return old!.DeepClone();
-        if (e.Passkey is not { } pk || !Browser.WebAuthn.IsEs256(pk)) return null;
-        string keyValue;
-        using (var ec = ECDsa.Create())
+        if (oldFirst is not null && PasskeyOf(login) is null && !(e.Passkey is { } newer && FitsBitwarden(newer))) return old!.DeepClone();
+        if (e.Passkey is not { } pk || !FitsBitwarden(pk)) return null;
+        string keyValue, keyAlgorithm = "ECDSA", keyCurve = "P-256";
+        if (Browser.WebAuthn.MlDsaForBitwarden(pk) is { } pq)
         {
+            keyValue = Browser.WebAuthn.B64Url(pq.SeedOnlyPkcs8);
+            keyAlgorithm = pq.Name;
+            keyCurve = "";
+        }
+        else
+        {
+            using var ec = ECDsa.Create();
             ec.ImportFromPem(pk.PrivateKeyPem);
             keyValue = Browser.WebAuthn.B64Url(ec.ExportPkcs8PrivateKey());
         }
@@ -1130,8 +1147,8 @@ public sealed class ServerVault : IVaultStore
         };
         if (!same) f["credentialId"] = CredentialIdForBitwarden(pk.CredentialId);
         f["keyType"] = "public-key";
-        f["keyAlgorithm"] = "ECDSA";
-        f["keyCurve"] = "P-256";
+        f["keyAlgorithm"] = keyAlgorithm;
+        f["keyCurve"] = keyCurve;
         f["keyValue"] = keyValue;
         f["rpId"] = pk.RpId;
         f["userHandle"] = pk.UserHandle.Length > 0 ? pk.UserHandle : null;
@@ -1171,7 +1188,7 @@ public sealed class ServerVault : IVaultStore
             p.Remove("secureNote");
         }
         var names = old?.FieldNames ?? [];
-        var passkeyMapped = e.Passkey is { } own && Browser.WebAuthn.IsEs256(own);
+        var passkeyMapped = e.Passkey is { } own && FitsBitwarden(own);
         var parts = ItemParts.OfBitwardenType(type);
         bool IsOwnPart(CustomField f) => parts is { } pt && !names.ContainsKey(f.Name) && f.Name.StartsWith(pt.Prefix, StringComparison.Ordinal);
         bool Special(CustomField f) => !names.ContainsKey(f.Name) && (IsSpecialName(f.Name, passkeyMapped) || IsOwnPart(f));

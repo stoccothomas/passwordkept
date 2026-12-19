@@ -290,6 +290,7 @@
   "Passkey_Replace": "Anstelle des Passkeys in {0}",
   "Passkey_Title": "{0} (Passkey)",
   "Field_Passkey": "Passkey",
+  "Passkey_PostQuantum": "Post-Quanten",
   "Field_Otp": "OTP-CODE",
   "Field_OtpLeft": "Wechselt in {0} s",
   "Edit_OtpHint": "Wenn die Website den QR-Code für die Zwei-Faktor-Authentifizierung anzeigt, machen Sie einen Screenshot und lesen Sie ihn oben ein. Oder fügen Sie den Schlüssel ein, den die Website unter dem QR-Code anzeigt.",

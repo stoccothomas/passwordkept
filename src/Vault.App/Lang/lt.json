@@ -290,6 +290,7 @@
   "Passkey_Replace": "Vietoj esančio paskyroje {0}",
   "Passkey_Title": "{0} (prieigos raktas)",
   "Field_Passkey": "Prieigos raktas",
+  "Passkey_PostQuantum": "postkvantinis",
   "Field_Otp": "OTP KODAS",
   "Field_OtpLeft": "Pasikeis po {0} s",
   "Edit_OtpHint": "Kai svetainė parodo dviejų veiksmų patvirtinimo QR kodą, padarykite ekrano kopiją ir nuskaitykite ją aukščiau. Arba įklijuokite raktą, kurį svetainė parašo po QR kodu.",

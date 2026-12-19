@@ -290,6 +290,7 @@
   "Passkey_Replace": "Místo klíče v {0}",
   "Passkey_Title": "{0} (přístupový klíč)",
   "Field_Passkey": "Přístupový klíč",
+  "Passkey_PostQuantum": "postkvantový",
   "Field_Otp": "KÓD OTP",
   "Field_OtpLeft": "Změní se za {0} s",
   "Edit_OtpHint": "Když web zobrazí QR kód pro dvoufázové ověření, pořiďte snímek obrazovky a načtěte ho výše. Nebo vložte klíč, který web vypíše pod QR kódem.",

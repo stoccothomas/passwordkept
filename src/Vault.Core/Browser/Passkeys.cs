@@ -65,9 +65,9 @@ public sealed record Passkey(string CredentialId, string PrivateKeyPem, string R
 
 /// <summary>
 /// The authenticator: makes a passkey for a site and signs in with it, as WebAuthn asks
-/// (https://www.w3.org/TR/webauthn-3/). Keys are ECDSA P-256 (ES256), the algorithm every site accepts and the
-/// only one Bitwarden keeps on a server. It is the site's choice, not ours: the passkey itself is not
-/// post-quantum; where it is kept (the archive, the server) it is under Passwordkept's own encryption.
+/// (https://www.w3.org/TR/webauthn-3/). A site that accepts post-quantum signatures (ML-DSA, FIPS 204) gets an ML-DSA
+/// passkey, which a future quantum computer cannot forge; every other site gets ECDSA P-256 (ES256), which every site
+/// accepts. Both are kept as Bitwarden and KeePassDX keep them; KeePassXC signs only with the second.
 /// </summary>
 public static class WebAuthn
 {
@@ -76,12 +76,18 @@ public static class WebAuthn
         DomainNotValid = 27, RpIdMismatch = 28, NoSupportedAlgorithms = 29, Unknown = 31, InvalidChallenge = 32, InvalidUserId = 33;
 
     private const int Es256 = -7;
+    /// <summary>ML-DSA-44, -65, -87 in COSE (RFC 9964), as sites list them.</summary>
+    private static readonly int[] MlDsaAlgorithms = [-48, -49, -50];
 
     /// <summary>Passwordkept's authenticator id (AAGUID): sites may show which program keeps the passkey.</summary>
     public static readonly byte[] Aaguid = Convert.FromHexString("8a3c4d1e5b6f47a0b2c19d7e3f5a6b18");
 
     public sealed record Registration(string RpId, string RpName, string UserName, string UserHandle, IReadOnlyList<string> Excluded,
-        bool ResidentKey, string ClientDataJson, JsonObject ClientExtensionResults);
+        bool ResidentKey, string ClientDataJson, JsonObject ClientExtensionResults)
+    {
+        /// <summary>The key to make: ES256, or the ML-DSA level the site names first.</summary>
+        public int Algorithm { get; init; } = Es256;
+    }
 
     public sealed record Assertion(string RpId, IReadOnlyList<string> Allowed, string ClientDataJson, JsonObject ClientExtensionResults);
 
@@ -163,15 +169,22 @@ public static class WebAuthn
         if (EffectiveDomain(origin, out var domain) is var e && e != 0) return e;
         var rp = publicKey["rp"] as JsonObject;
         if (RpId(rp?["id"], domain, out var rpId) is var r && r != 0) return r;
-        // ES256 only: if the site names its algorithms, ES256 must be one of them.
-        if (publicKey["pubKeyCredParams"] is JsonArray algs && algs.Count > 0
-            && !algs.OfType<JsonObject>().Any(a => S(a["type"]) == "public-key" && a["alg"] is JsonValue alg && alg.TryGetValue<int>(out var n) && n == Es256))
-            return NoSupportedAlgorithms;
+        // Post-quantum when the site accepts it (the first ML-DSA level it names), otherwise ES256; a site naming neither
+        // gets nothing. A site naming no algorithm gets ES256, as WebAuthn says.
+        var named = (publicKey["pubKeyCredParams"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(a => S(a["type"]) == "public-key")
+            .Select(a => a["alg"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0).ToList();
+        int algorithm = named.FirstOrDefault(MlDsaAlgorithms.Contains) is var pq and not 0 ? pq
+            : named.Count == 0 || named.Contains(Es256) ? Es256 : 0;
+        if (algorithm == 0) return NoSupportedAlgorithms;
         var sel = publicKey["authenticatorSelection"] as JsonObject;
         var resident = S(sel?["residentKey"]) is "required" or "preferred" || (S(sel?["residentKey"]) == "" && sel?["requireResidentKey"] is JsonValue rr && rr.TryGetValue<bool>(out var b) && b);
         var name = S(user?["name"]);
         reg = new Registration(rpId, S(rp?["name"]) is { Length: > 0 } rn ? rn : rpId, name.Length > 0 ? name : S(user?["displayName"]),
-            userId, Ids(publicKey["excludeCredentials"]), resident, ClientData("webauthn.create", challenge, origin), Extensions(publicKey["extensions"]));
+            userId, Ids(publicKey["excludeCredentials"]), resident, ClientData("webauthn.create", challenge, origin), Extensions(publicKey["extensions"]))
+        {
+            Algorithm = algorithm,
+        };
         return 0;
     }
 
@@ -193,18 +206,38 @@ public static class WebAuthn
     /// <summary>A new key for the site, and the answer the page receives (no attestation, as most authenticators).</summary>
     public static (Passkey Key, JsonObject Credential) Create(Registration reg)
     {
-        using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var p = ec.ExportParameters(false);
         var idBytes = RandomNumberGenerator.GetBytes(32);
         var credentialId = B64Url(idBytes);
-        var cose = Cbor.Map(
-            (Cbor.Int(1), Cbor.Int(2)), (Cbor.Int(3), Cbor.Int(Es256)), (Cbor.Int(-1), Cbor.Int(1)),
-            (Cbor.Int(-2), Cbor.Bytes(Pad32(p.Q.X!))), (Cbor.Int(-3), Cbor.Bytes(Pad32(p.Q.Y!))));
+        byte[] cose, spki;
+        string pem;
+        if (MlDsaAlgorithms.Contains(reg.Algorithm))
+        {
+            // Kept as Bitwarden and KeePassDX keep it: PKCS#8 with the 32-byte seed only (RFC 9881).
+            var generator = new Org.BouncyCastle.Crypto.Generators.MLDsaKeyPairGenerator();
+            generator.Init(new Org.BouncyCastle.Crypto.Parameters.MLDsaKeyGenerationParameters(new Org.BouncyCastle.Security.SecureRandom(), MlDsaLevel(reg.Algorithm)));
+            var pair = generator.GenerateKeyPair();
+            var priv = ((Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters)pair.Private)
+                .WithPreferredFormat(Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters.Format.SeedOnly);
+            var pub = (Org.BouncyCastle.Crypto.Parameters.MLDsaPublicKeyParameters)pair.Public;
+            pem = Pem(Org.BouncyCastle.Pkcs.PrivateKeyInfoFactory.CreatePrivateKeyInfo(priv).GetDerEncoded());
+            // The public key as COSE "AKP" (key type 7): {1: 7, 3: alg, -1: the raw key}.
+            cose = Cbor.Map((Cbor.Int(1), Cbor.Int(7)), (Cbor.Int(3), Cbor.Int(reg.Algorithm)), (Cbor.Int(-1), Cbor.Bytes(pub.GetEncoded())));
+            spki = Org.BouncyCastle.X509.SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(pub).GetDerEncoded();
+        }
+        else
+        {
+            using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var p = ec.ExportParameters(false);
+            cose = Cbor.Map(
+                (Cbor.Int(1), Cbor.Int(2)), (Cbor.Int(3), Cbor.Int(Es256)), (Cbor.Int(-1), Cbor.Int(1)),
+                (Cbor.Int(-2), Cbor.Bytes(Pad32(p.Q.X!))), (Cbor.Int(-3), Cbor.Bytes(Pad32(p.Q.Y!))));
+            pem = ec.ExportPkcs8PrivateKeyPem().ReplaceLineEndings("\n") + "\n";
+            spki = ec.ExportSubjectPublicKeyInfo();
+        }
         var authData = AuthData(reg.RpId, attested: true)
             .Concat(Aaguid).Concat(new[] { (byte)(idBytes.Length >> 8), (byte)idBytes.Length }).Concat(idBytes).Concat(cose).ToArray();
         var attestation = Cbor.Map(
             (Cbor.Text("fmt"), Cbor.Text("none")), (Cbor.Text("attStmt"), Cbor.Map()), (Cbor.Text("authData"), Cbor.Bytes(authData)));
-        var pem = ec.ExportPkcs8PrivateKeyPem().ReplaceLineEndings("\n") + "\n";
         var key = new Passkey(credentialId, pem, reg.RpId, reg.UserName, reg.UserHandle);
         var credential = new JsonObject
         {
@@ -216,8 +249,8 @@ public static class WebAuthn
                 ["clientDataJSON"] = B64Url(Encoding.UTF8.GetBytes(reg.ClientDataJson)),
                 ["clientExtensionResults"] = reg.ClientExtensionResults.DeepClone(),
                 ["authenticatorData"] = B64Url(authData),
-                ["publicKey"] = B64Url(ec.ExportSubjectPublicKeyInfo()),
-                ["publicKeyAlgorithm"] = Es256,
+                ["publicKey"] = B64Url(spki),
+                ["publicKeyAlgorithm"] = reg.Algorithm,
             },
             ["type"] = "public-key",
         };
@@ -273,11 +306,58 @@ public static class WebAuthn
                 signer.BlockUpdate(data, 0, data.Length);
                 return signer.GenerateSignature();
             }
+            case KeyKind.MlDsa:
+            {
+                // Pure ML-DSA, empty context, over the same bytes as the others; the raw FIPS 204 signature.
+                var priv = (Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters)Org.BouncyCastle.Security.PrivateKeyFactory.CreateKey(Der(pem));
+                var signer = new Org.BouncyCastle.Crypto.Signers.MLDsaSigner(priv.Parameters, deterministic: false);
+                signer.Init(true, priv);
+                signer.BlockUpdate(data, 0, data.Length);
+                return signer.GenerateSignature();
+            }
             default: throw new CryptographicException("Unsupported passkey");
         }
     }
 
-    private enum KeyKind { None, Es256, Rs256, Ed25519 }
+    private enum KeyKind { None, Es256, Rs256, Ed25519, MlDsa }
+
+    private static Org.BouncyCastle.Crypto.Parameters.MLDsaParameters MlDsaLevel(int algorithm) => algorithm switch
+    {
+        -48 => Org.BouncyCastle.Crypto.Parameters.MLDsaParameters.ml_dsa_44,
+        -49 => Org.BouncyCastle.Crypto.Parameters.MLDsaParameters.ml_dsa_65,
+        _ => Org.BouncyCastle.Crypto.Parameters.MLDsaParameters.ml_dsa_87,
+    };
+
+    private static string Pem(byte[] der) =>
+        "-----BEGIN PRIVATE KEY-----\n" + string.Join("\n", Convert.ToBase64String(der).Chunk(64).Select(c => new string(c))) + "\n-----END PRIVATE KEY-----\n";
+
+    /// <summary>
+    /// For an ML-DSA passkey: its level as Bitwarden names it ("ML-DSA-65") and its key as Bitwarden keeps it (PKCS#8,
+    /// seed only). Null for any other passkey, or one kept without its seed (it cannot go to Bitwarden).
+    /// </summary>
+    public static (string Name, byte[] SeedOnlyPkcs8)? MlDsaForBitwarden(Passkey key)
+    {
+        if (KindOf(key.PrivateKeyPem) != KeyKind.MlDsa) return null;
+        try
+        {
+            var priv = (Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters)Org.BouncyCastle.Security.PrivateKeyFactory.CreateKey(Der(key.PrivateKeyPem));
+            if (priv.GetSeed() is null) return null;
+            var seedOnly = priv.WithPreferredFormat(Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters.Format.SeedOnly);
+            return (priv.Parameters.Name, Org.BouncyCastle.Pkcs.PrivateKeyInfoFactory.CreatePrivateKeyInfo(seedOnly).GetDerEncoded());
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidCastException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>An ML-DSA key from Bitwarden (PKCS#8 DER of the level it says) as the PEM kept in an account; null if it is not one.</summary>
+    public static string? MlDsaPem(byte[] pkcs8, string name)
+    {
+        try
+        {
+            var priv = (Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters)Org.BouncyCastle.Security.PrivateKeyFactory.CreateKey(pkcs8);
+            return priv.Parameters.Name == name ? Pem(pkcs8) : null;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidCastException or InvalidOperationException or IOException) { return null; }
+    }
 
     private static byte[] Der(string pem)
     {
@@ -293,6 +373,7 @@ public static class WebAuthn
             var oid = info.PrivateKeyAlgorithm.Algorithm.Id;
             if (oid == "1.3.101.112") return KeyKind.Ed25519;
             if (oid == "1.2.840.113549.1.1.1") return KeyKind.Rs256;
+            if (oid is "2.16.840.1.101.3.4.3.17" or "2.16.840.1.101.3.4.3.18" or "2.16.840.1.101.3.4.3.19") return KeyKind.MlDsa;
             if (oid == "1.2.840.10045.2.1")
             {
                 using var ec = ECDsa.Create();
@@ -309,6 +390,9 @@ public static class WebAuthn
 
     /// <summary>True for an ECDSA P-256 key: the only kind a Bitwarden server keeps as a passkey.</summary>
     public static bool IsEs256(Passkey key) => KindOf(key.PrivateKeyPem) == KeyKind.Es256;
+
+    /// <summary>True for an ML-DSA passkey (FIPS 204), which a quantum computer cannot forge.</summary>
+    public static bool IsPostQuantum(Passkey key) => KindOf(key.PrivateKeyPem) == KeyKind.MlDsa;
 
     /// <summary>Site hash, flags (user present and verified, backed up), counter 0 as KeePassXC and Bitwarden do.</summary>
     private static byte[] AuthData(string rpId, bool attested, bool backupEligible = true, bool backupState = true, uint counter = 0)

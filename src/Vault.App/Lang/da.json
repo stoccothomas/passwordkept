@@ -290,6 +290,7 @@
   "Passkey_Replace": "I stedet for den i {0}",
   "Passkey_Title": "{0} (adgangsnøgle)",
   "Field_Passkey": "Adgangsnøgle",
+  "Passkey_PostQuantum": "post-kvante",
   "Field_Otp": "OTP-KODE",
   "Field_OtpLeft": "Skifter om {0} s",
   "Edit_OtpHint": "Når webstedet viser QR-koden til totrinsbekræftelse, så tag et skærmbillede og læs det ovenfor. Eller indsæt nøglen, som webstedet skriver under QR-koden.",

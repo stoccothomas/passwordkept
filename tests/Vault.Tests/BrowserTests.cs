@@ -642,6 +642,57 @@ public sealed class BrowserTests
         Assert.Single(vault.Passkeys);
     }
 
+    /// <summary>
+    /// A site that accepts post-quantum signatures gets an ML-DSA passkey (the first level it names): its public key
+    /// as COSE "AKP", the private key as Bitwarden and KeePassDX keep it (PKCS#8 with the seed only), a signature the
+    /// site can check.
+    /// </summary>
+    [Theory]
+    [InlineData(-48, "ML-DSA-44", 1312)]
+    [InlineData(-49, "ML-DSA-65", 1952)]
+    [InlineData(-50, "ML-DSA-87", 2592)]
+    public async Task A_post_quantum_passkey_is_made_and_signs_in(int alg, string name, int publicLength)
+    {
+        var (vault, ext, id) = await LinkedAsync();
+        var algs = new JsonArray(new JsonObject { ["type"] = "public-key", ["alg"] = -7 }, new JsonObject { ["type"] = "public-key", ["alg"] = alg },
+            new JsonObject { ["type"] = "public-key", ["alg"] = alg == -48 ? -49 : -48 });
+        var made = await PasskeyAsync(ext, id, "passkeys-register", CreateOptions(Challenge(), algs: algs), "https://banca.it");
+        Assert.Null(made["errorCode"]);
+        var response = (JsonObject)made["response"]!;
+        Assert.Equal(alg, (int)response["publicKeyAlgorithm"]!);
+        var authData = WebAuthn.TryDecode((string)response["authenticatorData"]!)!;
+        var cose = authData[(55 + 32)..];
+        var raw = new byte[publicLength];
+        Assert.Equal(new byte[] { 0xa3, 0x01, 0x07, 0x03, 0x38, (byte)(-1 - alg), 0x20, 0x59, (byte)(publicLength >> 8), (byte)publicLength }, cose[..10]);
+        Assert.Equal(10 + publicLength, cose.Length);
+        var spki = Org.BouncyCastle.Asn1.X509.SubjectPublicKeyInfo.GetInstance(WebAuthn.TryDecode((string)response["publicKey"]!));
+        var pub = (Org.BouncyCastle.Crypto.Parameters.MLDsaPublicKeyParameters)Org.BouncyCastle.Security.PublicKeyFactory.CreateKey(spki);
+        Assert.Equal(cose[10..], pub.GetEncoded());
+
+        var key = Assert.Single(vault.Passkeys);
+        Assert.Equal(name, WebAuthn.MlDsaForBitwarden(key)!.Value.Name);
+        Assert.Equal(54, WebAuthn.MlDsaForBitwarden(key)!.Value.SeedOnlyPkcs8.Length);
+        Assert.True(WebAuthn.CanSign(key));
+        Assert.False(WebAuthn.IsEs256(key));
+
+        var get = new JsonObject { ["challenge"] = Challenge(), ["rpId"] = "banca.it", ["allowCredentials"] = new JsonArray() };
+        var signed = (JsonObject)(await PasskeyAsync(ext, id, "passkeys-get", get, "https://banca.it"))["response"]!;
+        var data = WebAuthn.TryDecode((string)signed["authenticatorData"]!)!
+            .Concat(System.Security.Cryptography.SHA256.HashData(WebAuthn.TryDecode((string)signed["clientDataJSON"]!)!)).ToArray();
+        var verifier = new Org.BouncyCastle.Crypto.Signers.MLDsaSigner(pub.Parameters, deterministic: false);
+        verifier.Init(false, pub);
+        verifier.BlockUpdate(data, 0, data.Length);
+        Assert.True(verifier.VerifySignature(WebAuthn.TryDecode((string)signed["signature"]!)!));
+    }
+
+    [Fact]
+    public async Task A_site_without_ES256_or_ML_DSA_gets_no_passkey()
+    {
+        var (_, ext, id) = await LinkedAsync();
+        var algs = new JsonArray(new JsonObject { ["type"] = "public-key", ["alg"] = -8 }, new JsonObject { ["type"] = "public-key", ["alg"] = -257 });
+        Assert.Equal(29, (int)(await PasskeyAsync(ext, id, "passkeys-register", CreateOptions(Challenge(), algs: algs), "https://banca.it"))["errorCode"]!);
+    }
+
     [Fact]
     public void A_passkey_is_kept_in_KeePassXCs_fields()
     {

@@ -290,6 +290,7 @@
   "Passkey_Replace": "Asenda kirje pääsuvõti: {0}",
   "Passkey_Title": "{0} (pääsuvõti)",
   "Field_Passkey": "Pääsuvõti",
+  "Passkey_PostQuantum": "kvantkindel",
   "Field_Otp": "OTP-KOOD",
   "Field_OtpLeft": "Vahetub {0} s pärast",
   "Edit_OtpHint": "Kui sait näitab kaheastmelise kinnituse QR-koodi, tee ekraanipilt ja loe see ülal sisse. Või kleebi võti, mille sait QR-koodi alla kirjutab.",

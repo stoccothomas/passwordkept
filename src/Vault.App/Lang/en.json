@@ -290,6 +290,7 @@
   "Passkey_Replace": "Instead of the one in {0}",
   "Passkey_Title": "{0} (passkey)",
   "Field_Passkey": "Passkey",
+  "Passkey_PostQuantum": "post-quantum",
   "Field_Otp": "OTP CODE",
   "Field_OtpLeft": "Changes in {0} s",
   "Edit_OtpHint": "When the site shows you the QR code for two-step verification, take a screenshot and read it above. Or paste the key the site writes under the QR code.",

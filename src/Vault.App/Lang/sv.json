@@ -290,6 +290,7 @@
   "Passkey_Replace": "I stället för den i {0}",
   "Passkey_Title": "{0} (inloggningsnyckel)",
   "Field_Passkey": "Inloggningsnyckel",
+  "Passkey_PostQuantum": "postkvant",
   "Field_Otp": "OTP-KOD",
   "Field_OtpLeft": "Byts om {0} s",
   "Edit_OtpHint": "När webbplatsen visar QR-koden för tvåstegsverifiering tar du en skärmbild och läser den ovan. Eller klistra in nyckeln som webbplatsen skriver under QR-koden.",

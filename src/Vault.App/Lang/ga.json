@@ -290,6 +290,7 @@
   "Passkey_Replace": "In áit an chinn sa chuntas {0}",
   "Passkey_Title": "{0} (pas-eochair)",
   "Field_Passkey": "Pas-eochair",
+  "Passkey_PostQuantum": "iar-chandamach",
   "Field_Otp": "CÓD OTP",
   "Field_OtpLeft": "Athraíonn i gceann {0} s",
   "Edit_OtpHint": "Nuair a thaispeánann an suíomh an cód QR le haghaidh fíorú dhá chéim, tóg seat scáileáin agus léigh thuas é. Nó greamaigh an eochair a scríobhann an suíomh faoin gcód QR.",
