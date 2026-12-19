@@ -313,11 +313,14 @@ public sealed class VaultEntry
         {
             RemovePasskey();
             foreach (var (name, value, protect) in key.Fields()) Set(name, value, protect);
+            // The tag KeePassXC and KeePassDX put on an account with a passkey (KeePassDX looks for it).
+            if (!_entry.Tags.Contains("Passkey", StringComparer.OrdinalIgnoreCase)) Tags = _entry.Tags.Append("Passkey").ToList();
         }
 
         public void RemovePasskey()
         {
-            foreach (var name in _entry.CustomFields.Select(f => f.Name).Where(n => n.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal)).ToList())
+            foreach (var name in _entry.CustomFields.Select(f => f.Name)
+                         .Where(n => n.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal)).ToList())
                 Remove(name);
         }
 

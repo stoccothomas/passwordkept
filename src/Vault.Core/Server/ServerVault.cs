@@ -994,7 +994,8 @@ public sealed class ServerVault : IVaultStore
             for (var i = 2; ; i++) if (taken.Add($"{name} ({i})")) return $"{name} ({i})";
         }
         for (var i = 1; i < uris.Count; i++) Field(Free(i == 1 ? UrlField : $"{UrlField}_{i - 1}"), uris[i], false);
-        if (Str(login?["totp"]) is { Length: > 0 } totp) Field(Free(OtpField), totp, true);
+        // As a link: KeePassXC and KeePassDX read only links in "otp" (Bitwarden also keeps bare secrets and steam://).
+        if (Str(login?["totp"]) is { Length: > 0 } totp) Field(Free(OtpField), Security.Totp.ToStored(totp, Str(p["name"]), Str(login?["username"])), true);
         // A passkey kept as Bitwarden keeps it becomes KeePassXC's fields.
         var passkey = PasskeyOf(login);
         if (passkey is not null)
@@ -1053,7 +1054,17 @@ public sealed class ServerVault : IVaultStore
     /// </summary>
     private static bool IsSpecialName(string name, bool passkeyMapped) =>
         name == OtpField || name.StartsWith(UrlField, StringComparison.Ordinal)
-        || (passkeyMapped && name.StartsWith(Browser.Passkey.Prefix, StringComparison.Ordinal));
+        || (passkeyMapped && MappedPasskeyNames.Contains(name));
+
+    /// <summary>
+    /// The passkey fields Bitwarden's passkey holds. The others (KeePassDX's PRF secret, Strongbox's old id, KeePassXC's
+    /// old user name) travel as hidden fields of the item, so a site that needs them still works after the server.
+    /// </summary>
+    private static readonly HashSet<string> MappedPasskeyNames =
+    [
+        Browser.Passkey.UserNameField, Browser.Passkey.CredentialIdField, Browser.Passkey.PrivateKeyField, Browser.Passkey.RelyingPartyField,
+        Browser.Passkey.UserHandleField, Browser.Passkey.FlagBeField, Browser.Passkey.FlagBsField, Browser.Passkey.CounterField,
+    ];
 
     // ---------------------------------------------------------------- passkeys, as Bitwarden keeps them
 
@@ -1077,7 +1088,10 @@ public sealed class ServerVault : IVaultStore
             pem = ec.ExportPkcs8PrivateKeyPem().ReplaceLineEndings("\n") + "\n";
         }
         catch (CryptographicException) { return null; }
-        return new Browser.Passkey(id, pem, rp, Str(f["userName"]), Str(f["userHandle"]));
+        return new Browser.Passkey(id, pem, rp, Str(f["userName"]), Str(f["userHandle"]))
+        {
+            Counter = uint.TryParse(Str(f["counter"]), out var counter) ? counter : 0,
+        };
     }
 
     private static string? CredentialIdFromBitwarden(string id)
@@ -1120,6 +1134,8 @@ public sealed class ServerVault : IVaultStore
         f["rpId"] = pk.RpId;
         f["userHandle"] = pk.UserHandle.Length > 0 ? pk.UserHandle : null;
         f["userName"] = pk.UserName.Length > 0 ? pk.UserName : null;
+        // A counting passkey: the count of the last sign-in made here goes to the Bitwarden apps, which go on from it.
+        if (pk.Counter > 0) f["counter"] = pk.Counter.ToString();
         return new JsonArray(f);
     }
 

@@ -14,6 +14,19 @@ namespace Vault.Core.Browser;
 /// </summary>
 public sealed record Passkey(string CredentialId, string PrivateKeyPem, string RpId, string UserName, string UserHandle)
 {
+    /// <summary>
+    /// The two flags the site saw when the passkey was made, "may be backed up" and "is backed up": a site may refuse a
+    /// sign-in where they change. True unless the passkey says otherwise (KeePassXC's default; KeePassDX may write false).
+    /// </summary>
+    public bool BackupEligible { get; init; } = true;
+    public bool BackupState { get; init; } = true;
+    /// <summary>
+    /// The sign-in counter of a passkey made by a Bitwarden app that counts (most do not: 0). Kept only when above 0, so
+    /// that it goes up at every sign-in as the site expects; KeePassXC and the others leave the field alone.
+    /// </summary>
+    public const string CounterField = "KPEX_PASSKEY_COUNTER";
+    public uint Counter { get; init; }
+
     public const string CredentialIdField = "KPEX_PASSKEY_CREDENTIAL_ID";
     public const string PrivateKeyField = "KPEX_PASSKEY_PRIVATE_KEY_PEM";
     public const string RelyingPartyField = "KPEX_PASSKEY_RELYING_PARTY";
@@ -26,10 +39,12 @@ public sealed record Passkey(string CredentialId, string PrivateKeyPem, string R
     public const string Prefix = "KPEX_PASSKEY_";
 
     /// <summary>The fields to write into an account, protected as KeePassXC protects them.</summary>
-    public IEnumerable<(string Name, string Value, bool Protect)> Fields() =>
+    public IEnumerable<(string Name, string Value, bool Protect)> Fields() => Counter == 0 ? BaseFields() : [.. BaseFields(), (CounterField, Counter.ToString(), false)];
+
+    private (string Name, string Value, bool Protect)[] BaseFields() =>
     [
         (UserNameField, UserName, false), (CredentialIdField, CredentialId, true), (PrivateKeyField, PrivateKeyPem, true),
-        (RelyingPartyField, RpId, false), (UserHandleField, UserHandle, true), (FlagBeField, "1", false), (FlagBsField, "1", false),
+        (RelyingPartyField, RpId, false), (UserHandleField, UserHandle, true), (FlagBeField, BackupEligible ? "1" : "0", false), (FlagBsField, BackupState ? "1" : "0", false),
     ];
 
     /// <summary>The passkey of an account, from its fields; null when it has none.</summary>
@@ -39,7 +54,12 @@ public sealed record Passkey(string CredentialId, string PrivateKeyPem, string R
         var rp = field(RelyingPartyField);
         var id = field(GeneratedUserIdField) is { Length: > 0 } g ? g : field(CredentialIdField);
         if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(rp) || string.IsNullOrEmpty(id)) return null;
-        return new Passkey(id, key, rp, field(UserNameField) ?? "", field(UserHandleField) ?? "");
+        static bool Flag(string? v) => v is null or "" || v == "1" || string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+        return new Passkey(id, key, rp, field(UserNameField) ?? "", field(UserHandleField) ?? "")
+        {
+            BackupEligible = Flag(field(FlagBeField)), BackupState = Flag(field(FlagBsField)),
+            Counter = uint.TryParse(field(CounterField), out var counter) ? counter : 0,
+        };
     }
 }
 
@@ -207,7 +227,7 @@ public static class WebAuthn
     /// <summary>The signed answer that signs in with <paramref name="key"/>.</summary>
     public static JsonObject Sign(Assertion a, Passkey key)
     {
-        var authData = AuthData(a.RpId, attested: false);
+        var authData = AuthData(a.RpId, attested: false, key.BackupEligible, key.BackupState, key.Counter);
         var clientData = Encoding.UTF8.GetBytes(a.ClientDataJson);
         var signature = SignWith(key.PrivateKeyPem, authData.Concat(SHA256.HashData(clientData)).ToArray());
         return new JsonObject
@@ -291,11 +311,12 @@ public static class WebAuthn
     public static bool IsEs256(Passkey key) => KindOf(key.PrivateKeyPem) == KeyKind.Es256;
 
     /// <summary>Site hash, flags (user present and verified, backed up), counter 0 as KeePassXC and Bitwarden do.</summary>
-    private static byte[] AuthData(string rpId, bool attested)
+    private static byte[] AuthData(string rpId, bool attested, bool backupEligible = true, bool backupState = true, uint counter = 0)
     {
         const byte up = 1, uv = 4, be = 8, bs = 16, at = 64;
-        var flags = (byte)(up | uv | be | bs | (attested ? at : 0));
-        return SHA256.HashData(Encoding.UTF8.GetBytes(rpId)).Append(flags).Concat(new byte[4]).ToArray();
+        var flags = (byte)(up | uv | (backupEligible ? be : 0) | (backupEligible && backupState ? bs : 0) | (attested ? at : 0));
+        var count = new[] { (byte)(counter >> 24), (byte)(counter >> 16), (byte)(counter >> 8), (byte)counter };
+        return SHA256.HashData(Encoding.UTF8.GetBytes(rpId)).Append(flags).Concat(count).ToArray();
     }
 
     private static byte[] Pad32(byte[] b) => b.Length >= 32 ? b : new byte[32 - b.Length].Concat(b).ToArray();

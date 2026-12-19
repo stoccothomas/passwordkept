@@ -562,6 +562,7 @@ public sealed class PasswordkeptClientTests : IDisposable
         Assert.Equal(WebAuthn.B64Url(guid.ToByteArray(bigEndian: true)), pk.CredentialId);
         Assert.Equal(("banca.it", "anna", "dXRlbnRl"), (pk.RpId, pk.UserName, pk.UserHandle));
         Assert.True(WebAuthn.CanSign(pk));
+        Assert.Equal(7u, pk.Counter);
 
         // Changed here: the passkey stays as Bitwarden wrote it (same id, counter, date), no extra fields.
         banca.Edit(ed => ed.Notes = "con passkey");
@@ -573,11 +574,19 @@ public sealed class PasswordkeptClientTests : IDisposable
         Assert.Equal("Anna", Client.Open(c, f["userDisplayName"], k));
         Assert.Null(c["fields"]);
 
+        // A sign-in made here counts one more, and the Bitwarden apps go on from there.
+        banca.EditWithoutHistory(ed => ed.Set(Passkey.CounterField, "8", false));
+        vault.Database.Save();
+        c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!, x!["name"], k) == "Banca")!;
+        Assert.Equal("8", Client.Open(c, c["login"]!["fido2Credentials"]![0]!["counter"], k));
+        Assert.Null(c["fields"]);
+
         // A passkey made by Passwordkept: written for the Bitwarden apps, read back the same.
         var reg = new WebAuthn.Registration("posta.it", "Posta", "anna@posta.it", "YW5uYQ", [], true, "{}", []);
         var (mine, _) = WebAuthn.Create(reg);
         var posta = vault.Database.Root.AddEntry("Posta (passkey)", "anna@posta.it", "", "https://posta.it");
-        posta.Edit(ed => ed.SetPasskey(mine));
+        // KeePassDX's PRF secret has no place in Bitwarden's passkey: it travels as a hidden field.
+        posta.Edit(ed => { ed.SetPasskey(mine); ed.Set("KPEX_PASSKEY_PRF", "cHJmLXNlZ3JldG8", true); });
         vault.Database.Save();
         c = (await bw.Sync())["ciphers"]!.AsArray().Single(x => Client.Open(x!, x!["name"], k) == "Posta (passkey)")!;
         f = c["login"]!["fido2Credentials"]![0]!;
@@ -586,9 +595,10 @@ public sealed class PasswordkeptClientTests : IDisposable
             Client.Open(c, f["rpId"], k), Client.Open(c, f["discoverable"], k), Client.Open(c, f["counter"], k)));
         using (var check = System.Security.Cryptography.ECDsa.Create())
             check.ImportPkcs8PrivateKey(WebAuthn.TryDecode(Client.Open(c, f["keyValue"], k))!, out _);
-        Assert.Null(c["fields"]);
+        Assert.Equal("KPEX_PASSKEY_PRF", Client.Open(c, c["fields"]![0]!["name"], k));
         var again = await Open(await Account("anna@esempio.it", register: false));
         Assert.Equal(mine.CredentialId, Find(again.Database, "Posta (passkey)").Passkey?.CredentialId);
+        Assert.Equal("cHJmLXNlZ3JldG8", Find(again.Database, "Posta (passkey)").Get("KPEX_PASSKEY_PRF"));
 
         // Removed here: gone on the server.
         posta.Edit(ed => ed.RemovePasskey());

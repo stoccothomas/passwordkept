@@ -82,14 +82,10 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
                 Convert.ToHexString(Convert.FromBase64String(e.Uuid)).ToLowerInvariant(), e.Title, e.UserName, e.Password,
                 e.Group.IsRoot ? "" : e.Group.Name, e.Expires && e.ExpiryTime < DateTime.UtcNow)
             {
-                Otp = e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value ?? KeePassOtp(e),
+                Otp = e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value,
             })
             .ToList();
     }
-
-    /// <summary>A KeePass 2 secret ("TimeOtp-..." fields) as a link the browser protocol reads, or null.</summary>
-    private static string? KeePassOtp(VaultEntry e) =>
-        Vault.Core.Security.Totp.FromEntry(e.CustomFields.Select(f => (f.Name, f.Value))) is { } t ? t.ToLink() : null;
 
     /// <summary>The site of an account, and the further ones KeePassXC and Keepass2Android keep in "KP2A_URL" fields.</summary>
     private static IEnumerable<string> Sites(VaultEntry e) =>
@@ -157,7 +153,16 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
         var loc = Loc.Instance;
         var pick = await main.AskChoiceAsync(loc.Format("Passkey_AskUse", rpId), entries.Select(Describe).ToList(), loc["Passkey_Use"]);
         if (pick is not { } i || Main != main) return (null, WebAuthn.Canceled);
-        return (entries[i].Passkey, 0);
+        var key = entries[i].Passkey!;
+        // A passkey that counts (made by a Bitwarden app): one more at every sign-in, kept before the page gets it.
+        if (key.Counter > 0)
+        {
+            key = key with { Counter = key.Counter + 1 };
+            var next = key.Counter;
+            entries[i].EditWithoutHistory(x => x.Set(Passkey.CounterField, next.ToString(), false));
+            await main.CommitAsync(entries[i], closeEditor: false);
+        }
+        return (key, 0);
     }
 
     private static string Describe(VaultEntry e)

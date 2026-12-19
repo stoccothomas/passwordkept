@@ -157,14 +157,14 @@ public sealed partial class EntryDetailViewModel : ObservableObject
         if (entry.Url.Length > 0)
             fields.Add(new FieldRow(main, loc["Field_Url"], entry.Url, secret: false,
                 link: entry.Url != entry.Password && entry.Url != entry.UserName && !entry.CustomFields.Any(c => c.Protected && c.Value == entry.Url)));
-        // The two-step sign-in secret ("otp", or KeePass 2's "TimeOtp-..." fields): shown as the code of the moment, never as the secret.
-        var otp = Totp.FromEntry(entry.CustomFields.Select(f => (f.Name, f.Value)));
+        // The two-step sign-in secret: shown as the code of the moment, never as the secret.
+        var otp = Totp.Parse(entry.CustomFields.FirstOrDefault(f => Totp.IsField(f.Name))?.Value);
         var otpShown = false;
         foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith("KP2A_", StringComparison.Ordinal) && !c.Name.StartsWith("KPXC_", StringComparison.Ordinal)
                      && !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
         {
             // The two-step sign-in secret: shown as the code of the moment, never as the secret. Not to who may not see the password.
-            if ((Totp.IsField(c.Name) || Totp.IsKeePassField(c.Name)) && otp is not null)
+            if (Totp.IsField(c.Name) && otp is not null)
             {
                 if (otpShown) continue;
                 otpShown = true;

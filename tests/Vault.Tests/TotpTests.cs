@@ -74,17 +74,7 @@ public sealed class TotpTests
         Assert.Equal(link, Totp.ToStored(link, "A", "b"));
     }
 
-    [Fact]
-    public void KeePass_2_fields_give_the_same_codes()
-    {
-        var hex = Convert.ToHexString(Encoding.ASCII.GetBytes(Seed256));
-        var totp = Totp.FromEntry([("TimeOtp-Secret-Hex", hex), ("TimeOtp-Length", "8"), ("TimeOtp-Algorithm", "HMAC-SHA-256")])!;
-        Assert.Equal("46119246", totp.Code(DateTimeOffset.FromUnixTimeSeconds(59)));
-        Assert.Equal("94287082", Totp.FromEntry([("TimeOtp-Secret", Seed1), ("TimeOtp-Length", "8")])!.Code(DateTimeOffset.FromUnixTimeSeconds(59)));
-        Assert.Equal("287082", Totp.FromEntry([("TimeOtp-Secret-Base32", B32(Seed1))])!.Code(DateTimeOffset.FromUnixTimeSeconds(59)));
-        Assert.Equal("46119246", Totp.Parse(totp.ToLink())!.Code(DateTimeOffset.FromUnixTimeSeconds(59)));
-        Assert.Null(Totp.FromEntry([("Note", "x")]));
-    }
+
 
     [Theory]
     [InlineData("")]
@@ -93,5 +83,9 @@ public sealed class TotpTests
     [InlineData("otpauth://hotp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&counter=1")]
     [InlineData("otpauth://totp/x?secret=GEZDGNBVGY3TQOJQ&algorithm=MD5")]
     [InlineData("otpauth://totp/x")]
+    [InlineData("otpauth://totp/x?secret=GEZDGNBVGY3TQOJQ&digits=12")]
+    [InlineData("otpauth://totp/x?secret=GEZDGNBVGY3TQOJQ&period=0")]
+    [InlineData("otpauth://totp/Steam:x?secret=GEZDGNBVGY3TQOJQ&encoder=steam")]
+    [InlineData("steam://GEZDGNBVGY3TQOJQ")]
     public void Anything_else_is_not_a_secret(string text) => Assert.Null(Totp.Parse(text));
 }

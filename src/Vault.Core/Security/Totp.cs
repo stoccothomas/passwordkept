@@ -8,12 +8,13 @@ using System.Text;
 namespace Vault.Core.Security;
 
 /// <summary>
-/// The six-digit codes of two-step sign-in (TOTP, RFC 6238). The secret is kept in the "otp" field of the entry, the
-/// same field KeePassXC and Bitwarden use: an otpauth:// link (what the QR code holds) or the bare secret in Base32.
+/// The codes of two-step sign-in (TOTP, RFC 6238). The secret is kept in the "otp" field of the entry as an
+/// otpauth:// link (what the QR code holds): the field and the form KeePassXC, KeePassDX, Strongbox and Bitwarden read.
+/// A bare Base32 secret is accepted when pasted and kept as a link.
 /// </summary>
 public sealed class Totp
 {
-    /// <summary>The field that keeps the secret: KeePassXC writes it so, and Bitwarden's totp arrives there.</summary>
+    /// <summary>The field that keeps the secret.</summary>
     public const string FieldName = "otp";
 
     public byte[] Secret { get; }
@@ -32,7 +33,7 @@ public sealed class Totp
     /// <summary>True for the field that keeps the secret, written in any case.</summary>
     public static bool IsField(string name) => string.Equals(name, FieldName, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>An otpauth://totp/ link or a Base32 secret (spaces and dashes allowed); null when it is neither.</summary>
+    /// <summary>An otpauth://totp/ link or a bare Base32 secret (spaces and dashes allowed); null when it is neither.</summary>
     public static Totp? Parse(string? text)
     {
         text = text?.Trim();
@@ -42,8 +43,12 @@ public sealed class Totp
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || !string.Equals(uri.Host, "totp", StringComparison.OrdinalIgnoreCase)) return null;
         var q = Query(uri.Query);
         if (Base32(q.GetValueOrDefault("secret")) is not { Length: >= 10 } secret) return null;
-        int digits = int.TryParse(q.GetValueOrDefault("digits"), out var d) && d is >= 6 and <= 8 ? d : 6;
-        int period = int.TryParse(q.GetValueOrDefault("period"), out var p) && p is >= 10 and <= 300 ? p : 30;
+        // The limits KeePassXC accepts: a value outside them gives no code rather than a wrong one.
+        int digits = 6, period = 30;
+        if (q.GetValueOrDefault("digits") is { } d && !(int.TryParse(d, out digits) && digits is >= 1 and <= 10)) return null;
+        if (q.GetValueOrDefault("period") is { } p && !(int.TryParse(p, out period) && period is >= 1 and <= 86400)) return null;
+        // Steam's own codes are not made here: no code rather than a wrong one.
+        if (q.ContainsKey("encoder")) return null;
         var algorithm = (q.GetValueOrDefault("algorithm") ?? "SHA1").ToUpperInvariant() switch
         {
             "SHA1" => HashAlgorithmName.SHA1,
@@ -61,67 +66,17 @@ public sealed class Totp
     }
 
     /// <summary>
-    /// The secret of an entry: its "otp" field, or the fields KeePass 2 writes itself ("TimeOtp-Secret-Base32" and the
-    /// others, with "TimeOtp-Length", "-Period", "-Algorithm"). Null when it has neither.
-    /// </summary>
-    public static Totp? FromEntry(IEnumerable<(string Name, string Value)> fields)
-    {
-        var list = fields.ToList();
-        if (list.FirstOrDefault(f => IsField(f.Name)) is { Value: { Length: > 0 } otp } && Parse(otp) is { } found) return found;
-        string? Get(string name) => list.FirstOrDefault(f => f.Name == name).Value is { Length: > 0 } v ? v : null;
-        byte[]? secret = null;
-        try
-        {
-            secret = Get("TimeOtp-Secret-Base32") is { } b32 ? Base32(b32)
-                : Get("TimeOtp-Secret-Hex") is { } hex ? Convert.FromHexString(new string(hex.Where(Uri.IsHexDigit).ToArray()))
-                : Get("TimeOtp-Secret-Base64") is { } b64 ? Convert.FromBase64String(b64.Trim())
-                : Get("TimeOtp-Secret") is { } utf8 ? Encoding.UTF8.GetBytes(utf8)
-                : null;
-        }
-        catch (FormatException) { return null; }
-        if (secret is not { Length: > 0 }) return null;
-        int digits = int.TryParse(Get("TimeOtp-Length"), out var d) && d is >= 6 and <= 8 ? d : 6;
-        int period = int.TryParse(Get("TimeOtp-Period"), out var p) && p is >= 10 and <= 300 ? p : 30;
-        var algorithm = (Get("TimeOtp-Algorithm") ?? "HMAC-SHA-1").ToUpperInvariant() switch
-        {
-            "HMAC-SHA-256" => HashAlgorithmName.SHA256,
-            "HMAC-SHA-512" => HashAlgorithmName.SHA512,
-            _ => HashAlgorithmName.SHA1,
-        };
-        return new Totp(secret, digits, period, algorithm, "", "");
-    }
-
-    /// <summary>True for the KeePass 2 fields of the secret: shown as the code, not as fields.</summary>
-    public static bool IsKeePassField(string name) => name.StartsWith("TimeOtp-", StringComparison.Ordinal);
-
-    /// <summary>
-    /// What to keep in the field: a link as it is, a bare secret made into a link (KeePassXC reads only links; Bitwarden
-    /// and the others read both). The site and the account name it, as the apps that read it show them.
+    /// What to keep in the field: a link as it is, a bare secret made into a link (KeePassXC and KeePassDX read only
+    /// links). The site and the account name it, as the apps that read it show them.
     /// </summary>
     public static string ToStored(string text, string issuer, string account)
     {
         text = text.Trim();
         if (text.StartsWith("otpauth://", StringComparison.OrdinalIgnoreCase) || Base32(text) is not { Length: >= 10 }) return text;
         var secret = new string(text.Where(c => c is not (' ' or '-' or '=')).Select(char.ToUpperInvariant).ToArray());
-        string E(string v) => Uri.EscapeDataString(v.Trim());
+        static string E(string v) => Uri.EscapeDataString(v.Trim());
         var label = issuer.Trim().Length > 0 ? E(issuer) + (account.Trim().Length > 0 ? ":" + E(account) : "") : E(account.Trim().Length > 0 ? account : "Passwordkept");
         return $"otpauth://totp/{label}?secret={secret}&period=30&digits=6" + (issuer.Trim().Length > 0 ? "&issuer=" + E(issuer) : "");
-    }
-
-    /// <summary>The same secret as an otpauth:// link.</summary>
-    public string ToLink()
-    {
-        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-        var sb = new StringBuilder();
-        int buffer = 0, bits = 0;
-        foreach (var b in Secret)
-        {
-            buffer = (buffer << 8) | b; bits += 8;
-            while (bits >= 5) { sb.Append(alphabet[(buffer >> (bits - 5)) & 31]); bits -= 5; }
-        }
-        if (bits > 0) sb.Append(alphabet[(buffer << (5 - bits)) & 31]);
-        var algorithm = Algorithm == HashAlgorithmName.SHA256 ? "SHA256" : Algorithm == HashAlgorithmName.SHA512 ? "SHA512" : "SHA1";
-        return $"otpauth://totp/Passwordkept?secret={sb}&period={Period}&digits={Digits}&algorithm={algorithm}";
     }
 
     /// <summary>The code valid at that moment.</summary>
@@ -138,8 +93,8 @@ public sealed class Totp
             : Algorithm == HashAlgorithmName.SHA512 ? HMACSHA512.HashData(Secret, message)
             : HMACSHA1.HashData(Secret, message);
         int offset = hash[^1] & 0x0F;
-        int binary = ((hash[offset] & 0x7F) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
-        int mod = 1;
+        long binary = ((hash[offset] & 0x7F) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
+        long mod = 1;
         for (int i = 0; i < Digits; i++) mod *= 10;
         return (binary % mod).ToString().PadLeft(Digits, '0');
     }
@@ -160,20 +115,16 @@ public sealed class Totp
     internal static byte[]? Base32(string? text)
     {
         if (text is null) return null;
-        var clean = new StringBuilder();
-        foreach (var ch in text)
-        {
-            if (ch is ' ' or '-' or '=') continue;
-            clean.Append(char.ToUpperInvariant(ch));
-        }
-        var bytes = new List<byte>(clean.Length * 5 / 8);
+        var bytes = new List<byte>(text.Length * 5 / 8);
         int buffer = 0, bits = 0;
-        foreach (var ch in clean.ToString())
+        foreach (var raw in text)
         {
+            if (raw is ' ' or '-' or '=') continue;
+            var ch = char.ToUpperInvariant(raw);
             int v = ch is >= 'A' and <= 'Z' ? ch - 'A' : ch is >= '2' and <= '7' ? ch - '2' + 26 : -1;
             if (v < 0) return null;
             buffer = (buffer << 5) | v; bits += 5;
-            if (bits >= 8) { bytes.Add((byte)(buffer >> (bits - 8))); bits -= 8; }
+            if (bits >= 8) { bytes.Add((byte)(buffer >> (bits - 8))); bits -= 8; buffer &= (1 << bits) - 1; }
         }
         return bytes.ToArray();
     }

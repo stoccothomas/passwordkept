@@ -687,6 +687,36 @@ public sealed class BrowserTests
         Assert.False(WebAuthn.CanSign(new Passkey("aWQ", "-----BEGIN PRIVATE KEY-----\nbm9uIMOoIHVuYSBjaGlhdmU=\n-----END PRIVATE KEY-----\n", "esempio.org", "u", "dQ")));
     }
 
+    /// <summary>
+    /// The "backed up" flags as the passkey keeps them: KeePassDX may write false, and a site may refuse a sign-in where
+    /// they change.
+    /// </summary>
+    [Fact]
+    public void Passkey_flags_of_other_apps_are_kept()
+    {
+        using var ec = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var pem = ec.ExportPkcs8PrivateKeyPem();
+        var fields = new Dictionary<string, string>
+        {
+            [Passkey.PrivateKeyField] = pem, [Passkey.RelyingPartyField] = "esempio.org", [Passkey.CredentialIdField] = "aWQ",
+            [Passkey.UserNameField] = "anna", [Passkey.UserHandleField] = "dQ",
+            [Passkey.FlagBeField] = "0", [Passkey.FlagBsField] = "false",
+        };
+        var key = Passkey.From(fields.GetValueOrDefault)!;
+        var a = new WebAuthn.Assertion("esempio.org", [], "{\"type\":\"webauthn.get\"}", []);
+        var data = WebAuthn.TryDecode((string)WebAuthn.Sign(a, key)["response"]!["authenticatorData"]!)!;
+        Assert.Equal(0, data[32] & (8 | 16));
+        Assert.Contains((Passkey.FlagBeField, "0", false), key.Fields());
+        fields.Remove(Passkey.FlagBeField); fields.Remove(Passkey.FlagBsField);
+        data = WebAuthn.TryDecode((string)WebAuthn.Sign(a, Passkey.From(fields.GetValueOrDefault)!)["response"]!["authenticatorData"]!)!;
+        Assert.Equal(8 | 16, data[32] & (8 | 16));
+
+        var db = Vault.Core.Model.VaultDatabase.Create("x", new Vault.Core.Kdbx.CompositeKey("pw"));
+        var e = db.Root.AddEntry("Esempio", "u", "p", "esempio.org");
+        e.Edit(x => x.SetPasskey(key));
+        Assert.Contains("Passkey", e.Tags);
+    }
+
     [Fact]
     public async Task Odd_pages_get_an_error_and_the_link_stays()
     {
