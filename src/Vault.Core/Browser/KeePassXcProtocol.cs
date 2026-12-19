@@ -7,10 +7,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using Vault.Core.Security;
+
 namespace Vault.Core.Browser;
 
 /// <summary>A login offered to the browser.</summary>
-public sealed record BrowserLogin(string Uuid, string Title, string UserName, string Password, string Group, bool Expired);
+public sealed record BrowserLogin(string Uuid, string Title, string UserName, string Password, string Group, bool Expired)
+{
+    /// <summary>The two-step sign-in secret of the account (its "otp" field), when it has one.</summary>
+    public string? Otp { get; init; }
+}
 
 /// <summary>What the open Passwordkept lets the browser do. Implemented by the app, on its interface thread.</summary>
 public interface IBrowserVault
@@ -68,11 +74,14 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         /// <summary>The link the session proved, its key, and the archive it is in (its hash).</summary>
         public string? LinkId, LinkKey, Database;
         public long LastUsed;
+        /// <summary>The accounts given to this session's pages with their OTP secret: "get-totp" answers only for these.</summary>
+        public Dictionary<string, string> Otps { get; } = [];
 
         public void Forget()
         {
             Associated = false;
             LinkId = LinkKey = Database = null;
+            Otps.Clear();
         }
     }
 
@@ -199,6 +208,12 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 {
                     var e = new JsonObject { ["login"] = l.UserName, ["name"] = l.Title, ["password"] = l.Password, ["uuid"] = l.Uuid, ["group"] = l.Group };
                     if (l.Expired) e["expired"] = "true";
+                    // The code of the moment, as KeePassXC gives it: the extension fills it in the page's code field.
+                    if (Totp.Parse(l.Otp) is { } otp)
+                    {
+                        e["totp"] = otp.Code(DateTimeOffset.UtcNow);
+                        session.Otps[l.Uuid] = l.Otp!;
+                    }
                     entries.Add(e);
                 }
                 return Encrypt(action, reply, session, new JsonObject
@@ -238,6 +253,16 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                     : PasskeyError(WebAuthn.EmptyPublicKey);
                 if (!StillBound(session, hash)) return Error(action, AssociationFailed);
                 return Encrypt(action, reply, session, new JsonObject { ["response"] = answer });
+            }
+
+            case "get-totp":
+            {
+                if (!session.Associated) return Error(action, AssociationFailed);
+                if (message is null) return Error(action, CannotDecrypt);
+                // A fresh code (the one from get-logins may be old by now), only for an account already given to a page.
+                if (!StillBound(session, hash) || !session.Otps.TryGetValue(Str(message, "uuid"), out var secret) || Totp.Parse(secret) is not { } totp)
+                    return Error(action, NoLogins);
+                return Encrypt(action, reply, session, new JsonObject { ["totp"] = totp.Code(DateTimeOffset.UtcNow) });
             }
 
             case "generate-password":

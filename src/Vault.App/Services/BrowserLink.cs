@@ -80,7 +80,10 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
             .OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)
             .Select(e => new BrowserLogin(
                 Convert.ToHexString(Convert.FromBase64String(e.Uuid)).ToLowerInvariant(), e.Title, e.UserName, e.Password,
-                e.Group.IsRoot ? "" : e.Group.Name, e.Expires && e.ExpiryTime < DateTime.UtcNow))
+                e.Group.IsRoot ? "" : e.Group.Name, e.Expires && e.ExpiryTime < DateTime.UtcNow)
+            {
+                Otp = e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value,
+            })
             .ToList();
     }
 

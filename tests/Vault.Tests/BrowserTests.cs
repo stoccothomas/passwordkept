@@ -6,6 +6,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json.Nodes;
 using Vault.Core.Browser;
+using Vault.Core.Security;
 using Xunit;
 
 namespace Vault.Tests;
@@ -80,9 +81,10 @@ public sealed class BrowserTests
             return Task.FromResult<string?>("Edge");
         }
         public Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl) =>
-            Task.FromResult<IReadOnlyList<BrowserLogin>>(new[] { new BrowserLogin("aa", "Banca", "thomas", "Segreta-1", "Banca e fisco", false) }
+            Task.FromResult<IReadOnlyList<BrowserLogin>>(new[] { new BrowserLogin("aa", "Banca", "thomas", "Segreta-1", "Banca e fisco", false) { Otp = Otp } }
                 .Where(_ => SiteMatch.Matches("https://banca.it", url)).ToList());
         public Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid) { Saved.Add((url, userName, password, uuid)); return Task.FromResult(true); }
+        public string? Otp { get; set; }
         public string GeneratePassword() => "generata";
         public void Lock() => LockedByBrowser = true;
         public int ShownForUnlock;
@@ -182,6 +184,25 @@ public sealed class BrowserTests
         Assert.Equal(("thomas", "Segreta-1", "Banca"), ((string)entry["login"]!, (string)entry["password"]!, (string)entry["name"]!));
 
         var other = await ext.SendAsync(new JsonObject { ["action"] = "get-logins", ["url"] = "https://banca.it.example.com/", ["keys"] = keys.DeepClone() });
+        Assert.Equal("15", (string?)other["errorCode"]);
+    }
+
+    [Fact]
+    public async Task The_two_step_code_goes_with_the_login_and_again_on_request()
+    {
+        var (vault, ext, id) = await LinkedAsync();
+        vault.Otp = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        var expected = () => Totp.Parse(vault.Otp)!.Code(DateTimeOffset.UtcNow);
+        var fresh = await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "aa" });
+        Assert.Equal("15", (string?)fresh["errorCode"]); // not before the account was given to a page
+        var keys = new JsonArray(new JsonObject { ["id"] = id, ["key"] = Convert.ToBase64String(ext.IdKeys.Pub) });
+        var logins = await ext.SendAsync(new JsonObject { ["action"] = "get-logins", ["url"] = "https://banca.it/", ["keys"] = keys });
+        var entry = (JsonObject)((JsonArray)logins["entries"]!)[0]!;
+        Assert.Equal(expected(), (string?)entry["totp"]);
+        Assert.DoesNotContain(vault.Otp, logins.ToJsonString());
+        fresh = await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "aa" });
+        Assert.Equal(expected(), (string?)fresh["totp"]);
+        var other = await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "bb" });
         Assert.Equal("15", (string?)other["errorCode"]);
     }
 
