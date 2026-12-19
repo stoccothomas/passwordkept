@@ -124,6 +124,13 @@ public static class Ui
         return file?.TryGetLocalPath();
     }
 
+    public static async Task<string?> PickImageAsync(string title)
+    {
+        if (TopLevel?.StorageProvider is not { } sp) return null;
+        var files = await sp.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false, FileTypeFilter = [FilePickerFileTypes.ImageAll] });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
     public static async Task<string?> PickAnyFileAsync(string title)
     {
         if (TopLevel?.StorageProvider is not { } sp) return null;

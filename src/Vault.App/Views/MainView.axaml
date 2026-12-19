@@ -852,6 +852,13 @@
             <TextBlock Text="{l:T Field_Url}" Classes="flabel"/>
             <TextBox Classes="edit" Text="{Binding Url}" AutomationProperties.Name="{l:T Field_Url}"/>
           </StackPanel>
+          <StackPanel Spacing="6" IsVisible="{Binding IsAccount}">
+            <TextBlock Text="{l:T Field_Otp}" Classes="flabel"/>
+            <TextBox Classes="edit mono" Text="{Binding Otp}" PasswordChar="•" RevealPassword="{Binding Reveal}" AutomationProperties.Name="{l:T Field_Otp}"/>
+            <TextBlock Text="{l:T Edit_OtpHint}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding OtpProblem}" IsVisible="{Binding OtpProblem, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
+            <Button Theme="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="{l:T Edit_OtpQr}" Command="{Binding ReadQrCommand}"/>
+          </StackPanel>
           <StackPanel Spacing="6">
             <TextBlock Text="{l:T Field_Folder}" Classes="flabel"/>
             <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" MinWidth="240" AutomationProperties.Name="{l:T Field_Folder}"/>

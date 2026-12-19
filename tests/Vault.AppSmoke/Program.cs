@@ -34,7 +34,11 @@ var lavoro = db.Root.AddGroup("Lavoro"); var casa = db.Root.AddGroup("Casa"); va
 banca.AddEntry("Banca Esempio", "CL-0000001", "password1", "banca.example.com", "Conto aziendale.").Edit(e => { e.Set("Codice rapido", "40312", protect: true); e.Favorite = true; });
 lavoro.AddEntry("Aruba PEC", "info@azienda.example", "Juventus2024!!", "pec.aruba.it");
 lavoro.AddEntry("GitHub", "utente-esempio", "tigre-lampada-fiume-nuvola-ago-sale", "github.com");
-lavoro.AddEntry("Microsoft 365", "utente@azienda.example", "kX9#mQ2vLp7!wZr4Tn", "office.com").Edit(e => e.Favorite = true);
+lavoro.AddEntry("Microsoft 365", "utente@azienda.example", "kX9#mQ2vLp7!wZr4Tn", "office.com").Edit(e =>
+{
+    e.Favorite = true;
+    e.Set("otp", "otpauth://totp/Microsoft:utente@azienda.example?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Microsoft", protect: true);
+});
 casa.AddEntry("Netflix", "casa@example.com", "stessa-password-di-casa", "netflix.com");
 casa.AddEntry("Amazon", "casa@example.com", "stessa-password-di-casa", "amazon.it");
 db.Root.AddEntry("Trenitalia", "utente@example.com", "corta1", "trenitalia.com");
@@ -119,6 +123,30 @@ Console.WriteLine($"security badge: {sec.Badge}");
 main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Banca Esempio"));
 if (leaks) Check(main.Detail?.Warning is not null, $"Banca warning: {main.Detail?.Warning}");
 Shot("2-account");
+// Two-step sign-in: the code of the moment, never the secret; the editor gives the secret back in its own field.
+{
+    main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Microsoft 365")); Pump();
+    var otpRow = main.Detail!.Fields.FirstOrDefault(f => f.Otp is not null);
+    Check(otpRow is not null && System.Text.RegularExpressions.Regex.IsMatch(otpRow.Value, @"^\d{6}$"), $"OTP code shown: {otpRow?.Value}");
+    Check(main.Detail.Fields.All(f => !f.Value.Contains("otpauth")), "the OTP secret is not shown");
+    Shot("2b-otp");
+    main.Detail.EditCommand.Execute(null); Pump();
+    Check(main.Editing!.Otp.StartsWith("otpauth://") && main.Editing.CustomFields.All(c => c.Name != "otp"), "the editor has the OTP in its field");
+    main.Editing.Reveal = true; Pump();
+    Shot("2c-otp-modifica");
+    // The site's QR code from a screenshot: made here as a picture, read back to the same link.
+    var link = "otpauth://totp/Esempio:anna?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Esempio";
+    var qr = new ZXing.BarcodeWriterPixelData { Format = ZXing.BarcodeFormat.QR_CODE, Options = new ZXing.Common.EncodingOptions { Width = 300, Height = 300, Margin = 2 } }.Write(link);
+    var png = Path.Combine(outDir, "qr-test.png");
+    using (var wb = new Avalonia.Media.Imaging.WriteableBitmap(new Avalonia.PixelSize(qr.Width, qr.Height), new Avalonia.Vector(96, 96), Avalonia.Platform.PixelFormats.Bgra8888, Avalonia.Platform.AlphaFormat.Premul))
+    {
+        using (var fb = wb.Lock()) System.Runtime.InteropServices.Marshal.Copy(qr.Pixels, 0, fb.Address, qr.Pixels.Length);
+        wb.Save(png);
+    }
+    Check(Vault.App.Services.QrReader.ReadFile(png) == link, "the QR code is read from a picture");
+    File.Delete(png);
+    main.Editing.CancelCommand.Execute(null); Pump();
+}
 main.SelectNavCommand.Execute(sec);
 Console.WriteLine("security list: " + string.Join(" / ", main.Rows.Select(r => r.Title + ": " + r.Subtitle)));
 Shot("3-sicurezza");

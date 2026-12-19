@@ -9,7 +9,7 @@
     <AssemblyName>Passwordkept</AssemblyName>
     <Product>Passwordkept</Product>
     <RootNamespace>Vault.App</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Company>Thomas Stocco</Company>
     <Copyright>Original project by Thomas Stocco. GPL-3.0-or-later.</Copyright>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
@@ -26,6 +26,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.0" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Vault.Core\Vault.Core.csproj" />

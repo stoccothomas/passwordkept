@@ -50,7 +50,8 @@ public sealed partial class EntryEditViewModel : ObservableObject
             Url = entry.Url;
             Notes = entry.Notes;
             LoadParts(entry);
-            foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
+            Otp = entry.ExtraFields.FirstOrDefault(c => Totp.IsField(c.Name))?.Value ?? "";
+            foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal) && !Totp.IsField(c.Name)))
                 CustomFields.Add(new CustomFieldRow(this) { Name = c.Name, Value = c.Value, Protected = c.Protected });
             PasskeyText = entry.Passkey is { } pk ? Loc.Instance.Format("Edit_Passkey", pk.UserName.Length > 0 ? $"{pk.RpId} · {pk.UserName}" : pk.RpId) : null;
             foreach (var a in entry.Attachments) Attachments.Add(a.Name);
@@ -89,6 +90,8 @@ public sealed partial class EntryEditViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(PasswordHint), nameof(HasPasswordHint))]
     public partial string Password { get; set; } = "";
     [ObservableProperty] public partial string Url { get; set; } = "";
+    /// <summary>The two-step sign-in secret: the otpauth:// link under the site's QR code, or the bare secret.</summary>
+    [ObservableProperty] public partial string Otp { get; set; } = "";
     [ObservableProperty] public partial string Notes { get; set; } = "";
     [ObservableProperty] public partial bool Reveal { get; set; }
     [ObservableProperty] public partial bool ShowGenerator { get; set; }
@@ -139,6 +142,21 @@ public sealed partial class EntryEditViewModel : ObservableObject
     [RelayCommand] private void ToggleGenerator() => ShowGenerator = !ShowGenerator;
     [RelayCommand] private void AddField() => CustomFields.Add(new CustomFieldRow(this));
 
+    /// <summary>Why the picture gave no OTP secret, under the field.</summary>
+    [ObservableProperty] public partial string? OtpProblem { get; private set; }
+    partial void OnOtpChanged(string value) => OtpProblem = null;
+
+    /// <summary>The QR code of the site from a picture of it (a screenshot): its otpauth:// link goes in the field.</summary>
+    [RelayCommand]
+    private async Task ReadQrAsync()
+    {
+        var path = await Ui.PickImageAsync(Loc.Instance["Edit_OtpQr"]);
+        if (path is null) return;
+        var text = QrReader.ReadFile(path);
+        if (text is not null && Totp.Parse(text) is not null) Otp = text;
+        else OtpProblem = Loc.Instance["Edit_OtpQrNone"];
+    }
+
     /// <summary>The passkey of the account, shown as one line; its fields are not edited one by one.</summary>
     [ObservableProperty] public partial string? PasskeyText { get; private set; }
     private bool _removePasskey;
@@ -173,6 +191,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
     {
         if (!CheckParts()) return;
         SaveProblem = null;
+        if (IsAccount && Otp.Trim().Length > 0 && Totp.Parse(Otp) is null) { SaveProblem = Loc.Instance["Edit_OtpInvalid"]; return; }
         // Into another folder or collection that takes it out of its key (personal into the organization, out of the
         // reserved key): the same question as a move, with everything that leaves with it, before anything is changed. What
         // stops it is said here, in the editor.
@@ -195,12 +214,14 @@ public sealed partial class EntryEditViewModel : ObservableObject
             var prefix = ItemParts.PrefixOf(Kind);
             var keep = CustomFields.Where(c => c.Name.Trim().Length > 0 && !VaultEntry.StandardFields.Contains(c.Name.Trim())
                                                && !c.Name.Trim().StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)
+                                               && !Totp.IsField(c.Name.Trim())
                                                && (prefix is null || !c.Name.Trim().StartsWith(prefix, StringComparison.Ordinal))).ToList();
             foreach (var old in oldExtra.Where(o => keep.All(k => k.Name.Trim() != o.Name)
                                                               && !o.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
                 e.Remove(old.Name);
             if (_removePasskey) e.RemovePasskey();
             foreach (var c in keep) e.Set(c.Name.Trim(), c.Value, c.Protected);
+            if (Otp.Trim().Length > 0) e.Set(Totp.FieldName, Otp.Trim(), true);
             foreach (var name in _removedAttachments) e.RemoveAttachment(name);
             foreach (var (name, data) in _newAttachments) e.AddAttachment(name, data);
         });

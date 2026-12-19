@@ -25,8 +25,23 @@ public sealed partial class FieldRow : ObservableObject
         IsMono = mono || secret;
     }
 
-    public string Label { get; }
-    public string Value { get; }
+    public string Label { get; private set; }
+    public string Value { get; private set; }
+
+    /// <summary>The two-step sign-in code: the row shows the code of the moment and how long it lasts.</summary>
+    public Totp? Otp { get; init; }
+
+    /// <summary>For the code row: the code and the seconds left, again (every second, while the item is shown).</summary>
+    public void Tick(DateTimeOffset now)
+    {
+        if (Otp is null) return;
+        var code = Otp.Code(now);
+        Value = code;
+        Label = Loc.Instance.Format("Field_OtpLeft", Otp.SecondsLeft(now));
+        OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(Shown));
+    }
     public bool IsSecret { get; }
     public bool IsLink { get; }
     public bool IsMono { get; }
@@ -44,7 +59,8 @@ public sealed partial class FieldRow : ObservableObject
     /// <summary>What the value shows when visible, when it is not the value itself (the card number in groups).</summary>
     public string? DisplayText { get; init; }
 
-    public string Shown => IsSecret && !Revealed ? MaskedText ?? new string('•', Math.Clamp(Value.Length, 8, 24)) : DisplayText ?? Value;
+    public string Shown => Otp is not null ? (Value.Length == 6 ? Value[..3] + " " + Value[3..] : Value)
+        : IsSecret && !Revealed ? MaskedText ?? new string('•', Math.Clamp(Value.Length, 8, 24)) : DisplayText ?? Value;
 
     [ObservableProperty] public partial bool Copied { get; private set; }
 
@@ -54,7 +70,7 @@ public sealed partial class FieldRow : ObservableObject
     private async Task CopyAsync()
     {
         if (IsLocked) return;
-        await _main.CopyAsync(Value, IsSecret);
+        await _main.CopyAsync(Value, IsSecret || Otp is not null);
         Copied = true;
         await Task.Delay(1500);
         Copied = false;
@@ -124,13 +140,33 @@ public sealed partial class EntryDetailViewModel : ObservableObject
                 link: entry.Url != entry.Password && entry.Url != entry.UserName && !entry.CustomFields.Any(c => c.Protected && c.Value == entry.Url)));
         foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith("KP2A_", StringComparison.Ordinal) && !c.Name.StartsWith("KPXC_", StringComparison.Ordinal)
                      && !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal)))
+        {
+            // The two-step sign-in secret: shown as the code of the moment, never as the secret. Not to who may not see the password.
+            if (Totp.IsField(c.Name) && Totp.Parse(c.Value) is { } otp)
+            {
+                if (!Locked) fields.Add(_otpRow = new FieldRow(main, "", "", secret: false, mono: true) { Otp = otp });
+                continue;
+            }
             fields.Add(new FieldRow(main, c.Name, c.Value, c.Protected, locked: Locked));
+        }
         // The passkey as one line: for which site and person. Its key is never shown.
         if (entry.Passkey is { } pk)
             fields.Add(new FieldRow(main, loc["Field_Passkey"], pk.UserName.Length > 0 ? $"{pk.RpId} · {pk.UserName}" : pk.RpId, secret: false));
         // The fields the person added: under their own heading after a card, an identity or a key.
         if (fields.Count > 0) sections.Add(new FieldSection(sections.Count > 0 ? loc["Section_Other"] : null, fields));
         Sections = sections;
+        if (_otpRow is not null)
+        {
+            _otpRow.Tick(DateTimeOffset.UtcNow);
+            // Every second while this item is the one shown; it stops by itself when another is opened.
+            _otpTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _otpTimer.Tick += (_, _) =>
+            {
+                if (!ReferenceEquals(_main.Detail, this)) { _otpTimer.Stop(); return; }
+                _otpRow.Tick(DateTimeOffset.UtcNow);
+            };
+            _otpTimer.Start();
+        }
         Attachments = entry.Attachments.Select(a => new AttachmentRow(a.Name, FormatSize(a.Size), new AsyncRelayCommand(() => SaveAttachmentAsync(a.Name)))).ToList();
         if (check is not null)
         {
@@ -147,6 +183,9 @@ public sealed partial class EntryDetailViewModel : ObservableObject
             h.Modified.ToLocalTime().ToString("g", loc.Culture), h.UserName, h.Password,
             new AsyncRelayCommand(async () => { Entry.Restore(h); await _main.CommitAsync(Entry); }))).ToList();
     }
+
+    private readonly FieldRow? _otpRow;
+    private readonly Avalonia.Threading.DispatcherTimer? _otpTimer;
 
     /// <summary>The previous versions, newest first.</summary>
     public IReadOnlyList<HistoryRow> History { get; }
