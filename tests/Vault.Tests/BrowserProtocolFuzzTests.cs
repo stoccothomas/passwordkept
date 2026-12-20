@@ -162,9 +162,17 @@ public sealed partial class BrowserTests
             Assert.Equal("true", (string?)test["success"]);
             browsers.Add((ext, "Edge-" + i));
         }
-        // Each browser sends many requests at once, from many threads, without waiting for the answers.
-        var tasks = browsers.SelectMany(b => Enumerable.Range(0, 25).Select(_ => Task.Run(() => AssertStillWorksAsync(b.Ext, b.Id))));
-        await Task.WhenAll(tasks);
+        // Every browser at once, each from its own thread (the program answers one browser's messages in order, on its
+        // window's thread; between browsers nothing is shared but the archive).
+        await Task.WhenAll(browsers.Select(b => Task.Run(async () =>
+        {
+            var keys = new JsonArray(new JsonObject { ["id"] = b.Id, ["key"] = Convert.ToBase64String(b.Ext.IdKeys.Pub) });
+            for (var i = 0; i < 25; i++)
+            {
+                var logins = await b.Ext.SendAsync(new JsonObject { ["action"] = "get-logins", ["url"] = "https://banca.it/", ["keys"] = keys.DeepClone() });
+                Assert.Equal(1, (int?)logins["count"]);
+            }
+        })));
         Assert.Equal(20, protocol.SessionCount);
     }
 }
