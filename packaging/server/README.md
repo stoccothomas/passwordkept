@@ -85,3 +85,25 @@ sudo ./install.sh --migrate-from /opt/passwordkept --acme-dir /opt/passwordkept-
 
 The old containers are stopped (their volumes stay and are used by the new installation); the old folder can be
 deleted once everything works.
+
+## Privacy notes for administrators
+
+The organisation that runs the server is the data controller for what it keeps; the author of Passwordkept receives
+nothing from it.
+
+- **Activity log.** For each member the server records when an item is opened, its password shown or copied, or a
+  login filled, with the IP address and the device. It is kept for 365 days; set `PK_EVENT_RETENTION_DAYS` to keep it
+  for less. Members must be told about it (GDPR art. 13). In Italy, a log of employees' activity also falls under
+  art. 4 of the Statuto dei Lavoratori (L. 300/1970) and art. 114 of the Codice privacy: check with your DPO or lawyer
+  whether an agreement with the unions or an authorisation is needed before turning it on for employees.
+- **Request log.** Off by default (`PK_LOG_REQUESTS`); when on, it writes method, path, answer, time and app, never
+  the content or the IP address.
+- **What leaves the server.** A check for new versions on GitHub (api.github.com: the address of the server and its
+  version) and, when the check for leaked passwords is on, the download of the Pwned Passwords ranges from Have I Been
+  Pwned (only 5-character hash prefixes). No telemetry is sent to the author.
+
+## Names
+
+Bitwarden is a trademark or registered trademark of Bitwarden, Inc. Passwordkept is an independent project, not
+affiliated with or endorsed by Bitwarden, Inc. The Bitwarden apps work with this server because it speaks the same
+interface; their logos are not used.

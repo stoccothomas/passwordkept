@@ -102,7 +102,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [RelayCommand] private Task DownloadUpdateAsync() => _main.OpenNewReleaseCommand.ExecuteAsync(null);
     [RelayCommand] private void OpenReleasePage() => _main.OpenReleasePageCommand.Execute(null);
-    [RelayCommand] private void OpenLicense() => Ui.OpenUrl(AppInfo.LicenseUrl);
+    /// <summary>The licence and the components' notices kept in the program; the GPL page on the web if they cannot be shown.</summary>
+    [RelayCommand]
+    private void OpenLicense()
+    {
+        if (AppInfo.WriteLegalText() is { } path) Ui.OpenOwnFile(path);
+        else Ui.OpenUrl(AppInfo.LicenseUrl);
+    }
     [RelayCommand] private void OpenWebsite() => Ui.OpenUrl(AppInfo.WebsiteUrl(Loc.Instance.CurrentCode));
     /// <summary>"Aggiorna" where the program replaces itself (Windows), "Scarica" elsewhere.</summary>
     public string UpdateButtonText => Loc.Instance[Vault.Core.Updates.SelfUpdate.Supported ? "Update_Install" : "Update_Download"];

@@ -101,6 +101,12 @@ public static class Ui
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); } catch (Exception) { }
     }
 
+    /// <summary>Opens a local text file Passwordkept wrote itself (the licence) with the system's viewer.</summary>
+    public static void OpenOwnFile(string path)
+    {
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch (Exception) { }
+    }
+
     private static readonly FilePickerFileType Kdbx = new("KeePass") { Patterns = ["*.kdbx"] };
 
     public static async Task<string?> PickArchiveToOpenAsync(string title)

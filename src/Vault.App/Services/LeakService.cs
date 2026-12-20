@@ -69,7 +69,7 @@ public sealed partial class LeakService : ObservableObject, IDisposable
         var progress = new Progress<BuildProgress>(p => Progress = p.Fraction);
         try
         {
-            using var source = new PwnedPasswordsRangeSource();
+            using var source = new PwnedPasswordsRangeSource(userAgent: $"Passwordkept/{AppInfo.Version} (+https://github.com/stoccothomas/passwordkept)");
             var builder = new DatabaseBuilder(source, AppPaths.DatabasePath);
             var token = _cts.Token;
             await Task.Run(() => builder.BuildAsync(progress, token), token);

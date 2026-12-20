@@ -16,7 +16,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute
 RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app .
-COPY LICENSE LICENSE-ADDITIONAL-TERMS.md /app/
+COPY LICENSE LICENSE-ADDITIONAL-TERMS.md THIRD-PARTY-NOTICES.md /app/
 # Not root: the server only needs its data folder.
 RUN mkdir -p /data && chown app:app /data
 USER app

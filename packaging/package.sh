@@ -64,20 +64,23 @@ for arch in arm64 x64; do
   </dict></array>
 </dict></plist>
 PLIST
+  # The licence and the notices of the components travel with every copy (GPL section 4, and the components' licences).
+  cp LICENSE LICENSE-ADDITIONAL-TERMS.md THIRD-PARTY-NOTICES.md "$BUNDLE/Contents/Resources/"
   codesign --force --deep -s - "$BUNDLE"
   (cd "$WORK/mac-$arch" && ditto -c -k --keepParent Passwordkept.app "$DIST/Passwordkept-macOS-$label.zip")
 done
 
 # Linux
 publish linux-x64 "$WORK/linux"
-tar -czf "$DIST/Passwordkept-Linux.tar.gz" -C "$WORK/linux" Passwordkept
+cp LICENSE LICENSE-ADDITIONAL-TERMS.md THIRD-PARTY-NOTICES.md "$WORK/linux/"
+tar -czf "$DIST/Passwordkept-Linux.tar.gz" -C "$WORK/linux" Passwordkept LICENSE LICENSE-ADDITIONAL-TERMS.md THIRD-PARTY-NOTICES.md
 
 # Server for Windows (small offices and tests; elsewhere the Docker image): one .exe, data where PK_DATA says.
 dotnet publish src/Vault.Server/Vault.Server.csproj -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:DebugType=none -p:GenerateDocumentationFile=false -o "$WORK/server-win" --nologo -v quiet
 mv "$WORK/server-win/Vault.Server.exe" "$WORK/server-win/Passwordkept-Server.exe"
-cp LICENSE LICENSE-ADDITIONAL-TERMS.md "$WORK/server-win/"
+cp LICENSE LICENSE-ADDITIONAL-TERMS.md THIRD-PARTY-NOTICES.md "$WORK/server-win/"
 (cd "$WORK/server-win" && zip -q -r "$DIST/Passwordkept-Server-Windows.zip" .)
 
 rm -rf "$WORK"

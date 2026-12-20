@@ -14,7 +14,7 @@ Passwordkept è il fratello di [Passwordlisted](https://github.com/stoccothomas/
 - **Generatore**: tre password nuove alla volta, una per situazione (parole a caso da ricordare, tutti i tipi di carattere, solo lettere e numeri), ognuna cercata nelle liste trapelate prima di comparire.
 - **Cartelle sincronizzate.** Se il file viene cambiato da un altro computer (Dropbox, OneDrive, una cartella di rete) o da un altro programma mentre è aperto, le modifiche vengono unite come fa KeePass: non si perde niente.
 - **Si blocca da solo** dopo qualche minuto senza uso e quando la finestra va a icona; una password copiata sparisce dagli appunti dopo 30 secondi.
-- Windows, macOS e Linux. Interfaccia in italiano, inglese e serbo.
+- Windows, macOS e Linux. Interfaccia in 25 lingue.
 
 La compatibilità con KeePass è verificata nei test con i file di prova di KeePassXC, con pykeepass e con **KeePassXC 2.8**: i dettagli sono nel [README inglese](README.md#compatibility-with-keepass).
 
@@ -40,6 +40,8 @@ Passwordkept è un progetto personale di Thomas Stocco, dato gratuitamente e cos
 
 ## Licenza
 
-GNU GPL v3 o successiva, con un termine aggiuntivo di attribuzione (sezione 7b): vedi `LICENSE` e `LICENSE-ADDITIONAL-TERMS.md`. In breve: usalo, studialo, modificalo, condividilo, purché il codice resti aperto e la dicitura *"Original project by Thomas Stocco"* resti visibile.
+GNU GPL v3 o successiva, con un termine aggiuntivo di attribuzione (sezioni 7b e 7c): vedi `LICENSE` e `LICENSE-ADDITIONAL-TERMS.md`. In breve: usalo, studialo, modificalo, condividilo, purché il codice resti aperto e la dicitura *"Original project by Thomas Stocco"* resti visibile. I componenti usati e le loro licenze sono in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Bitwarden è un marchio o un marchio registrato di Bitwarden, Inc. KeePass, KeePassXC e Have I Been Pwned sono nomi dei rispettivi titolari. Passwordkept è un progetto indipendente: non è affiliato a nessuno di loro né da loro approvato.
 
 Documentazione completa in inglese: [README.md](README.md).

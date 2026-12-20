@@ -24,7 +24,7 @@ public sealed class LeakStore(IServiceScopeFactory scopes, ServerSettings settin
     private static readonly TimeSpan FirstRetry = TimeSpan.FromMinutes(5), LastRetry = TimeSpan.FromHours(6);
 
     /// <summary>Where the ranges come from; the tests give a small list instead of the 34 GB of Have I Been Pwned.</summary>
-    public Func<IRangeSource> Source { get; set; } = () => new PwnedPasswordsRangeSource();
+    public Func<IRangeSource> Source { get; set; } = () => new PwnedPasswordsRangeSource(userAgent: $"Passwordkept-Server/{UpdateCheck.Current} (+https://github.com/stoccothomas/passwordkept)");
     /// <summary>For the tests: fewer parallel requests and bigger batches over the empty buckets.</summary>
     public int BatchSize { get; set; } = 4096;
 

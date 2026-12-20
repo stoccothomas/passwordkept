@@ -17,6 +17,8 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
     <EmbeddedResource Include="Lang\*.json" LogicalName="Vault.App.Lang.%(Filename)%(Extension)" />
+    <!-- The licence and the components' notices, inside the program: the Windows .exe is a single file. -->
+    <EmbeddedResource Include="..\..\LICENSE;..\..\LICENSE-ADDITIONAL-TERMS.md;..\..\THIRD-PARTY-NOTICES.md" LogicalName="Vault.App.Legal.%(Filename)%(Extension)" />
     <!-- The word lists of the generator, shared with Passwordlisted -->
     <EmbeddedResource Include="..\..\external\passwordlisted\src\Passwordlisted.App\Words\*.txt" LogicalName="Vault.App.Words.%(Filename)%(Extension)" />
   </ItemGroup>

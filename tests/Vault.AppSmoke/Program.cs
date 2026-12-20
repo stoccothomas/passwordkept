@@ -123,6 +123,12 @@ Console.WriteLine($"security badge: {sec.Badge}");
 main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Banca Esempio"));
 if (leaks) Check(main.Detail?.Warning is not null, $"Banca warning: {main.Detail?.Warning}");
 Shot("2-account");
+// The licence and the components' notices are inside the program (the Windows .exe is a single file).
+{
+    var legal = Vault.App.Services.AppInfo.WriteLegalText();
+    var text = legal is null ? "" : File.ReadAllText(legal);
+    Check(text.Contains("GNU GENERAL PUBLIC LICENSE") && text.Contains("Third-party notices") && text.Contains("Original project by Thomas Stocco"), "licence and notices inside the program");
+}
 // Two-step sign-in: the code of the moment, never the secret; the editor gives the secret back in its own field.
 {
     main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Microsoft 365")); Pump();

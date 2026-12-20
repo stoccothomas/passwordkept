@@ -15,7 +15,7 @@ Passwordkept is the sibling of [Passwordlisted](https://github.com/stoccothomas/
 - **Password generator**: three new passwords at once, one per situation (random words to remember, every kind of character, letters and digits only), each one looked up in the leaked lists before you see it.
 - **Synced folders.** If the file is changed by another computer (Dropbox, OneDrive, a network share) or another program while it is open, the changes are joined in, as KeePass does: nothing is lost, and for an account changed on both sides the newer version wins and the other goes into its history.
 - **Locks itself** after a few minutes without use and when the window is minimized; a copied password is removed from the clipboard after 30 seconds.
-- Windows, macOS and Linux. Interface in English, Italian and Serbian.
+- Windows, macOS and Linux. Interface in 25 languages.
 
 ## Compatibility with KeePass
 
@@ -74,6 +74,8 @@ Passwordkept is a personal project by Thomas Stocco, given free of charge and as
 
 ## Licence
 
-GNU GPL v3 or later, with an additional attribution term (section 7b): see `LICENSE` and `LICENSE-ADDITIONAL-TERMS.md`. In short: use it, study it, change it, share it, as long as the code stays open and *"Original project by Thomas Stocco"* stays visible.
+GNU GPL v3 or later, with an additional attribution term (sections 7b and 7c): see `LICENSE` and `LICENSE-ADDITIONAL-TERMS.md`. In short: use it, study it, change it, share it, as long as the code stays open and *"Original project by Thomas Stocco"* stays visible.
 
-Data and components: leaked passwords from [Pwned Passwords](https://haveibeenpwned.com/Passwords) by Have I Been Pwned (CC BY 4.0); word lists of the generator as listed in [Passwordlisted](https://github.com/stoccothomas/passwordlisted/blob/main/src/Passwordlisted.App/Words/README.md) (EFF, diceware, srLex); [Avalonia](https://avaloniaui.net/) (MIT), [Bouncy Castle](https://www.bouncycastle.org/) (MIT, Twofish and Salsa20), [Konscious Argon2](https://github.com/kmaragon/Konscious.Security.Cryptography) (MIT), [Public Suffix List](https://publicsuffix.org/) by Mozilla (MPL 2.0: site names of passkeys, duplicates). KeePass is a trademark of Dominik Reichl; Passwordkept is not affiliated with KeePass or KeePassXC.
+Data and components: leaked passwords from [Pwned Passwords](https://haveibeenpwned.com/Passwords) by Have I Been Pwned (CC BY 4.0); word lists of the generator as listed in [Passwordlisted](https://github.com/stoccothomas/passwordlisted/blob/main/src/Passwordlisted.App/Words/README.md) (EFF, diceware, srLex); [Avalonia](https://avaloniaui.net/) (MIT), [Bouncy Castle](https://www.bouncycastle.org/) (MIT, Twofish and Salsa20), [Konscious Argon2](https://github.com/kmaragon/Konscious.Security.Cryptography) (MIT), [Public Suffix List](https://publicsuffix.org/) by Mozilla (MPL 2.0: site names of passkeys, duplicates). The full list of components and their licences is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), also shipped with every download and shown by the program (Settings, Licence).
+
+Bitwarden is a trademark or registered trademark of Bitwarden, Inc. KeePass, KeePassXC and Have I Been Pwned are names of their respective owners. Passwordkept is an independent project, not affiliated with or endorsed by any of them.
