@@ -14,6 +14,29 @@ public static class Misc
 {
     public const string Version = "2025.12.0";
 
+    private static readonly string[] AnyMethod = ["GET", "POST", "PUT", "DELETE"];
+
+    /// <summary>
+    /// Features of the Bitwarden apps this server does not offer. A bare 404 shows as a generic error in the apps; this
+    /// answer (400 with a message, as Bitwarden's own errors) is shown to the user as it is.
+    /// </summary>
+    private static readonly (string Feature, string[] Methods, string Path)[] NotAvailable =
+    [
+        ("Send", AnyMethod, "/api/sends"),
+        ("Send", AnyMethod, "/api/sends/{**rest}"),
+        ("attachments", AnyMethod, "/api/ciphers/{id}/attachment"),
+        ("attachments", AnyMethod, "/api/ciphers/{id}/attachment/{**rest}"),
+        ("attachments", AnyMethod, "/api/ciphers/{id}/attachment-admin"),
+        ("import", ["POST"], "/api/ciphers/import"),
+        ("import", ["POST"], "/api/ciphers/import-organization"),
+        ("archive", ["PUT"], "/api/ciphers/{id}/archive"),
+        ("archive", ["PUT"], "/api/ciphers/{id}/unarchive"),
+        ("archive", ["PUT"], "/api/ciphers/archive"),
+        ("archive", ["PUT"], "/api/ciphers/unarchive"),
+        ("deleting the account", ["DELETE"], "/api/accounts"),
+        ("deleting the account", ["POST"], "/api/accounts/delete"),
+    ];
+
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/config", (ServerSettings s) => Results.Json(new
@@ -39,6 +62,8 @@ public static class Misc
                 log.LogWarning("UNKNOWN {Method} {Path} {Body}", ctx.Request.Method, ctx.Request.Path, shown.Length > 2000 ? shown[..2000] : shown);
                 return Results.NotFound();
             });
+        foreach (var (feature, methods, path) in NotAvailable)
+            app.MapMethods(path, methods, () => Json.Error($"Not available on this Passwordkept server: {feature}."));
         app.MapGet("/alive", () => Results.Json(DateTime.UtcNow));
         app.MapGet("/api/alive", () => Results.Json(DateTime.UtcNow));
 
