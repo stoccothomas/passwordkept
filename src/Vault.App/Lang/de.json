@@ -29,6 +29,7 @@
   "Edit_NewTitle": "Neues Konto",
   "Edit_NoFolder": "Kein Ordner",
   "Edit_AddField": "Feld hinzufügen",
+  "Edit_AddOtp": "Zwei-Faktor-Authentifizierung hinzufügen",
   "Edit_AddAttachment": "Anhang hinzufügen",
   "Edit_FieldName": "Name",
   "Edit_FieldValue": "Wert",

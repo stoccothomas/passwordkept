@@ -29,6 +29,7 @@
   "Edit_NewTitle": "New account",
   "Edit_NoFolder": "No folder",
   "Edit_AddField": "Add a field",
+  "Edit_AddOtp": "Add two-step verification",
   "Edit_AddAttachment": "Add an attachment",
   "Edit_FieldName": "Name",
   "Edit_FieldValue": "Value",

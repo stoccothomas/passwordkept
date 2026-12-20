@@ -51,6 +51,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
             Notes = entry.Notes;
             LoadParts(entry);
             Otp = _loadedOtp = entry.ExtraFields.FirstOrDefault(c => Totp.IsField(c.Name))?.Value ?? "";
+            ShowOtp = Otp.Length > 0;
             foreach (var c in entry.ExtraFields.Where(c => !c.Name.StartsWith(Vault.Core.Browser.Passkey.Prefix, StringComparison.Ordinal) && !Totp.IsField(c.Name)))
                 CustomFields.Add(new CustomFieldRow(this) { Name = c.Name, Value = c.Value, Protected = c.Protected });
             PasskeyText = entry.Passkey is { } pk ? Loc.Instance.Format("Edit_Passkey", pk.UserName.Length > 0 ? $"{pk.RpId} · {pk.UserName}" : pk.RpId) : null;
@@ -150,6 +151,9 @@ public sealed partial class EntryEditViewModel : ObservableObject
     [ObservableProperty] public partial bool RevealOtp { get; set; }
     private readonly string _loadedOtp = "";
     [RelayCommand] private void ToggleRevealOtp() => RevealOtp = !RevealOtp;
+    /// <summary>The two-step section stays closed until the entry has a secret or the person asks for it: a new entry shows only the few fields everyone knows.</summary>
+    [ObservableProperty] public partial bool ShowOtp { get; set; }
+    [RelayCommand] private void AddOtp() => ShowOtp = true;
 
     /// <summary>
     /// The code of the moment, as soon as the secret is right: it shows the secret works, and the site that is being set up

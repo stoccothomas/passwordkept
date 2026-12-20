@@ -30,6 +30,7 @@
   "Edit_NewTitle": "Novi nalog",
   "Edit_NoFolder": "Bez foldera",
   "Edit_AddField": "Dodaj polje",
+  "Edit_AddOtp": "Dodaj verifikaciju u dva koraka",
   "Edit_AddAttachment": "Dodaj prilog",
   "Edit_FieldName": "Naziv",
   "Edit_FieldValue": "Vrednost",

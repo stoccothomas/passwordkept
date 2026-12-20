@@ -29,6 +29,7 @@
   "Edit_NewTitle": "Uusi tili",
   "Edit_NoFolder": "Ei kansiota",
   "Edit_AddField": "Lisää kenttä",
+  "Edit_AddOtp": "Lisää kaksivaiheinen vahvistus",
   "Edit_AddAttachment": "Lisää liite",
   "Edit_FieldName": "Nimi",
   "Edit_FieldValue": "Arvo",

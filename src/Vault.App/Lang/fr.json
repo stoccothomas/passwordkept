@@ -29,6 +29,7 @@
   "Edit_NewTitle": "Nouveau compte",
   "Edit_NoFolder": "Aucun dossier",
   "Edit_AddField": "Ajouter un champ",
+  "Edit_AddOtp": "Ajouter la validation en deux étapes",
   "Edit_AddAttachment": "Ajouter un fichier joint",
   "Edit_FieldName": "Nom",
   "Edit_FieldValue": "Valeur",

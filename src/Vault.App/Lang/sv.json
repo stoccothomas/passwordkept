@@ -29,6 +29,7 @@
   "Edit_NewTitle": "Nytt konto",
   "Edit_NoFolder": "Ingen mapp",
   "Edit_AddField": "Lägg till ett fält",
+  "Edit_AddOtp": "Lägg till tvåstegsverifiering",
   "Edit_AddAttachment": "Lägg till en bilaga",
   "Edit_FieldName": "Namn",
   "Edit_FieldValue": "Värde",

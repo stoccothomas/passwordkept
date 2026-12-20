@@ -29,6 +29,7 @@
   "Edit_NewTitle": "Nueva cuenta",
   "Edit_NoFolder": "Sin carpeta",
   "Edit_AddField": "Añadir un campo",
+  "Edit_AddOtp": "Añadir verificación en dos pasos",
   "Edit_AddAttachment": "Añadir un archivo adjunto",
   "Edit_FieldName": "Nombre",
   "Edit_FieldValue": "Valor",

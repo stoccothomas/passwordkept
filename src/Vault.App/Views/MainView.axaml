@@ -854,7 +854,8 @@
             <TextBlock Text="{l:T Field_Url}" Classes="flabel"/>
             <TextBox Classes="edit" Text="{Binding Url}" AutomationProperties.Name="{l:T Field_Url}"/>
           </StackPanel>
-          <StackPanel Spacing="6" IsVisible="{Binding IsAccount}">
+          <StackPanel Spacing="6">
+            <StackPanel.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsAccount"/><Binding Path="ShowOtp"/></MultiBinding></StackPanel.IsVisible>
             <TextBlock Text="{l:T Edit_OtpLabel}" Classes="flabel"/>
             <WrapPanel>
               <Button Theme="{StaticResource LinkButton}" Content="{l:T Edit_OtpQr}" Command="{Binding ReadQrCommand}" Margin="0,0,24,0"/>
@@ -909,6 +910,9 @@
             <Button Grid.Column="1" Theme="{StaticResource LinkButton}" Command="{Binding RemovePasskeyCommand}" Content="{l:T Edit_RemovePasskey}" FontSize="13"/>
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="16">
+            <Button Theme="{StaticResource LinkButton}" Command="{Binding AddOtpCommand}" Content="{l:T Edit_AddOtp}" FontSize="13">
+              <Button.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsAccount"/><Binding Path="!ShowOtp"/></MultiBinding></Button.IsVisible>
+            </Button>
             <Button Theme="{StaticResource LinkButton}" Command="{Binding AddFieldCommand}" Content="{l:T Edit_AddField}" FontSize="13"/>
             <Button Theme="{StaticResource LinkButton}" Command="{Binding AddAttachmentCommand}" Content="{l:T Edit_AddAttachment}" FontSize="13" IsVisible="{Binding CanAttach}"/>
           </StackPanel>
