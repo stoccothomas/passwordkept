@@ -124,6 +124,12 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         [NoGroups] = "No groups found",
     };
 
+    /// <summary>
+    /// A name twice in a message is refused when read: left in, it would throw at the first lookup, and the extension
+    /// would wait for an answer that never comes.
+    /// </summary>
+    private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
+
     private static string Error(string action, int code) =>
         new JsonObject { ["action"] = action, ["errorCode"] = code.ToString(), ["error"] = ErrorTexts.GetValueOrDefault(code, "Unknown error") }.ToJsonString();
 
@@ -131,7 +137,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
     public async Task<string?> HandleAsync(string json)
     {
         JsonObject request;
-        try { request = JsonNode.Parse(json) as JsonObject ?? throw new JsonException(); }
+        try { request = JsonNode.Parse(json, documentOptions: Strict) as JsonObject ?? throw new JsonException(); }
         catch (JsonException) { return Error("", EmptyMessage); }
         var action = Str(request, "action");
         var clientId = Str(request, "clientID");
@@ -386,7 +392,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
             var n = Nonce(nonce);
             if (n is null) return null;
             var plain = NaclBox.Open(Convert.FromBase64String(encrypted), n, s.ClientPublicKey!, s.SecretKey!);
-            return plain is null ? null : JsonNode.Parse(plain) as JsonObject;
+            return plain is null ? null : JsonNode.Parse(plain, documentOptions: Strict) as JsonObject;
         }
         catch (Exception ex) when (ex is FormatException or JsonException or System.Security.Cryptography.CryptographicException) { return null; }
     }
@@ -409,6 +415,10 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         catch (FormatException) { return null; }
     }
 
-    private static string Str(JsonObject o, string name) =>
-        o[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+    private static string Str(JsonObject o, string name)
+    {
+        // A lone surrogate ("\ud800") parses but cannot be read as a string: no value, as for a wrong type.
+        try { return o[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : ""; }
+        catch (InvalidOperationException) { return ""; }
+    }
 }

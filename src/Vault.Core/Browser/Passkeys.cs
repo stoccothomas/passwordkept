@@ -118,7 +118,7 @@ public static class WebAuthn
     {
         rpId = domain;
         if (asked is null) return 0;
-        var want = (asked is JsonValue v && v.TryGetValue<string>(out var s) ? s : "").Trim().TrimEnd('.').ToLowerInvariant();
+        var want = S(asked).Trim().TrimEnd('.').ToLowerInvariant();
         if (want.Length == 0) return 0;
         // "bücher.de" and "xn--bcher-kva.de" are the same name, as the page's own domain is compared.
         try { want = new System.Globalization.IdnMapping().GetAscii(want); }
@@ -134,7 +134,12 @@ public static class WebAuthn
     /// <summary>True for a name anyone can register under: "it", "co.uk", "github.io".</summary>
     internal static bool IsPublicSuffix(string name) => PublicSuffix.IsPublicSuffix(name);
 
-    private static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+    private static string S(JsonNode? n)
+    {
+        // A lone surrogate ("\ud800") parses but cannot be read as a string: no value, as for a wrong type.
+        try { return n is JsonValue v && v.TryGetValue<string>(out var s) ? s : ""; }
+        catch (InvalidOperationException) { return ""; }
+    }
 
     private static string ClientData(string type, string challenge, string origin) =>
         // As KeePassXC writes it; the site checks type, challenge and origin.

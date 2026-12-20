@@ -41,6 +41,7 @@ public sealed class PasskeyFuzzTests
             case 3: return rng.NextDouble() * 1e300;
             case 4: return Challenge(rng);
             case 5: return new[] { "banca.it", "it", "co.uk", "BANCA.IT.", "bücher.de", "", " ", "public-key", "required", "preferred", "\u0000", "xn--", "a..b" }[rng.Next(13)];
+            case 6 when rng.Next(4) == 0: return JsonNode.Parse("\"\\ud800x\""); // a lone surrogate, as a page may send it
             case 6: return new string('x', rng.Next(2) == 0 ? 10 : 200_000);
             case 7: return long.MaxValue;
             case 8:

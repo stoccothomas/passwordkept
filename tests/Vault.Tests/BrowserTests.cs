@@ -12,7 +12,7 @@ using Xunit;
 namespace Vault.Tests;
 
 /// <summary>The KeePassXC-Browser protocol, its encryption, the site matching and the pipe to the running program.</summary>
-public sealed class BrowserTests
+public sealed partial class BrowserTests
 {
     // Made with libsodium 1.0 (crypto_scalarmult_base, crypto_box_beforenm, crypto_box_easy, sodium_increment).
     private static readonly byte[] AliceSecret = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
@@ -145,6 +145,25 @@ public sealed class BrowserTests
             var plain = NaclBox.Open(Convert.FromBase64String((string)answer["message"]!), replyNonce, _hostKey!, Keys.Sec);
             Assert.NotNull(plain);
             return Parse(Encoding.UTF8.GetString(plain));
+        }
+
+        /// <summary>The request as sent, encrypted with <paramref name="nonce"/>: to send again, or to change on the way.</summary>
+        public string Sealed(JsonObject message, byte[] nonce) => new JsonObject
+        {
+            ["action"] = (string)message["action"]!, ["clientID"] = ClientId, ["nonce"] = Convert.ToBase64String(nonce),
+            ["message"] = Convert.ToBase64String(NaclBox.Seal(Encoding.UTF8.GetBytes(message.ToJsonString()), nonce, _hostKey!, Keys.Sec)),
+        }.ToJsonString();
+
+        /// <summary>Any text sealed for the program, as the extension seals its messages.</summary>
+        public byte[] SealRaw(string plain, byte[] nonce) => NaclBox.Seal(Encoding.UTF8.GetBytes(plain), nonce, _hostKey!, Keys.Sec);
+
+        /// <summary>An encrypted answer opened, or null when the answer is a plain error.</summary>
+        public JsonObject? Open(string? answer)
+        {
+            var a = Parse(answer);
+            if (a["message"] is null) return null;
+            var plain = NaclBox.Open(Convert.FromBase64String((string)a["message"]!), Convert.FromBase64String((string)a["nonce"]!), _hostKey!, Keys.Sec);
+            return Parse(Encoding.UTF8.GetString(plain!));
         }
 
         private static byte[] Random24() => System.Security.Cryptography.RandomNumberGenerator.GetBytes(24);
