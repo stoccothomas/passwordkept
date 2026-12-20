@@ -371,9 +371,16 @@ public static class WebAuthn
         {
             var info = Org.BouncyCastle.Asn1.Pkcs.PrivateKeyInfo.GetInstance(Der(pem));
             var oid = info.PrivateKeyAlgorithm.Algorithm.Id;
-            if (oid == "1.3.101.112") return KeyKind.Ed25519;
-            if (oid == "1.2.840.113549.1.1.1") return KeyKind.Rs256;
-            // Only a key that really is one (its seed and expanded key agree): a field from another app may hold anything.
+            // Each kind only when the key really reads as one, as signing will read it: a damaged field is no key.
+            if (oid == "1.3.101.112")
+                return Org.BouncyCastle.Security.PrivateKeyFactory.CreateKey(info) is Org.BouncyCastle.Crypto.Parameters.Ed25519PrivateKeyParameters ? KeyKind.Ed25519 : KeyKind.None;
+            if (oid == "1.2.840.113549.1.1.1")
+            {
+                using var rsa = RSA.Create();
+                rsa.ImportFromPem(pem);
+                return KeyKind.Rs256;
+            }
+            // ML-DSA only when its seed and expanded key agree: a field from another app may hold anything.
             if (oid is "2.16.840.1.101.3.4.3.17" or "2.16.840.1.101.3.4.3.18" or "2.16.840.1.101.3.4.3.19")
                 return Org.BouncyCastle.Security.PrivateKeyFactory.CreateKey(info) is Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters ? KeyKind.MlDsa : KeyKind.None;
             if (oid == "1.2.840.10045.2.1")
@@ -383,7 +390,8 @@ public static class WebAuthn
                 return ec.KeySize == 256 ? KeyKind.Es256 : KeyKind.None;
             }
         }
-        catch (Exception e) when (e is ArgumentException or CryptographicException or FormatException or InvalidCastException or InvalidOperationException) { }
+        catch (Exception e) when (e is ArgumentException or CryptographicException or FormatException or InvalidCastException or InvalidOperationException
+                                   or PlatformNotSupportedException or IOException) { }
         return KeyKind.None;
     }
 
