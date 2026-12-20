@@ -37,7 +37,12 @@ public sealed partial class FieldRow : ObservableObject
     /// <summary>The last seconds of the code: the bar turns orange.</summary>
     [ObservableProperty] public partial bool OtpExpiring { get; private set; }
     /// <summary>"Cambia tra 12 s", for the pointer: not in the label, which a screen reader would read every second.</summary>
-    [ObservableProperty] public partial string? OtpTip { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolTipText))]
+    public partial string? OtpTip { get; private set; }
+    /// <summary>A word more on the row, for the pointer (what "post-quantum" means).</summary>
+    public string? Tip { get; init; }
+    public string? ToolTipText => OtpTip ?? Tip;
 
     /// <summary>For the code row: the code and the time left, again (every second, while the item is shown).</summary>
     public void Tick(DateTimeOffset now)
@@ -176,7 +181,11 @@ public sealed partial class EntryDetailViewModel : ObservableObject
         {
             // Which kind it is, when it is the one a quantum computer cannot forge.
             var parts = new[] { pk.RpId, pk.UserName, Vault.Core.Browser.WebAuthn.IsPostQuantum(pk) ? loc["Passkey_PostQuantum"] : "" };
-            fields.Add(new FieldRow(main, loc["Field_Passkey"], string.Join(" · ", parts.Where(x => x.Length > 0)), secret: false));
+            // Nothing to copy: a passkey is not typed anywhere.
+            fields.Add(new FieldRow(main, loc["Field_Passkey"], string.Join(" · ", parts.Where(x => x.Length > 0)), secret: false)
+            {
+                NoCopy = true, Tip = Vault.Core.Browser.WebAuthn.IsPostQuantum(pk) ? loc["Passkey_PostQuantumTip"] : null,
+            });
         }
         // The fields the person added: under their own heading after a card, an identity or a key.
         if (fields.Count > 0) sections.Add(new FieldSection(sections.Count > 0 ? loc["Section_Other"] : null, fields));

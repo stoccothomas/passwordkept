@@ -379,7 +379,7 @@ Shot("5-dopo");
     WaitFor(() => none.IsCompleted);
     Check(none.Result.Error == Vault.Core.Browser.WebAuthn.NoLogins && !main.ConfirmDialogOpen, "no passkey for another site, nothing asked");
     main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "GitHub (passkey)")); Pump();
-    Check(main.Detail?.Fields.Any(f => f.Label == "Passkey" && f.Value == "github.com · thomas-gh") == true
+    Check(main.Detail?.Fields.Any(f => f.Label == "PASSKEY" && f.Value == "github.com · thomas-gh" && !f.CanCopy) == true
           && main.Detail.Fields.All(f => !f.Label.StartsWith("KPEX_")), $"detail shows the passkey as one line: {string.Join(", ", main.Detail?.Fields.Select(f => f.Label) ?? [])}");
     Shot("10d-passkey-dettaglio");
     // The native host as the browser starts it, through the pipe to this running program.
@@ -421,7 +421,7 @@ Shot("5-dopo");
     var plain = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["UserName", "Password"], 0, 0));
     Check(plain == "• Posta B: nome utente e password (nessuna password precedente, nessun campo nascosto)", "leaving line: " + plain);
     var full = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, ["Password", "OTP", "Other"], 3, 1, KeyGivenHere: true, CustomFields: ["Password", ""]));
-    Check(full == "• Posta B: password, codice monouso, campo «Password», campo senza nome e altro contenuto (3 password precedenti, 1 campo nascosto, senza chiave propria all'arrivo, chiave aggiunta su questo computer)",
+    Check(full == "• Posta B: password, codice OTP, campo «Password», campo senza nome e altro contenuto (3 password precedenti, 1 campo nascosto, senza chiave propria all'arrivo, chiave aggiunta su questo computer)",
         "leaving line, extra fields apart: " + full);
     var notRead = LeavingQuestion.Line(new Vault.Core.Server.LeavingItem(id, "Posta B", false, null, 0, 0, KeyGivenHere: true));
     Check(notRead == "• Posta B: lettura incompleta", "leaving line, not read: " + notRead);
