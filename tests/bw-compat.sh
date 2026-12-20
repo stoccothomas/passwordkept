@@ -7,7 +7,8 @@
 # Starts the server on https://localhost:8743 with a throw-away certificate, then:
 # personal vault (folder, item, edit with history, trash, restore, delete) and company sharing
 # (confirmation of a member done by bw, item moved into a collection, read by the member with bw,
-# reserved collection never sent to bw), and item keys kept by bw for what it makes or changes.
+# reserved collection never sent to bw), item keys kept by bw for what it makes or changes, and the message of a
+# feature the server does not offer (Send).
 # Needs bw and openssl. Exit code 0 when everything passed.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -67,6 +68,8 @@ check "old password in history" "$(echo "$EDIT" | J "d['passwordHistory'][0]['pa
 A delete item "$ID" >/dev/null; check "to the trash" "$(A list items --trash | J 'len(d)')" "1"
 A restore item "$ID" >/dev/null; check "restored" "$(A list items | J 'len(d)')" "1"
 A delete item "$ID" --permanent >/dev/null; A sync >/dev/null; check "deleted for good" "$(A list items | J 'len(d)')" "0"
+# A feature this server does not offer: bw shows the server's own message.
+check "Send not available, said by the server" "$(A send -n Prova "testo" 2>&1 | tail -1)" "Not available on this Passwordkept server: Send."
 
 read ORG CLI BAN < <(HELP org "$URL" anna@esempio.it "$PWA" marco@esempio.it)
 HELP register "$URL" $ADMIN marco@esempio.it "$PWM" >/dev/null
@@ -80,6 +83,7 @@ import json,sys
 t=json.load(sys.stdin); t['name']='PEC clienti'; t['login']={'username':'pec@azienda.example','password':'condivisa ☃','uris':[],'totp':None}
 print(json.dumps(t))" | A encode | A create item | J "d['id']")
 check "item moved into the collection" "$(echo "[\"$CLI\"]" | A encode | A move "$PID" "$ORG" | J "d['collectionIds'][0]")" "$CLI"
+check "collections of an item set by bw" "$(echo "[\"$CLI\"]" | A encode | A edit item-collections "$PID" --organizationid "$ORG" | J "d['collectionIds']")" "['$CLI']"
 
 BW marco config server "$URL" >/dev/null
 SM=$(BW marco login marco@esempio.it "$PWM" --raw 2>/dev/null)

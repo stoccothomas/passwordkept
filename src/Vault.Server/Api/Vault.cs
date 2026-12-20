@@ -111,21 +111,27 @@ public static class VaultApi
         api.MapPost("/ciphers/{id:guid}/share", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => ShareCipher(id, ctx, db, c)));
         api.MapPut("/ciphers/{id:guid}/collections", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => SetCollections(id, ctx, db, c)));
         api.MapPost("/ciphers/{id:guid}/collections", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => SetCollections(id, ctx, db, c)));
+        // The same for the current apps: answered as {unavailable, cipher}; "shared-folders" is the newer name of the collections.
+        api.MapPut("/ciphers/{id:guid}/collections_v2", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => SetCollections(id, ctx, db, c, optional: true)));
+        api.MapPost("/ciphers/{id:guid}/collections_v2", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => SetCollections(id, ctx, db, c, optional: true)));
+        api.MapPut("/ciphers/{id:guid}/shared-folders_v2", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => SetCollections(id, ctx, db, c, "sharedFolderIds", optional: true)));
         api.MapPut("/ciphers/{id:guid}/delete", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => DeleteCipher(id, db, c, soft: true)));
         api.MapDelete("/ciphers/{id:guid}", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => DeleteCipher(id, db, c, soft: false)));
         api.MapPost("/ciphers/{id:guid}/delete", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => DeleteCipher(id, db, c, soft: false)));
-        api.MapPut("/ciphers/{id:guid}/restore", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
+        api.MapPut("/ciphers/{id:guid}/restore", async (Guid id, HttpContext ctx, VaultDb db) => await With(ctx, db, c => RestoreCipher(id, db, c)));
+
+        // Many items at once (the apps' bulk actions, {"ids": [...]}): the single action for each, with its checks.
+        api.MapPut("/ciphers/delete", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => Bulk(ctx, db, c, id => DeleteCipher(id, db, c, soft: true))));
+        api.MapDelete("/ciphers", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => Bulk(ctx, db, c, id => DeleteCipher(id, db, c, soft: false))));
+        api.MapPost("/ciphers/delete", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => Bulk(ctx, db, c, id => DeleteCipher(id, db, c, soft: false))));
+        api.MapPut("/ciphers/restore", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => Bulk(ctx, db, c, id => RestoreCipher(id, db, c), async ids =>
         {
-            var a = await Access.One(db, c, id);
-            if (a is null) return Results.NotFound();
-            if (!a.Edit) return Json.Error("You cannot change this item.", 403);
-            a.Cipher.DeletedDate = null;
-            a.Cipher.RevisionDate = DateTime.UtcNow;
-            Audit.Log(db, EventTypes.CipherRestored, c, a.Cipher.OrganizationId, a.Cipher.Id);
-            await Touch(db, a.Cipher);
-            await db.SaveChangesAsync();
-            return Results.Json(CipherJson(a, db, c), Json.Options);
-        }));
+            var restored = new List<JsonObject>();
+            foreach (var id in ids) restored.Add(CipherJson((await Access.One(db, c, id))!, db, c));
+            return Results.Json(new { data = restored, @object = "list" }, Json.Options);
+        })));
+        api.MapPut("/ciphers/move", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => MoveCiphers(ctx, db, c)));
+        api.MapPost("/ciphers/move", async (HttpContext ctx, VaultDb db) => await With(ctx, db, c => MoveCiphers(ctx, db, c)));
 
         api.MapGet("/folders", async (HttpContext ctx, VaultDb db) => await With(ctx, db, async c =>
             Results.Json(new { data = (await db.Folders.Where(f => f.UserId == c.User.Id).ToListAsync()).Select(FolderJson), @object = "list" }, Json.Options)));
@@ -386,10 +392,17 @@ public static class VaultApi
         return text.Length > MaxItemLength ? (null, "The item is too large.") : (text, null);
     }
 
-    private static async Task SetUserData(VaultDb db, Caller c, Guid cipherId, JsonObject body)
+    /// <summary>Folder and favourite of an item for the caller, made when there are none yet.</summary>
+    private static async Task<CipherUserData> UserData(VaultDb db, Caller c, Guid cipherId)
     {
         var ud = await db.CipherUserData.FindAsync(cipherId, c.User.Id);
         if (ud is null) { ud = new CipherUserData { CipherId = cipherId, UserId = c.User.Id }; db.CipherUserData.Add(ud); }
+        return ud;
+    }
+
+    private static async Task SetUserData(VaultDb db, Caller c, Guid cipherId, JsonObject body)
+    {
+        var ud = await UserData(db, c, cipherId);
         var folder = body.Str("folderId");
         ud.FolderId = Guid.TryParse(folder, out var f) && await db.Folders.AnyAsync(x => x.Id == f && x.UserId == c.User.Id) ? f : null;
         ud.Favorite = bool.TryParse(body.Str("favorite"), out var fav) && fav;
@@ -541,7 +554,7 @@ public static class VaultApi
         return Results.Json(CipherJson((await Access.One(db, c, id))!, db, c, full: true), Json.Options);
     }
 
-    private static async Task<IResult> SetCollections(Guid id, HttpContext ctx, VaultDb db, Caller c)
+    private static async Task<IResult> SetCollections(Guid id, HttpContext ctx, VaultDb db, Caller c, string field = "collectionIds", bool optional = false)
     {
         var a = await Access.One(db, c, id);
         if (a?.Cipher.OrganizationId is not { } org) return Results.NotFound();
@@ -550,7 +563,7 @@ public static class VaultApi
         // without its password: put where the password shows, it would show to them.
         if (!await Access.SeesAll(db, m) && !a.Manage && !(a.Edit && a.ViewPassword)) return Json.Error("You cannot move this item.", 403);
         var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
-        if (Ids(body) is not { } cols) return Json.Error("Invalid collection id.");
+        if (Ids(body, field) is not { } cols) return Json.Error("Invalid collection id.");
         var reach = await Access.Collections(db, m);
         var all = await Access.SeesAll(db, m);
         // Into a collection the caller can write to; the collections the caller does not reach stay as they are.
@@ -571,7 +584,77 @@ public static class VaultApi
         await Touch(db, a.Cipher);
         await db.SaveChangesAsync();
         // The item as it is now (its new date): a client that changes it right after does not look stale.
-        return Results.Json(CipherJson((await Access.One(db, c, id)) ?? a, db, c), Json.Options);
+        var now = await Access.One(db, c, id);
+        if (!optional) return Results.Json(CipherJson(now ?? a, db, c), Json.Options);
+        // The current apps: whether the caller still sees the item, and the item under both names of its collections.
+        var cipher = now is null ? null : CipherJson(now, db, c);
+        if (cipher is not null) cipher["sharedFolderIds"] = cipher["collectionIds"]!.DeepClone();
+        return Results.Json(new { unavailable = now is null, cipher, @object = "optionalCipherDetails" }, Json.Options);
+    }
+
+    private static async Task<IResult> RestoreCipher(Guid id, VaultDb db, Caller c)
+    {
+        var a = await Access.One(db, c, id);
+        if (a is null) return Results.NotFound();
+        if (!a.Edit) return Json.Error("You cannot change this item.", 403);
+        a.Cipher.DeletedDate = null;
+        a.Cipher.RevisionDate = DateTime.UtcNow;
+        Audit.Log(db, EventTypes.CipherRestored, c, a.Cipher.OrganizationId, a.Cipher.Id);
+        await Touch(db, a.Cipher);
+        await db.SaveChangesAsync();
+        return Results.Json(CipherJson(a, db, c), Json.Options);
+    }
+
+    /// <summary>The most items in one bulk request, as on Bitwarden's own server.</summary>
+    public const int MaxBulk = 500;
+
+    /// <summary>
+    /// The items of a bulk request ({"ids": [...]}), each checked before anything changes: all of them may go on,
+    /// or the answer says why not. <paramref name="edit"/>: the caller must be allowed to change each one.
+    /// </summary>
+    private static async Task<(List<Guid> Ids, JsonObject Body, IResult? Error)> BulkIds(HttpContext ctx, VaultDb db, Caller c, bool edit)
+    {
+        var body = await ctx.Request.ReadFromJsonAsync<JsonObject>(Json.Options) ?? [];
+        if (Ids(body, "ids") is not { } ids) return ([], body, Json.Error("Invalid item id."));
+        if (ids.Count == 0) return (ids, body, Json.Error("No items given."));
+        if (ids.Count > MaxBulk) return (ids, body, Json.Error($"At most {MaxBulk} items at a time."));
+        foreach (var id in ids)
+        {
+            var a = await Access.One(db, c, id);
+            if (a is null) return (ids, body, Json.Error($"Item {id} not found.", 404));
+            if (edit && !a.Edit) return (ids, body, Json.Error($"You cannot change item {id}.", 403));
+        }
+        return (ids, body, null);
+    }
+
+    /// <summary>A bulk action as the single one done for each item, once all of them passed its checks.</summary>
+    private static async Task<IResult> Bulk(HttpContext ctx, VaultDb db, Caller c, Func<Guid, Task<IResult>> each, Func<List<Guid>, Task<IResult>>? answer = null)
+    {
+        var (ids, _, error) = await BulkIds(ctx, db, c, edit: true);
+        if (error is not null) return error;
+        foreach (var id in ids)
+            if (await each(id) is var result and IStatusCodeHttpResult { StatusCode: >= 300 }) return result;
+        return answer is null ? Results.Ok() : await answer(ids);
+    }
+
+    /// <summary>
+    /// Many items into a folder, or out of any (Bitwarden's PUT /ciphers/move). As for one item (PUT /ciphers/{id}/partial)
+    /// the folder is personal: whoever sees an item may put it in a folder of their own, read-only or not.
+    /// </summary>
+    private static async Task<IResult> MoveCiphers(HttpContext ctx, VaultDb db, Caller c)
+    {
+        var (ids, body, error) = await BulkIds(ctx, db, c, edit: false);
+        if (error is not null) return error;
+        Guid? folder = null;
+        if (body.Str("folderId") is { Length: > 0 } text)
+        {
+            if (!Guid.TryParse(text, out var f) || !await db.Folders.AnyAsync(x => x.Id == f && x.UserId == c.User.Id)) return Json.Error("Invalid folder.");
+            folder = f;
+        }
+        foreach (var id in ids) (await UserData(db, c, id)).FolderId = folder;
+        c.User.AccountRevisionDate = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        return Results.Ok();
     }
 
     private static async Task<IResult> DeleteCipher(Guid id, VaultDb db, Caller c, bool soft)
