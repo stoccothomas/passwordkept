@@ -50,6 +50,8 @@ public sealed class VaultEntry
     /// <summary>
     /// What the item is: a card, an identity or an SSH key by its fields (or by what Passwordkept wrote when it was
     /// made, while it is still empty), a note when it has no user name, password or site, an account otherwise.
+    /// An entry with a user name, password or site is an account even with a field named like a card's ("card_number"
+    /// added in another app): taken for a card, it would reach the server without them.
     /// </summary>
     public ItemKind Kind
     {
@@ -58,12 +60,13 @@ public sealed class VaultEntry
             var marked = Element.Element("CustomData")?.Elements("Item")
                 .FirstOrDefault(i => i.Element("Key")?.Value == ItemParts.KindDataKey)?.Element("Value")?.Value;
             if (Enum.TryParse<ItemKind>(marked, out var k) && k is ItemKind.Card or ItemKind.Identity or ItemKind.SshKey) return k;
+            if (UserName.Length > 0 || Password.Length > 0 || Url.Length > 0) return ItemKind.Login;
             var names = Element.Elements("String").Select(s => s.Element("Key")?.Value ?? "").Where(n => n.Length > 0)
                 .Where(n => Get(n).Length > 0).ToList();
             if (names.Any(n => n.StartsWith(ItemParts.CardPrefix, StringComparison.Ordinal))) return ItemKind.Card;
             if (names.Any(n => n.StartsWith(ItemParts.IdentityPrefix, StringComparison.Ordinal))) return ItemKind.Identity;
             if (names.Any(n => n.StartsWith(ItemParts.SshPrefix, StringComparison.Ordinal))) return ItemKind.SshKey;
-            return UserName.Length == 0 && Password.Length == 0 && Url.Length == 0 ? ItemKind.Note : ItemKind.Login;
+            return ItemKind.Note;
         }
     }
 

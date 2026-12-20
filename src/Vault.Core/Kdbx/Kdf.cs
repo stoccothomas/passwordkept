@@ -46,6 +46,8 @@ public static class Kdf
         {
             var rounds = p.GetUInt64("R") ?? throw new InvalidDataException("AES-KDF rounds missing");
             if (rounds > MaxAesRounds) throw new InvalidDataException("AES-KDF rounds too many");
+            // The seed is the AES-256 key: any other length is a damaged file, not a crash in AES.
+            if (salt.Length != 32) throw new InvalidDataException("AES-KDF seed must be 32 bytes");
             return AesTransform(compositeKey, salt, rounds);
         }
         var isId = uuid.AsSpan().SequenceEqual(Argon2id);
@@ -55,7 +57,8 @@ public static class Kdf
         var parallelism = p.GetUInt32("P") ?? throw new InvalidDataException("Argon2 parallelism missing");
         var version = p.GetUInt32("V") ?? 0x13;
         if (version != 0x13) throw new NotSupportedException($"Argon2 version {version:X} not supported");
-        if (memory > MaxArgon2Memory || memory < 8 * 1024 || iterations is 0 or > MaxArgon2Iterations || parallelism is 0 or > 64)
+        // Argon2 needs at least 8 KiB per lane (RFC 9106).
+        if (memory > MaxArgon2Memory || memory < 8 * 1024UL * Math.Max(parallelism, 1) || iterations is 0 or > MaxArgon2Iterations || parallelism is 0 or > 64)
             throw new InvalidDataException("Argon2 parameters out of range");
         Argon2 a = isId ? new Argon2id(compositeKey) : new Argon2d(compositeKey);
         a.Salt = salt;

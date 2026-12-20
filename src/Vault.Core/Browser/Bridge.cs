@@ -58,17 +58,23 @@ public static class Bridge
 
     internal const int MaxLine = 1024 * 1024;
 
+    /// <summary>
+    /// The next line, or null at the end. A line longer than <see cref="MaxLine"/> is read to its end and dropped (an
+    /// empty line, which both sides skip): stopping there would leave the rest unread, the other side blocked on it, and
+    /// every later message lost.
+    /// </summary>
     internal static async Task<string?> ReadLineAsync(Stream stream, CancellationToken ct)
     {
         var buffer = new MemoryStream();
         var one = new byte[1];
+        var tooLong = false;
         while (true)
         {
             var n = await stream.ReadAsync(one, ct);
-            if (n == 0) return buffer.Length > 0 ? Encoding.UTF8.GetString(buffer.ToArray()) : null;
+            if (n == 0) return buffer.Length > 0 ? Encoding.UTF8.GetString(buffer.ToArray()) : tooLong ? "" : null;
             if (one[0] == (byte)'\n') return Encoding.UTF8.GetString(buffer.ToArray());
-            if (buffer.Length >= MaxLine) throw new InvalidDataException("Line too long");
-            buffer.WriteByte(one[0]);
+            if (buffer.Length >= MaxLine) { tooLong = true; buffer.SetLength(0); }
+            if (!tooLong) buffer.WriteByte(one[0]);
         }
     }
 }

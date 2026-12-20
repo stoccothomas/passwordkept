@@ -118,7 +118,7 @@ public static class WebAuthn
     {
         rpId = domain;
         if (asked is null) return 0;
-        var want = (asked is JsonValue v && v.TryGetValue<string>(out var s) ? s : "").Trim().TrimEnd('.').ToLowerInvariant();
+        var want = S(asked).Trim().TrimEnd('.').ToLowerInvariant();
         if (want.Length == 0) return 0;
         // "bücher.de" and "xn--bcher-kva.de" are the same name, as the page's own domain is compared.
         try { want = new System.Globalization.IdnMapping().GetAscii(want); }
@@ -134,7 +134,12 @@ public static class WebAuthn
     /// <summary>True for a name anyone can register under: "it", "co.uk", "github.io".</summary>
     internal static bool IsPublicSuffix(string name) => PublicSuffix.IsPublicSuffix(name);
 
-    private static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+    private static string S(JsonNode? n)
+    {
+        // A lone surrogate ("\ud800") parses but cannot be read as a string: no value, as for a wrong type.
+        try { return n is JsonValue v && v.TryGetValue<string>(out var s) ? s : ""; }
+        catch (InvalidOperationException) { return ""; }
+    }
 
     private static string ClientData(string type, string challenge, string origin) =>
         // As KeePassXC writes it; the site checks type, challenge and origin.
@@ -371,9 +376,16 @@ public static class WebAuthn
         {
             var info = Org.BouncyCastle.Asn1.Pkcs.PrivateKeyInfo.GetInstance(Der(pem));
             var oid = info.PrivateKeyAlgorithm.Algorithm.Id;
-            if (oid == "1.3.101.112") return KeyKind.Ed25519;
-            if (oid == "1.2.840.113549.1.1.1") return KeyKind.Rs256;
-            // Only a key that really is one (its seed and expanded key agree): a field from another app may hold anything.
+            // Each kind only when the key really reads as one, as signing will read it: a damaged field is no key.
+            if (oid == "1.3.101.112")
+                return Org.BouncyCastle.Security.PrivateKeyFactory.CreateKey(info) is Org.BouncyCastle.Crypto.Parameters.Ed25519PrivateKeyParameters ? KeyKind.Ed25519 : KeyKind.None;
+            if (oid == "1.2.840.113549.1.1.1")
+            {
+                using var rsa = RSA.Create();
+                rsa.ImportFromPem(pem);
+                return KeyKind.Rs256;
+            }
+            // ML-DSA only when its seed and expanded key agree: a field from another app may hold anything.
             if (oid is "2.16.840.1.101.3.4.3.17" or "2.16.840.1.101.3.4.3.18" or "2.16.840.1.101.3.4.3.19")
                 return Org.BouncyCastle.Security.PrivateKeyFactory.CreateKey(info) is Org.BouncyCastle.Crypto.Parameters.MLDsaPrivateKeyParameters ? KeyKind.MlDsa : KeyKind.None;
             if (oid == "1.2.840.10045.2.1")
@@ -383,7 +395,8 @@ public static class WebAuthn
                 return ec.KeySize == 256 ? KeyKind.Es256 : KeyKind.None;
             }
         }
-        catch (Exception e) when (e is ArgumentException or CryptographicException or FormatException or InvalidCastException or InvalidOperationException) { }
+        catch (Exception e) when (e is ArgumentException or CryptographicException or FormatException or InvalidCastException or InvalidOperationException
+                                   or PlatformNotSupportedException or IOException) { }
         return KeyKind.None;
     }
 
