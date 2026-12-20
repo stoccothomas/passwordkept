@@ -59,13 +59,16 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
         return name;
     }
 
-    public async Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl)
+    public async Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl, bool httpAuth = false)
     {
         if (Main is not { } main) return [];
         var page = main;
         var found = main.Database.Entries()
             .Where(e => !e.IsNote && (e.UserName.Length > 0 || e.Password.Length > 0 || main.Server?.Rights(e) is { NeedsFetch: true }))
             .Where(e => Sites(e).Any(site => SiteMatch.Matches(site, url)))
+            // KeePassXC's options kept in the archive: hidden from the browser, only for (or never for) the browser's sign-in box.
+            .Where(e => !BrowserOptions.IsOn(e, BrowserOptions.HideEntry)
+                        && !(httpAuth ? BrowserOptions.IsOn(e, BrowserOptions.NotHttpAuth) : BrowserOptions.IsOn(e, BrowserOptions.OnlyHttpAuth)))
             .ToList();
         // Items of a reserved collection come from the server only now, one by one (each opening is logged there).
         if (main.Server is { } server)
@@ -79,12 +82,16 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
         return found
             .OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)
             .Select(e => new BrowserLogin(
-                Convert.ToHexString(Convert.FromBase64String(e.Uuid)).ToLowerInvariant(), e.Title, e.UserName, e.Password,
+                Convert.ToHexString(Convert.FromBase64String(e.Uuid)).ToLowerInvariant(), e.Title,
+                // A cloned entry that points at another one's user name or password gives that value, as in KeePassXC.
+                BrowserOptions.Resolve(main.Database, e.UserName), BrowserOptions.Resolve(main.Database, e.Password),
                 e.Group.IsRoot ? "" : e.Group.Name, e.Expires && e.ExpiryTime < DateTime.UtcNow)
             {
                 // Also for an item whose password the organization hides: the browser fills the code as it fills the password,
                 // and the person sees neither (Passwordkept shows them only "hidden by the company").
                 Otp = e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value,
+                PageFields = BrowserOptions.PageFields(e),
+                SkipAutoSubmit = BrowserOptions.SkipsAutoSubmit(e),
             })
             .ToList();
     }
@@ -100,14 +107,30 @@ public sealed class BrowserLink : IBrowserVault, IDisposable
         return Task.FromResult(e.CustomFields.FirstOrDefault(c => Vault.Core.Security.Totp.IsField(c.Name))?.Value);
     }
 
-    public async Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid)
+    public Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid) => SaveLoginAsync(url, userName, password, uuid, null);
+
+    /// <summary>The folders for the browser's save box: those a new item may go in, without the recycle bin.</summary>
+    public BrowserGroup? Groups()
+    {
+        if (Main is not { } main) return null;
+        BrowserGroup Node(VaultGroup g) => new(g.IsRoot ? Loc.Instance["Edit_NoFolder"] : g.Name, Hex(g.Uuid),
+            g.Groups.Where(c => !c.IsRecycleBin && main.Server?.CanPlace(null, c) != false).Select(Node).ToList());
+        return Node(main.Database.Root);
+    }
+
+    private static string Hex(string uuid) => Convert.ToHexString(Convert.FromBase64String(uuid)).ToLowerInvariant();
+
+    public async Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid, string? groupUuid)
     {
         if (Main is not { } main) return false;
         VaultEntry entry;
         if (uuid is null)
         {
             var title = SiteMatch.Host(url) ?? url;
-            entry = main.Database.Root.AddEntry(title, userName, password, url);
+            // In the folder the person chose in the browser, when it is one a new item may go in; otherwise at the top.
+            var folder = groupUuid is not null && LoginUpdate.ArchiveId(groupUuid) is { } gid && main.Database.FindGroup(gid) is { IsRecycleBin: false } g
+                         && main.Server?.CanPlace(null, g) != false ? g : main.Database.Root;
+            entry = folder.AddEntry(title, userName, password, url);
             entry.Element.Element("History")?.RemoveNodes();
         }
         else

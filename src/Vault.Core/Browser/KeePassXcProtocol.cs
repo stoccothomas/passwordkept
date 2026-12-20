@@ -16,7 +16,14 @@ public sealed record BrowserLogin(string Uuid, string Title, string UserName, st
 {
     /// <summary>The two-step sign-in secret of the account (its "otp" field), when it has one.</summary>
     public string? Otp { get; init; }
+    /// <summary>The page's other boxes ("KPH: pin" fields), as KeePassXC gives them.</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> PageFields { get; init; } = [];
+    /// <summary>Whether the page is sent by itself after filling, when the archive says it (KeePassXC's option).</summary>
+    public bool? SkipAutoSubmit { get; init; }
 }
+
+/// <summary>A folder offered to the browser, where a login it saves may go.</summary>
+public sealed record BrowserGroup(string Name, string Uuid, IReadOnlyList<BrowserGroup> Children);
 
 /// <summary>What the open Passwordkept lets the browser do. Implemented by the app, on its interface thread.</summary>
 public interface IBrowserVault
@@ -29,8 +36,12 @@ public interface IBrowserVault
     string? LinkKey(string id);
     /// <summary>Asks the person to link a new browser. The name given to the link, or null if refused.</summary>
     Task<string?> LinkAsync(string idKey);
-    /// <summary>The logins for the page; never the ones of other sites.</summary>
-    Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl);
+    /// <summary>The logins for the page; never the ones of other sites. <paramref name="httpAuth"/>: for the browser's own sign-in box.</summary>
+    Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl, bool httpAuth = false);
+    /// <summary>The folders a login may be saved in, from the top one; null when there are none to offer.</summary>
+    BrowserGroup? Groups() => null;
+    /// <summary>The same as the other SaveLoginAsync, into the folder the browser names when it may go there.</summary>
+    Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid, string? groupUuid) => SaveLoginAsync(url, userName, password, uuid);
     /// <summary>The OTP secret of an account as it is now (null when it has none, or is gone): read again at every code.</summary>
     Task<string?> OtpAsync(string uuid);
     /// <summary>Saves a login from the browser: a new account, or a new password for an existing one.</summary>
@@ -201,7 +212,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 if (!KeysMatch(message, session)) return Error(action, AssociationFailed);
                 var url = Str(message, "url");
                 if (url.Length == 0) return Error(action, NoUrl);
-                var logins = await vault.LoginsAsync(url, Str(message, "submitUrl"));
+                var logins = await vault.LoginsAsync(url, Str(message, "submitUrl"), Str(message, "httpAuth") == "true");
                 // Locked or another archive opened while the items were read from the server: nothing is sent.
                 if (!StillBound(session, hash)) return Error(action, AssociationFailed);
                 if (logins.Count == 0) return Error(action, NoLogins);
@@ -210,6 +221,8 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 {
                     var e = new JsonObject { ["login"] = l.UserName, ["name"] = l.Title, ["password"] = l.Password, ["uuid"] = l.Uuid, ["group"] = l.Group };
                     if (l.Expired) e["expired"] = "true";
+                    if (l.SkipAutoSubmit is { } skip) e["skipAutoSubmit"] = skip ? "true" : "false";
+                    if (l.PageFields.Count > 0) e["stringFields"] = new JsonArray(l.PageFields.Select(f => (JsonNode)new JsonObject { [f.Key] = f.Value }).ToArray());
                     // The code of the moment, as KeePassXC gives it: the extension fills it in the page's code field.
                     if (Totp.Parse(l.Otp) is { } otp)
                     {
@@ -236,7 +249,9 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 var uuid = Str(message, "uuid");
                 // An item is named by 32 hex digits; anything else is an error, never a new account made instead.
                 if (uuid.Length > 0 && !IsUuid(uuid)) return Error(action, IncorrectAction);
-                var ok = await vault.SaveLoginAsync(url, Str(message, "login"), Str(message, "password"), uuid.Length > 0 ? uuid : null);
+                var groupUuid = Str(message, "groupUuid");
+                var ok = await vault.SaveLoginAsync(url, Str(message, "login"), Str(message, "password"), uuid.Length > 0 ? uuid : null,
+                    IsUuid(groupUuid) ? groupUuid : null);
                 if (!StillBound(session, hash)) return Error(action, AssociationFailed);
                 return Encrypt(action, reply, session, new JsonObject
                 {
@@ -279,10 +294,22 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
                 return Encrypt(action, reply, session, new JsonObject());
 
             case "get-database-groups":
+            {
+                if (!session.Associated) return Error(action, AssociationFailed);
+                if (message?["keys"] is not null && !KeysMatch(message, session)) return Error(action, AssociationFailed);
+                // The folders, as KeePassXC gives them: the top one with its children, to choose where a login is saved.
+                if (vault.Groups() is not { } root) return Error(action, NoGroups);
+                static JsonObject Node(BrowserGroup g) => new()
+                {
+                    ["name"] = g.Name, ["uuid"] = g.Uuid, ["children"] = new JsonArray(g.Children.Select(c => (JsonNode)Node(c)).ToArray()),
+                };
+                return Encrypt(action, reply, session, new JsonObject { ["groups"] = new JsonObject { ["groups"] = new JsonArray(Node(root)) } });
+            }
+
             case "create-new-group":
                 if (!session.Associated) return Error(action, AssociationFailed);
                 if (message?["keys"] is not null && !KeysMatch(message, session)) return Error(action, AssociationFailed);
-                return Error(action, action == "get-database-groups" ? NoGroups : IncorrectAction);
+                return Error(action, IncorrectAction);
 
             default:
                 return Error(action, IncorrectAction);

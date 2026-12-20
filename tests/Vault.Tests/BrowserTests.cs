@@ -80,8 +80,18 @@ public sealed class BrowserTests
             Links["Edge"] = idKey;
             return Task.FromResult<string?>("Edge");
         }
-        public Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl) =>
-            Task.FromResult<IReadOnlyList<BrowserLogin>>(new[] { new BrowserLogin("aa", "Banca", "thomas", "Segreta-1", "Banca e fisco", false) { Otp = Otp } }
+        public List<KeyValuePair<string, string>> PageFields { get; } = [];
+        public bool? Skip { get; set; }
+        public bool? LastHttpAuth;
+        public (string Url, string? Group)? SavedIn;
+        public BrowserGroup? Groups() => new("Root", "00", [new("Banca e fisco", "11", [])]);
+        public Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid, string? groupUuid)
+        {
+            SavedIn = (url, groupUuid);
+            return SaveLoginAsync(url, userName, password, uuid);
+        }
+        public Task<IReadOnlyList<BrowserLogin>> LoginsAsync(string url, string submitUrl, bool httpAuth = false) =>
+            Task.FromResult<IReadOnlyList<BrowserLogin>>(new[] { new BrowserLogin("aa", "Banca", "thomas", "Segreta-1", "Banca e fisco", false) { Otp = Otp, PageFields = PageFields, SkipAutoSubmit = Skip } }
                 .Where(_ => SiteMatch.Matches("https://banca.it", url)).ToList());
         public Task<bool> SaveLoginAsync(string url, string userName, string password, string? uuid) { Saved.Add((url, userName, password, uuid)); return Task.FromResult(true); }
         public string? Otp { get; set; }
@@ -209,6 +219,61 @@ public sealed class BrowserTests
         vault.Otp = null;
         var gone = await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "aa" });
         Assert.Equal("15", (string?)gone["errorCode"]);
+    }
+
+    /// <summary>
+    /// What KeePassXC gives the extension beyond user name and password: the page's other boxes ("KPH:"), the archive's
+    /// "do not submit by itself", the folders to save into, and a login saved into the folder chosen in the browser.
+    /// </summary>
+    [Fact]
+    public async Task Page_fields_auto_submit_and_folders_as_KeePassXC_gives_them()
+    {
+        var (vault, ext, id) = await LinkedAsync();
+        vault.PageFields.Add(KeyValuePair.Create("KPH: pin", "40312"));
+        vault.Skip = true;
+        var keys = new JsonArray(new JsonObject { ["id"] = id, ["key"] = Convert.ToBase64String(ext.IdKeys.Pub) });
+        var logins = await ext.SendAsync(new JsonObject { ["action"] = "get-logins", ["url"] = "https://banca.it/", ["keys"] = keys });
+        var entry = (JsonObject)((JsonArray)logins["entries"]!)[0]!;
+        Assert.Equal("40312", (string?)entry["stringFields"]![0]!["KPH: pin"]);
+        Assert.Equal("true", (string?)entry["skipAutoSubmit"]);
+
+        var groups = await ext.SendAsync(new JsonObject { ["action"] = "get-database-groups", ["keys"] = keys.DeepClone() });
+        var root = groups["groups"]!["groups"]![0]!;
+        Assert.Equal(("Root", "Banca e fisco", "11"), ((string)root["name"]!, (string)root["children"]![0]!["name"]!, (string)root["children"]![0]!["uuid"]!));
+
+        var group = new string('1', 32);
+        await ext.SendAsync(new JsonObject { ["action"] = "set-login", ["url"] = "https://banca.it/", ["login"] = "u", ["password"] = "p", ["id"] = id, ["groupUuid"] = group });
+        Assert.Equal(("https://banca.it/", group), vault.SavedIn);
+        await ext.SendAsync(new JsonObject { ["action"] = "set-login", ["url"] = "https://banca.it/", ["login"] = "u", ["password"] = "p", ["id"] = id, ["groupUuid"] = "non-un-id" });
+        Assert.Equal(("https://banca.it/", (string?)null), vault.SavedIn);
+    }
+
+    /// <summary>KeePassXC's options kept in the archive and its references between entries, read as KeePassXC reads them.</summary>
+    [Fact]
+    public void KeePassXC_browser_options_and_references_in_the_archive()
+    {
+        var db = Vault.Core.Model.VaultDatabase.Create("t", new Vault.Core.Kdbx.CompositeKey("k"), Vault.Core.Kdbx.Kdf.NewArgon2id(iterations: 2, memory: 1 << 20));
+        var folder = db.Root.AddGroup("Lavoro");
+        var main = db.Root.AddEntry("Principale", "anna", "Segreta-1", "https://intranet.it");
+        var clone = folder.AddEntry("Copia", "", "", "https://posta.intranet.it");
+        var hex = Convert.ToHexString(Convert.FromBase64String(main.Uuid));
+        clone.Edit(e => { e.UserName = $"{{REF:U@I:{hex}}}"; e.Password = $"{{REF:P@I:{hex}}}"; e.Set("KPH: codice", "7", false); });
+        Assert.Equal(("anna", "Segreta-1"), (BrowserOptions.Resolve(db, clone.UserName), BrowserOptions.Resolve(db, clone.Password)));
+        Assert.Equal("{REF:P@I:00000000000000000000000000000000}", BrowserOptions.Resolve(db, "{REF:P@I:00000000000000000000000000000000}"));
+        Assert.Equal("7", Assert.Single(BrowserOptions.PageFields(clone)).Value);
+
+        void Data(System.Xml.Linq.XElement el, string key, string value) =>
+            (el.Element("CustomData") ?? new System.Xml.Linq.XElement("CustomData").Also(c => el.Add(c)))
+                .Add(new System.Xml.Linq.XElement("Item", new System.Xml.Linq.XElement("Key", key), new System.Xml.Linq.XElement("Value", value)));
+        Assert.False(BrowserOptions.IsOn(clone, BrowserOptions.HideEntry));
+        Data(clone.Element, BrowserOptions.HideEntry, "true");
+        Assert.True(BrowserOptions.IsOn(clone, BrowserOptions.HideEntry));
+        // The folder decides when it says something.
+        Data(folder.Element, BrowserOptions.HideEntry, "false");
+        Assert.False(BrowserOptions.IsOn(clone, BrowserOptions.HideEntry));
+        Assert.Null(BrowserOptions.SkipsAutoSubmit(main));
+        Data(main.Element, BrowserOptions.SkipAutoSubmit, "true");
+        Assert.True(BrowserOptions.SkipsAutoSubmit(main));
     }
 
     [Fact]
@@ -808,4 +873,9 @@ public sealed class BrowserTests
         var r = await PasskeyAsync(ext, id, "passkeys-register", CreateOptions(Challenge(), rpId), origin);
         Assert.Equal(expected, (int?)r["errorCode"] ?? 0);
     }
+}
+
+internal static class TestExtensions
+{
+    public static T Also<T>(this T value, Action<T> act) { act(value); return value; }
 }
