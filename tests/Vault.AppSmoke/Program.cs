@@ -580,7 +580,10 @@ Check(main.Detail!.Entry.Password == generated, "newer version restored again");
     num.Revealed = true;
     Check(num.Shown == "4111 1111 1111 1111", $"number shown in groups: {num.Shown}");
     num.CopyCommand.Execute(null); Pump();
-    Check(ReadClipboard() == "4111111111111111", "number copied without spaces");
+    { // the system clipboard can take a moment to show what was copied
+  string? clip = null;
+  for (var i = 0; i < 20 && (clip = ReadClipboard()) != "4111111111111111"; i++) { Thread.Sleep(100); Pump(); }
+  Check(clip == "4111111111111111", $"number copied without spaces: {clip?.Length} chars"); }
     num.Revealed = false;
 
     main.NewIdentityCommand.Execute(null); Pump();
