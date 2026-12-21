@@ -46,10 +46,15 @@
           </StackPanel>
           <!-- The Company page, with its name in words: the icons alone do not say it -->
           <Button Theme="{StaticResource PlainButton}" Command="{Binding OpenCompanyCommand}" IsVisible="{Binding IsServer}" Padding="10,0" MinHeight="40"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{l:T Company_Title}">
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding CompanyButtonName}">
             <StackPanel Orientation="Horizontal" Spacing="11">
               <c:StrokeIcon Data="{x:Static c:Icons.Server}" Stroke="{StaticResource Muted}" Width="17" Height="17" StrokeThickness="1.8" VerticalAlignment="Center"/>
               <TextBlock Text="{l:T Company_Title}" FontSize="14" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
+              <!-- People waiting for an administrator's confirmation -->
+              <Border IsVisible="{Binding HasCompanyToConfirm}" Background="{StaticResource Warn}" CornerRadius="9" MinWidth="20" Height="18" Padding="6,0" VerticalAlignment="Center"
+                      ToolTip.Tip="{l:T Company_ToConfirmBadge}">
+                <TextBlock Text="{Binding CompanyToConfirm}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Bg}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
             </StackPanel>
           </Button>
           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -142,10 +147,15 @@
       <DockPanel Margin="12,16">
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,12">
           <Border Classes="field" Height="40" CornerRadius="4" Background="{StaticResource SurfaceSunken}" BorderBrush="{StaticResource Border2}" BorderThickness="1" Padding="10,0,4,0">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
               <c:StrokeIcon Data="{x:Static c:Icons.Search}" Stroke="{StaticResource Muted2}" Width="16" Height="16" VerticalAlignment="Center"/>
               <TextBox Grid.Column="1" Name="SearchBox" Classes="bare" Text="{Binding Search}" PlaceholderText="{l:T Main_Search}" AutomationProperties.Name="{l:T Main_Search}"
                        Background="Transparent" BorderThickness="0" FontSize="14" VerticalContentAlignment="Center"/>
+              <!-- Clears what was typed in one click -->
+              <Button Grid.Column="2" Theme="{StaticResource PlainButton}" Width="30" Height="30" MinHeight="30" Padding="0" Command="{Binding ClearSearchCommand}"
+                      IsVisible="{Binding HasSearch}" AutomationProperties.Name="{l:T Main_SearchClear}" ToolTip.Tip="{l:T Main_SearchClear}">
+                <c:StrokeIcon Data="{x:Static c:Icons.Close}" Stroke="{StaticResource Muted}" Width="14" Height="14"/>
+              </Button>
             </Grid>
           </Border>
           <Button Grid.Column="1" Name="NewButton" Theme="{StaticResource PrimaryButton}" Width="40" Height="40" Padding="0" CornerRadius="4"
@@ -357,7 +367,12 @@
         <StackPanel Margin="40,32" MaxWidth="660" Spacing="22" DataContext="{Binding Detail}" x:DataType="vm:EntryDetailViewModel">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+              <!-- The big name: a click opens the editor ready to rename, where the item can be changed -->
+              <Button Theme="{StaticResource PlainButton}" Padding="0" HorizontalAlignment="Left" HorizontalContentAlignment="Left" Command="{Binding EditNameCommand}"
+                      IsVisible="{Binding CanChange}" ToolTip.Tip="{l:T Detail_Rename}" AutomationProperties.Name="{l:T Detail_Rename}" Cursor="Hand">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
+              </Button>
+              <TextBlock Text="{Binding Title}" IsVisible="{Binding !CanChange}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Text1}" TextWrapping="Wrap"/>
               <TextBlock Text="{Binding GroupName}" FontSize="13" Foreground="{StaticResource Muted2}"/>
               <TextBlock Text="{Binding AccessNote}" IsVisible="{Binding HasAccessNote}" FontSize="12.5" Foreground="{StaticResource Accent}" TextWrapping="Wrap"/>
               <TextBlock Text="{Binding SuspectNote}" IsVisible="{Binding HasSuspectNote}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -1202,6 +1217,30 @@
                           <StackPanel Spacing="1" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
                             <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Muted}"/>
+                            <TextBlock Text="{Binding ToChangeText}" IsVisible="{Binding HasToChangeText}" FontSize="12" Foreground="{StaticResource Warn}"/>
+                          </StackPanel>
+                          <Button Grid.Column="1" Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ExitListCommand}" Content="{l:T Exit_Action}" FontSize="13"
+                                  AutomationProperties.Name="{Binding ExitListName}"/>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+              <!-- Exits with every password changed: closed, opened only when looked for -->
+              <Border Classes="card" Padding="20" IsVisible="{Binding HasFormerDone}">
+                <StackPanel Spacing="10">
+                  <Button Theme="{StaticResource LinkButton}" MinHeight="32" Command="{Binding ToggleFormerDoneCommand}" Content="{Binding FormerDoneHeader}" FontSize="13.5"
+                          HorizontalAlignment="Left" AutomationProperties.Name="{Binding FormerDoneHeader}"/>
+                  <TextBlock Text="{l:T Exit_FormerDoneHelp}" IsVisible="{Binding ShowFormerDone}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding FormerDone}" IsVisible="{Binding ShowFormerDone}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FormerRow">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <StackPanel Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
+                            <TextBlock Text="{Binding ToChangeText}" IsVisible="{Binding HasToChangeText}" FontSize="12" Foreground="{StaticResource Warn}"/>
                           </StackPanel>
                           <Button Grid.Column="1" Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ExitListCommand}" Content="{l:T Exit_Action}" FontSize="13"
                                   AutomationProperties.Name="{Binding ExitListName}"/>

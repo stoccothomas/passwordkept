@@ -20,12 +20,12 @@ public sealed partial class CreateViewModel : ViewModelBase
     public CreateViewModel(ShellViewModel shell) => _shell = shell;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Feedback), nameof(IsGood))]
+    [NotifyPropertyChangedFor(nameof(Feedback), nameof(IsGood), nameof(FeedbackIsProblem))]
     [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
     public partial string Password { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Feedback), nameof(IsGood))]
+    [NotifyPropertyChangedFor(nameof(Feedback), nameof(IsGood), nameof(FeedbackIsProblem))]
     [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
     public partial string Repeat { get; set; } = "";
 
@@ -38,6 +38,9 @@ public sealed partial class CreateViewModel : ViewModelBase
 
     /// <summary>What is still wrong with the master password, in one line; empty when all is fine.</summary>
     public string Feedback => FeedbackFor(Password, Repeat, _shell);
+
+    /// <summary>The password typed does not go: the line is shown in red, so it is not missed.</summary>
+    public bool FeedbackIsProblem => Password.Length > 0 && Feedback.Length > 0;
 
     /// <summary>The same rules for the master password of an archive and of an account on a server.</summary>
     internal static string FeedbackFor(string password, string repeat, ShellViewModel shell)

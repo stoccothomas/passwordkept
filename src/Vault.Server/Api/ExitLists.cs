@@ -73,7 +73,9 @@ public static class ExitLists
         api.MapGet("/{orgId:guid}/former-members", async (Guid orgId, HttpContext ctx, VaultDb db) => await Organizations.Admin(ctx, db, orgId, async (c, m) =>
         {
             var present = await db.OrgUsers.Where(o => o.OrganizationId == orgId).Select(o => o.Id).ToListAsync();
-            var list = await db.MemberExits.Where(x => x.OrganizationId == orgId && x.Ended != null && !present.Contains(x.OrgUserId))
+            // Only who was confirmed: an invitation to a wrong address, or someone never confirmed, saw no password.
+            var list = await db.MemberExits.Where(x => x.OrganizationId == orgId && x.Ended != null && !present.Contains(x.OrgUserId)
+                    && db.AccessHistory.Any(h => h.OrganizationId == orgId && h.OrgUserId == x.OrgUserId))
                 .OrderByDescending(x => x.Ended).ToListAsync();
             return Results.Json(new { data = list.Select(x => new { id = x.OrgUserId, userId = x.UserId, email = x.Email, name = x.Name, ended = x.Ended }), @object = "list" }, Json.Options);
         }));

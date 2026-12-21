@@ -19,7 +19,7 @@ public static class EventTypes
     public const int PolicyUpdated = 1700;
     // Passwordkept
     public const int ItemFetched = 9001, RateLimited = 9002, BulkAccessAlert = 9003, AccountLocked = 9004, InvitationCreated = 9005, UserDeleted = 9006, ServerSettingChanged = 9007,
-        UserDisabled = 9008, UserEnabled = 9009, ConsoleLoggedIn = 9010, ConsoleFailedLogIn = 9011, InvitationCodesWrong = 9012;
+        UserDisabled = 9008, UserEnabled = 9009, ConsoleLoggedIn = 9010, ConsoleFailedLogIn = 9011, InvitationCodesWrong = 9012, OrgUserJoined = 9013, InvitationDeleted = 9014;
 
     public static string Describe(int type) => type switch
     {
@@ -59,6 +59,8 @@ public static class EventTypes
         ConsoleLoggedIn => "accesso alla console",
         ConsoleFailedLogIn => "accesso alla console negato: token sbagliato",
         InvitationCodesWrong => "molti codici sbagliati per l'invito di",
+        InvitationDeleted => "invito eliminato dalla console",
+        OrgUserJoined => "ingresso nell'azienda, da confermare in Passwordkept",
         _ => $"evento {type}",
     };
 }

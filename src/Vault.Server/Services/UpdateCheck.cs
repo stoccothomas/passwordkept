@@ -53,7 +53,8 @@ public sealed class UpdateCheck(ServerSettings settings)
 
     private static (string, Version)? Newest(string json) =>
         (JsonNode.Parse(json) as JsonArray ?? []).OfType<JsonObject>()
-            .Where(r => (bool?)r["draft"] != true)
+            // Released versions only: test versions (pre-releases, test-x.y.z) are for whoever chose to try them.
+            .Where(r => (bool?)r["draft"] != true && (bool?)r["prerelease"] != true)
             .Select(r => r["tag_name"]?.ToString() ?? "")
             .Select(t => (Tag: t, Version: Parse(t)))
             .Where(x => x.Version is not null)

@@ -302,7 +302,19 @@ Check(main.Rows.All(r => r.Title != "Trenitalia") && main.Nav.Any(n => n.Kind ==
 main.SelectNavCommand.Execute(main.Nav[0]);
 main.Search = "casa";
 Check(main.Rows.Count == 2, $"search 'casa': {main.Rows.Count}");
-main.Search = "";
+Pump();
+var clearSearch = win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Command == main.ClearSearchCommand);
+Check(clearSearch is not null, "× shown in the search field while something is typed");
+main.ClearSearchCommand.Execute(null); Pump();
+Check(main.Search == "" && main.Rows.Count == 7 && !main.HasSearch, "× clears the search in one click: " + main.Rows.Count);
+// A click on the big name opens the editor with the name field ready to be typed over.
+main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Banca Esempio")); Pump();
+main.Detail!.EditNameCommand.Execute(null);
+Avalonia.Controls.TextBox? nameBox() => win.GetVisualDescendants().OfType<Avalonia.Controls.TextBox>().FirstOrDefault(t => t.Name == "TitleBox");
+WaitFor(() => nameBox() is { IsFocused: true }, 1000);
+Check(main.Editing is { } en && en.Heading == Loc.Instance["Detail_Edit"] && nameBox() is { IsFocused: true } tb && tb.SelectedText == en.Title,
+      $"click on the name: editor open, name selected, heading \"{main.Editing?.Heading}\"");
+main.Editing?.CancelCommand.Execute(null); Pump();
 Shot("5-dopo");
 
 // Notes: the "+" menu, the editor with only title and text, the "Note" view, copy, dates.
@@ -835,7 +847,15 @@ else
         Check(su.Error == Loc.Instance["Server_BadAddress"] && shell.CurrentPage == su, "malformed address: a message, no crash: " + su.Error);
         su.ServerUrl = url; su.ServerEmail = "anna@esempio.it"; su.Password = spw;
         su.ToggleCreateAccountCommand.Execute(null);
+        // A password too weak: the line that says so is red, and the button stays off.
+        su.Password = "corta1"; su.RepeatPassword = "corta1"; su.InviteCode = "AAAA-BBBB-CCCC";
+        Pump();
+        Check(su.FeedbackIsProblem && su.Feedback.Length > 0 && !su.UnlockCommand.CanExecute(null), "weak password on a new account: shown in red, no account: " + su.Feedback);
+        Shot("20-server-nuovo-account-password-debole");
+        su.InviteCode = "";
+        su.Password = spw;
         su.RepeatPassword = spw;
+        Check(!su.FeedbackIsProblem, "good password: no red line");
         su.ServerName = "Anna Verdi";
         Check(!su.UnlockCommand.CanExecute(null), "no account without the invitation code");
         su.InviteCode = "AAAA-BBBB-CCCC";
@@ -1200,7 +1220,7 @@ else
         xco.CloseCommand.Execute(null);
         shell.Lock();
 
-        // Luca, invited only from the console: the organization exists, he is not offered to create another.
+        // Luca, invited only from the console: he enters the organization at once and waits for the confirmation.
         var lucaCode = "";
         RunTask(async () => lucaCode = await Invite("luca@esempio.it"));
         RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "luca@esempio.it", spw + "-luca", null, lucaCode));
@@ -1212,12 +1232,9 @@ else
         lm.OpenCompanyCommand.Execute(null);
         var lco = lm.CompanyPanel!;
         WaitFor(() => !lco.Busy);
-        Check(lco.IsOutside && !lco.CanCreate && !lco.IsWaiting, "outside the organization: told it exists, no Create");
-        Shot("25-fuori-organizzazione");
-        // Invited from the Company page: his open page shows it at the next look, without signing in again.
-        RunTask(() => new Vault.Core.Server.ServerAdmin(annaAcc).InviteAsync(annaOrg, ["luca@esempio.it"], 2, []));
-        RunTask(() => lm.CatchUpWithServerAsync());
-        Check(lco.IsWaiting && !lco.IsOutside && !lco.CanCreate, "invitation seen on the open page");
+        Check(lco.IsWaiting && !lco.IsOutside && !lco.CanCreate, "invited from the console: in the organization, waiting for the confirmation");
+        Shot("25-in-attesa-di-conferma");
+        Check(!lm.HasCompanyToConfirm, "no number next to Azienda for who is not an administrator");
         lco.CloseCommand.Execute(null);
         shell.Lock();
 
@@ -1228,6 +1245,9 @@ else
         su4.UnlockCommand.Execute(null);
         WaitFor(() => shell.CurrentPage is MainViewModel || (!su4.IsBusy && su4.Error is not null), 3000);
         var am = (MainViewModel)shell.CurrentPage;
+        WaitFor(() => am.HasCompanyToConfirm, 3000);
+        Check(am.HasCompanyToConfirm && am.CompanyToConfirm >= 1, "the administrator sees how many wait next to Azienda: " + am.CompanyToConfirm);
+        Shot("25b-azienda-da-confermare");
         am.OpenCompanyCommand.Execute(null);
         var aco = am.CompanyPanel!;
         WaitFor(() => !aco.Busy && aco.Members.Count > 1);

@@ -228,6 +228,8 @@ public static partial class Organizations
             await ExitLists.LeaveAsync(db, ou);
             db.CollectionUsers.RemoveRange(db.CollectionUsers.Where(cu => cu.OrgUserId == id));
             db.OrgUsers.Remove(ou);
+            // Removed before making the account: the invitation goes too, or the code would still bring the person in.
+            if (ou.UserId is null) db.Invitations.RemoveRange(db.Invitations.Where(i => i.Email == ou.Email));
             if (await db.Users.FindAsync(ou.UserId) is { } u) u.AccountRevisionDate = DateTime.UtcNow;
             Audit.Log(db, EventTypes.OrgUserRemoved, c, orgId, userId: ou.UserId, detail: ou.Email);
             await db.SaveChangesAsync();

@@ -340,6 +340,8 @@ public sealed partial class EntryDetailViewModel : ObservableObject
     public bool NotInTrash => !InTrash;
 
     [RelayCommand] private void Edit() => _main.Edit(Entry);
+    /// <summary>A click on the big name: the editor, ready to rename.</summary>
+    [RelayCommand] private void EditName() => _main.EditName(Entry);
 
     /// <summary>"Doppione di: Amazon (Importati da Edge)" when the same account is in the archive more than once.</summary>
     public string? Duplicate { get; }
