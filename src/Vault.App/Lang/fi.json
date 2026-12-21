@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "sen otsikko on tallennettu yhdeksi sen kentistä",
   "Leaving_Suspect_NotCanonical": "toinen sovellus tallensi sen eri muodossa",
   "Leaving_Suspect_SharedKey": "sillä on sama avain kuin toisella kohteella, joka jää paikalleen",
-  "Gen_Copy": "Kopioi salasana"
+  "Gen_Copy": "Kopioi salasana",
+  "Confirm_DeleteEntry": "Siirretäänkö ”{0}” roskakoriin?"
 }

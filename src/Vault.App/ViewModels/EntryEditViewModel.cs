@@ -305,6 +305,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
     private async Task DeleteAsync()
     {
         if (_entry is null) return;
+        if (!await _main.AskAsync(Loc.Instance.Format("Confirm_DeleteEntry", _entry.Title), Loc.Instance["Edit_Delete"], new AskOptions(Danger: true))) return;
         _entry.Delete();
         await _main.CommitAsync(null);
     }

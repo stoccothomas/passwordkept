@@ -788,5 +788,6 @@
   "Leaving_Suspect_SealedName": "it-titlu tiegħu huwa ssejvjat bħala wieħed mill-oqsma tiegħu",
   "Leaving_Suspect_NotCanonical": "issejvjat minn app oħra f'format differenti",
   "Leaving_Suspect_SharedKey": "għandu l-istess ċavetta bħal element ieħor, li jibqa' fejn hu",
-  "Gen_Copy": "Ikkopja l-password"
+  "Gen_Copy": "Ikkopja l-password",
+  "Confirm_DeleteEntry": "Tmexxi “{0}” lejn ir-recycle bin?"
 }

@@ -282,7 +282,20 @@ Check(main.Rows.Any(r => r.Title == "Nuovo sito"), "new account in the list");
 // Delete -> recycle bin
 main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Trenitalia"));
 main.Detail!.EditCommand.Execute(null);
-RunTask(() => main.Editing!.DeleteCommand.ExecuteAsync(null));
+// "Elimina" in the editor asks first, in red, the focus on Annulla: Cancel keeps the item.
+var delAsk = main.Editing!.DeleteCommand.ExecuteAsync(null);
+WaitFor(() => main.ConfirmDialogOpen, 300);
+Pump();
+Check(main.ConfirmDialogOpen && main.ConfirmText.Contains("Trenitalia") && main.ConfirmIsDanger
+      && (win.FocusManager?.GetFocusedElement() as Avalonia.Controls.Control)?.Name == "ConfirmNoButton",
+    $"editor delete asks in red, focus on Annulla: {main.ConfirmText}");
+main.ConfirmNoCommand.Execute(null);
+WaitFor(() => delAsk.IsCompleted, 300);
+Check(main.Database.Entries(true).Any(e => e.Title == "Trenitalia" && !e.IsInRecycleBin), "Cancel keeps the item");
+delAsk = main.Editing!.DeleteCommand.ExecuteAsync(null);
+WaitFor(() => main.ConfirmDialogOpen, 300);
+main.ConfirmYesCommand.Execute(null);
+RunTask(() => delAsk);
 WaitFor(() => false, 40);
 Check(main.Rows.All(r => r.Title != "Trenitalia") && main.Nav.Any(n => n.Kind == NavKind.Trash), "deleted to the recycle bin");
 // Search

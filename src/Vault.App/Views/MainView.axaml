@@ -855,6 +855,11 @@
             <TextBox Classes="edit" Text="{Binding Url}" AutomationProperties.Name="{l:T Field_Url}"/>
           </StackPanel>
           <StackPanel Spacing="6">
+            <TextBlock Text="{l:T Field_Folder}" Classes="flabel"/>
+            <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" MinWidth="240" AutomationProperties.Name="{l:T Field_Folder}"/>
+          </StackPanel>
+
+          <StackPanel Spacing="6">
             <StackPanel.IsVisible><MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="IsAccount"/><Binding Path="ShowOtp"/></MultiBinding></StackPanel.IsVisible>
             <TextBlock Text="{l:T Edit_OtpLabel}" Classes="flabel"/>
             <WrapPanel>
@@ -881,10 +886,6 @@
             </StackPanel>
             <TextBlock Text="{Binding OtpProblem}" IsVisible="{Binding HasOtpProblem}" FontSize="13" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
             <TextBlock Text="{l:T Edit_OtpHint}" FontSize="12.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
-          </StackPanel>
-          <StackPanel Spacing="6">
-            <TextBlock Text="{l:T Field_Folder}" Classes="flabel"/>
-            <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" MinWidth="240" AutomationProperties.Name="{l:T Field_Folder}"/>
           </StackPanel>
 
           <!-- Extra fields -->

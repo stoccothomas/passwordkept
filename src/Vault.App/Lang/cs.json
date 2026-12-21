@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "její název je uložen jako jedno z jejích polí",
   "Leaving_Suspect_NotCanonical": "uložena jinou aplikací v jiném formátu",
   "Leaving_Suspect_SharedKey": "má stejný klíč jako jiná položka, která zůstává na místě",
-  "Gen_Copy": "Kopírovat heslo"
+  "Gen_Copy": "Kopírovat heslo",
+  "Confirm_DeleteEntry": "Přesunout „{0}“ do koše?"
 }

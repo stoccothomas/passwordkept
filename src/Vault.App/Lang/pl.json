@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "jego nazwa jest zapisana jako jedno z jego pól",
   "Leaving_Suspect_NotCanonical": "zapisany przez inną aplikację w innym formacie",
   "Leaving_Suspect_SharedKey": "ma ten sam klucz co inny element, który zostaje na miejscu",
-  "Gen_Copy": "Kopiuj hasło"
+  "Gen_Copy": "Kopiuj hasło",
+  "Confirm_DeleteEntry": "Przenieść „{0}” do kosza?"
 }

@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "a neve az egyik mezőjeként van mentve",
   "Leaving_Suspect_NotCanonical": "egy másik alkalmazás eltérő formátumban mentette",
   "Leaving_Suspect_SharedKey": "ugyanaz a kulcsa, mint egy másik elemnek, amely a helyén marad",
-  "Gen_Copy": "Jelszó másolása"
+  "Gen_Copy": "Jelszó másolása",
+  "Confirm_DeleteEntry": "Áthelyezed a Lomtárba: „{0}”?"
 }

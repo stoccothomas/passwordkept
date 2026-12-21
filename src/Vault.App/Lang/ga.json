@@ -788,5 +788,6 @@
   "Leaving_Suspect_SealedName": "tá a teideal sábháilte mar cheann dá réimsí",
   "Leaving_Suspect_NotCanonical": "sábháilte ag aip eile i bhformáid dhifriúil",
   "Leaving_Suspect_SharedKey": "tá an eochair chéanna aici agus atá ag mír eile, a fhanann mar a bhfuil sí",
-  "Gen_Copy": "Cóipeáil an pasfhocal"
+  "Gen_Copy": "Cóipeáil an pasfhocal",
+  "Confirm_DeleteEntry": "“{0}” a bhogadh chuig an mBosca Athchúrsála?"
 }

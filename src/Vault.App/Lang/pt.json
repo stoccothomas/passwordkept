@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "o título está guardado como um dos seus campos",
   "Leaving_Suspect_NotCanonical": "guardado por outra app num formato diferente",
   "Leaving_Suspect_SharedKey": "tem a mesma chave que outro item, que fica onde está",
-  "Gen_Copy": "Copiar a palavra-passe"
+  "Gen_Copy": "Copiar a palavra-passe",
+  "Confirm_DeleteEntry": "Mover «{0}» para a reciclagem?"
 }

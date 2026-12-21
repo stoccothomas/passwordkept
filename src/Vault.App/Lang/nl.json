@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "de titel is opgeslagen als een van de velden",
   "Leaving_Suspect_NotCanonical": "door een andere app in een andere indeling opgeslagen",
   "Leaving_Suspect_SharedKey": "het heeft dezelfde sleutel als een ander item, dat blijft waar het is",
-  "Gen_Copy": "Wachtwoord kopiëren"
+  "Gen_Copy": "Wachtwoord kopiëren",
+  "Confirm_DeleteEntry": "‘{0}’ naar de prullenbak verplaatsen?"
 }

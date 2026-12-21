@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "tā nosaukums saglabāts kā viens no tā laukiem",
   "Leaving_Suspect_NotCanonical": "cita lietotne to saglabāja citā formātā",
   "Leaving_Suspect_SharedKey": "tam ir tā pati atslēga, kas citam ierakstam, kurš paliek, kur ir",
-  "Gen_Copy": "Kopēt paroli"
+  "Gen_Copy": "Kopēt paroli",
+  "Confirm_DeleteEntry": "Pārvietot “{0}” uz atkritni?"
 }

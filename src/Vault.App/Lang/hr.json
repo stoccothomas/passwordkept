@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "njezin je naziv spremljen kao jedno od njezinih polja",
   "Leaving_Suspect_NotCanonical": "spremila ju je druga aplikacija u drukčijem formatu",
   "Leaving_Suspect_SharedKey": "ima isti ključ kao druga stavka, koja ostaje gdje jest",
-  "Gen_Copy": "Kopiraj lozinku"
+  "Gen_Copy": "Kopiraj lozinku",
+  "Confirm_DeleteEntry": "Premjestiti „{0}“ u koš za smeće?"
 }

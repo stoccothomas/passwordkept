@@ -771,5 +771,6 @@
   "Leaving_Suspect_SealedName": "titeln är sparad som ett av dess fält",
   "Leaving_Suspect_NotCanonical": "sparat av en annan app i ett annat format",
   "Leaving_Suspect_SharedKey": "det har samma nyckel som ett annat objekt, som stannar där det är",
-  "Gen_Copy": "Kopiera lösenordet"
+  "Gen_Copy": "Kopiera lösenordet",
+  "Confirm_DeleteEntry": "Flytta ”{0}” till papperskorgen?"
 }
