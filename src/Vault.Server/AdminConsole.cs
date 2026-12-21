@@ -143,7 +143,8 @@ public static class AdminConsole
             await db.SaveChangesAsync();
             return Flash("/admin/users", true, (again ? $"Nuovo invito per {H(email)}: il codice di prima non vale più." : $"Invito registrato per {H(email)}.") +
                 $"<p>Codice di invito: <b class='mono code'>{H(code)}</b></p>" +
-                "<p>Dallo alla persona invitata: le serve per creare l'account da Passwordkept. Vale 14 giorni e viene mostrato solo ora.</p>");
+                "<p>Dallo alla persona invitata: le serve per creare l'account da Passwordkept. Vale 14 giorni e viene mostrato solo ora.</p>" +
+                "<p>Quando ha creato l'account entra da sola nell'azienda: confermala da Passwordkept, nella pagina Azienda. Finché non la confermi non vede nessuna password.</p>");
         }).DisableAntiforgery();
         // Who may use Passwordkept without the server: a copy of the archive on the computer (reserved collections excluded).
         app.MapPost("/admin/users/{id:guid}/offline", async (Guid id, HttpContext ctx, VaultDb db) =>
@@ -161,6 +162,29 @@ public static class AdminConsole
             return Flash("/admin/users", true, on
                 ? $"{H(u.Email)} può usare Passwordkept anche senza server, dal prossimo accesso. Le raccolte riservate restano solo sul server."
                 : $"{H(u.Email)} non può più usare Passwordkept senza server: la copia sul suo computer viene cancellata al prossimo accesso.");
+        }).DisableAntiforgery();
+        // An invitation to a wrong address: the code stops working, and the place waiting in the organization goes too.
+        app.MapPost("/admin/invitations/{id:guid}/delete", async (Guid id, HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            if (await db.Invitations.FindAsync(id) is not { } inv) return Flash("/admin/users", false, "Questo invito non c'è più.");
+            db.Invitations.Remove(inv);
+            db.OrgUsers.RemoveRange(db.OrgUsers.Where(o => o.Email == inv.Email && o.UserId == null && o.Status == OrgUserStatus.Invited));
+            Audit.Log(db, EventTypes.InvitationDeleted, null, detail: inv.Email, ip: ctx.Connection.RemoteIpAddress?.ToString());
+            await db.SaveChangesAsync();
+            return Flash("/admin/users", true, $"Invito per {H(inv.Email)} eliminato: il suo codice non vale più.");
+        }).DisableAntiforgery();
+        // An account made before the console invitation put people in the organization: it enters now, to be confirmed from Passwordkept.
+        app.MapPost("/admin/users/{id:guid}/join", async (Guid id, HttpContext ctx, VaultDb db) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
+            if (!await db.Organizations.AnyAsync()) return Flash("/admin/users", false, "Sul server non c'è ancora un'azienda: la crea il primo che la apre da Passwordkept.");
+            if (!await Membership.JoinAsync(db, u, ctx.Connection.RemoteIpAddress?.ToString())) return Flash("/admin/users", false, $"{H(u.Email)} fa già parte dell'azienda.");
+            await db.SaveChangesAsync();
+            return Flash("/admin/users", true, $"{H(u.Email)} è nell'azienda. Ora confermalo da Passwordkept, nella pagina Azienda: finché non lo confermi non vede nessuna password.");
         }).DisableAntiforgery();
         app.MapPost("/admin/users/{id:guid}/disable", async (Guid id, HttpContext ctx, VaultDb db) =>
         {
@@ -419,13 +443,20 @@ public static class AdminConsole
         var sb = new StringBuilder("<form method='post' action='/admin/invite' class='inline'><input type='email' name='email' placeholder='e-mail da invitare' required><button>Invita</button></form>");
         sb.Append("<p class='dim'><b>Archivio offline</b>: chi ce l'ha tiene sul computer una copia cifrata delle sue password e può usare Passwordkept " +
                   "anche quando il server non risponde, modifiche comprese; al ritorno della rete si sincronizza. Le raccolte riservate restano solo sul server.</p>");
-        sb.Append("<table><tr><th class='label'>Persona</th><th class='label'>Stato</th><th class='label'>Archivio offline</th><th class='label'>Creato</th><th></th></tr>");
+        sb.Append("<table><tr><th class='label'>Persona</th><th class='label'>Stato</th><th class='label'>Azienda</th><th class='label'>Archivio offline</th><th class='label'>Creato</th><th></th></tr>");
         var offline = await ServerOptions.GetOfflineUsersAsync(db);
+        var hasOrg = await db.Organizations.AnyAsync();
+        var members = await db.OrgUsers.Where(o => o.UserId != null).ToDictionaryAsync(o => o.UserId!.Value, o => o.Status);
+        string Company(Guid id) => !hasOrg ? "<span class='dim'>Nessuna azienda</span>"
+            : !members.TryGetValue(id, out var st) ? $"<form method='post' action='/admin/users/{id}/join'><button class='link'>Aggiungi all'azienda</button></form>"
+            : st == OrgUserStatus.Confirmed ? "<span class='ok'>Confermato</span>"
+            : st == OrgUserStatus.Revoked ? "<span class='dim'>Sospeso</span>"
+            : "<span class='warn'>Da confermare in Passwordkept</span>";
         foreach (var u in await db.Users.OrderBy(u => u.Email).ToListAsync())
         {
             var state = u.Disabled ? "<span class='err'>Disattivato</span>" : u.LockedUntil > DateTime.UtcNow ? "<span class='warn'>Bloccato</span>" : "<span class='ok'>Attivo</span>";
             var off = offline.Contains(u.Id);
-            sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td>" +
+            sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td><td>{Company(u.Id)}</td>" +
                       $"<td><form method='post' action='/admin/users/{u.Id}/offline' class='sw'><input type='hidden' name='on' value='{(off ? "false" : "true")}'><button class='switch{(off ? " on" : "")}' role='switch' aria-checked='{(off ? "true" : "false")}' " +
                       $"aria-label='Archivio offline per {H(u.Email)}' title='{(off ? "Clic per togliere il permesso" : "Clic per permettere")}'><span></span></button>" +
                       $"<span class='{(off ? "t1" : "dim")}'>{(off ? "Permesso" : "Non permesso")}</span></form></td>" +
@@ -434,7 +465,8 @@ public static class AdminConsole
                       $"<a class='link danger' href='/admin/users/{u.Id}/delete'>Elimina</a></td></tr>");
         }
         foreach (var i in await db.Invitations.OrderBy(i => i.Email).ToListAsync())
-            sb.Append($"<tr><td class='t1'>{H(i.Email)}</td><td class='dim'>{(i.CodeHash is null ? "Invito senza codice: invitalo di nuovo" : i.ExpirationDate < DateTime.UtcNow ? "Invito scaduto" : "Invitato")}</td><td></td><td class='mono'>{i.CreationDate.ToLocalTime():dd/MM/yyyy}</td><td></td></tr>");
+            sb.Append($"<tr><td class='t1'>{H(i.Email)}</td><td class='dim'>{(i.CodeHash is null ? "Invito senza codice: invitalo di nuovo" : i.ExpirationDate < DateTime.UtcNow ? "Invito scaduto" : "Invitato")}</td><td></td><td></td><td class='mono'>{i.CreationDate.ToLocalTime():dd/MM/yyyy}</td>" +
+                      $"<td><form method='post' action='/admin/invitations/{i.Id}/delete'><button class='link danger' aria-label='Elimina l&#39;invito per {H(i.Email)}'>Elimina</button></form></td></tr>");
         return sb.Append("</table>").ToString();
     }
 
@@ -509,7 +541,7 @@ public static class AdminConsole
         button.switch.on{background:rgba(0,229,255,.22);border-color:var(--accent)}
         button.switch.on span{left:20px;background:var(--accent)}
         button.switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-        a.link{color:var(--accent);text-decoration:none;margin-left:14px}a.link.danger{color:#FF6B8E}
+        a.link{color:var(--accent);text-decoration:none;margin-left:14px}a.link.danger{color:#FF6B8E}button.link.danger{background:none;border:none;color:#FF6B8E}
         button.danger{background:rgba(255,42,95,.08);border-color:#FF2A5F;color:#FF6B8E}
         form.inline label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}td form{display:inline}
         nav form{margin-top:18px;padding:0 10px}form.inline,form.login{display:flex;align-items:center}

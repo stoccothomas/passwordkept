@@ -1151,7 +1151,7 @@ else
         xco.CloseCommand.Execute(null);
         shell.Lock();
 
-        // Luca, invited only from the console: the organization exists, he is not offered to create another.
+        // Luca, invited only from the console: he enters the organization at once and waits for the confirmation.
         var lucaCode = "";
         RunTask(async () => lucaCode = await Invite("luca@esempio.it"));
         RunTask(() => Vault.Core.Server.ServerAccount.RegisterAsync(url, "luca@esempio.it", spw + "-luca", null, lucaCode));
@@ -1163,12 +1163,9 @@ else
         lm.OpenCompanyCommand.Execute(null);
         var lco = lm.CompanyPanel!;
         WaitFor(() => !lco.Busy);
-        Check(lco.IsOutside && !lco.CanCreate && !lco.IsWaiting, "outside the organization: told it exists, no Create");
-        Shot("25-fuori-organizzazione");
-        // Invited from the Company page: his open page shows it at the next look, without signing in again.
-        RunTask(() => new Vault.Core.Server.ServerAdmin(annaAcc).InviteAsync(annaOrg, ["luca@esempio.it"], 2, []));
-        RunTask(() => lm.CatchUpWithServerAsync());
-        Check(lco.IsWaiting && !lco.IsOutside && !lco.CanCreate, "invitation seen on the open page");
+        Check(lco.IsWaiting && !lco.IsOutside && !lco.CanCreate, "invited from the console: in the organization, waiting for the confirmation");
+        Shot("25-in-attesa-di-conferma");
+        Check(!lm.HasCompanyToConfirm, "no number next to Azienda for who is not an administrator");
         lco.CloseCommand.Execute(null);
         shell.Lock();
 
@@ -1179,6 +1176,9 @@ else
         su4.UnlockCommand.Execute(null);
         WaitFor(() => shell.CurrentPage is MainViewModel || (!su4.IsBusy && su4.Error is not null), 3000);
         var am = (MainViewModel)shell.CurrentPage;
+        WaitFor(() => am.HasCompanyToConfirm, 3000);
+        Check(am.HasCompanyToConfirm && am.CompanyToConfirm >= 1, "the administrator sees how many wait next to Azienda: " + am.CompanyToConfirm);
+        Shot("25b-azienda-da-confermare");
         am.OpenCompanyCommand.Execute(null);
         var aco = am.CompanyPanel!;
         WaitFor(() => !aco.Busy && aco.Members.Count > 1);

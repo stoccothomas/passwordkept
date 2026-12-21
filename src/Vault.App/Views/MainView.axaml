@@ -50,6 +50,11 @@
             <StackPanel Orientation="Horizontal" Spacing="11">
               <c:StrokeIcon Data="{x:Static c:Icons.Server}" Stroke="{StaticResource Muted}" Width="17" Height="17" StrokeThickness="1.8" VerticalAlignment="Center"/>
               <TextBlock Text="{l:T Company_Title}" FontSize="14" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
+              <!-- People waiting for an administrator's confirmation -->
+              <Border IsVisible="{Binding HasCompanyToConfirm}" Background="{StaticResource Warn}" CornerRadius="9" MinWidth="20" Height="18" Padding="6,0" VerticalAlignment="Center"
+                      ToolTip.Tip="{l:T Company_ToConfirmBadge}">
+                <TextBlock Text="{Binding CompanyToConfirm}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Bg}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
             </StackPanel>
           </Button>
           <StackPanel Orientation="Horizontal" Spacing="6">

@@ -213,6 +213,7 @@ public sealed partial class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(FileName));
         OnPropertyChanged(nameof(FileSubtitle));
         CompanyPanel?.ServerReloaded();
+        _ = RefreshCompanyToConfirmAsync();
     }
 
     /// <summary>Changes that could not reach the server (no network): sent before anything is read again.</summary>
@@ -1415,9 +1416,30 @@ public sealed partial class MainViewModel : ViewModelBase
     /// After signing in to a server: tells when the organization's rule just enrolled this account in account recovery,
     /// and offers it once when each member chooses.
     /// </summary>
+    /// <summary>For an administrator: how many people wait to be confirmed, shown next to "Azienda".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCompanyToConfirm))]
+    public partial int CompanyToConfirm { get; private set; }
+    public bool HasCompanyToConfirm => CompanyToConfirm > 0;
+
+    /// <summary>Read again when the server says something changed (a new person makes the administrators' account change too).</summary>
+    public async Task RefreshCompanyToConfirmAsync()
+    {
+        if (Server is not { } server || server.Account.IsOffline) return;
+        var org = server.Account.Orgs.Values.FirstOrDefault(o => o.IsConfirmed && o.Key is not null && o.IsAdmin);
+        if (org is null) { CompanyToConfirm = 0; return; }
+        try
+        {
+            var r = await server.Account.Api.GetAsync($"api/organizations/{org.Id}/users");
+            CompanyToConfirm = (r?["data"]?.AsArray() ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Count(m => (int?)m["status"] == 1);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ServerRefusedException) { }
+    }
+
     public async Task AfterServerSignInAsync()
     {
         if (Server is not { } server || server.Account.IsOffline) return;
+        _ = RefreshCompanyToConfirmAsync();
         var account = server.Account;
         // A new key pair made at this sign-in (the server had none for the account): said once.
         if (account.TakeNewKeysNotice()) await AskAsync(Loc.Instance["Server_NewKeysMade"], Loc.Instance["Recovery_Understood"]);
@@ -1561,7 +1583,13 @@ public sealed partial class MainViewModel : ViewModelBase
     public bool WidePanel => SettingsPanel is not null || CompanyPanel is not null;
     public bool NotWidePanel => !WidePanel;
     partial void OnSettingsPanelChanged(SettingsViewModel? value) { OnPropertyChanged(nameof(WidePanel)); OnPropertyChanged(nameof(NotWidePanel)); }
-    partial void OnCompanyPanelChanged(CompanyViewModel? value) { OnPropertyChanged(nameof(WidePanel)); OnPropertyChanged(nameof(NotWidePanel)); }
+    partial void OnCompanyPanelChanged(CompanyViewModel? value)
+    {
+        OnPropertyChanged(nameof(WidePanel));
+        OnPropertyChanged(nameof(NotWidePanel));
+        // Closed after confirming someone: the number next to "Azienda" follows.
+        if (value is null) _ = RefreshCompanyToConfirmAsync();
+    }
     [RelayCommand]
     private void OpenSettings()
     {

@@ -335,12 +335,9 @@ public static class Identity
         }
         db.Users.Add(user);
         db.Invitations.Remove(invitation);
-        // A pending invitation to the organization becomes "accepted": an administrator confirms it.
-        foreach (var ou in await db.OrgUsers.Where(o => o.Email == email && o.Status == OrgUserStatus.Invited).ToListAsync())
-        {
-            ou.UserId = user.Id;
-            ou.Status = OrgUserStatus.Accepted;
-        }
+        // The account enters the organization of the server as "accepted", whoever invited it (the console or
+        // Passwordkept): it sees nothing until an administrator confirms it from Passwordkept.
+        await Membership.JoinAsync(db, user, req.HttpContext.Connection.RemoteIpAddress?.ToString());
         await db.SaveChangesAsync();
         return Results.Ok(new { @object = "register" });
     }

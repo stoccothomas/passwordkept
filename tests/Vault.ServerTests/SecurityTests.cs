@@ -186,6 +186,59 @@ public sealed class SecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task Whoever_the_console_invites_enters_the_company_and_sees_nothing_until_confirmed()
+    {
+        var co = await NewCompany();
+        var code = CodeIn(await PostForm(await SignedConsole(), "/admin/invite", new() { ["email"] = "davide@esempio.it" }));
+        Assert.True((await New("davide@esempio.it").Register(code)).IsSuccessStatusCode);
+        var ou = _server.Db(db => db.OrgUsers.Single(o => o.Email == "davide@esempio.it"));
+        Assert.Equal((co.OrgId, OrgUserStatus.Accepted, OrgUserType.User, false), (ou.OrganizationId, ou.Status, ou.Type, ou.AccessAll));
+        Assert.Null(ou.Key);
+        Assert.Null(ou.PqKey);
+        Assert.Empty(_server.Db(db => db.CollectionUsers.Where(c => c.OrgUserId == ou.Id).ToList()));
+        // The owner's Passwordkept sees someone to confirm.
+        var people = await co.Owner.Http.GetFromJsonAsync<JsonObject>($"/api/organizations/{co.OrgId}/users");
+        Assert.Contains(people!["data"]!.AsArray(), m => m!["email"]!.ToString() == "davide@esempio.it" && (int)m["status"]! == 1);
+    }
+
+    [Fact]
+    public async Task The_console_puts_an_account_from_before_in_the_company_once()
+    {
+        var co = await NewCompany();
+        var console = await SignedConsole();
+        var code = CodeIn(await PostForm(console, "/admin/invite", new() { ["email"] = "prima@esempio.it" }));
+        Assert.True((await New("prima@esempio.it").Register(code)).IsSuccessStatusCode);
+        // As on a server updated from 1.2.0: the account is outside the company.
+        _server.Db(db => { db.OrgUsers.RemoveRange(db.OrgUsers.Where(o => o.Email == "prima@esempio.it")); return db.SaveChanges(); });
+        var id = _server.Db(db => db.Users.Single(u => u.Email == "prima@esempio.it").Id);
+        Assert.Contains($"/admin/users/{id}/join", await (await console.GetAsync("/admin/users")).Content.ReadAsStringAsync());
+        Assert.Contains("è nell'azienda", await PostForm(console, $"/admin/users/{id}/join", []));
+        Assert.Equal(OrgUserStatus.Accepted, _server.Db(db => db.OrgUsers.Single(o => o.Email == "prima@esempio.it").Status));
+        Assert.Contains("fa già parte dell'azienda", await PostForm(console, $"/admin/users/{id}/join", []));
+        Assert.Contains("Da confermare in Passwordkept", await (await console.GetAsync("/admin/users")).Content.ReadAsStringAsync());
+        // Only from the console's own page.
+        var other = _server.CreateClient();
+        var r = await other.PostAsync($"/admin/users/{id}/join", new FormUrlEncodedContent([]));
+        Assert.DoesNotContain("è nell'azienda", await r.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task An_invitation_to_a_wrong_address_is_deleted_and_its_code_stops_working()
+    {
+        var co = await NewCompany();
+        var console = await SignedConsole();
+        var code = CodeIn(await PostForm(console, "/admin/invite", new() { ["email"] = "commerciale@echteam.it" }));
+        await co.Owner.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "commerciale@echteam.it" }, type = 2 });
+        var id = _server.Db(db => db.Invitations.Single(i => i.Email == "commerciale@echteam.it").Id);
+        Assert.Contains($"/admin/invitations/{id}/delete", await console.GetStringAsync("/admin/users"));
+        Assert.Contains("eliminato", await PostForm(console, $"/admin/invitations/{id}/delete", []));
+        Assert.False(_server.Db(db => db.Invitations.Any(i => i.Email == "commerciale@echteam.it")));
+        Assert.False(_server.Db(db => db.OrgUsers.Any(o => o.Email == "commerciale@echteam.it")));
+        Assert.False((await New("commerciale@echteam.it").Register(code)).IsSuccessStatusCode);
+        Assert.Contains("non c'è più", await PostForm(console, $"/admin/invitations/{id}/delete", []));
+    }
+
+    [Fact]
     public async Task Wrong_current_passwords_at_a_change_lock_like_wrong_sign_ins()
     {
         var c = await Member("anna@esempio.it");

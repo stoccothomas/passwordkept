@@ -15,6 +15,9 @@ public class UpdateCheckTests
         Assert.Equal(newer, await With($"[{{\"tag_name\":\"{same}\"}},{{\"tag_name\":\"{newer}\"}},{{\"tag_name\":\"v0.1.0\"}}]").NewerAsync());
         Assert.Null(await With($"[{{\"tag_name\":\"{same}\"}},{{\"tag_name\":\"v0.1.0\"}}]").NewerAsync());
         Assert.Null(await With($"[{{\"tag_name\":\"{newer}\",\"draft\":true}}]").NewerAsync());
+        // A test version is not offered to a server: only released versions.
+        Assert.Null(await With($"[{{\"tag_name\":\"{newer}\",\"prerelease\":true}}]").NewerAsync());
+        Assert.Null(await With($"[{{\"tag_name\":\"test-{mine.Major}.{mine.Minor}.{mine.Build + 1}\",\"prerelease\":true}}]").NewerAsync());
         Assert.Null(await With($"[{{\"tag_name\":\"{newer}\"}}]", on: false).NewerAsync());
         Assert.Null(await With("<html>non è json</html>").NewerAsync());
     }

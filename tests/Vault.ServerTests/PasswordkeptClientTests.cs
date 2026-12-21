@@ -958,8 +958,9 @@ public sealed class PasswordkeptClientTests : IDisposable
     public async Task Someone_outside_the_organization_knows_it_exists_and_sees_the_invitation_without_signing_in_again()
     {
         var (owner, ov, org, member) = await Company();
-        // Invited only from the console: an account on the server, not a member.
+        // An account from before 1.2.2, when the console invitation did not put people in the organization.
         var luca = await Account("luca@esempio.it");
+        _server.Db(db => { db.OrgUsers.RemoveRange(db.OrgUsers.Where(o => o.Email == "luca@esempio.it")); return db.SaveChanges(); });
         var lv = await Open(luca);
         Assert.True(luca.OrganizationExists);
         Assert.Empty(luca.Orgs);
