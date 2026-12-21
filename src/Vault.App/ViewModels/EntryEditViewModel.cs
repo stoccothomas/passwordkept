@@ -70,7 +70,7 @@ public sealed partial class EntryEditViewModel : ObservableObject
         ItemKind.Identity => "Edit_NewIdentity",
         ItemKind.SshKey => "Edit_NewSshKey",
         _ => "Edit_NewTitle",
-    }] : _entry!.Title;
+    }] : Loc.Instance["Detail_Edit"]; // the name is in the field right below: a second big name above it looked editable
 
     public ItemKind Kind { get; }
     /// <summary>A note has only a title, a folder, its text, extra fields and attachments.</summary>

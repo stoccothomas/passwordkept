@@ -245,7 +245,19 @@ Check(main.Rows.All(r => r.Title != "Trenitalia") && main.Nav.Any(n => n.Kind ==
 main.SelectNavCommand.Execute(main.Nav[0]);
 main.Search = "casa";
 Check(main.Rows.Count == 2, $"search 'casa': {main.Rows.Count}");
-main.Search = "";
+Pump();
+var clearSearch = win.GetVisualDescendants().OfType<Avalonia.Controls.Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.Command == main.ClearSearchCommand);
+Check(clearSearch is not null, "× shown in the search field while something is typed");
+main.ClearSearchCommand.Execute(null); Pump();
+Check(main.Search == "" && main.Rows.Count == 7 && !main.HasSearch, "× clears the search in one click: " + main.Rows.Count);
+// A click on the big name opens the editor with the name field ready to be typed over.
+main.SelectRowCommand.Execute(main.Rows.First(r => r.Title == "Banca Esempio")); Pump();
+main.Detail!.EditNameCommand.Execute(null);
+Avalonia.Controls.TextBox? nameBox() => win.GetVisualDescendants().OfType<Avalonia.Controls.TextBox>().FirstOrDefault(t => t.Name == "TitleBox");
+WaitFor(() => nameBox() is { IsFocused: true }, 1000);
+Check(main.Editing is { } en && en.Heading == Loc.Instance["Detail_Edit"] && nameBox() is { IsFocused: true } tb && tb.SelectedText == en.Title,
+      $"click on the name: editor open, name selected, heading \"{main.Editing?.Heading}\"");
+main.Editing?.CancelCommand.Execute(null); Pump();
 Shot("5-dopo");
 
 // Notes: the "+" menu, the editor with only title and text, the "Note" view, copy, dates.

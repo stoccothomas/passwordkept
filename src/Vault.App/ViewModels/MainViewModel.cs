@@ -433,7 +433,14 @@ public sealed partial class MainViewModel : ViewModelBase
     // ------------------------------------------------------------ list
 
     [ObservableProperty] public partial string Search { get; set; } = "";
-    partial void OnSearchChanged(string value) => RefreshList();
+    partial void OnSearchChanged(string value) { RefreshList(); OnPropertyChanged(nameof(HasSearch)); }
+    public bool HasSearch => Search.Length > 0;
+    /// <summary>The × in the search field: everything typed goes in one click.</summary>
+    [RelayCommand] private void ClearSearch() => Search = "";
+
+    /// <summary>Set when the editor opens from a click on the name: the name field gets the focus, all selected.</summary>
+    public bool FocusNameOnEdit { get; set; }
+    public void EditName(VaultEntry entry) { FocusNameOnEdit = true; Edit(entry); }
 
     /// <summary>The list, replaced as a whole at each refresh: one change for the view instead of one per row.</summary>
     [ObservableProperty]

@@ -99,6 +99,15 @@ public partial class MainView : UserControl
         if (Vm is { } vm)
             vm.PropertyChanged += (_, a) =>
             {
+                // Opened from a click on the name: the name field, all selected, ready to be typed over.
+                if (a.PropertyName == nameof(MainViewModel.Editing) && vm.Editing is not null && vm.FocusNameOnEdit)
+                {
+                    vm.FocusNameOnEdit = false;
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        if (this.FindControl<TextBox>("TitleBox") is { } box) { box.Focus(); box.SelectAll(); }
+                    }, Avalonia.Threading.DispatcherPriority.Background);
+                }
                 if (a.PropertyName == nameof(MainViewModel.FolderDialogOpen) && vm.FolderDialogOpen)
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => this.FindControl<TextBox>("FolderBox")?.Focus());
                 // A question opens with the focus inside it: on "Annulla" when the answer cannot be undone, else on the answer.
