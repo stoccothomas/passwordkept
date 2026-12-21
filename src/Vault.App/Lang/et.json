@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · lahkus ettevõttest {1}",
   "Exit_Former": "Pole enam ettevõttes",
   "Exit_FormerHelp": "Tema lahkumisnimekiri jääb alles: paroole, mida ta nägi, saab muuta ka hiljem.",
+  "Exit_FormerDone": "Lõpetatud lahkumised ({0})",
+  "Exit_FormerDoneHelp": "Kõik paroolid, mida need inimesed nägid, on juba muudetud. Nende lahkumisnimekiri jääb alles.",
   "Exit_Title": "Lahkumisnimekiri",
   "Exit_Back": "Tagasi ettevõttesse",
   "Exit_Removed": "Lahkus ettevõttest {0}.",

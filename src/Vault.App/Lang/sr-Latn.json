@@ -392,6 +392,8 @@
   "Exit_LeftOn": "{0} · van firme od {1}",
   "Exit_Former": "Više nisu u firmi",
   "Exit_FormerHelp": "Njihov spisak za odlazak ostaje dostupan: lozinke koje su mogli da vide mogu se promeniti i kasnije.",
+  "Exit_FormerDone": "Završeni odlasci ({0})",
+  "Exit_FormerDoneHelp": "Sve lozinke koje su te osobe mogle da vide već su promenjene. Njihov spisak za odlazak ostaje dostupan.",
   "Exit_Title": "Spisak za odlazak",
   "Exit_Back": "Nazad na stranicu Firma",
   "Exit_Removed": "Van firme od {0}.",

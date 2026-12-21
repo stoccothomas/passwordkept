@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · out of the company since {1}",
   "Exit_Former": "No longer in the company",
   "Exit_FormerHelp": "Their exit list stays available: the passwords they could see can be changed later too.",
+  "Exit_FormerDone": "Completed exits ({0})",
+  "Exit_FormerDoneHelp": "Every password these people could see has been changed. Their exit list stays available.",
   "Exit_Title": "Exit list",
   "Exit_Back": "Back to the company",
   "Exit_Removed": "Out of the company since {0}.",

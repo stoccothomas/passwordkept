@@ -1173,6 +1173,30 @@
                           <StackPanel Spacing="1" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
                             <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{StaticResource Muted}"/>
+                            <TextBlock Text="{Binding ToChangeText}" IsVisible="{Binding HasToChangeText}" FontSize="12" Foreground="{StaticResource Warn}"/>
+                          </StackPanel>
+                          <Button Grid.Column="1" Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ExitListCommand}" Content="{l:T Exit_Action}" FontSize="13"
+                                  AutomationProperties.Name="{Binding ExitListName}"/>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+              <!-- Exits with every password changed: closed, opened only when looked for -->
+              <Border Classes="card" Padding="20" IsVisible="{Binding HasFormerDone}">
+                <StackPanel Spacing="10">
+                  <Button Theme="{StaticResource LinkButton}" MinHeight="32" Command="{Binding ToggleFormerDoneCommand}" Content="{Binding FormerDoneHeader}" FontSize="13.5"
+                          HorizontalAlignment="Left" AutomationProperties.Name="{Binding FormerDoneHeader}"/>
+                  <TextBlock Text="{l:T Exit_FormerDoneHelp}" IsVisible="{Binding ShowFormerDone}" FontSize="12.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <ItemsControl ItemsSource="{Binding FormerDone}" IsVisible="{Binding ShowFormerDone}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FormerRow">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <StackPanel Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="13.5" Foreground="{StaticResource Text1}"/>
+                            <TextBlock Text="{Binding ToChangeText}" IsVisible="{Binding HasToChangeText}" FontSize="12" Foreground="{StaticResource Warn}"/>
                           </StackPanel>
                           <Button Grid.Column="1" Theme="{StaticResource LinkButton}" MinHeight="36" Command="{Binding ExitListCommand}" Content="{l:T Exit_Action}" FontSize="13"
                                   AutomationProperties.Name="{Binding ExitListName}"/>

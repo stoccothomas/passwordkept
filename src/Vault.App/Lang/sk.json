@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · mimo firmy od {1}",
   "Exit_Former": "Už nie sú vo firme",
   "Exit_FormerHelp": "Ich zoznam pri odchode zostáva dostupný: heslá, ktoré mohli vidieť, sa dajú zmeniť aj neskôr.",
+  "Exit_FormerDone": "Dokončené odchody ({0})",
+  "Exit_FormerDoneHelp": "Všetky heslá, ktoré tieto osoby mohli vidieť, už boli zmenené. Ich zoznam pri odchode zostáva k dispozícii.",
   "Exit_Title": "Zoznam pri odchode",
   "Exit_Back": "Späť na stránku Firma",
   "Exit_Removed": "Mimo firmy od {0}.",

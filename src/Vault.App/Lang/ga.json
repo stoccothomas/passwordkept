@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · imithe ón gcomhlacht ó {1}",
   "Exit_Former": "Imithe ón gcomhlacht",
   "Exit_FormerHelp": "Fanann a liosta imeachta ar fáil: is féidir na pasfhocail a d'fhéadfadh siad a fheiceáil a athrú níos déanaí freisin.",
+  "Exit_FormerDone": "Imeachtaí críochnaithe ({0})",
+  "Exit_FormerDoneHelp": "Athraíodh gach pasfhocal a d'fhéadfadh na daoine seo a fheiceáil. Tá a liosta imeachta fós ar fáil.",
   "Exit_Title": "Liosta imeachta",
   "Exit_Back": "Ar ais chuig an gcomhlacht",
   "Exit_Removed": "Imithe ón gcomhlacht ó {0}.",

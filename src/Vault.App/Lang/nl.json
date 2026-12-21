@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · sinds {1} niet meer in het bedrijf",
   "Exit_Former": "Niet meer in het bedrijf",
   "Exit_FormerHelp": "De vertreklijst blijft beschikbaar: de wachtwoorden die deze persoon kon zien, kunnen ook later nog worden gewijzigd.",
+  "Exit_FormerDone": "Afgeronde vertrekken ({0})",
+  "Exit_FormerDoneHelp": "Alle wachtwoorden die deze personen konden zien, zijn gewijzigd. Hun vertreklijst blijft beschikbaar.",
   "Exit_Title": "Vertreklijst",
   "Exit_Back": "Terug naar het bedrijf",
   "Exit_Removed": "Sinds {0} niet meer in het bedrijf.",

@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · zunaj podjetja od {1}",
   "Exit_Former": "Niso več v podjetju",
   "Exit_FormerHelp": "Njihov seznam ob odhodu ostane na voljo: gesla, ki so jih lahko videli, je mogoče spremeniti tudi pozneje.",
+  "Exit_FormerDone": "Zaključeni odhodi ({0})",
+  "Exit_FormerDoneHelp": "Vsa gesla, ki so jih te osebe lahko videle, so že spremenjena. Njihov seznam ob odhodu ostaja na voljo.",
   "Exit_Title": "Seznam ob odhodu",
   "Exit_Back": "Nazaj na stran Podjetje",
   "Exit_Removed": "Zunaj podjetja od {0}.",

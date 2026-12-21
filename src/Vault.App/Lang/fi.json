@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · lähtenyt yrityksestä {1}",
   "Exit_Former": "Ei enää yrityksessä",
   "Exit_FormerHelp": "Hänen poistumislistansa säilyy: salasanat, jotka hän pystyi näkemään, voi vaihtaa myöhemminkin.",
+  "Exit_FormerDone": "Valmiit poistumiset ({0})",
+  "Exit_FormerDoneHelp": "Kaikki salasanat, jotka nämä henkilöt näkivät, on vaihdettu. Heidän poistumislistansa on yhä saatavilla.",
   "Exit_Title": "Poistumislista",
   "Exit_Back": "Takaisin yritykseen",
   "Exit_Removed": "Lähtenyt yrityksestä {0}.",

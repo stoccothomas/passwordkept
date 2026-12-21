@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · poza firmą od {1}",
   "Exit_Former": "Już poza firmą",
   "Exit_FormerHelp": "Ich listy po odejściu pozostają dostępne: hasła, które mogli widzieć, można zmienić także później.",
+  "Exit_FormerDone": "Zakończone odejścia ({0})",
+  "Exit_FormerDoneHelp": "Wszystkie hasła, które te osoby mogły widzieć, zostały już zmienione. Ich lista po odejściu pozostaje dostępna.",
   "Exit_Title": "Lista po odejściu",
   "Exit_Back": "Wróć na stronę Firma",
   "Exit_Removed": "Poza firmą od {0}.",

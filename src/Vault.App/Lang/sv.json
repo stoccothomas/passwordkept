@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · har lämnat företaget sedan {1}",
   "Exit_Former": "Inte längre i företaget",
   "Exit_FormerHelp": "Personens avslutslista finns kvar: lösenorden som personen kunde se kan bytas även senare.",
+  "Exit_FormerDone": "Avslutade avgångar ({0})",
+  "Exit_FormerDoneHelp": "Alla lösenord som de här personerna kunde se har bytts. Deras avslutslista finns kvar.",
   "Exit_Title": "Avslutslista",
   "Exit_Back": "Tillbaka till företaget",
   "Exit_Removed": "Har lämnat företaget sedan {0}.",

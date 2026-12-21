@@ -262,6 +262,12 @@ public sealed partial class FormerRow(CompanyViewModel owner, FormerMember membe
     public FormerMember Member { get; } = member;
     public string Title => string.IsNullOrWhiteSpace(Member.Name) ? Member.Email : Member.Name!;
     public string Detail => Member.Ended is { } d ? Loc.Instance.Format("Exit_LeftOn", Member.Email, d.ToLocalTime().ToString("d", Loc.Instance.Culture)) : Member.Email;
+    /// <summary>Passwords still to change from this person's exit list; null when it could not be read.</summary>
+    public int? ToChange { get; set; }
+    public bool Completed => ToChange == 0;
+    // "Da cambiare: 3": the same words as the list, and no plural forms to get wrong in 25 languages.
+    public string? ToChangeText => ToChange is > 0 and var n ? $"{Loc.Instance["Exit_StatusToChange"]}: {n}" : null;
+    public bool HasToChangeText => ToChangeText is not null;
     public string ExitListName => Loc.Instance.Format("Exit_OpenFor", Title);
     [RelayCommand] private Task ExitListAsync() => owner.OpenExitListAsync(Member.Id, Title);
 }
@@ -498,8 +504,15 @@ public sealed partial class CompanyViewModel : ObservableObject
     [RelayCommand] private void DismissMessage() => Message = null;
 
     public ObservableCollection<MemberRow> Members { get; } = [];
+    /// <summary>Who left and still has passwords to change (or whose list could not be read).</summary>
     public ObservableCollection<FormerRow> FormerMembers { get; } = [];
     public bool HasFormerMembers => FormerMembers.Count > 0;
+    /// <summary>Who left with every password changed: kept, out of the way.</summary>
+    public ObservableCollection<FormerRow> FormerDone { get; } = [];
+    public bool HasFormerDone => FormerDone.Count > 0;
+    public string FormerDoneHeader => Loc.Instance.Format("Exit_FormerDone", FormerDone.Count);
+    [ObservableProperty] public partial bool ShowFormerDone { get; set; }
+    [RelayCommand] private void ToggleFormerDone() => ShowFormerDone = !ShowFormerDone;
 
     /// <summary>The exit list being shown, in place of the rest of the page.</summary>
     [ObservableProperty]
@@ -710,7 +723,16 @@ public sealed partial class CompanyViewModel : ObservableObject
                 Members.Clear();
                 foreach (var m in members) Members.Add(new MemberRow(this, m, manageable));
                 FormerMembers.Clear();
-                foreach (var f in await _admin.FormerMembersAsync(Org!)) FormerMembers.Add(new FormerRow(this, f));
+                FormerDone.Clear();
+                var noNames = new Dictionary<Guid, string>();
+                foreach (var f in await _admin.FormerMembersAsync(Org!))
+                {
+                    var row = new FormerRow(this, f);
+                    // What is still to change, from the same list the "Elenco di uscita" page shows.
+                    try { row.ToChange = _server.BuildExitList(await _admin.ExitListAsync(Org!, f.Id), noNames).ToChange; }
+                    catch (ServerRefusedException) { }
+                    (row.Completed ? FormerDone : FormerMembers).Add(row);
+                }
                 InvitePicks.Clear();
                 foreach (var c in manageable) InvitePicks.Add(new CollectionPick(c.Id, c.Name, c.Reserved));
             }

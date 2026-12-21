@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · ārpus uzņēmuma kopš {1}",
   "Exit_Former": "Vairs nav uzņēmumā",
   "Exit_FormerHelp": "Viņu aiziešanas saraksts paliek pieejams: paroles, ko viņi varēja redzēt, var nomainīt arī vēlāk.",
+  "Exit_FormerDone": "Pabeigtas aiziešanas ({0})",
+  "Exit_FormerDoneHelp": "Visas paroles, ko šie cilvēki varēja redzēt, jau ir nomainītas. Viņu aiziešanas saraksts paliek pieejams.",
   "Exit_Title": "Aiziešanas saraksts",
   "Exit_Back": "Atpakaļ uz uzņēmumu",
   "Exit_Removed": "Ārpus uzņēmuma kopš {0}.",

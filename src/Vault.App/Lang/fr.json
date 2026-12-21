@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · a quitté l’entreprise le {1}",
   "Exit_Former": "Ne fait plus partie de l’entreprise",
   "Exit_FormerHelp": "Sa liste de départ reste disponible : les mots de passe auxquels la personne avait accès peuvent aussi être changés plus tard.",
+  "Exit_FormerDone": "Départs terminés ({0})",
+  "Exit_FormerDoneHelp": "Tous les mots de passe que ces personnes pouvaient voir ont été changés. Leur liste de départ reste disponible.",
   "Exit_Title": "Liste de départ",
   "Exit_Back": "Retour à l’entreprise",
   "Exit_Removed": "A quitté l’entreprise le {0}.",

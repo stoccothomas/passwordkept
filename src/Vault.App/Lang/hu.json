@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · {1} óta nincs a cégnél",
   "Exit_Former": "Már nincs a cégnél",
   "Exit_FormerHelp": "A kilépési listája elérhető marad: az általa látott jelszavakat később is megváltoztathatod.",
+  "Exit_FormerDone": "Lezárt kilépések ({0})",
+  "Exit_FormerDoneHelp": "Minden jelszót megváltoztattak, amelyet ezek a személyek láthattak. A kilépési listájuk továbbra is elérhető.",
   "Exit_Title": "Kilépési lista",
   "Exit_Back": "Vissza a céghez",
   "Exit_Removed": "{0} óta nincs a cégnél.",

@@ -233,6 +233,9 @@ public sealed class SecurityTests : IDisposable
         Assert.True((await co.Owner.Http.DeleteAsync($"/api/organizations/{co.OrgId}/users/{id}")).IsSuccessStatusCode);
         Assert.False((await New("tolto@esempio.it").Register(code)).IsSuccessStatusCode);
         Assert.False(_server.Db(db => db.OrgUsers.Any(o => o.Email == "tolto@esempio.it")));
+        // Never confirmed: nothing to change, not among the people who left.
+        var former = await co.Owner.Http.GetFromJsonAsync<JsonObject>($"/api/organizations/{co.OrgId}/former-members");
+        Assert.DoesNotContain(former!["data"]!.AsArray(), f => f!["email"]!.ToString() == "tolto@esempio.it");
     }
 
     [Fact]

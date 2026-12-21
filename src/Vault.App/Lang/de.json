@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · seit {1} nicht mehr im Unternehmen",
   "Exit_Former": "Nicht mehr im Unternehmen",
   "Exit_FormerHelp": "Die Austrittsliste bleibt verfügbar, die Passwörter, die diese Person sehen konnte, lassen sich also auch später noch ändern.",
+  "Exit_FormerDone": "Abgeschlossene Austritte ({0})",
+  "Exit_FormerDoneHelp": "Alle Passwörter, die diese Personen sehen konnten, wurden geändert. Ihre Austrittsliste bleibt verfügbar.",
   "Exit_Title": "Austrittsliste",
   "Exit_Back": "Zurück zum Unternehmen",
   "Exit_Removed": "Seit {0} nicht mehr im Unternehmen.",

@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · įmonėje nebėra nuo {1}",
   "Exit_Former": "Nebėra įmonėje",
   "Exit_FormerHelp": "Jų išėjimo sąrašas lieka prieinamas: slaptažodžius, kuriuos jie galėjo matyti, galima pakeisti ir vėliau.",
+  "Exit_FormerDone": "Užbaigti išėjimai ({0})",
+  "Exit_FormerDoneHelp": "Visi slaptažodžiai, kuriuos šie žmonės galėjo matyti, jau pakeisti. Jų išėjimo sąrašas lieka prieinamas.",
   "Exit_Title": "Išėjimo sąrašas",
   "Exit_Back": "Atgal į įmonę",
   "Exit_Removed": "Įmonėje nebėra nuo {0}.",

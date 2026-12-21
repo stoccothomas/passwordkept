@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · izvan tvrtke od {1}",
   "Exit_Former": "Više nisu u tvrtki",
   "Exit_FormerHelp": "Njihov popis pri odlasku ostaje dostupan: lozinke koje su mogli vidjeti mogu se promijeniti i kasnije.",
+  "Exit_FormerDone": "Završeni odlasci ({0})",
+  "Exit_FormerDoneHelp": "Sve lozinke koje su te osobe mogle vidjeti već su promijenjene. Njihov popis pri odlasku ostaje dostupan.",
   "Exit_Title": "Popis pri odlasku",
   "Exit_Back": "Natrag na tvrtku",
   "Exit_Removed": "Izvan tvrtke od {0}.",

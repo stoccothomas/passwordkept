@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · barra mill-kumpanija mill-{1}",
   "Exit_Former": "M'għadhomx fil-kumpanija",
   "Exit_FormerHelp": "Il-lista tal-ħruġ tagħhom tibqa' disponibbli: il-passwords li setgħu jaraw jistgħu jinbidlu wkoll aktar tard.",
+  "Exit_FormerDone": "Ħruġ lest ({0})",
+  "Exit_FormerDoneHelp": "Il-passwords kollha li dawn il-persuni setgħu jaraw diġà nbidlu. Il-lista tal-ħruġ tagħhom tibqa' disponibbli.",
   "Exit_Title": "Lista tal-ħruġ",
   "Exit_Back": "Lura għall-kumpanija",
   "Exit_Removed": "Barra mill-kumpanija mill-{0}.",

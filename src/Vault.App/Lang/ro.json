@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · în afara firmei din {1}",
   "Exit_Former": "Foști membri",
   "Exit_FormerHelp": "Lista de ieșire rămâne disponibilă: parolele pe care persoana le putea vedea pot fi schimbate și mai târziu.",
+  "Exit_FormerDone": "Ieșiri încheiate ({0})",
+  "Exit_FormerDoneHelp": "Toate parolele pe care le puteau vedea aceste persoane au fost deja schimbate. Lista lor de ieșire rămâne disponibilă.",
   "Exit_Title": "Listă de ieșire",
   "Exit_Back": "Înapoi la firmă",
   "Exit_Removed": "În afara firmei din {0}.",

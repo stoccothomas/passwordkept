@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · fuori dall'azienda dal {1}",
   "Exit_Former": "Non più nell'azienda",
   "Exit_FormerHelp": "Il loro elenco di uscita resta disponibile, così le password che potevano vedere si possono cambiare anche dopo.",
+  "Exit_FormerDone": "Uscite completate ({0})",
+  "Exit_FormerDoneHelp": "Le password che queste persone potevano vedere sono già state tutte cambiate. Il loro elenco di uscita resta consultabile.",
   "Exit_Title": "Elenco di uscita",
   "Exit_Back": "Torna all'azienda",
   "Exit_Removed": "Fuori dall'azienda dal {0}.",

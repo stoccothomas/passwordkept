@@ -410,6 +410,8 @@
   "Exit_LeftOn": "{0} · ude af virksomheden siden {1}",
   "Exit_Former": "Ikke længere i virksomheden",
   "Exit_FormerHelp": "Personens fratrædelsesliste forbliver tilgængelig: de adgangskoder, vedkommende kunne se, kan også skiftes senere.",
+  "Exit_FormerDone": "Afsluttede fratrædelser ({0})",
+  "Exit_FormerDoneHelp": "Alle adgangskoder, som disse personer kunne se, er skiftet. Deres fratrædelsesliste er stadig tilgængelig.",
   "Exit_Title": "Fratrædelsesliste",
   "Exit_Back": "Tilbage til virksomheden",
   "Exit_Removed": "Ude af virksomheden siden {0}.",
