@@ -28,7 +28,8 @@
           <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding CreateCommand}"/></TextBox.KeyBindings>
         </TextBox>
       </Border>
-      <TextBlock Text="{Binding Feedback}" FontSize="13.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" MinHeight="20"/>
+      <TextBlock Text="{Binding Feedback}" IsVisible="{Binding !FeedbackIsProblem}" FontSize="13.5" Foreground="{StaticResource Muted}" TextWrapping="Wrap" MinHeight="20"/>
+      <TextBlock Text="{Binding Feedback}" IsVisible="{Binding FeedbackIsProblem}" FontSize="13.5" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap" MinHeight="20"/>
       <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
       <Button Theme="{StaticResource PrimaryButton}" Height="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CreateCommand}" Content="{l:T Create_Create}"/>
     </StackPanel>

@@ -121,7 +121,8 @@
             <TextBlock Text="{l:T Server_NameOptional}" Classes="flabel"/>
             <TextBox Classes="edit" Text="{Binding ServerName}" MaxLength="50" AutomationProperties.Name="{l:T Server_NameOptional}"/>
           </StackPanel>
-          <TextBlock Text="{Binding Feedback}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Feedback}" IsVisible="{Binding !FeedbackIsProblem}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Feedback}" IsVisible="{Binding FeedbackIsProblem}" FontSize="13.5" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
         </StackPanel>
         <!-- After a recovery by an administrator: the new master password, before the archive opens -->
         <StackPanel Spacing="14" IsVisible="{Binding ChoosingNewPassword}">
@@ -136,7 +137,8 @@
               <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}"/></TextBox.KeyBindings>
             </TextBox>
           </StackPanel>
-          <TextBlock Text="{Binding NewFeedback}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding NewFeedback}" IsVisible="{Binding !NewFeedbackIsProblem}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding NewFeedback}" IsVisible="{Binding NewFeedbackIsProblem}" FontSize="13.5" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
         </StackPanel>
         <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource FoundTitle}" FontSize="13.5" TextWrapping="Wrap"/>
         <!-- A first reserved key, to compare before taking it -->

@@ -778,7 +778,15 @@ else
         Check(su.Error == Loc.Instance["Server_BadAddress"] && shell.CurrentPage == su, "malformed address: a message, no crash: " + su.Error);
         su.ServerUrl = url; su.ServerEmail = "anna@esempio.it"; su.Password = spw;
         su.ToggleCreateAccountCommand.Execute(null);
+        // A password too weak: the line that says so is red, and the button stays off.
+        su.Password = "corta1"; su.RepeatPassword = "corta1"; su.InviteCode = "AAAA-BBBB-CCCC";
+        Pump();
+        Check(su.FeedbackIsProblem && su.Feedback.Length > 0 && !su.UnlockCommand.CanExecute(null), "weak password on a new account: shown in red, no account: " + su.Feedback);
+        Shot("20-server-nuovo-account-password-debole");
+        su.InviteCode = "";
+        su.Password = spw;
         su.RepeatPassword = spw;
+        Check(!su.FeedbackIsProblem, "good password: no red line");
         su.ServerName = "Anna Verdi";
         Check(!su.UnlockCommand.CanExecute(null), "no account without the invitation code");
         su.InviteCode = "AAAA-BBBB-CCCC";

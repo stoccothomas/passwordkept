@@ -113,12 +113,12 @@ public sealed partial class UnlockViewModel : ViewModelBase
 
     /// <summary>First time on the server: the account is created (the address must have been invited).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Feedback), nameof(SignInLabel))]
+    [NotifyPropertyChangedFor(nameof(Feedback), nameof(FeedbackIsProblem), nameof(SignInLabel))]
     [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
     public partial bool CreatingAccount { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Feedback))]
+    [NotifyPropertyChangedFor(nameof(Feedback), nameof(FeedbackIsProblem))]
     [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
     public partial string RepeatPassword { get; set; } = "";
 
@@ -136,23 +136,26 @@ public sealed partial class UnlockViewModel : ViewModelBase
     /// <summary>The rules for a new master password, while an account is being created.</summary>
     public string Feedback => CreatingAccount ? CreateViewModel.FeedbackFor(Password, RepeatPassword, _shell) : "";
 
+    /// <summary>The password typed does not go: the line is shown in red, so it is not missed.</summary>
+    public bool FeedbackIsProblem => CreatingAccount && Password.Length > 0 && Feedback.Length > 0;
+
     /// <summary>
     /// An administrator recovered this account: the sign-in with the temporary password worked, and a new master
     /// password is asked before the archive opens.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NewFeedback), nameof(SignInLabel), nameof(NotChoosingNewPassword))]
+    [NotifyPropertyChangedFor(nameof(NewFeedback), nameof(NewFeedbackIsProblem), nameof(SignInLabel), nameof(NotChoosingNewPassword))]
     [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
     public partial bool ChoosingNewPassword { get; set; }
     public bool NotChoosingNewPassword => !ChoosingNewPassword;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NewFeedback))]
+    [NotifyPropertyChangedFor(nameof(NewFeedback), nameof(NewFeedbackIsProblem))]
     [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
     public partial string NewPassword { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NewFeedback))]
+    [NotifyPropertyChangedFor(nameof(NewFeedback), nameof(NewFeedbackIsProblem))]
     [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
     public partial string RepeatNewPassword { get; set; } = "";
 
@@ -160,6 +163,8 @@ public sealed partial class UnlockViewModel : ViewModelBase
     public string NewFeedback => !ChoosingNewPassword ? ""
         : NewPassword.Length > 0 && NewPassword == Password ? Loc.Instance["Recovery_NotTheTemporary"]
         : CreateViewModel.FeedbackFor(NewPassword, RepeatNewPassword, _shell);
+
+    public bool NewFeedbackIsProblem => ChoosingNewPassword && NewPassword.Length > 0 && NewFeedback.Length > 0;
 
     private Vault.Core.Server.ServerAccount? _recovered;
 
@@ -615,7 +620,7 @@ public sealed partial class UnlockViewModel : ViewModelBase
     public bool HasFile => FilePath is not null;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Feedback))]
+    [NotifyPropertyChangedFor(nameof(Feedback), nameof(FeedbackIsProblem))]
     [NotifyCanExecuteChangedFor(nameof(UnlockCommand))]
     public partial string Password { get; set; } = "";
 
