@@ -29,6 +29,8 @@ public sealed class AppSettings
     public GeneratorOptions Generator { get; set; } = new();
     /// <summary>Look on GitHub for a newer version of the program (only the public list of releases is read).</summary>
     public bool CheckUpdates { get; set; } = true;
+    /// <summary>Offer the test builds too, not only the released versions. Off unless the person turns it on.</summary>
+    public bool TestVersions { get; set; }
 
     public string? LastFile => RecentFiles.FirstOrDefault();
 

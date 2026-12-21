@@ -757,5 +757,7 @@
   "Leaving_Suspect_SealedName": "selle pealkiri on salvestatud ühe selle väljana",
   "Leaving_Suspect_NotCanonical": "selle salvestas teine rakendus erinevas vormingus",
   "Leaving_Suspect_SharedKey": "sellel on sama võti mis teisel kirjel, mis jääb oma kohale",
-  "Gen_Copy": "Kopeeri parool"
+  "Gen_Copy": "Kopeeri parool",
+  "Update_Tests": "Saa ka testversioone",
+  "Update_TestsHelp": "Testversioonidega saad uuendusi proovida enne, kui need kõigile välja tulevad. Neis võib olla vigu."
 }

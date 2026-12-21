@@ -774,5 +774,7 @@
   "Leaving_Suspect_SealedName": "tá a teideal sábháilte mar cheann dá réimsí",
   "Leaving_Suspect_NotCanonical": "sábháilte ag aip eile i bhformáid dhifriúil",
   "Leaving_Suspect_SharedKey": "tá an eochair chéanna aici agus atá ag mír eile, a fhanann mar a bhfuil sí",
-  "Gen_Copy": "Cóipeáil an pasfhocal"
+  "Gen_Copy": "Cóipeáil an pasfhocal",
+  "Update_Tests": "Faigh leaganacha tástála freisin",
+  "Update_TestsHelp": "Le leaganacha tástála is féidir gnéithe nua a thriail sula n-eisítear do chách iad. D’fhéadfadh fabhtanna a bheith iontu."
 }

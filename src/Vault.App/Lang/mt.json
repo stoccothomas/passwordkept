@@ -774,5 +774,7 @@
   "Leaving_Suspect_SealedName": "it-titlu tiegħu huwa ssejvjat bħala wieħed mill-oqsma tiegħu",
   "Leaving_Suspect_NotCanonical": "issejvjat minn app oħra f'format differenti",
   "Leaving_Suspect_SharedKey": "għandu l-istess ċavetta bħal element ieħor, li jibqa' fejn hu",
-  "Gen_Copy": "Ikkopja l-password"
+  "Gen_Copy": "Ikkopja l-password",
+  "Update_Tests": "Irċievi wkoll il-verżjonijiet tat-test",
+  "Update_TestsHelp": "Il-verżjonijiet tat-test iħalluk tipprova l-ġdid qabel ma joħroġ għal kulħadd. Jista' jkun fihom żbalji."
 }

@@ -757,5 +757,7 @@
   "Leaving_Suspect_SealedName": "jo pavadinimas įrašytas kaip vienas jo laukų",
   "Leaving_Suspect_NotCanonical": "kita programa įrašė kitu formatu",
   "Leaving_Suspect_SharedKey": "jis turi tą patį raktą kaip kitas įrašas, kuris lieka vietoje",
-  "Gen_Copy": "Kopijuoti slaptažodį"
+  "Gen_Copy": "Kopijuoti slaptažodį",
+  "Update_Tests": "Gauti ir bandomąsias versijas",
+  "Update_TestsHelp": "Bandomosios versijos leidžia išbandyti naujoves, kol jos dar neišleistos visiems. Jose gali būti klaidų."
 }

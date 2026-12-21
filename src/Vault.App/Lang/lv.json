@@ -757,5 +757,7 @@
   "Leaving_Suspect_SealedName": "tā nosaukums saglabāts kā viens no tā laukiem",
   "Leaving_Suspect_NotCanonical": "cita lietotne to saglabāja citā formātā",
   "Leaving_Suspect_SharedKey": "tam ir tā pati atslēga, kas citam ierakstam, kurš paliek, kur ir",
-  "Gen_Copy": "Kopēt paroli"
+  "Gen_Copy": "Kopēt paroli",
+  "Update_Tests": "Saņemt arī testa versijas",
+  "Update_TestsHelp": "Testa versijas ļauj izmēģināt jaunumus, pirms tie tiek izlaisti visiem. Tajās var būt kļūdas."
 }

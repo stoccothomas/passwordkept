@@ -25,6 +25,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ClearClipboardSeconds = shell.Settings.ClearClipboardSeconds;
         LockOnMinimize = shell.Settings.LockOnMinimize;
         CheckUpdates = shell.Settings.CheckUpdates;
+        TestVersions = shell.Settings.TestVersions;
         _browserIntegration = shell.Settings.BrowserIntegration;
         RefreshLinks();
         SelectedLanguage = Languages.FirstOrDefault(l => l.Code == shell.Settings.Language) ?? Languages[0];
@@ -83,6 +84,19 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool UpdatesManaged => _main.UpdatesManaged;
     public bool UpdatesFree => !_main.UpdatesManaged;
     partial void OnCheckUpdatesChanged(bool value) { _shell.Settings.CheckUpdates = value; Save(); }
+    [ObservableProperty] public partial bool TestVersions { get; set; }
+    partial void OnTestVersionsChanged(bool value)
+    {
+        if (_shell.Settings.TestVersions == value) return;
+        _shell.Settings.TestVersions = value;
+        Save();
+        // A test build offered before is no longer offered once the setting is off.
+        if (!value && _shell.NewRelease is { } r && Vault.Core.Updates.ReleaseCheck.IsTestTag(r.Tag))
+        {
+            _shell.NewRelease = null;
+            OnPropertyChanged(nameof(HasNewRelease));
+        }
+    }
 
     [RelayCommand]
     private async Task CheckUpdateNowAsync()

@@ -1517,6 +1517,11 @@
                     <ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckUpdates}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Update_Auto}"/>
                   </Grid>
                   <TextBlock Text="{l:T Update_AutoHelp}" IsVisible="{Binding UpdatesFree}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding UpdatesFree}">
+                    <TextBlock Text="{l:T Update_Tests}" FontSize="14.5" Foreground="{StaticResource Text1}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding TestVersions}" OnContent="" OffContent="" AutomationProperties.Name="{l:T Update_Tests}"/>
+                  </Grid>
+                  <TextBlock Text="{l:T Update_TestsHelp}" IsVisible="{Binding UpdatesFree}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                   <WrapPanel ItemSpacing="8" LineSpacing="8">
                     <Button Theme="{StaticResource SecondaryButton}" Command="{Binding CheckUpdateNowCommand}" IsEnabled="{Binding !CheckingUpdate}" Content="{l:T Update_CheckNow}" IsVisible="{Binding UpdatesFree}"/>
                     <Button Theme="{StaticResource SecondaryButton}" Command="{Binding DownloadUpdateCommand}" IsVisible="{Binding HasNewRelease}" Content="{Binding UpdateButtonText}"/>

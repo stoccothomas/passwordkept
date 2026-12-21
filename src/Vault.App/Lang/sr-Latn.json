@@ -757,5 +757,7 @@
   "Leaving_Suspect_SealedName": "naziv je sačuvan kao jedno od njenih polja",
   "Leaving_Suspect_NotCanonical": "sačuvala ju je druga aplikacija u drugačijem obliku",
   "Leaving_Suspect_SharedKey": "ima isti ključ kao druga stavka, koja ostaje gde jeste",
-  "Gen_Copy": "Kopiraj lozinku"
+  "Gen_Copy": "Kopiraj lozinku",
+  "Update_Tests": "Primaj i test verzije",
+  "Update_TestsHelp": "Test verzije vam omogućavaju da isprobate novine pre nego što izađu za sve. Mogu sadržati greške."
 }

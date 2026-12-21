@@ -757,5 +757,7 @@
   "Leaving_Suspect_SealedName": "jego nazwa jest zapisana jako jedno z jego pól",
   "Leaving_Suspect_NotCanonical": "zapisany przez inną aplikację w innym formacie",
   "Leaving_Suspect_SharedKey": "ma ten sam klucz co inny element, który zostaje na miejscu",
-  "Gen_Copy": "Kopiuj hasło"
+  "Gen_Copy": "Kopiuj hasło",
+  "Update_Tests": "Otrzymuj także wersje testowe",
+  "Update_TestsHelp": "Wersje testowe pozwalają wypróbować nowości, zanim zostaną udostępnione wszystkim. Mogą zawierać błędy."
 }

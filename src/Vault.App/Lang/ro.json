@@ -757,5 +757,7 @@
   "Leaving_Suspect_SealedName": "titlul este salvat ca unul dintre câmpurile sale",
   "Leaving_Suspect_NotCanonical": "salvat de altă aplicație într-un format diferit",
   "Leaving_Suspect_SharedKey": "are aceeași cheie ca alt element, care rămâne unde este",
-  "Gen_Copy": "Copiați parola"
+  "Gen_Copy": "Copiați parola",
+  "Update_Tests": "Primiți și versiunile de test",
+  "Update_TestsHelp": "Versiunile de test vă permit să încercați noutățile înainte să fie lansate pentru toți. Pot conține erori."
 }

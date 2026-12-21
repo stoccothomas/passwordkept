@@ -757,5 +757,7 @@
   "Leaving_Suspect_SealedName": "son titre est enregistré comme l’un de ses champs",
   "Leaving_Suspect_NotCanonical": "enregistré par une autre application dans un format différent",
   "Leaving_Suspect_SharedKey": "il a la même clé qu’un autre élément, qui reste où il est",
-  "Gen_Copy": "Copier le mot de passe"
+  "Gen_Copy": "Copier le mot de passe",
+  "Update_Tests": "Recevoir aussi les versions de test",
+  "Update_TestsHelp": "Les versions de test permettent d’essayer les nouveautés avant leur sortie pour tous. Elles peuvent contenir des erreurs."
 }

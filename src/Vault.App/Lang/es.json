@@ -757,5 +757,7 @@
   "Leaving_Suspect_SealedName": "su título está guardado como uno de sus campos",
   "Leaving_Suspect_NotCanonical": "guardado por otra app en un formato distinto",
   "Leaving_Suspect_SharedKey": "tiene la misma clave que otro elemento, que se queda donde está",
-  "Gen_Copy": "Copiar la contraseña"
+  "Gen_Copy": "Copiar la contraseña",
+  "Update_Tests": "Recibir también las versiones de prueba",
+  "Update_TestsHelp": "Las versiones de prueba te permiten probar las novedades antes de que salgan para todos. Pueden contener errores."
 }

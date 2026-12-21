@@ -774,5 +774,7 @@
   "Leaving_Suspect_SealedName": "njegovo ime je shranjeno kot eno od njegovih polj",
   "Leaving_Suspect_NotCanonical": "shranila ga je druga aplikacija v drugačni obliki",
   "Leaving_Suspect_SharedKey": "ima enak ključ kot drug vnos, ki ostane, kjer je",
-  "Gen_Copy": "Kopiraj geslo"
+  "Gen_Copy": "Kopiraj geslo",
+  "Update_Tests": "Prejemaj tudi preizkusne različice",
+  "Update_TestsHelp": "Preizkusne različice omogočajo, da novosti preizkusite, preden izidejo za vse. Lahko vsebujejo napake."
 }
