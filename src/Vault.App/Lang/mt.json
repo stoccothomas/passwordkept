@@ -789,5 +789,7 @@
   "Leaving_Suspect_NotCanonical": "issejvjat minn app oħra f'format differenti",
   "Leaving_Suspect_SharedKey": "għandu l-istess ċavetta bħal element ieħor, li jibqa' fejn hu",
   "Gen_Copy": "Ikkopja l-password",
-  "Confirm_DeleteEntry": "Tmexxi “{0}” lejn ir-recycle bin?"
+  "Confirm_DeleteEntry": "Tmexxi “{0}” lejn ir-recycle bin?",
+  "Update_Tests": "Irċievi wkoll il-verżjonijiet tat-test",
+  "Update_TestsHelp": "Il-verżjonijiet tat-test iħalluk tipprova l-ġdid qabel ma joħroġ għal kulħadd. Jista' jkun fihom żbalji."
 }

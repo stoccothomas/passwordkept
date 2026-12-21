@@ -789,5 +789,7 @@
   "Leaving_Suspect_NotCanonical": "shranila ga je druga aplikacija v drugačni obliki",
   "Leaving_Suspect_SharedKey": "ima enak ključ kot drug vnos, ki ostane, kjer je",
   "Gen_Copy": "Kopiraj geslo",
-  "Confirm_DeleteEntry": "Premaknem »{0}« v koš?"
+  "Confirm_DeleteEntry": "Premaknem »{0}« v koš?",
+  "Update_Tests": "Prejemaj tudi preizkusne različice",
+  "Update_TestsHelp": "Preizkusne različice omogočajo, da novosti preizkusite, preden izidejo za vse. Lahko vsebujejo napake."
 }

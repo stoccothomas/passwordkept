@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "uložena jinou aplikací v jiném formátu",
   "Leaving_Suspect_SharedKey": "má stejný klíč jako jiná položka, která zůstává na místě",
   "Gen_Copy": "Kopírovat heslo",
-  "Confirm_DeleteEntry": "Přesunout „{0}“ do koše?"
+  "Confirm_DeleteEntry": "Přesunout „{0}“ do koše?",
+  "Update_Tests": "Dostávat i testovací verze",
+  "Update_TestsHelp": "Testovací verze umožňují vyzkoušet novinky dřív, než vyjdou pro všechny. Mohou obsahovat chyby."
 }

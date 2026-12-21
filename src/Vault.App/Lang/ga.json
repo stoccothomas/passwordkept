@@ -789,5 +789,7 @@
   "Leaving_Suspect_NotCanonical": "sábháilte ag aip eile i bhformáid dhifriúil",
   "Leaving_Suspect_SharedKey": "tá an eochair chéanna aici agus atá ag mír eile, a fhanann mar a bhfuil sí",
   "Gen_Copy": "Cóipeáil an pasfhocal",
-  "Confirm_DeleteEntry": "“{0}” a bhogadh chuig an mBosca Athchúrsála?"
+  "Confirm_DeleteEntry": "“{0}” a bhogadh chuig an mBosca Athchúrsála?",
+  "Update_Tests": "Faigh leaganacha tástála freisin",
+  "Update_TestsHelp": "Le leaganacha tástála is féidir gnéithe nua a thriail sula n-eisítear do chách iad. D’fhéadfadh fabhtanna a bheith iontu."
 }

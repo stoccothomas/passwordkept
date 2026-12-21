@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "sparat av en annan app i ett annat format",
   "Leaving_Suspect_SharedKey": "det har samma nyckel som ett annat objekt, som stannar där det är",
   "Gen_Copy": "Kopiera lösenordet",
-  "Confirm_DeleteEntry": "Flytta ”{0}” till papperskorgen?"
+  "Confirm_DeleteEntry": "Flytta ”{0}” till papperskorgen?",
+  "Update_Tests": "Få även testversioner",
+  "Update_TestsHelp": "Med testversioner kan du prova nyheterna innan de släpps för alla. De kan innehålla fel."
 }

@@ -80,7 +80,7 @@ public sealed partial class ShellViewModel : ViewModelBase
     public async Task<AppRelease?> CheckUpdateAsync()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        var release = await ReleaseCheck.CheckAsync(AppInfo.Version, cts.Token);
+        var release = await ReleaseCheck.CheckAsync(AppInfo.Version, Settings.TestVersions, cts.Token);
         _lastUpdateCheck = DateTime.UtcNow;
         NewRelease = release;
         return release;

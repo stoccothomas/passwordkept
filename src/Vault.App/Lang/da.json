@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "gemt af en anden app i et andet format",
   "Leaving_Suspect_SharedKey": "det har den samme nøgle som et andet element, der bliver, hvor det er",
   "Gen_Copy": "Kopiér adgangskoden",
-  "Confirm_DeleteEntry": "Vil du flytte »{0}« til papirkurven?"
+  "Confirm_DeleteEntry": "Vil du flytte »{0}« til papirkurven?",
+  "Update_Tests": "Få også testversioner",
+  "Update_TestsHelp": "Med testversioner kan du prøve nyhederne, før de udgives til alle. De kan indeholde fejl."
 }

@@ -32,24 +32,39 @@ public static class ReleaseCheck
         PackageFor(OperatingSystem.IsWindows() ? OSPlatform.Windows : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux,
             RuntimeInformation.OSArchitecture);
 
-    /// <summary>"v0.3.14-test" → 0.3.14; null when the tag is not a version.</summary>
+    /// <summary>Tag prefix of the test builds from 1.2 on. Programs up to 1.1 do not read it as a version, so they never offer them.</summary>
+    public const string TestPrefix = "test-";
+
+    /// <summary>"v1.2.0" → 1.2.0, "test-1.2.1" → 1.2.1, "v0.3.14-test" → 0.3.14; null when the tag is not a version.</summary>
     public static Version? Parse(string tag)
     {
-        var t = tag.Trim().TrimStart('v', 'V');
+        var t = tag.Trim();
+        if (t.StartsWith(TestPrefix, StringComparison.OrdinalIgnoreCase)) t = t[TestPrefix.Length..];
+        t = t.TrimStart('v', 'V');
         var end = t.IndexOfAny(['-', '+']);
         if (end >= 0) t = t[..end];
         return Version.TryParse(t, out var v) ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0)) : null;
     }
 
-    /// <summary>The newest release in the GitHub list if it is newer than <paramref name="current"/>, otherwise null. Drafts are skipped.</summary>
-    public static AppRelease? Newer(string releasesJson, string current, string package)
+    /// <summary>A test build: marked as pre-release on GitHub, or named "test-1.2.1" or "v1.1.4-test".</summary>
+    public static bool IsTest(JsonObject release) =>
+        (bool?)release["prerelease"] == true || IsTestTag(release["tag_name"]?.ToString() ?? "");
+
+    public static bool IsTestTag(string tag) =>
+        tag.StartsWith(TestPrefix, StringComparison.OrdinalIgnoreCase) || tag.Contains("-test", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The newest release in the GitHub list if it is newer than <paramref name="current"/>, otherwise null. Drafts are skipped;
+    /// test builds count only with <paramref name="includeTests"/> (the "Ricevi anche le versioni di prova" setting).
+    /// </summary>
+    public static AppRelease? Newer(string releasesJson, string current, string package, bool includeTests = false)
     {
         if (Parse(current) is not { } mine) return null;
         JsonArray list;
         try { list = JsonNode.Parse(releasesJson) as JsonArray ?? []; }
         catch (System.Text.Json.JsonException) { return null; }
         var best = list.OfType<JsonObject>()
-            .Where(r => (bool?)r["draft"] != true)
+            .Where(r => (bool?)r["draft"] != true && (includeTests || !IsTest(r)))
             .Select(r => (Release: r, Version: Parse(r["tag_name"]?.ToString() ?? "")))
             .Where(x => x.Version is not null)
             .OrderByDescending(x => x.Version)
@@ -64,12 +79,12 @@ public static class ReleaseCheck
     }
 
     /// <summary>Reads the list from GitHub. Throws on network errors; the caller stays silent about them.</summary>
-    public static async Task<AppRelease?> CheckAsync(string current, CancellationToken ct = default)
+    public static async Task<AppRelease?> CheckAsync(string current, bool includeTests, CancellationToken ct = default)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Passwordkept", current));
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         var json = await http.GetStringAsync(ReleasesApi, ct);
-        return Newer(json, current, PackageForThisSystem);
+        return Newer(json, current, PackageForThisSystem, includeTests);
     }
 }

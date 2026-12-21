@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "kita programa įrašė kitu formatu",
   "Leaving_Suspect_SharedKey": "jis turi tą patį raktą kaip kitas įrašas, kuris lieka vietoje",
   "Gen_Copy": "Kopijuoti slaptažodį",
-  "Confirm_DeleteEntry": "Perkelti „{0}“ į šiukšlinę?"
+  "Confirm_DeleteEntry": "Perkelti „{0}“ į šiukšlinę?",
+  "Update_Tests": "Gauti ir bandomąsias versijas",
+  "Update_TestsHelp": "Bandomosios versijos leidžia išbandyti naujoves, kol jos dar neišleistos visiems. Jose gali būti klaidų."
 }

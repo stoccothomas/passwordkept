@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "egy másik alkalmazás eltérő formátumban mentette",
   "Leaving_Suspect_SharedKey": "ugyanaz a kulcsa, mint egy másik elemnek, amely a helyén marad",
   "Gen_Copy": "Jelszó másolása",
-  "Confirm_DeleteEntry": "Áthelyezed a Lomtárba: „{0}”?"
+  "Confirm_DeleteEntry": "Áthelyezed a Lomtárba: „{0}”?",
+  "Update_Tests": "Tesztverziók fogadása is",
+  "Update_TestsHelp": "A tesztverziókkal kipróbálhatod az újdonságokat, mielőtt mindenki számára megjelennek. Hibákat tartalmazhatnak."
 }

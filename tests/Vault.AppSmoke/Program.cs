@@ -475,6 +475,13 @@ if (main.SettingsPanel is { } ust)
     ust.CheckUpdates = false;
     Check(!AppSettings.Load().CheckUpdates, "automatic check turned off is remembered");
     ust.CheckUpdates = true;
+    // Test versions: off at first; on is remembered; off again hides a test build already offered.
+    Check(!ust.TestVersions && !AppSettings.Load().TestVersions, "test versions off by default");
+    ust.TestVersions = true;
+    Check(AppSettings.Load().TestVersions && ust.HasNewRelease, "test versions on is remembered");
+    ust.TestVersions = false; Pump();
+    Check(!AppSettings.Load().TestVersions && !ust.HasNewRelease && updateButton() is null, "test versions off: the test build offered before is gone");
+    shell.NewRelease = new Vault.Core.Updates.AppRelease(new Version(9, 9, 9), "v9.9.9", "https://github.com/stoccothomas/passwordkept/releases", "https://github.com/stoccothomas/passwordkept/releases"); Pump();
     // Tabs: one subject at a time; no Account tab for a file archive.
     bool TabShown(string key) => win.GetVisualDescendants().OfType<Avalonia.Controls.RadioButton>()
         .Any(r => r.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(r) == Loc.Instance[key]);
@@ -482,7 +489,7 @@ if (main.SettingsPanel is { } ust)
         .Any(c => c.IsEffectivelyVisible && c is not Avalonia.Controls.RadioButton && Avalonia.Automation.AutomationProperties.GetName(c) == Loc.Instance[key]);
     Pump();
     Check(ust.OnGeneral && ust.SectionHelp == Loc.Instance["SettingsTab_GeneralHelp"], "settings open on Generale");
-    Check(FieldShown("Settings_Language") && FieldShown("Update_Auto") && !FieldShown("Settings_AutoLock"), "Generale: language and updates only");
+    Check(FieldShown("Settings_Language") && FieldShown("Update_Auto") && FieldShown("Update_Tests") && !FieldShown("Settings_AutoLock"), "Generale: language and updates only");
     Check(TabShown("SettingsTab_Security") && TabShown("SettingsTab_Import") && TabShown("SettingsTab_Browser") && !TabShown("SettingsTab_Account"), "tabs for a file archive, without Account");
     Shot("9c-impostazioni-generale");
     ust.OnAccount = true;

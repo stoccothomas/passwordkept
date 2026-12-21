@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "salvato da un'altra app in un formato diverso",
   "Leaving_Suspect_SharedKey": "ha la stessa chiave di un altro elemento, che resta dov'è",
   "Gen_Copy": "Copia la password",
-  "Confirm_DeleteEntry": "Spostare «{0}» nel Cestino?"
+  "Confirm_DeleteEntry": "Spostare «{0}» nel Cestino?",
+  "Update_Tests": "Ricevi anche le versioni di prova",
+  "Update_TestsHelp": "Le versioni di prova servono a provare le novità prima che escano per tutti. Possono contenere errori."
 }

@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "von einer anderen App in einem anderen Format gespeichert",
   "Leaving_Suspect_SharedKey": "er hat denselben Schlüssel wie ein anderer Eintrag, der bleibt, wo er ist",
   "Gen_Copy": "Passwort kopieren",
-  "Confirm_DeleteEntry": "„{0}“ in den Papierkorb verschieben?"
+  "Confirm_DeleteEntry": "„{0}“ in den Papierkorb verschieben?",
+  "Update_Tests": "Auch Testversionen erhalten",
+  "Update_TestsHelp": "Mit Testversionen kannst du Neuerungen ausprobieren, bevor sie für alle erscheinen. Sie können Fehler enthalten."
 }

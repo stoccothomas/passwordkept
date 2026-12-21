@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "spremila ju je druga aplikacija u drukčijem formatu",
   "Leaving_Suspect_SharedKey": "ima isti ključ kao druga stavka, koja ostaje gdje jest",
   "Gen_Copy": "Kopiraj lozinku",
-  "Confirm_DeleteEntry": "Premjestiti „{0}“ u koš za smeće?"
+  "Confirm_DeleteEntry": "Premjestiti „{0}“ u koš za smeće?",
+  "Update_Tests": "Primaj i testne verzije",
+  "Update_TestsHelp": "Testne verzije omogućuju da isprobate novosti prije nego što izađu za sve. Mogu sadržavati pogreške."
 }

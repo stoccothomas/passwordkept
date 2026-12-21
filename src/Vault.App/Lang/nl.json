@@ -772,5 +772,7 @@
   "Leaving_Suspect_NotCanonical": "door een andere app in een andere indeling opgeslagen",
   "Leaving_Suspect_SharedKey": "het heeft dezelfde sleutel als een ander item, dat blijft waar het is",
   "Gen_Copy": "Wachtwoord kopiëren",
-  "Confirm_DeleteEntry": "‘{0}’ naar de prullenbak verplaatsen?"
+  "Confirm_DeleteEntry": "‘{0}’ naar de prullenbak verplaatsen?",
+  "Update_Tests": "Ook testversies ontvangen",
+  "Update_TestsHelp": "Met testversies probeer je nieuwe functies uit voordat ze voor iedereen uitkomen. Ze kunnen fouten bevatten."
 }
