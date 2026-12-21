@@ -225,7 +225,7 @@
   "Company_Create": "Luo",
   "Company_Created": "Organisaatio luotu.",
   "Company_Waiting": "Tilisi on luotu: nyt ylläpitäjän on vahvistettava se Passwordkeptissä. Sen jälkeen jaetut kokoelmat näkyvät tässä.",
-  "Company_Outside": "Tällä palvelimella on jo organisaatio, etkä ole vielä mukana siinä. Pyydä ylläpitäjää lisäämään sinut palvelinkonsolin Käyttäjät-sivulta tai Passwordkeptin Yritys-sivulta. Kun hän on vahvistanut sinut, jaetut kokoelmat näkyvät tässä.",
+  "Company_Outside": "Tällä palvelimella on jo organisaatio, etkä ole vielä mukana siinä. Pyydä ylläpitäjää lisäämään sinut palvelinkonsolin ”Utenti”-sivulta tai Passwordkeptin Yritys-sivulta. Kun hän on vahvistanut sinut, jaetut kokoelmat näkyvät tässä.",
   "Company_ToConfirmBadge": "Vahvistettavat henkilöt",
   "Company_MemberText": "Kuulut organisaatioon {0}. Ylläpitäjät hallitsevat jäseniä ja kokoelmia.",
   "Company_KeysPq": "Avaimet luovutetaan vain ML-KEM-1024-menetelmällä: kaikki on kvanttiturvallista. Bitwarden-sovellukset eivät voi kirjautua.",

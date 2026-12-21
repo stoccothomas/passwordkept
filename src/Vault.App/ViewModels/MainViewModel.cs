@@ -1418,9 +1418,12 @@ public sealed partial class MainViewModel : ViewModelBase
     /// </summary>
     /// <summary>For an administrator: how many people wait to be confirmed, shown next to "Azienda".</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCompanyToConfirm))]
+    [NotifyPropertyChangedFor(nameof(HasCompanyToConfirm), nameof(CompanyButtonName))]
     public partial int CompanyToConfirm { get; private set; }
     public bool HasCompanyToConfirm => CompanyToConfirm > 0;
+    /// <summary>For screen readers: the number is said with the name of the page.</summary>
+    public string CompanyButtonName => HasCompanyToConfirm
+        ? $"{Loc.Instance["Company_Title"]}, {Loc.Instance["Company_ToConfirmBadge"]}: {CompanyToConfirm}" : Loc.Instance["Company_Title"];
 
     /// <summary>Read again when the server says something changed (a new person makes the administrators' account change too).</summary>
     public async Task RefreshCompanyToConfirmAsync()
@@ -1431,9 +1434,12 @@ public sealed partial class MainViewModel : ViewModelBase
         try
         {
             var r = await server.Account.Api.GetAsync($"api/organizations/{org.Id}/users");
-            CompanyToConfirm = (r?["data"]?.AsArray() ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Count(m => (int?)m["status"] == 1);
+            // Only who this administrator can confirm: an owner is confirmed by an owner.
+            CompanyToConfirm = (r?["data"]?.AsArray() ?? []).OfType<System.Text.Json.Nodes.JsonObject>()
+                .Count(m => (int?)m["status"] == 1 && (org.IsOwner || (int?)m["type"] != 0));
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ServerRefusedException) { }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ServerRefusedException
+                                       or System.Text.Json.JsonException or InvalidOperationException) { }
     }
 
     public async Task AfterServerSignInAsync()

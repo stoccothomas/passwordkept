@@ -13,10 +13,13 @@ namespace Vault.Server.Services;
 /// </summary>
 public static class Membership
 {
+    /// <summary>The organization of the server (the oldest, on a database from before the one-organization rule).</summary>
+    public static Task<Guid?> OrgIdAsync(VaultDb db) => db.Organizations.OrderBy(o => o.CreationDate).Select(o => (Guid?)o.Id).FirstOrDefaultAsync();
+
     /// <summary>Puts the account in the organization, waiting for the confirmation. False when there is no organization or it is in already.</summary>
     public static async Task<bool> JoinAsync(VaultDb db, User user, string? ip = null)
     {
-        var org = await db.Organizations.Select(o => (Guid?)o.Id).FirstOrDefaultAsync();
+        var org = await OrgIdAsync(db);
         if (org is not { } orgId) return false;
         var existing = await db.OrgUsers.FirstOrDefaultAsync(o => o.OrganizationId == orgId && (o.UserId == user.Id || o.Email == user.Email));
         if (existing is not null)

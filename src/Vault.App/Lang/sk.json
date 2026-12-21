@@ -225,7 +225,7 @@
   "Company_Create": "Vytvoriť",
   "Company_Created": "Organizácia bola vytvorená.",
   "Company_Waiting": "Váš účet je vytvorený: teraz ho musí administrátor potvrdiť v Passwordkept. Potom sa tu zobrazia zdieľané zbierky.",
-  "Company_Outside": "Tento server už má organizáciu a vy v nej zatiaľ nie ste. Požiadajte administrátora, aby vás pridal na stránke Používatelia v konzole servera alebo na stránke Firma v Passwordkept. Keď vás potvrdí, zobrazia sa tu zdieľané kolekcie.",
+  "Company_Outside": "Tento server už má organizáciu a vy v nej zatiaľ nie ste. Požiadajte administrátora, aby vás pridal na stránke „Utenti“ v konzole servera alebo na stránke Firma v Passwordkept. Keď vás potvrdí, zobrazia sa tu zdieľané zbierky.",
   "Company_ToConfirmBadge": "Ľudia na potvrdenie",
   "Company_MemberText": "Ste členom organizácie {0}. Členov a zbierky spravujú administrátori.",
   "Company_KeysPq": "Kľúče sa odovzdávajú iba cez ML-KEM-1024: všetko je postkvantové. Aplikácie Bitwarden sa nemôžu prihlásiť.",

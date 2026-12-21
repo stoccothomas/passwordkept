@@ -225,7 +225,7 @@
   "Company_Create": "Opret",
   "Company_Created": "Organisationen er oprettet.",
   "Company_Waiting": "Din konto er oprettet: nu skal en administrator bekræfte den fra Passwordkept. Derefter vises de delte samlinger her.",
-  "Company_Outside": "Denne server har allerede en organisation, og du er ikke med i den endnu. Bed en administrator om at tilføje dig fra siden Brugere i serverkonsollen eller fra siden Virksomhed i Passwordkept. Når du er bekræftet, vises de delte samlinger her.",
+  "Company_Outside": "Denne server har allerede en organisation, og du er ikke med i den endnu. Bed en administrator om at tilføje dig fra siden \"Utenti\" i serverkonsollen eller fra siden Virksomhed i Passwordkept. Når du er bekræftet, vises de delte samlinger her.",
   "Company_ToConfirmBadge": "Personer, der skal bekræftes",
   "Company_MemberText": "Du hører til {0}. Administratorerne styrer medlemmer og samlinger.",
   "Company_KeysPq": "Nøglerne overdrages kun med ML-KEM-1024: alt er post-kvantesikkert. Bitwarden-apps kan ikke logge ind.",

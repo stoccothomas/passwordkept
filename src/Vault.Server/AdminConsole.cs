@@ -144,7 +144,7 @@ public static class AdminConsole
             return Flash("/admin/users", true, (again ? $"Nuovo invito per {H(email)}: il codice di prima non vale più." : $"Invito registrato per {H(email)}.") +
                 $"<p>Codice di invito: <b class='mono code'>{H(code)}</b></p>" +
                 "<p>Dallo alla persona invitata: le serve per creare l'account da Passwordkept. Vale 14 giorni e viene mostrato solo ora.</p>" +
-                "<p>Quando ha creato l'account entra da sola nell'azienda: confermala da Passwordkept, nella pagina Azienda. Finché non la confermi non vede nessuna password.</p>");
+                (await db.Organizations.AnyAsync() ? "<p>Quando la persona avrà creato l'account, entrerà nell'azienda: confermala da Passwordkept, nella pagina Azienda. Finché non la confermi, non vede nessuna password.</p>" : ""));
         }).DisableAntiforgery();
         // Who may use Passwordkept without the server: a copy of the archive on the computer (reserved collections excluded).
         app.MapPost("/admin/users/{id:guid}/offline", async (Guid id, HttpContext ctx, VaultDb db) =>
@@ -181,10 +181,12 @@ public static class AdminConsole
             if (!Signed(ctx)) return Results.Redirect("/admin");
             if (!SameOrigin(ctx)) return Flash("/admin/users", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
             if (await db.Users.FindAsync(id) is not { } u) return Flash("/admin/users", false, "Questo utente non c'è più.");
-            if (!await db.Organizations.AnyAsync()) return Flash("/admin/users", false, "Sul server non c'è ancora un'azienda: la crea il primo che la apre da Passwordkept.");
+            if (!await db.Organizations.AnyAsync()) return Flash("/admin/users", false, "Sul server non c'è ancora un'azienda: si crea da Passwordkept, nella pagina Azienda.");
             if (!await Membership.JoinAsync(db, u, ctx.Connection.RemoteIpAddress?.ToString())) return Flash("/admin/users", false, $"{H(u.Email)} fa già parte dell'azienda.");
-            await db.SaveChangesAsync();
-            return Flash("/admin/users", true, $"{H(u.Email)} è nell'azienda. Ora confermalo da Passwordkept, nella pagina Azienda: finché non lo confermi non vede nessuna password.");
+            // Two clicks together: the second finds the place taken.
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateException) { return Flash("/admin/users", false, $"{H(u.Email)} fa già parte dell'azienda."); }
+            return Flash("/admin/users", true, $"{H(u.Email)} è nell'azienda. Ora conferma il suo account da Passwordkept, nella pagina Azienda: finché non è confermato non vede nessuna password.");
         }).DisableAntiforgery();
         app.MapPost("/admin/users/{id:guid}/disable", async (Guid id, HttpContext ctx, VaultDb db) =>
         {
@@ -445,18 +447,25 @@ public static class AdminConsole
                   "anche quando il server non risponde, modifiche comprese; al ritorno della rete si sincronizza. Le raccolte riservate restano solo sul server.</p>");
         sb.Append("<table><tr><th class='label'>Persona</th><th class='label'>Stato</th><th class='label'>Azienda</th><th class='label'>Archivio offline</th><th class='label'>Creato</th><th></th></tr>");
         var offline = await ServerOptions.GetOfflineUsersAsync(db);
-        var hasOrg = await db.Organizations.AnyAsync();
-        var members = await db.OrgUsers.Where(o => o.UserId != null).ToDictionaryAsync(o => o.UserId!.Value, o => o.Status);
-        string Company(Guid id) => !hasOrg ? "<span class='dim'>Nessuna azienda</span>"
-            : !members.TryGetValue(id, out var st) ? $"<form method='post' action='/admin/users/{id}/join'><button class='link'>Aggiungi all'azienda</button></form>"
-            : st == OrgUserStatus.Confirmed ? "<span class='ok'>Confermato</span>"
-            : st == OrgUserStatus.Revoked ? "<span class='dim'>Sospeso</span>"
+        var orgId = await Membership.OrgIdAsync(db);
+        var hasOrg = orgId is not null;
+        var places = await db.OrgUsers.Where(o => o.OrganizationId == orgId).ToListAsync();
+        var byUser = places.Where(o => o.UserId != null).GroupBy(o => o.UserId!.Value).ToDictionary(g => g.Key, g => g.First().Status);
+        var byEmail = places.GroupBy(o => o.Email).ToDictionary(g => g.Key, g => g.First().Status);
+        // Who an administrator took out of the organization: said next to the button, so nobody is put back without knowing.
+        var removed = (await db.Events.Where(e => e.Type == EventTypes.OrgUserRemoved && e.UserId != null).Select(e => e.UserId!.Value).ToListAsync()).ToHashSet();
+        string Company(User u) => !hasOrg ? "<span class='dim'>Nessuna azienda</span>"
+            : !byUser.TryGetValue(u.Id, out var st) && !byEmail.TryGetValue(u.Email, out st)
+                ? $"<form method='post' action='/admin/users/{u.Id}/join'><button class='link'>Aggiungi all'azienda</button></form>" +
+                  (removed.Contains(u.Id) ? "<div class='dim'>Tolto dall'azienda da chi la amministra</div>" : "")
+            : st == OrgUserStatus.Confirmed ? "<span class='ok'>Account confermato</span>"
+            : st == OrgUserStatus.Revoked ? "<span class='dim'>Accesso sospeso</span>"
             : "<span class='warn'>Da confermare in Passwordkept</span>";
         foreach (var u in await db.Users.OrderBy(u => u.Email).ToListAsync())
         {
             var state = u.Disabled ? "<span class='err'>Disattivato</span>" : u.LockedUntil > DateTime.UtcNow ? "<span class='warn'>Bloccato</span>" : "<span class='ok'>Attivo</span>";
             var off = offline.Contains(u.Id);
-            sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td><td>{Company(u.Id)}</td>" +
+            sb.Append($"<tr><td class='t1'>{H(u.Name)}<div class='dim'>{H(u.Email)}</div></td><td>{state}</td><td>{Company(u)}</td>" +
                       $"<td><form method='post' action='/admin/users/{u.Id}/offline' class='sw'><input type='hidden' name='on' value='{(off ? "false" : "true")}'><button class='switch{(off ? " on" : "")}' role='switch' aria-checked='{(off ? "true" : "false")}' " +
                       $"aria-label='Archivio offline per {H(u.Email)}' title='{(off ? "Clic per togliere il permesso" : "Clic per permettere")}'><span></span></button>" +
                       $"<span class='{(off ? "t1" : "dim")}'>{(off ? "Permesso" : "Non permesso")}</span></form></td>" +

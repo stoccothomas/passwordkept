@@ -225,7 +225,7 @@
   "Company_Create": "Stvori",
   "Company_Created": "Organizacija je stvorena.",
   "Company_Waiting": "Vaš je račun stvoren: sada ga administrator mora potvrditi iz Passwordkepta. Zatim će se ovdje pojaviti zajedničke zbirke.",
-  "Company_Outside": "Ovaj poslužitelj već ima svoju organizaciju, a vi još niste u njoj. Zamolite administratora da vas doda sa stranice Korisnici u konzoli poslužitelja ili sa stranice Tvrtka u Passwordkeptu. Kad vas potvrdi, ovdje će se pojaviti dijeljene zbirke.",
+  "Company_Outside": "Ovaj poslužitelj već ima svoju organizaciju, a vi još niste u njoj. Zamolite administratora da vas doda sa stranice „Utenti” u konzoli poslužitelja ili sa stranice Tvrtka u Passwordkeptu. Kad vas potvrdi, ovdje će se pojaviti dijeljene zbirke.",
   "Company_ToConfirmBadge": "Osobe za potvrdu",
   "Company_MemberText": "Pripadate organizaciji {0}. Administratori upravljaju članovima i zbirkama.",
   "Company_KeysPq": "Ključevi se predaju samo putem ML-KEM-1024: sve je postkvantno. Bitwardenove aplikacije ne mogu se prijaviti.",

@@ -225,7 +225,7 @@
   "Company_Create": "Erstellen",
   "Company_Created": "Organisation erstellt.",
   "Company_Waiting": "Dein Konto ist erstellt. Jetzt muss ein Administrator es in Passwordkept bestätigen. Danach erscheinen hier die gemeinsamen Sammlungen.",
-  "Company_Outside": "Dieser Server hat bereits eine Organisation, und du gehörst noch nicht dazu. Bitte einen Administrator, dich hinzuzufügen: auf der Seite „Benutzer“ der Serverkonsole oder auf der Seite „Unternehmen“ in Passwordkept. Sobald du bestätigt bist, erscheinen hier die geteilten Sammlungen.",
+  "Company_Outside": "Dieser Server hat bereits eine Organisation, und du gehörst noch nicht dazu. Bitte einen Administrator, dich hinzuzufügen: auf der Seite „Utenti“ der Serverkonsole oder auf der Seite „Unternehmen“ in Passwordkept. Sobald du bestätigt bist, erscheinen hier die geteilten Sammlungen.",
   "Company_ToConfirmBadge": "Zu bestätigende Personen",
   "Company_MemberText": "Du gehörst zu {0}. Administratoren verwalten Mitglieder und Sammlungen.",
   "Company_KeysPq": "Schlüssel werden nur mit ML-KEM-1024 übergeben: Alles ist Post-Quanten-sicher. Die Bitwarden-Apps können sich nicht anmelden.",

@@ -112,6 +112,9 @@
           <StackPanel Spacing="6">
             <TextBlock Text="{l:T Create_Repeat}" Classes="flabel"/>
             <TextBox Classes="edit" Text="{Binding RepeatPassword}" PasswordChar="•" RevealPassword="{Binding Reveal}" AutomationProperties.Name="{l:T Create_Repeat}"/>
+            <!-- Right under the password: what is wrong with it, red when it does not go -->
+            <TextBlock Text="{Binding Feedback}" IsVisible="{Binding !FeedbackIsProblem}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Feedback}" IsVisible="{Binding FeedbackIsProblem}" FontSize="13.5" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
           </StackPanel>
           <StackPanel Spacing="6">
             <TextBlock Text="{l:T Server_InviteCode}" Classes="flabel"/>
@@ -121,8 +124,6 @@
             <TextBlock Text="{l:T Server_NameOptional}" Classes="flabel"/>
             <TextBox Classes="edit" Text="{Binding ServerName}" MaxLength="50" AutomationProperties.Name="{l:T Server_NameOptional}"/>
           </StackPanel>
-          <TextBlock Text="{Binding Feedback}" IsVisible="{Binding !FeedbackIsProblem}" FontSize="13" Foreground="{StaticResource Muted2}" TextWrapping="Wrap"/>
-          <TextBlock Text="{Binding Feedback}" IsVisible="{Binding FeedbackIsProblem}" FontSize="13.5" Foreground="{StaticResource FoundTitle}" TextWrapping="Wrap"/>
         </StackPanel>
         <!-- After a recovery by an administrator: the new master password, before the archive opens -->
         <StackPanel Spacing="14" IsVisible="{Binding ChoosingNewPassword}">

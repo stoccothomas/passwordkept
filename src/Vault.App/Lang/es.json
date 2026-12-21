@@ -225,7 +225,7 @@
   "Company_Create": "Crear",
   "Company_Created": "Organización creada.",
   "Company_Waiting": "Tu cuenta se ha creado: ahora un administrador debe confirmarla desde Passwordkept. Después, las colecciones compartidas aparecerán aquí.",
-  "Company_Outside": "Este servidor ya tiene su organización y todavía no formas parte de ella. Pide a un administrador que te añada desde la página Usuarios de la consola del servidor o desde la página Empresa en Passwordkept. Cuando te confirme, aquí aparecerán las colecciones compartidas.",
+  "Company_Outside": "Este servidor ya tiene su organización y todavía no formas parte de ella. Pide a un administrador que te añada desde la página «Utenti» de la consola del servidor o desde la página Empresa en Passwordkept. Cuando te confirme, aquí aparecerán las colecciones compartidas.",
   "Company_ToConfirmBadge": "Personas por confirmar",
   "Company_MemberText": "Formas parte de {0}. Los administradores gestionan los miembros y las colecciones.",
   "Company_KeysPq": "Las claves se entregan solo con ML-KEM-1024: todo es poscuántico. Las apps de Bitwarden no pueden iniciar sesión.",

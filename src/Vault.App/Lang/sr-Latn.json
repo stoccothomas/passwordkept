@@ -218,7 +218,7 @@
   "Company_Create": "Napravi",
   "Company_Created": "Organizacija je napravljena.",
   "Company_Waiting": "Vaš nalog je napravljen: administrator sada mora da ga potvrdi iz Passwordkepta. Posle ćete ovde videti zajedničke kolekcije.",
-  "Company_Outside": "Na ovom serveru već postoji organizacija, a vi još niste u njoj. Zamolite administratora da vas doda sa stranice Korisnici u konzoli servera ili sa stranice Firma u Passwordkeptu. Kada vas potvrdi, ovde će se pojaviti deljene kolekcije.",
+  "Company_Outside": "Na ovom serveru već postoji organizacija, a vi još niste u njoj. Zamolite administratora da vas doda sa stranice „Utenti” u konzoli servera ili sa stranice Firma u Passwordkeptu. Kada vas potvrdi, ovde će se pojaviti deljene kolekcije.",
   "Company_ToConfirmBadge": "Osobe za potvrdu",
   "Company_MemberText": "Član ste organizacije {0}. Članovima i kolekcijama upravljaju administratori.",
   "Company_KeysPq": "Ključevi se predaju samo pomoću ML-KEM-1024: sve je post-kvantno. Bitwarden aplikacije ne mogu da se prijave.",

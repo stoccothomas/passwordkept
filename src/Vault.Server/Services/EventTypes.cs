@@ -60,7 +60,7 @@ public static class EventTypes
         ConsoleFailedLogIn => "accesso alla console negato: token sbagliato",
         InvitationCodesWrong => "molti codici sbagliati per l'invito di",
         InvitationDeleted => "invito eliminato dalla console",
-        OrgUserJoined => "è entrato nell'azienda: da confermare dall'app",
+        OrgUserJoined => "ingresso nell'azienda, da confermare in Passwordkept",
         _ => $"evento {type}",
     };
 }

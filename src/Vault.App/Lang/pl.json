@@ -225,7 +225,7 @@
   "Company_Create": "Utwórz",
   "Company_Created": "Organizacja utworzona.",
   "Company_Waiting": "Twoje konto zostało utworzone: teraz administrator musi je potwierdzić w Passwordkept. Potem pojawią się tu wspólne kolekcje.",
-  "Company_Outside": "Ten serwer ma już organizację, a Ty jeszcze do niej nie należysz. Poproś administratora, by dodał Cię na stronie Użytkownicy w konsoli serwera albo na stronie Firma w Passwordkept. Gdy Cię potwierdzi, pojawią się tu udostępnione kolekcje.",
+  "Company_Outside": "Ten serwer ma już organizację, a Ty jeszcze do niej nie należysz. Poproś administratora, by dodał Cię na stronie „Utenti” w konsoli serwera albo na stronie Firma w Passwordkept. Gdy Cię potwierdzi, pojawią się tu udostępnione kolekcje.",
   "Company_ToConfirmBadge": "Osoby do potwierdzenia",
   "Company_MemberText": "Należysz do organizacji {0}. Członkami i kolekcjami zarządzają administratorzy.",
   "Company_KeysPq": "Klucze są przekazywane tylko przez ML-KEM-1024: wszystko jest postkwantowe. Aplikacje Bitwarden nie mogą się zalogować.",

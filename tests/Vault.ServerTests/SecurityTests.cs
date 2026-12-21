@@ -223,6 +223,19 @@ public sealed class SecurityTests : IDisposable
     }
 
     [Fact]
+    public async Task Removed_before_making_the_account_the_old_code_no_longer_brings_the_person_in()
+    {
+        var co = await NewCompany();
+        var res = await (await co.Owner.Http.PostAsJsonAsync($"/api/organizations/{co.OrgId}/users/invite", new { emails = new[] { "tolto@esempio.it" }, type = 2 }))
+            .Content.ReadFromJsonAsync<JsonObject>();
+        var code = res!["invitations"]![0]!["code"]!.GetValue<string>();
+        var id = _server.Db(db => db.OrgUsers.Single(o => o.Email == "tolto@esempio.it").Id);
+        Assert.True((await co.Owner.Http.DeleteAsync($"/api/organizations/{co.OrgId}/users/{id}")).IsSuccessStatusCode);
+        Assert.False((await New("tolto@esempio.it").Register(code)).IsSuccessStatusCode);
+        Assert.False(_server.Db(db => db.OrgUsers.Any(o => o.Email == "tolto@esempio.it")));
+    }
+
+    [Fact]
     public async Task An_invitation_to_a_wrong_address_is_deleted_and_its_code_stops_working()
     {
         var co = await NewCompany();

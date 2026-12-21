@@ -46,7 +46,7 @@
           </StackPanel>
           <!-- The Company page, with its name in words: the icons alone do not say it -->
           <Button Theme="{StaticResource PlainButton}" Command="{Binding OpenCompanyCommand}" IsVisible="{Binding IsServer}" Padding="10,0" MinHeight="40"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{l:T Company_Title}">
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{Binding CompanyButtonName}">
             <StackPanel Orientation="Horizontal" Spacing="11">
               <c:StrokeIcon Data="{x:Static c:Icons.Server}" Stroke="{StaticResource Muted}" Width="17" Height="17" StrokeThickness="1.8" VerticalAlignment="Center"/>
               <TextBlock Text="{l:T Company_Title}" FontSize="14" Foreground="{StaticResource Text2}" VerticalAlignment="Center"/>
