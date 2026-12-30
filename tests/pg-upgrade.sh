@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 PREVIOUS="${PREVIOUS:-0.3.12-test}"
 NET=pk-upgrade-$$; DB=pk-upgrade-db-$$; OLD=pk-upgrade-old-$$; ADMIN=upgrade-admin-token; PGPW=upgrade-db-password
 T=$(mktemp -d)
-cleanup() { [ -n "${NEW:-}" ] && kill "$NEW" 2>/dev/null; docker rm -f "$OLD" "$DB" >/dev/null 2>&1; docker network rm "$NET" >/dev/null 2>&1; rm -rf "$T"; }
+cleanup() { [ -n "${NEW:-}" ] && kill "$NEW" 2>/dev/null; docker rm -fv "$OLD" "$DB" >/dev/null 2>&1; docker network rm "$NET" >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; rm -rf "$T"; }
 trap cleanup EXIT
 
 docker network create "$NET" >/dev/null
@@ -27,7 +27,7 @@ docker run -d --name "$OLD" --network "$NET" -p 127.0.0.1:18080:8080 -e PK_ADMIN
 for i in $(seq 60); do curl -fs http://localhost:18080/alive >/dev/null && break; sleep 1; done
 PK_UPGRADE_URL=http://localhost:18080 PK_UPGRADE_ADMIN=$ADMIN PK_UPGRADE_PHASE=seed \
   dotnet test tests/Vault.ServerTests --filter "FullyQualifiedName~UpgradeTests" --nologo -v q
-docker rm -f "$OLD" >/dev/null
+docker rm -fv "$OLD" >/dev/null
 
 echo "== this version on the same database"
 dotnet build src/Vault.Server -v q --nologo >/dev/null
