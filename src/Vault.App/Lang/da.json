@@ -204,6 +204,8 @@
   "Server_Refused": "Serveren accepterede ikke ændringen: {0}. Du ser nu det, der ligger på serveren.",
   "Server_SaveFailed": "Kan ikke gemme på serveren: {0}. Ændringerne er her stadig. Prøv igen.",
   "Offline_Working": "Uden server: du arbejder i kopien på denne computer. Ændringerne sendes, så snart der er forbindelse til serveren igen.",
+  "Company_Offline": "Serveren kan ikke nås: siden Virksomhed kan indtil videre kun ses. Personer, samlinger, invitationer og regler kan ændres, når serveren er tilbage.",
+  "Settings_AccountOffline": "Serveren kan ikke nås: dit navn og kontogendannelse kan indtil videre kun ses. De kan ændres, når serveren er tilbage.",
   "Offline_Damaged": "Kopien på denne computer er beskadiget, og serveren svarer ikke. Prøv igen, når der er forbindelse til serveren.",
   "Server_KeysChanged": "Nøglerne for {0} er ikke dem, der hidtil er set på denne computer. Passwordkept åbner ikke arkivet: serveren kan være falsk eller manipuleret. Giv din administrator besked med det samme.",
   "Server_KeyWeak": "Serveren beder om nøgleindstillinger, der er for svage eller for tunge. Passwordkept sender ikke adgangskoden til den: giv din administrator besked.",

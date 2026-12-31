@@ -395,6 +395,24 @@ public sealed partial class CompanyViewModel : ObservableObject
     public bool IsOwner => Org?.IsOwner == true;
     /// <summary>The collections this user reaches: everybody in the organization sees this part.</summary>
     public bool ShowCollections => HasOrg;
+
+    /// <summary>
+    /// Without the server the page can be looked at, nothing changed: every change is a request to the server. What it read
+    /// before stays shown; members and collections never read (the page opened without the server) are not shown at all.
+    /// </summary>
+    public bool Offline => Main.ServerOffline;
+    public bool CanEdit => !Busy && !Offline;
+    private bool _listsRead;
+    public bool ShowMemberList => ShowAdmin && (_listsRead || !Offline);
+    public bool ShowCollectionList => ShowCollections && (_listsRead || !Offline);
+
+    /// <summary>The server went away or came back: back, members and collections are read again.</summary>
+    internal void OfflineChanged()
+    {
+        if (_opening) return;
+        if (!Offline && !Busy) _ = LoadAsync();
+        else Refresh();
+    }
     public bool CanCreateCollection => Org?.CanCreateCollections == true;
 
     // The two rules of the organization (owners only).
@@ -685,7 +703,7 @@ public sealed partial class CompanyViewModel : ObservableObject
     public bool CanConfirmAll => ToConfirm.Count > 1;
 
     [ObservableProperty] public partial string? Message { get; private set; }
-    [ObservableProperty] public partial bool Busy { get; private set; }
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanEdit))] public partial bool Busy { get; private set; }
     [ObservableProperty] public partial string NewOrgName { get; set; } = "";
     [ObservableProperty] public partial string FirstCollection { get; set; } = "";
     [ObservableProperty] public partial string InviteEmails { get; set; } = "";
@@ -700,7 +718,7 @@ public sealed partial class CompanyViewModel : ObservableObject
     {
         ShowRules();
         ShowRecoveryPolicy();
-        if (!HasOrg) { Refresh(); return; }
+        if (!HasOrg || Offline) { Refresh(); return; }
         Busy = true;
         try
         {
@@ -736,13 +754,15 @@ public sealed partial class CompanyViewModel : ObservableObject
                 InvitePicks.Clear();
                 foreach (var c in manageable) InvitePicks.Add(new CollectionPick(c.Id, c.Name, c.Reserved));
             }
+            _listsRead = true;
+            LoadedAt = DateTime.Now;
         }
         catch (Exception e) when (e is ServerRefusedException or HttpRequestException or TaskCanceledException)
         {
             Message = Loc.Instance.Format("Company_Failed", e.Message);
         }
         catch (ObjectDisposedException) { } // locked meanwhile
-        finally { Busy = false; LoadedAt = DateTime.Now; Refresh(); }
+        finally { Busy = false; Refresh(); }
     }
 
     private void Refresh()
@@ -754,7 +774,7 @@ public sealed partial class CompanyViewModel : ObservableObject
     /// <summary>Runs one administrator action, then reads members and collections again. True when it went through.</summary>
     internal async Task<bool> RunAsync(Func<ServerAdmin, Task> action, string doneText)
     {
-        if (Busy) return false;
+        if (Busy || Offline) return false;
         Busy = true;
         Message = null;
         var ok = false;

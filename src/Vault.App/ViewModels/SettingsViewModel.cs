@@ -239,6 +239,19 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsServer => _main.IsServer;
     public bool IsFile => !_main.IsServer;
 
+    /// <summary>
+    /// Without the server what is kept on it (the name, recovery, the company's domains) is shown as last read and cannot be
+    /// changed; what is kept on this computer can.
+    /// </summary>
+    public bool Offline => _main.ServerOffline;
+    public bool CanChangeOnServer => !Offline;
+    internal void OfflineChanged()
+    {
+        OnPropertyChanged(nameof(Offline));
+        OnPropertyChanged(nameof(CanChangeOnServer));
+        OnPropertyChanged(nameof(RecoveryChoosable));
+    }
+
     // The name colleagues see next to the e-mail (server accounts only).
     [ObservableProperty] public partial string DisplayName { get; set; } = "";
     [ObservableProperty] public partial string? NameMessage { get; set; }
@@ -279,7 +292,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task SaveNameAsync()
     {
-        if (_main.Server is not { } server) return;
+        if (_main.Server is not { } server || Offline) return;
         try
         {
             await server.Account.SetNameAsync(DisplayName);
@@ -324,7 +337,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _main.Server?.Account.Orgs.Values.FirstOrDefault(o => o.IsConfirmed && o.RecoveryPolicy != 0 && o.RecoveryPublicKey is not null);
     public bool ShowRecovery => RecoveryOrg is not null;
     public bool RecoveryRequired => RecoveryOrg?.RecoveryPolicy == 2;
-    public bool RecoveryChoosable => ShowRecovery && !RecoveryRequired;
+    public bool RecoveryChoosable => ShowRecovery && !RecoveryRequired && !Offline;
     public string RecoveryHelp => RecoveryOrg is { } o
         ? Loc.Instance.Format(o.RecoveryPolicy == 2 ? "Recovery_SettingsHelpRequired" : "Recovery_SettingsHelp", o.Name) : "";
     [ObservableProperty] public partial string? RecoveryMessage { get; set; }

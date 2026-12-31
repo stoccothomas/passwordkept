@@ -1536,6 +1536,18 @@ else
         Check(Vault.Core.Server.ServerVault.ReadOfflineHeader(File.ReadAllText(offlineFile))!.Pending && om.ServerOffline, "the change waits in the copy, the notice stays");
         om.SelectRowCommand.Execute(om.Rows.First(r => r.Title == "Creata senza server")); Pump();
         Shot("24-senza-server");
+        // Without the server what is kept on it is shown, not changed: the account settings, then the Company page.
+        om.OpenSettingsCommand.Execute(null); Pump();
+        var ost = om.SettingsPanel!;
+        ost.OnAccount = true; Pump();
+        Check(ost.Offline && !ost.CanChangeOnServer && !ost.RecoveryChoosable, "without the server the name and recovery are view only");
+        Shot("24b-account-senza-server");
+        om.OpenCompanyCommand.Execute(null);
+        var oco = om.CompanyPanel!;
+        WaitFor(() => !oco.Busy, 3000); Pump();
+        Check(oco.Offline && !oco.CanEdit && oco.Message is null && oco.LoadedAt is null && !oco.ShowMemberList && !oco.ShowCollectionList,
+            $"without the server the company page is view only, with no error and no empty lists: {oco.Message}");
+        Shot("24c-azienda-senza-server");
         using var server2 = System.Diagnostics.Process.Start(spsi)!;
         server2.OutputDataReceived += (_, _) => { }; server2.ErrorDataReceived += (_, _) => { };
         server2.BeginOutputReadLine(); server2.BeginErrorReadLine();
@@ -1545,6 +1557,9 @@ else
             for (var i = 0; i < 100; i++) { try { if (probe2.GetAsync(url + "/alive").ConfigureAwait(false).GetAwaiter().GetResult().IsSuccessStatusCode) break; } catch (HttpRequestException) { } Thread.Sleep(100); }
             RunTask(() => om.CatchUpWithServerAsync()); Pump();
             Check(!om.ServerOffline && !om.Server!.Account.IsOffline, "back on the server by itself");
+            WaitFor(() => !oco.HasOrg || (!oco.Busy && (oco.LoadedAt is not null || oco.Message is not null)), 5000); Pump();
+            Check(!oco.Offline && oco.CanEdit && (!oco.HasOrg || oco.LoadedAt is not null),
+                $"back on the server the company page is read again and can be changed (organization: {oco.HasOrg}): {oco.Message}");
             Check(!Vault.Core.Server.ServerVault.ReadOfflineHeader(File.ReadAllText(offlineFile))!.Pending, "nothing waits any more");
             Vault.Core.Server.ServerVault cv = null!;
             RunTask(async () =>

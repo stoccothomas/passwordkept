@@ -204,6 +204,8 @@
   "Server_Refused": "Strežnik ni sprejel spremembe: {0}. Prikazano je stanje na strežniku.",
   "Server_SaveFailed": "Shranjevanje na strežnik ni mogoče: {0}. Spremembe ostanejo tukaj, poskusite znova.",
   "Offline_Working": "Brez strežnika: delate s kopijo na tem računalniku. Spremembe bodo poslane, takoj ko bo strežnik spet dosegljiv.",
+  "Company_Offline": "Strežnik ni dosegljiv: stran Podjetje si lahko zaenkrat samo ogledate. Osebe, zbirke, povabila in pravila boste lahko spremenili, ko bo strežnik spet na voljo.",
+  "Settings_AccountOffline": "Strežnik ni dosegljiv: svoje ime in obnovitev računa si lahko zaenkrat samo ogledate. Spremenili jih boste lahko, ko bo strežnik spet na voljo.",
   "Offline_Damaged": "Kopija na tem računalniku je poškodovana in strežnik se ne odziva. Poskusite znova, ko bo strežnik dosegljiv.",
   "Server_KeysChanged": "Ključi organizacije {0} niso tisti, ki jih je ta računalnik videl doslej. Passwordkept arhiva ne odpre: strežnik je morda ponarejen ali zlonamerno spremenjen. Takoj obvestite skrbnika.",
   "Server_KeyWeak": "Strežnik zahteva nastavitve ključa, ki so prešibke ali prezahtevne. Passwordkept mu gesla ne pošlje: obvestite skrbnika.",

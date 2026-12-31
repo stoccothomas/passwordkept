@@ -204,6 +204,8 @@
   "Server_Refused": "Le serveur n’a pas accepté la modification : {0}. Voici ce que contient le serveur.",
   "Server_SaveFailed": "Impossible d’enregistrer sur le serveur : {0}. Les modifications restent ici, réessayez.",
   "Offline_Working": "Sans le serveur : vous travaillez sur la copie de cet ordinateur. Les modifications seront envoyées dès le retour du serveur.",
+  "Company_Offline": "Le serveur est injoignable : pour l'instant, la page Entreprise est en lecture seule. Les personnes, les collections, les invitations et les règles pourront être modifiées dès le retour du serveur.",
+  "Settings_AccountOffline": "Le serveur est injoignable : pour l'instant, votre nom et la récupération du compte sont en lecture seule. Ils pourront être modifiés dès le retour du serveur.",
   "Offline_Damaged": "La copie de cet ordinateur est endommagée et le serveur ne répond pas. Réessayez quand le serveur sera joignable.",
   "Server_KeysChanged": "Les clés de {0} ne sont pas celles vues jusqu’ici sur cet ordinateur. Passwordkept n’ouvre pas le coffre : il s’agit peut-être d’un faux serveur ou d’un serveur compromis. Prévenez tout de suite votre administrateur.",
   "Server_KeyWeak": "Le serveur demande des paramètres de clé trop faibles ou trop exigeants. Passwordkept ne lui envoie pas le mot de passe : prévenez votre administrateur.",

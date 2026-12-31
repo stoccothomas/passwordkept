@@ -204,6 +204,8 @@
   "Server_Refused": "Serverul nu a acceptat modificarea: {0}. Vedeți acum ce este pe server.",
   "Server_SaveFailed": "Nu se poate salva pe server: {0}. Modificările rămân aici, încercați din nou.",
   "Offline_Working": "Fără server: lucrați pe copia de pe acest computer. Modificările sunt trimise imediat ce serverul este din nou disponibil.",
+  "Company_Offline": "Serverul nu poate fi contactat: deocamdată pagina Firmă poate fi doar vizualizată. Persoanele, colecțiile, invitațiile și regulile pot fi modificate când serverul revine.",
+  "Settings_AccountOffline": "Serverul nu poate fi contactat: deocamdată numele dvs. și recuperarea contului pot fi doar vizualizate. Pot fi modificate când serverul revine.",
   "Offline_Damaged": "Copia de pe acest computer este deteriorată, iar serverul nu răspunde. Încercați din nou când serverul poate fi accesat.",
   "Server_KeysChanged": "Cheile lui {0} nu sunt cele văzute până acum pe acest computer. Passwordkept nu deschide seiful: serverul poate fi fals sau compromis. Anunțați imediat administratorul.",
   "Server_KeyWeak": "Serverul cere setări de cheie prea slabe sau prea solicitante. Passwordkept nu îi trimite parola: anunțați administratorul.",

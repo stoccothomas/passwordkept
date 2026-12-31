@@ -204,6 +204,8 @@
   "Server_Refused": "El servidor no ha aceptado el cambio: {0}. Se muestra lo que tiene el servidor.",
   "Server_SaveFailed": "No se puede guardar en el servidor: {0}. Los cambios se quedan aquí, vuelve a intentarlo.",
   "Offline_Working": "Sin servidor: estás trabajando con la copia de este ordenador. Los cambios se enviarán en cuanto vuelva el servidor.",
+  "Company_Offline": "No se puede conectar con el servidor: por ahora la página Empresa es solo de consulta. Las personas, colecciones, invitaciones y reglas se podrán cambiar cuando vuelva el servidor.",
+  "Settings_AccountOffline": "No se puede conectar con el servidor: por ahora tu nombre y la recuperación de cuenta son solo de consulta. Se podrán cambiar cuando vuelva el servidor.",
   "Offline_Damaged": "La copia de este ordenador está dañada y el servidor no responde. Vuelve a intentarlo cuando se pueda acceder al servidor.",
   "Server_KeysChanged": "Las claves de {0} no son las que se han visto hasta ahora en este ordenador. Passwordkept no abre la caja fuerte: puede que el servidor sea falso o esté manipulado. Avisa ahora mismo a tu administrador.",
   "Server_KeyWeak": "El servidor pide unos ajustes de clave demasiado débiles o demasiado exigentes. Passwordkept no le envía la contraseña: avisa a tu administrador.",

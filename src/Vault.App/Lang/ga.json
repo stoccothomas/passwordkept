@@ -204,6 +204,8 @@
   "Server_Refused": "Níor ghlac an freastalaí leis an athrú: {0}. Taispeántar an méid atá ar an bhfreastalaí.",
   "Server_SaveFailed": "Ní féidir sábháil ar an bhfreastalaí: {0}. Fanann na hathruithe anseo, bain triail eile as.",
   "Offline_Working": "Gan an freastalaí: tá tú ag obair ar an gcóip atá ar an ríomhaire seo. Seoltar na hathruithe a luaithe a bhíonn an freastalaí ar fáil arís.",
+  "Company_Offline": "Ní féidir teacht ar an bhfreastalaí: faoi láthair ní féidir ach féachaint ar leathanach an Chomhlachta. Is féidir daoine, bailiúcháin, cuirí agus rialacha a athrú nuair a bheidh an freastalaí ar fáil arís.",
+  "Settings_AccountOffline": "Ní féidir teacht ar an bhfreastalaí: faoi láthair ní féidir ach féachaint ar d'ainm agus ar aisghabháil cuntais. Is féidir iad a athrú nuair a bheidh an freastalaí ar fáil arís.",
   "Offline_Damaged": "Tá an chóip ar an ríomhaire seo damáistithe agus ní fhreagraíonn an freastalaí. Bain triail eile as nuair is féidir teacht ar an bhfreastalaí.",
   "Server_KeysChanged": "Ní hiad eochracha {0} na cinn a chonacthas go dtí seo ar an ríomhaire seo. Ní osclaíonn Passwordkept an chartlann: b'fhéidir gur freastalaí bréige é nó go ndearnadh cur isteach air. Inis do do riarthóir anois.",
   "Server_KeyWeak": "Iarrann an freastalaí socruithe eochrach atá ró-lag nó ró-éilitheach. Ní sheolann Passwordkept an pasfhocal chuige: inis do do riarthóir.",

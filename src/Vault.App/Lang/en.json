@@ -204,6 +204,8 @@
   "Server_Refused": "The server did not accept the change: {0}. Showing what the server holds.",
   "Server_SaveFailed": "Cannot save to the server: {0}. The changes stay here, try again.",
   "Offline_Working": "Without the server: you are working on the copy of this computer. Changes are sent as soon as the server is back.",
+  "Company_Offline": "The server cannot be reached: for now the Company page is view only. People, collections, invitations and rules can be changed when the server is back.",
+  "Settings_AccountOffline": "The server cannot be reached: for now your name and account recovery are view only. They can be changed when the server is back.",
   "Offline_Damaged": "The copy on this computer is damaged and the server does not answer. Try again when the server can be reached.",
   "Server_KeysChanged": "The keys of {0} are not the ones seen so far on this computer. Passwordkept does not open the archive: the server may be fake or tampered with. Tell your administrator now.",
   "Server_KeyWeak": "The server asks for key settings that are too weak or too heavy. Passwordkept does not send it the password: tell your administrator.",

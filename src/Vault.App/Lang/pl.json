@@ -204,6 +204,8 @@
   "Server_Refused": "Serwer nie przyjął zmiany: {0}. Widzisz to, co jest na serwerze.",
   "Server_SaveFailed": "Nie da się zapisać na serwerze: {0}. Zmiany zostają tutaj, spróbuj ponownie.",
   "Offline_Working": "Bez serwera: pracujesz na kopii z tego komputera. Zmiany zostaną wysłane, gdy tylko serwer wróci.",
+  "Company_Offline": "Serwer jest niedostępny: stronę Firma można na razie tylko przeglądać. Osoby, kolekcje, zaproszenia i zasady można zmienić, gdy serwer znów będzie dostępny.",
+  "Settings_AccountOffline": "Serwer jest niedostępny: imię i nazwisko oraz odzyskiwanie konta można na razie tylko przeglądać. Można je zmienić, gdy serwer znów będzie dostępny.",
   "Offline_Damaged": "Kopia na tym komputerze jest uszkodzona, a serwer nie odpowiada. Spróbuj ponownie, gdy serwer będzie dostępny.",
   "Server_KeysChanged": "Klucze {0} różnią się od tych, które ten komputer znał do tej pory. Passwordkept nie otworzy sejfu: serwer może być fałszywy lub zmodyfikowany. Natychmiast powiadom administratora.",
   "Server_KeyWeak": "Serwer żąda ustawień klucza, które są zbyt słabe lub zbyt wymagające. Passwordkept nie wyśle mu hasła: powiadom administratora.",

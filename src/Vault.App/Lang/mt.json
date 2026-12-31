@@ -204,6 +204,8 @@
   "Server_Refused": "Is-server ma aċċettax il-bidla: {0}. Qed jintwera dak li għandu s-server.",
   "Server_SaveFailed": "Ma jistax jiġi ssejvjat fuq is-server: {0}. Il-bidliet jibqgħu hawn, erġa' pprova.",
   "Offline_Working": "Mingħajr is-server: qed taħdem fuq il-kopja ta' dan il-kompjuter. Il-bidliet jintbagħtu hekk kif is-server ikun lura.",
+  "Company_Offline": "Is-server ma jistax jintlaħaq: għalissa l-paġna Kumpanija tista' tarah biss. In-nies, il-kollezzjonijiet, l-istediniet u r-regoli jinbidlu meta s-server jerġa' jkun disponibbli.",
+  "Settings_AccountOffline": "Is-server ma jistax jintlaħaq: għalissa ismek u l-irkupru tal-kont tista' tarahom biss. Jinbidlu meta s-server jerġa' jkun disponibbli.",
   "Offline_Damaged": "Il-kopja fuq dan il-kompjuter hija bil-ħsara u s-server ma jwieġibx. Erġa' pprova meta s-server ikun jista' jintlaħaq.",
   "Server_KeysChanged": "Iċ-ċwievet ta' {0} mhumiex dawk li dehru s'issa fuq dan il-kompjuter. Passwordkept ma jiftaħx l-arkivju: is-server jista' jkun falz jew manipulat. Għid lill-amministratur tiegħek issa.",
   "Server_KeyWeak": "Is-server qed jitlob settings taċ-ċavetta dgħajfa wisq jew tqal wisq. Passwordkept ma jibgħatlux il-password: għid lill-amministratur tiegħek.",

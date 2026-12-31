@@ -204,6 +204,8 @@
   "Server_Refused": "Poslužitelj nije prihvatio promjenu: {0}. Prikazuje se ono što je na poslužitelju.",
   "Server_SaveFailed": "Spremanje na poslužitelj nije uspjelo: {0}. Promjene ostaju ovdje, pokušajte ponovno.",
   "Offline_Working": "Bez poslužitelja: radite na kopiji s ovog računala. Promjene se šalju čim poslužitelj ponovno bude dostupan.",
+  "Company_Offline": "Poslužitelj nije dostupan: stranicu Tvrtka zasad možete samo pregledavati. Osobe, zbirke, pozivnice i pravila moći ćete mijenjati kad poslužitelj ponovno bude dostupan.",
+  "Settings_AccountOffline": "Poslužitelj nije dostupan: svoje ime i oporavak računa zasad možete samo pregledavati. Moći ćete ih mijenjati kad poslužitelj ponovno bude dostupan.",
   "Offline_Damaged": "Kopija na ovom računalu je oštećena, a poslužitelj ne odgovara. Pokušajte ponovno kad poslužitelj bude dostupan.",
   "Server_KeysChanged": "Ključevi za {0} nisu oni koje je ovo računalo dosad vidjelo. Passwordkept ne otvara trezor: poslužitelj je možda lažan ili izmijenjen. Odmah obavijestite administratora.",
   "Server_KeyWeak": "Poslužitelj traži postavke ključa koje su preslabe ili prezahtjevne. Passwordkept mu ne šalje lozinku: obavijestite administratora.",

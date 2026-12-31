@@ -989,8 +989,12 @@
             <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" IsVisible="{Binding Busy}"/>
 
             <StackPanel Spacing="18" IsVisible="{Binding ShowPage}">
+            <!-- Without the server: the page as last read, nothing to change -->
+            <Border Classes="card" Padding="16" BorderBrush="{StaticResource Warn}" IsVisible="{Binding Offline}">
+              <TextBlock Text="{l:T Company_Offline}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+            </Border>
             <!-- No organization yet: the first user makes it -->
-            <Border Classes="card" Padding="20" IsVisible="{Binding CanCreate}">
+            <Border Classes="card" Padding="20" IsVisible="{Binding CanCreate}" IsEnabled="{Binding CanEdit}">
               <StackPanel Spacing="12">
                 <TextBlock Text="{l:T Company_CreateTitle}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
                 <TextBlock Text="{l:T Company_CreateHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
@@ -1016,7 +1020,7 @@
             </StackPanel>
 
             <!-- ======== Da fare: everything that waits for this person, each with its button -->
-            <Border Classes="card" Padding="20" BorderBrush="{StaticResource Warn}" IsVisible="{Binding HasTodo}" IsEnabled="{Binding !Busy}">
+            <Border Classes="card" Padding="20" BorderBrush="{StaticResource Warn}" IsVisible="{Binding HasTodo}" IsEnabled="{Binding CanEdit}">
               <StackPanel Spacing="16">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <c:StrokeIcon Data="{x:Static c:Icons.AlertCircle}" Stroke="{StaticResource Warn}" StrokeThickness="1.8" Width="18" Height="18" VerticalAlignment="Center"/>
@@ -1133,7 +1137,7 @@
             </Border>
 
             <!-- ======== Membri -->
-            <StackPanel Spacing="10" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding !Busy}">
+            <StackPanel Spacing="10" IsVisible="{Binding ShowMemberList}" IsEnabled="{Binding CanEdit}">
               <TextBlock Text="{l:T Company_Members}" Classes="section"/>
               <Border Classes="card" Padding="20">
                   <ItemsControl ItemsSource="{Binding Members}">
@@ -1253,7 +1257,7 @@
             </StackPanel>
 
             <!-- ======== Raccolte: everybody sees the ones they reach; who manages one chooses its people -->
-            <StackPanel Spacing="10" IsVisible="{Binding ShowCollections}" IsEnabled="{Binding !Busy}">
+            <StackPanel Spacing="10" IsVisible="{Binding ShowCollectionList}" IsEnabled="{Binding CanEdit}">
               <TextBlock Text="{l:T Company_Collections}" Classes="section"/>
               <Border Classes="card" Padding="20">
               <StackPanel Spacing="10">
@@ -1355,7 +1359,7 @@
             </StackPanel>
 
             <!-- ======== Inviti -->
-            <StackPanel Spacing="10" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding !Busy}">
+            <StackPanel Spacing="10" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding CanEdit}">
               <TextBlock Text="{l:T Company_Invite}" Classes="section"/>
               <Border Classes="card" Padding="20">
                 <StackPanel Spacing="10">
@@ -1388,7 +1392,7 @@
             </StackPanel>
 
             <!-- ======== Regole e recupero -->
-            <StackPanel Spacing="10" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding !Busy}">
+            <StackPanel Spacing="10" IsVisible="{Binding ShowAdmin}" IsEnabled="{Binding CanEdit}">
               <TextBlock Text="{l:T Company_RulesAndRecovery}" Classes="section"/>
               <!-- The two rules of the organization, for its owners -->
               <Border Classes="card" Padding="20" IsVisible="{Binding IsOwner}">
@@ -1639,7 +1643,7 @@
                   <TextBox Classes="edit" Text="{Binding TenantDomainsText}" AcceptsReturn="True" MinHeight="70" PlaceholderText="{l:T Settings_TenantsPlaceholder}" AutomationProperties.Name="{l:T Settings_Tenants}"/>
                   <TextBlock Text="{Binding ServerTenantsText}" IsVisible="{Binding ServerTenantsText, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                   <TextBlock Text="{l:T Settings_TenantsServerEdit}" IsVisible="{Binding HasServerTenants}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                  <ItemsControl ItemsSource="{Binding ServerTenants}" IsVisible="{Binding HasServerTenants}">
+                  <ItemsControl ItemsSource="{Binding ServerTenants}" IsVisible="{Binding HasServerTenants}" IsEnabled="{Binding CanChangeOnServer}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:ServerTenantRow">
                         <Grid ColumnDefinitions="*,Auto" Margin="0,2">
@@ -1670,8 +1674,11 @@
               </Border>
             </StackPanel>
             <StackPanel Spacing="18" IsVisible="{Binding OnAccount}">
+              <Border Classes="card" Padding="16" BorderBrush="{StaticResource Warn}" IsVisible="{Binding Offline}">
+                <TextBlock Text="{l:T Settings_AccountOffline}" FontSize="13.5" Foreground="{StaticResource Text2}" TextWrapping="Wrap"/>
+              </Border>
               <Border Classes="card" Padding="20" IsVisible="{Binding IsServer}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="10" IsEnabled="{Binding CanChangeOnServer}">
                   <TextBlock Text="{l:T Settings_Name}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Text1}"/>
                   <TextBlock Text="{l:T Settings_NameHelp}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                   <TextBox Classes="edit" Text="{Binding DisplayName}" MaxLength="{Binding MaxNameLength}" PlaceholderText="{l:T Settings_NamePlaceholder}" AutomationProperties.Name="{l:T Settings_Name}"/>

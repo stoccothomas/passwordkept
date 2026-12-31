@@ -197,6 +197,8 @@
   "Server_Refused": "Server nije prihvatio izmenu: {0}. Prikazujem ono što je na serveru.",
   "Server_SaveFailed": "Čuvanje na serveru nije uspelo: {0}. Izmene ostaju ovde, pokušajte ponovo.",
   "Offline_Working": "Bez servera: radite na kopiji na ovom računaru. Izmene se šalju čim server ponovo bude dostupan.",
+  "Company_Offline": "Server nije dostupan: stranicu Firma zasad možete samo da pregledate. Osobe, kolekcije, pozivnice i pravila moći ćete da menjate kada server ponovo bude dostupan.",
+  "Settings_AccountOffline": "Server nije dostupan: svoje ime i oporavak naloga zasad možete samo da pregledate. Moći ćete da ih menjate kada server ponovo bude dostupan.",
   "Offline_Damaged": "Kopija na ovom računaru je oštećena, a server ne odgovara. Pokušajte ponovo kad server bude dostupan.",
   "Server_KeysChanged": "Ključevi za {0} nisu isti kao oni koji su do sada viđeni na ovom računaru. Passwordkept ne otvara arhivu: server je možda lažan ili neovlašćeno izmenjen. Odmah javite administratoru.",
   "Server_KeyWeak": "Server traži podešavanja ključa koja su preslaba ili preteška. Passwordkept mu ne šalje lozinku: javite administratoru.",

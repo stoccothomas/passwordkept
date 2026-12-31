@@ -204,6 +204,8 @@
   "Server_Refused": "Servern godtog inte ändringen: {0}. Nu visas det som finns på servern.",
   "Server_SaveFailed": "Det går inte att spara på servern: {0}. Ändringarna finns kvar här. Försök igen.",
   "Offline_Working": "Utan server: du arbetar i kopian på den här datorn. Ändringarna skickas så snart servern går att nå igen.",
+  "Company_Offline": "Servern kan inte nås: sidan Företag kan just nu bara visas. Personer, samlingar, inbjudningar och regler kan ändras när servern är tillbaka.",
+  "Settings_AccountOffline": "Servern kan inte nås: ditt namn och kontoåterställning kan just nu bara visas. De kan ändras när servern är tillbaka.",
   "Offline_Damaged": "Kopian på den här datorn är skadad och servern svarar inte. Försök igen när servern går att nå.",
   "Server_KeysChanged": "Nycklarna för {0} är inte de som hittills setts på den här datorn. Passwordkept öppnar inte arkivet: servern kan vara falsk eller manipulerad. Meddela din administratör nu.",
   "Server_KeyWeak": "Servern begär nyckelinställningar som är för svaga eller för tunga. Passwordkept skickar inte lösenordet till den: meddela din administratör.",

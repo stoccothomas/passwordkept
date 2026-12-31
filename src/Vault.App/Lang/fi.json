@@ -204,6 +204,8 @@
   "Server_Refused": "Palvelin ei hyväksynyt muutosta: {0}. Näytetään palvelimen tiedot.",
   "Server_SaveFailed": "Palvelimelle ei voi tallentaa: {0}. Muutokset jäävät tänne, yritä uudelleen.",
   "Offline_Working": "Ei yhteyttä palvelimeen: käytät tällä tietokoneella olevaa kopiota. Muutokset lähetetään heti, kun palvelin on taas käytettävissä.",
+  "Company_Offline": "Palvelimeen ei saada yhteyttä: Yritys-sivua voi toistaiseksi vain katsoa. Henkilöitä, kokoelmia, kutsuja ja sääntöjä voi muuttaa, kun palvelin on taas käytettävissä.",
+  "Settings_AccountOffline": "Palvelimeen ei saada yhteyttä: nimeäsi ja tilin palautusta voi toistaiseksi vain katsoa. Niitä voi muuttaa, kun palvelin on taas käytettävissä.",
   "Offline_Damaged": "Tämän tietokoneen kopio on vioittunut, eikä palvelin vastaa. Yritä uudelleen, kun palvelimeen saadaan yhteys.",
   "Server_KeysChanged": "Palvelimen {0} avaimet eivät ole samat, jotka tällä tietokoneella on tähän asti nähty. Passwordkept ei avaa holvia: palvelin voi olla väärennetty tai peukaloitu. Ilmoita heti ylläpitäjälle.",
   "Server_KeyWeak": "Palvelin pyytää avainasetuksia, jotka ovat liian heikkoja tai liian raskaita. Passwordkept ei lähetä sille salasanaa: ilmoita ylläpitäjälle.",

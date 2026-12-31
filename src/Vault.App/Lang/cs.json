@@ -204,6 +204,8 @@
   "Server_Refused": "Server změnu nepřijal: {0}. Zobrazuje se to, co je na serveru.",
   "Server_SaveFailed": "Na server nelze uložit: {0}. Změny zůstávají tady, zkuste to znovu.",
   "Offline_Working": "Bez serveru: pracujete s kopií v tomto počítači. Změny se odešlou, jakmile bude server zase dostupný.",
+  "Company_Offline": "Server není dostupný: stránku Firma lze zatím jen prohlížet. Lidi, sbírky, pozvánky a pravidla půjde změnit, až bude server znovu dostupný.",
+  "Settings_AccountOffline": "Server není dostupný: vaše jméno a obnovení účtu lze zatím jen prohlížet. Změnit je půjde, až bude server znovu dostupný.",
   "Offline_Damaged": "Kopie v tomto počítači je poškozená a server neodpovídá. Zkuste to znovu, až bude server dostupný.",
   "Server_KeysChanged": "Klíče {0} nejsou ty, které tento počítač dosud znal. Passwordkept trezor neotevře: server může být podvržený nebo pozměněný. Ihned to oznamte správci.",
   "Server_KeyWeak": "Server požaduje nastavení klíče, které je příliš slabé nebo příliš náročné. Passwordkept mu heslo neodešle: oznamte to správci.",

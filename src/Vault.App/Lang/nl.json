@@ -204,6 +204,8 @@
   "Server_Refused": "De server heeft de wijziging niet geaccepteerd: {0}. Je ziet nu wat er op de server staat.",
   "Server_SaveFailed": "Opslaan op de server lukt niet: {0}. De wijzigingen blijven hier bewaard; probeer het opnieuw.",
   "Offline_Working": "Zonder server: je werkt met de kopie op deze computer. Wijzigingen worden verstuurd zodra de server weer bereikbaar is.",
+  "Company_Offline": "De server is niet bereikbaar: de pagina Bedrijf kun je voorlopig alleen bekijken. Personen, verzamelingen, uitnodigingen en regels kun je wijzigen zodra de server terug is.",
+  "Settings_AccountOffline": "De server is niet bereikbaar: je naam en accountherstel kun je voorlopig alleen bekijken. Je kunt ze wijzigen zodra de server terug is.",
   "Offline_Damaged": "De kopie op deze computer is beschadigd en de server antwoordt niet. Probeer het opnieuw als de server bereikbaar is.",
   "Server_KeysChanged": "De sleutels van {0} zijn niet de sleutels die tot nu toe op deze computer zijn gezien. Passwordkept opent de kluis niet: de server kan nep of gemanipuleerd zijn. Waarschuw meteen je beheerder.",
   "Server_KeyWeak": "De server vraagt om sleutelinstellingen die te zwak of te zwaar zijn. Passwordkept stuurt het wachtwoord daarom niet: waarschuw je beheerder.",

@@ -204,6 +204,8 @@
   "Server_Refused": "Serveris nepieņēma izmaiņas: {0}. Redzams tas, kas ir serverī.",
   "Server_SaveFailed": "Nevar saglabāt serverī: {0}. Izmaiņas paliek šeit, mēģiniet vēlreiz.",
   "Offline_Working": "Bez servera: strādājat ar šī datora kopiju. Izmaiņas tiks nosūtītas, tiklīdz serveris atkal būs pieejams.",
+  "Company_Offline": "Serveris nav sasniedzams: lapu Uzņēmums pagaidām var tikai skatīt. Personas, krājumus, uzaicinājumus un noteikumus varēs mainīt, kad serveris atkal būs pieejams.",
+  "Settings_AccountOffline": "Serveris nav sasniedzams: jūsu vārdu un konta atkopšanu pagaidām var tikai skatīt. Tos varēs mainīt, kad serveris atkal būs pieejams.",
   "Offline_Damaged": "Šī datora kopija ir bojāta, un serveris neatbild. Mēģiniet vēlreiz, kad serveris būs sasniedzams.",
   "Server_KeysChanged": "{0} atslēgas nav tās pašas, kas līdz šim redzētas šajā datorā. Passwordkept glabātavu neatver: serveris var būt viltots vai izmainīts. Nekavējoties ziņojiet administratoram.",
   "Server_KeyWeak": "Serveris pieprasa pārāk vājus vai pārāk smagus atslēgas iestatījumus. Passwordkept tam paroli nesūta: ziņojiet administratoram.",

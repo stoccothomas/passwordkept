@@ -204,6 +204,8 @@
   "Server_Refused": "Server ei võtnud muudatust vastu: {0}. Näidatakse serveris olevat seisu.",
   "Server_SaveFailed": "Serverisse ei saa salvestada: {0}. Muudatused jäävad siia, proovi uuesti.",
   "Offline_Working": "Server pole kättesaadav: töötad selles arvutis oleva koopiaga. Muudatused saadetakse kohe, kui server on jälle kättesaadav.",
+  "Company_Offline": "Serveriga ei saa ühendust: lehte Ettevõte saab praegu ainult vaadata. Inimesi, kogumikke, kutseid ja reegleid saab muuta, kui server on taas kättesaadav.",
+  "Settings_AccountOffline": "Serveriga ei saa ühendust: sinu nime ja konto taastamist saab praegu ainult vaadata. Neid saab muuta, kui server on taas kättesaadav.",
   "Offline_Damaged": "Selle arvuti koopia on kahjustatud ja server ei vasta. Proovi uuesti, kui server on kättesaadav.",
   "Server_KeysChanged": "Serveri {0} võtmed ei ole need, mida selles arvutis on seni nähtud. Passwordkept ei ava hoidlat: server võib olla võlts või pahatahtlikult muudetud. Teata kohe administraatorile.",
   "Server_KeyWeak": "Server nõuab võtmeseadeid, mis on liiga nõrgad või liiga rasked. Passwordkept ei saada sellele parooli: teata administraatorile.",

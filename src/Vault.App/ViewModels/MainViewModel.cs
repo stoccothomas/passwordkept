@@ -197,6 +197,11 @@ public sealed partial class MainViewModel : ViewModelBase
 
     /// <summary>The server cannot be reached: changes stay here and are sent at the next save that works.</summary>
     [ObservableProperty] public partial bool ServerOffline { get; private set; }
+    partial void OnServerOfflineChanged(bool value)
+    {
+        CompanyPanel?.OfflineChanged();
+        SettingsPanel?.OfflineChanged();
+    }
     /// <summary>Under the account name: unreachable for a moment, or working on the copy of this computer.</summary>
     public string ServerOfflineText => Server?.Account.IsOffline == true ? Loc.Instance["Offline_Working"] : Loc.Instance["Server_Offline"];
 

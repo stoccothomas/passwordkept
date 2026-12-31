@@ -204,6 +204,8 @@
   "Server_Refused": "Der Server hat die Änderung nicht angenommen: {0}. Angezeigt wird jetzt der Stand auf dem Server.",
   "Server_SaveFailed": "Speichern auf dem Server nicht möglich: {0}. Die Änderungen bleiben hier erhalten, versuch es noch einmal.",
   "Offline_Working": "Ohne Server: Du arbeitest mit der Kopie auf diesem Computer. Änderungen werden gesendet, sobald der Server wieder erreichbar ist.",
+  "Company_Offline": "Der Server ist nicht erreichbar: Die Seite Unternehmen kann vorerst nur angesehen werden. Personen, Sammlungen, Einladungen und Regeln lassen sich ändern, sobald der Server wieder erreichbar ist.",
+  "Settings_AccountOffline": "Der Server ist nicht erreichbar: Dein Name und die Kontowiederherstellung können vorerst nur angesehen werden. Ändern lassen sie sich, sobald der Server wieder erreichbar ist.",
   "Offline_Damaged": "Die Kopie auf diesem Computer ist beschädigt und der Server antwortet nicht. Versuch es noch einmal, wenn der Server erreichbar ist.",
   "Server_KeysChanged": "Die Schlüssel von {0} stimmen nicht mit denen überein, die dieser Computer bisher kennt. Passwordkept öffnet den Tresor nicht – der Server könnte gefälscht oder manipuliert sein. Informiere sofort deinen Administrator.",
   "Server_KeyWeak": "Der Server verlangt Schlüsseleinstellungen, die zu schwach oder zu aufwendig sind. Passwordkept schickt ihm dein Passwort nicht. Informiere deinen Administrator.",

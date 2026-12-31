@@ -204,6 +204,8 @@
   "Server_Refused": "A szerver nem fogadta el a módosítást: {0}. Most a szerveren lévő változatot látod.",
   "Server_SaveFailed": "Nem sikerült menteni a szerverre: {0}. A módosítások itt maradnak, próbáld újra.",
   "Offline_Working": "Szerver nélkül dolgozol, a számítógépen lévő másolaton. A program elküldi a módosításokat, amint a szerver újra elérhető.",
+  "Company_Offline": "A szerver nem érhető el: a Cég oldal egyelőre csak megtekinthető. A személyek, gyűjtemények, meghívások és szabályok akkor módosíthatók, amikor a szerver újra elérhető.",
+  "Settings_AccountOffline": "A szerver nem érhető el: a neved és a fiók helyreállítása egyelőre csak megtekinthető. Akkor módosíthatók, amikor a szerver újra elérhető.",
   "Offline_Damaged": "A számítógépen lévő másolat sérült, és a szerver nem válaszol. Próbáld újra, amikor a szerver elérhető.",
   "Server_KeysChanged": "{0}: a kulcsok nem azok, amelyeket ez a számítógép eddig látott. A Passwordkept nem nyitja meg a széfet, mert a szerver hamis vagy manipulált lehet. Azonnal szólj a rendszergazdának.",
   "Server_KeyWeak": "A szerver túl gyenge vagy túl nehéz kulcsbeállításokat kér. A Passwordkept nem küldi el neki a jelszót: szólj a rendszergazdának.",

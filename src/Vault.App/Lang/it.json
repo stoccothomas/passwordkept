@@ -204,6 +204,8 @@
   "Server_Refused": "Il server non ha accettato la modifica: {0}. Ora vedi la versione salvata sul server.",
   "Server_SaveFailed": "Impossibile salvare sul server: {0}. Le modifiche restano qui: riprova.",
   "Offline_Working": "Server non raggiungibile: stai lavorando sulla copia di questo computer. Le modifiche verranno inviate quando il server sarà di nuovo disponibile.",
+  "Company_Offline": "Server non raggiungibile: la pagina Azienda per ora si può solo guardare. Persone, raccolte, inviti e regole si cambiano quando il server torna disponibile.",
+  "Settings_AccountOffline": "Server non raggiungibile: il tuo nome e il recupero dell'account per ora si possono solo guardare. Si cambiano quando il server torna disponibile.",
   "Offline_Damaged": "La copia su questo computer è danneggiata e il server non risponde. Riprova quando il server sarà di nuovo raggiungibile.",
   "Server_KeysChanged": "Passwordkept non apre l'archivio: le chiavi di {0} non sono quelle che questo computer conosce. Il server potrebbe essere falso o manomesso. Avvisa subito chi amministra.",
   "Server_KeyWeak": "Avvisa chi amministra: per sicurezza Passwordkept non invia la password. Il server chiede una protezione della password troppo debole, o troppo pesante per questo computer.",

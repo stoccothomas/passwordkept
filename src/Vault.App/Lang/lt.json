@@ -204,6 +204,8 @@
   "Server_Refused": "Serveris nepriėmė pakeitimo: {0}. Rodoma tai, kas yra serveryje.",
   "Server_SaveFailed": "Nepavyksta įrašyti į serverį: {0}. Pakeitimai lieka čia, bandykite dar kartą.",
   "Offline_Working": "Be serverio: dirbate su šio kompiuterio kopija. Pakeitimai bus išsiųsti, kai tik serveris vėl veiks.",
+  "Company_Offline": "Serveris nepasiekiamas: puslapį Įmonė kol kas galima tik peržiūrėti. Žmones, kolekcijas, kvietimus ir taisykles bus galima keisti, kai serveris vėl bus pasiekiamas.",
+  "Settings_AccountOffline": "Serveris nepasiekiamas: jūsų vardą ir paskyros atkūrimą kol kas galima tik peržiūrėti. Juos bus galima keisti, kai serveris vėl bus pasiekiamas.",
   "Offline_Damaged": "Šio kompiuterio kopija sugadinta, o serveris neatsako. Bandykite dar kartą, kai serveris bus pasiekiamas.",
   "Server_KeysChanged": "{0} raktai skiriasi nuo tų, kurie iki šiol buvo matyti šiame kompiuteryje. „Passwordkept“ saugyklos neatidaro: serveris gali būti netikras arba suklastotas. Nedelsdami praneškite administratoriui.",
   "Server_KeyWeak": "Serveris prašo per silpnų arba per didelių rakto nustatymų. „Passwordkept“ jam slaptažodžio nesiunčia: praneškite administratoriui.",
