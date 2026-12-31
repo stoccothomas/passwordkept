@@ -234,6 +234,18 @@ public sealed partial class BrowserTests
         Assert.Equal(expected(), (string?)fresh["totp"]);
         var other = await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "bb" });
         Assert.Equal("15", (string?)other["errorCode"]);
+        // The extension proves its link again while the page stays open (a check, new keys after its background restarted):
+        // the account given to the page keeps its code.
+        Assert.Equal("true", (string?)(await TestAssociateAsync(ext, id))["success"]);
+        Assert.Equal(expected(), (string?)(await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "aa" }))["totp"]);
+        await ext.ChangeKeysAsync();
+        Assert.Equal("true", (string?)(await TestAssociateAsync(ext, id))["success"]);
+        Assert.Equal(expected(), (string?)(await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "aa" }))["totp"]);
+        // Locked or another archive opened: proved again, nothing given before counts.
+        ext.Host.ArchiveChanged();
+        Assert.Equal("true", (string?)(await TestAssociateAsync(ext, id))["success"]);
+        Assert.Equal("15", (string?)(await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "aa" }))["errorCode"]);
+        await ext.SendAsync(new JsonObject { ["action"] = "get-logins", ["url"] = "https://banca.it/", ["keys"] = keys.DeepClone() });
         // Removed meanwhile: no code from the old secret.
         vault.Otp = null;
         var gone = await ext.SendAsync(new JsonObject { ["action"] = "get-totp", ["uuid"] = "aa" });

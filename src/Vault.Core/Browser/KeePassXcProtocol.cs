@@ -89,12 +89,25 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         public long LastUsed;
         /// <summary>The accounts with an OTP given to this session's pages: "get-totp" answers only for these.</summary>
         public HashSet<string> Otps { get; } = [];
+        /// <summary>
+        /// The link and the archive <see cref="Otps"/> belong to. The extension proves its link again often (test-associate,
+        /// new keys when its background restarts) while the page that asked for the logins stays open: proved again on the
+        /// same link and archive, the accounts given before keep their codes.
+        /// </summary>
+        public string? OtpsFor;
 
         public void Forget()
         {
             Associated = false;
             LinkId = LinkKey = Database = null;
+        }
+
+        /// <summary>Locked, closed, another archive: nothing given before counts any more.</summary>
+        public void ForgetAll()
+        {
+            Forget();
             Otps.Clear();
+            OtpsFor = null;
         }
     }
 
@@ -116,7 +129,7 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
     /// </summary>
     public void ArchiveChanged()
     {
-        foreach (var s in _sessions.Values) s.Forget();
+        foreach (var s in _sessions.Values) s.ForgetAll();
     }
 
     public static string LockedSignal => new JsonObject { ["action"] = "database-locked" }.ToJsonString();
@@ -362,6 +375,12 @@ public sealed class KeePassXcProtocol(IBrowserVault vault)
         session.LinkKey = key;
         session.Database = hash;
         session.Associated = true;
+        var binding = id + "\n" + key + "\n" + hash;
+        if (session.OtpsFor != binding)
+        {
+            session.Otps.Clear();
+            session.OtpsFor = binding;
+        }
     }
 
     /// <summary>After an await: the archive is still open, the same one, and the link still in it.</summary>
