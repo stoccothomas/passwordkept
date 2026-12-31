@@ -5,7 +5,7 @@
 #
 # pk-server: manages a Passwordkept Server installed by install.sh.
 #   status | logs [service] | last [n] | debug on|off | start | stop | restart | update [version] [--no-backup] | backup | restore <folder> [--yes]
-#   renew [--force] | token | uninstall [--purge] [--yes]
+#   renew [--force] | token | uninstall [--purge] [--yes] | setup | check-update | web-update
 set -euo pipefail
 
 CONF="${PK_CONF:-/etc/passwordkept/server.conf}"
@@ -18,6 +18,13 @@ BACKUP_KEEP="${BACKUP_KEEP:-14}"
 LEGO_IMAGE="${LEGO_IMAGE:-goacme/lego:v5.9.0}"
 APP_UID=1654
 PROJECT=passwordkept-server
+PK_BIN="${PK_BIN:-/usr/local/sbin/pk-server}"
+# The Update button of the console: state/ is read by the server (mounted read-only), request/ is the only place where
+# it can write, and only to ask for a check or an update (pk-server web-update).
+UPD_DIR="$PK_DIR/update"
+RELEASES_URL="${PK_RELEASES_URL:-https://api.github.com/repos/stoccothomas/passwordkept/releases?per_page=30}"
+PULL_TIMEOUT="${PK_PULL_TIMEOUT:-300}"
+UNITS="pk-server-renew.service pk-server-renew.timer pk-server-backup.service pk-server-backup.timer pk-server-update-check.service pk-server-update-check.timer pk-server-update.path pk-server-update.service"
 
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in it*) IT=1 ;; *) IT=0 ;; esac
 say() { if [ "$IT" = 1 ]; then echo "$1"; else echo "$2"; fi; }
@@ -129,25 +136,40 @@ cmd_status() {
   say "Ultima copia: ${last:-nessuna}" "Last backup: ${last:-none}"
 }
 
+# Where compose.yml, this helper and the systemd units of the version in .env are published.
+files_source() {
+  local ref; ref=$(env_get PK_VERSION)
+  case "$ref" in ""|latest) ref=main ;; v*) ;; *) ref="v$ref" ;; esac
+  echo "${PK_SOURCE:-https://raw.githubusercontent.com/stoccothomas/passwordkept/$ref/packaging/server}"
+}
+
 # compose.yml and this helper, from the same version as the server: new options reach the installation with the
 # update. Checked before replacing; if they cannot be downloaded the ones in place stay.
 refresh_files() {
-  local ref src tmp; ref=$(env_get PK_VERSION)
-  case "$ref" in ""|latest) ref=main ;; v*) ;; *) ref="v$ref" ;; esac
-  src="${PK_SOURCE:-https://raw.githubusercontent.com/stoccothomas/passwordkept/$ref/packaging/server}"
+  local src tmp; src=$(files_source)
   tmp=$(mktemp -d)
   if curl -fsSL "$src/compose.yml" -o "$tmp/compose.yml" && curl -fsSL "$src/pk-server" -o "$tmp/pk-server" \
      && bash -n "$tmp/pk-server" && docker compose --project-directory "$PK_DIR" -f "$tmp/compose.yml" --env-file "$PK_DIR/.env" config -q 2>/dev/null; then
     install -m 644 "$tmp/compose.yml" "$PK_DIR/compose.yml"
-    install -m 755 "$tmp/pk-server" /usr/local/sbin/pk-server
+    install -m 755 "$tmp/pk-server" "$PK_BIN.new"; mv -f "$PK_BIN.new" "$PK_BIN"
   else
     say "Non riesco a scaricare compose.yml e pk-server nuovi: tengo quelli di prima." "Cannot download the new compose.yml and pk-server: keeping the current ones."
   fi
   rm -rf "$tmp"
 }
 
+# One check or update at a time. Taken once: the commands run from here (pk-server update from web-update) find it held.
+update_lock() {
+  command -v flock >/dev/null || return 0
+  [ -n "${PK_LOCK_HELD:-}" ] && return 0
+  exec 9> "$PK_ETC/update.lock"
+  flock "$@" 9 || return 1
+  export PK_LOCK_HELD=1
+}
+
 cmd_update() {
   local version="" backup=1 a
+  update_lock -w 900 || die "un altro aggiornamento o controllo è in corso: riprova tra qualche minuto." "another update or check is running: try again in a few minutes."
   for a in "$@"; do
     case "$a" in
       --no-backup) backup=0 ;;
@@ -166,6 +188,10 @@ cmd_update() {
   fi
   [ -n "$version" ] && env_set PK_VERSION "$version"
   refresh_files
+  # The helper just downloaded puts the folders of the Update button and the systemd units of this version in place,
+  # before the server starts with the new compose.yml (which mounts those folders).
+  "$PK_BIN" setup --quiet || say "Attenzione: tasto Aggiorna della console non preparato. Riprova con: sudo pk-server setup" \
+                                 "Warning: the Update button of the console is not ready. Try again with: sudo pk-server setup"
   say "Scarico $(image)..." "Downloading $(image)..."
   if ! dc pull server; then
     docker image inspect "$(image)" >/dev/null 2>&1 || die "non riesco a scaricare $(image)." "cannot download $(image)."
@@ -173,6 +199,146 @@ cmd_update() {
   fi
   dc up -d
   wait_healthy
+  # The console shows the new version as the installed one at once.
+  if [ -d /run/systemd/system ]; then systemctl start --no-block pk-server-update-check.service 2>/dev/null || true; fi
+}
+
+# ---- the Update button of the console
+
+update_dirs() {
+  mkdir -p "$UPD_DIR/state" "$UPD_DIR/request"
+  chown root:root "$UPD_DIR" "$UPD_DIR/state"; chmod 755 "$UPD_DIR" "$UPD_DIR/state"
+  chown "$APP_UID:$APP_UID" "$UPD_DIR/request"; chmod 700 "$UPD_DIR/request"
+}
+
+now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# Only values written here go in the state: versions checked by pattern, dates and fixed codes.
+state_write() { # state_write file json: whole or not at all, readable by the server
+  local tmp; tmp=$(mktemp "$UPD_DIR/state/.$1.XXXXXX")
+  printf '%s\n' "$2" > "$tmp"; chmod 644 "$tmp"; mv -f "$tmp" "$UPD_DIR/state/$1"
+}
+check_field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$UPD_DIR/state/check.json" 2>/dev/null | head -1; }
+# Seconds since check.json was last written.
+check_age() { echo $(( $(date +%s) - $(stat -c %Y "$UPD_DIR/state/check.json" 2>/dev/null || echo 0) )); }
+is_version() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+newer() { # newer a b: a is a later version than b (any version is later than none)
+  is_version "$1" || return 1
+  is_version "$2" || return 0
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]
+}
+
+# The version of the server running now, from its image; a fixed version in .env when the image does not say.
+current_version() {
+  local id v=""
+  id=$(dc ps -q server 2>/dev/null || true)
+  [ -n "$id" ] && v=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$id" 2>/dev/null || true)
+  is_version "$v" || v=$(env_get PK_VERSION)
+  if is_version "$v"; then echo "$v"; fi
+}
+
+# The newest released version on GitHub (test versions left out), or nothing when GitHub cannot be read.
+newest_release() {
+  curl -fsSL --max-time 30 -A "pk-server" -H "Accept: application/vnd.github+json" "$RELEASES_URL" 2>/dev/null \
+    | tr ',{}' '\n\n\n' | awk '
+        /^[[:space:]]*"tag_name":[[:space:]]*"/ { t = $0; sub(/^[^:]*:[[:space:]]*"/, "", t); sub(/".*/, "", t); tag = t; draft = "" }
+        /^[[:space:]]*"draft":[[:space:]]*(true|false)[[:space:]]*$/ { draft = ($0 ~ /true/) ? "y" : "n" }
+        /^[[:space:]]*"prerelease":[[:space:]]*(true|false)[[:space:]]*$/ { if (tag != "" && draft == "n" && $0 ~ /false/) print tag; tag = "" }' \
+    | sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sort -V | tail -1
+}
+
+# Every 30 minutes (pk-server-update-check.timer) and with «Controlla ora»: the newest version, for the console.
+# A newer one is downloaded at once, so that the update is quick. check.json: checkedAt is the last check that reached
+# GitHub, lastAttempt the last one that ran, error a code the console explains (github, pull, busy).
+cmd_check_update() {
+  local cur latest checked err=""
+  update_dirs
+  if ! update_lock -w 600; then
+    state_write check.json "{\"current\":\"$(check_field current)\",\"latest\":\"$(check_field latest)\",\"checkedAt\":\"$(check_field checkedAt)\",\"lastAttempt\":\"$(now_iso)\",\"error\":\"busy\"}"
+    return 0
+  fi
+  cur=$(current_version); checked=$(check_field checkedAt)
+  latest=$(newest_release || true)
+  if [ -z "$latest" ]; then
+    err=github; latest=$(check_field latest)
+  else
+    checked=$(now_iso)
+    if newer "$latest" "$cur" && ! timeout "$PULL_TIMEOUT" docker pull -q "$(env_get PK_IMAGE):$latest" >/dev/null 2>&1; then err=pull; fi
+  fi
+  is_version "$latest" || latest=""
+  state_write check.json "{\"current\":\"$cur\",\"latest\":\"$latest\",\"checkedAt\":\"$checked\",\"lastAttempt\":\"$(now_iso)\",\"error\":\"$err\"}"
+  if [ -t 1 ]; then cat "$UPD_DIR/state/check.json"; fi
+}
+
+# The buttons of the console, run by pk-server-update.service when the server leaves update/request/request.json.
+# Of the request only the action and the version are read. An update starts only to the version this computer found
+# itself (check-update), newer than the one running: the number in the request is only compared, never installed.
+cmd_web_update() {
+  local req="$UPD_DIR/request/request.json" body="" action want avail cur arg=() log="$UPD_DIR/state/update.log"
+  update_dirs
+  # A plain file only: the server could leave a link to another file of this computer.
+  if [ -f "$req" ] && [ ! -L "$req" ]; then body=$(head -c 1024 "$req" 2>/dev/null | tr -d '\n' || true); fi
+  rm -f "$req"
+  action=$(printf '%s' "$body" | sed -n 's/.*"action":"\([a-z]*\)".*/\1/p' | head -1)
+  want=$(printf '%s' "$body" | sed -n 's/.*"version":"\([0-9.]*\)".*/\1/p' | head -1)
+  case "$action" in
+    check)
+      # At most one a minute, whatever the page asks.
+      if [ "$(check_age)" -lt 60 ]; then
+        say "Controllo chiesto dalla console ignorato: l'ultimo ha meno di un minuto." "Check requested from the console ignored: the last one is less than a minute old." >&2
+        return 0
+      fi
+      "$PK_BIN" check-update; return 0 ;;
+    update) ;;
+    *) say "Richiesta della console non riconosciuta: ignorata." "Request from the console not recognized: ignored." >&2; return 0 ;;
+  esac
+  avail=$(check_field latest)
+  # The page may already know a version this computer has not seen yet: one check, then only what it finds counts.
+  if newer "$want" "$avail" && [ "$(check_age)" -ge 60 ]; then "$PK_BIN" check-update || true; avail=$(check_field latest); fi
+  cur=$(current_version)
+  if ! is_version "$want" || [ "$want" != "$avail" ] || ! newer "$avail" "$cur"; then
+    is_version "$want" || want=""
+    state_write update.json "{\"state\":\"ignored\",\"version\":\"$want\",\"at\":\"$(now_iso)\"}"
+    say "Aggiornamento chiesto dalla console ignorato: non è la versione nuova trovata dall'ultimo controllo." \
+        "Update requested from the console ignored: it is not the new version found by the last check." >&2
+    return 0
+  fi
+  state_write update.json "{\"state\":\"running\",\"version\":\"$avail\",\"at\":\"$(now_iso)\"}"
+  say "Aggiornamento a $avail chiesto dalla console." "Update to $avail requested from the console."
+  # A fixed version only where it was fixed: with PK_VERSION=latest a plain update keeps following the newest.
+  [ "$(env_get PK_VERSION)" = latest ] || arg=("$avail")
+  if "$PK_BIN" update "${arg[@]+"${arg[@]}"}" > "$log" 2>&1; then
+    state_write update.json "{\"state\":\"done\",\"version\":\"$(current_version)\",\"at\":\"$(now_iso)\"}"
+  else
+    state_write update.json "{\"state\":\"failed\",\"version\":\"$avail\",\"at\":\"$(now_iso)\"}"
+  fi
+  chmod 644 "$log"
+  cat "$log"
+  "$PK_BIN" check-update || true
+}
+
+# The folders of the Update button and the systemd units of this version: run by update, and by hand once after
+# updating from a version without the button.
+cmd_setup() {
+  local quiet=0 src tmp u ok=1
+  [ "${1:-}" = --quiet ] && quiet=1
+  update_dirs
+  if [ ! -d /run/systemd/system ]; then
+    say "systemd non c'è: lancia tu 'pk-server check-update' ogni 30 minuti e 'pk-server web-update' quando compare $UPD_DIR/request/request.json." \
+        "No systemd: run 'pk-server check-update' every 30 minutes and 'pk-server web-update' when $UPD_DIR/request/request.json appears."
+    return 0
+  fi
+  src=$(files_source); tmp=$(mktemp -d)
+  for u in $UNITS; do curl -fsSL "$src/systemd/$u" -o "$tmp/$u" 2>/dev/null || { ok=0; break; }; done
+  # The request the path unit watches is in this installation's folder.
+  [ $ok = 1 ] && sed -i "s|/opt/passwordkept-server/|$PK_DIR/|" "$tmp/pk-server-update.path"
+  if [ $ok = 1 ]; then for u in $UNITS; do install -m 644 "$tmp/$u" "/etc/systemd/system/$u"; done; fi
+  rm -rf "$tmp"
+  [ $ok = 1 ] || { say "Non riesco a scaricare le unità di systemd da $src." "Cannot download the systemd units from $src." >&2; return 1; }
+  systemctl daemon-reload
+  systemctl enable --now pk-server-renew.timer pk-server-backup.timer pk-server-update-check.timer pk-server-update.path >/dev/null 2>&1
+  systemctl start --no-block pk-server-update-check.service 2>/dev/null || true
+  [ $quiet = 1 ] || say "Tasto Aggiorna della console pronto: il controllo delle versioni gira ogni 30 minuti." \
+                        "Update button of the console ready: the check for new versions runs every 30 minutes."
 }
 
 # The database of leaked passwords (data folder "leaks", about 6 GB) is left out: it is public, downloaded again by the
@@ -221,12 +387,12 @@ cmd_uninstall() {
     dc down
   fi
   if [ -d /run/systemd/system ]; then
-    systemctl disable --now pk-server-renew.timer pk-server-backup.timer 2>/dev/null || true
-    rm -f /etc/systemd/system/pk-server-renew.* /etc/systemd/system/pk-server-backup.*
+    systemctl disable --now pk-server-renew.timer pk-server-backup.timer pk-server-update-check.timer pk-server-update.path 2>/dev/null || true
+    rm -f /etc/systemd/system/pk-server-renew.* /etc/systemd/system/pk-server-backup.* /etc/systemd/system/pk-server-update*
     systemctl daemon-reload
   fi
   [ $purge = 1 ] && rm -rf "$PK_DIR" "$PK_ETC"
-  rm -f /usr/local/sbin/pk-server
+  rm -f "$PK_BIN"
   say "Fatto." "Done."
 }
 
@@ -258,6 +424,9 @@ case "${1:-status}" in
   renew) cmd_renew ;;
   token) env_get PK_ADMIN_TOKEN ;;
   uninstall) shift; cmd_uninstall "$@" ;;
+  setup) cmd_setup "${2:-}" ;;
+  check-update) cmd_check_update ;;
+  web-update) cmd_web_update ;;
   -h|--help|help) sed -n '6,8p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "comando sconosciuto: $1 (pk-server help)" "unknown command: $1 (pk-server help)" ;;
 esac

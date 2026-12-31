@@ -58,6 +58,11 @@ public sealed class ServerSettings
     /// <summary>Where the list of releases is read (GitHub's API format); another address for a mirror of the company.</summary>
     public string UpdateUrl { get; init; } = Services.UpdateCheck.Releases;
     /// <summary>
+    /// The folders of the Update button (installed with install.sh): <c>state</c> written by the computer, <c>request</c>
+    /// where the console leaves its requests. Missing, the console shows how to update by hand.
+    /// </summary>
+    public string HostUpdateDirectory { get; init; } = "/update";
+    /// <summary>
     /// The reverse proxies whose X-Forwarded-For and X-Forwarded-Proto are believed: addresses or networks
     /// ("172.18.0.0/16"). Empty, the server is reached directly: those headers are ignored, so a client cannot
     /// make up its address (in the log, in the limits of the console) nor pretend to use HTTPS.
@@ -88,6 +93,7 @@ public sealed class ServerSettings
             BitwardenApps = !string.Equals(E("PK_BITWARDEN_APPS"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_BITWARDEN_APPS") != "0",
             UpdateCheck = !string.Equals(E("PK_UPDATE_CHECK"), "false", StringComparison.OrdinalIgnoreCase) && E("PK_UPDATE_CHECK") != "0",
             UpdateUrl = E("PK_UPDATE_URL") ?? Services.UpdateCheck.Releases,
+            HostUpdateDirectory = E("PK_HOST_UPDATE_DIR") ?? "/update",
             LeakDatabase = string.Equals(E("PK_LEAK_DATABASE"), "true", StringComparison.OrdinalIgnoreCase) || E("PK_LEAK_DATABASE") == "1",
             LeakUpdateDays = Math.Max(0, I("PK_LEAK_UPDATE_DAYS", 7)),
             TrustedProxies = List(E("PK_TRUSTED_PROXIES")),
@@ -102,6 +108,7 @@ public sealed class ServerSettings
         // The tests sign in many times from one address: the limit per address only where a test sets it.
         var s = new ServerSettings { DataDirectory = dataDirectory, AdminToken = "test-admin-token", PublicUrl = Origin(publicUrl ?? "http://localhost"),
             MaxItemViewsPerMinute = 5, MaxItemViewsPerHour = 50, MaxDecisionViewsPerMinute = 12, MaxDecisionViewsPerHour = 100, BitwardenApps = bitwardenApps, UpdateCheck = false, LeakStartDelaySeconds = 0, LeakUpdateDays = 0,
+            HostUpdateDirectory = Path.Combine(dataDirectory, "host-update"),
             TrustedProxies = List(trustedProxies), MaxLoginsPerMinutePerAddress = loginsPerMinute ?? 100_000, MaxWrongInviteCodesPerAddress = 100_000 };
         s.LoadSigningKey();
         return s;

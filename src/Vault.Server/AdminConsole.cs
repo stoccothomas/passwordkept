@@ -26,8 +26,31 @@ public static class AdminConsole
 
     public static void Map(WebApplication app)
     {
-        app.MapGet("/admin", async (HttpContext ctx, VaultDb db, ServerSettings s, UpdateCheck updates, LeakStore leaks) =>
-            !Signed(ctx) ? Page("Accesso", LoginForm(s.AdminToken is null)) : Page("Stato", TakeFlash(ctx) + await UpdateNotice(updates) + await Status(db, leaks), "stato"));
+        app.MapGet("/admin", async (HttpContext ctx, VaultDb db, ServerSettings s, UpdateCheck updates, LeakStore leaks, HostUpdate host) =>
+            !Signed(ctx) ? Page("Accesso", LoginForm(s.AdminToken is null))
+                : Page("Stato", TakeFlash(ctx) + await UpdateTop(updates, host) + await Status(db, leaks, UpdateCard(host)), "stato"));
+        // The Update button: only a request for the computer of the server, which installs the version it found itself.
+        app.MapPost("/admin/server-update", async (HttpContext ctx, VaultDb db, HostUpdate host) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            var version = (await ctx.Request.ReadFormAsync())["version"].ToString();
+            if (host.ReadCheck()?.Latest is not { } latest || latest != version || !HostUpdate.Newer(latest, UpdateCheck.Current))
+                return Flash("/admin", false, "La versione chiesta non è quella nuova trovata dal computer del server. Ricarica la pagina e riprova.");
+            if (!host.Request("update", version))
+                return Flash("/admin", false, "Non riesco a lasciare la richiesta al computer del server. Lancia lì <code>sudo pk-server setup</code> e riprova.");
+            Audit.Log(db, EventTypes.ServerSettingChanged, null, detail: $"aggiornamento del server a {version} chiesto dalla console");
+            await db.SaveChangesAsync();
+            return Flash("/admin", true, $"Aggiornamento a {H(version)} chiesto. Il computer del server fa la copia dei dati e poi riavvia il server: ricarica la pagina tra qualche minuto.");
+        }).DisableAntiforgery();
+        app.MapPost("/admin/server-update/check", (HttpContext ctx, HostUpdate host) =>
+        {
+            if (!Signed(ctx)) return Results.Redirect("/admin");
+            if (!SameOrigin(ctx)) return Flash("/admin", false, "Richiesta rifiutata: apri la console dal suo indirizzo e riprova.");
+            return host.Request("check")
+                ? Flash("/admin", true, "Controllo chiesto al computer del server: ricarica la pagina tra qualche secondo.")
+                : Flash("/admin", false, "Non riesco a lasciare la richiesta al computer del server. Lancia lì <code>sudo pk-server setup</code> e riprova.");
+        }).DisableAntiforgery();
         // Notices of new versions in the clients: off when the administrator updates them (for example from a shared folder).
         app.MapPost("/admin/client-updates", async (HttpContext ctx, VaultDb db) =>
         {
@@ -363,7 +386,73 @@ public static class AdminConsole
                "Dopo il riavvio Passwordkept e le app si ricollegano da sole. Per non controllare più: <code>PK_UPDATE_CHECK=false</code>.</div>";
     }
 
-    private static async Task<string> Status(VaultDb db, LeakStore leaks)
+    /// <summary>
+    /// The notice at the top of the page: how to update by hand (not installed with install.sh), or the last step on the
+    /// computer when the folders of the Update button are there but the computer has not checked yet.
+    /// </summary>
+    private static async Task<string> UpdateTop(UpdateCheck updates, HostUpdate host)
+    {
+        if (host.Installed && host.ReadCheck() is not null) return "";
+        var notice = await UpdateNotice(updates);
+        if (host.Installed)
+            notice += "<div class='notice'><b>Manca un passo per aggiornare il server da qui.</b> Sul computer del server lancia una volta " +
+                      "<code>sudo pk-server setup</code>: attiva il controllo delle versioni nuove ogni 30 minuti e il tasto Aggiorna di questa pagina.</div>";
+        return notice;
+    }
+
+    /// <summary>The card of the Update button, once the computer of the server has checked at least once.</summary>
+    private static string UpdateCard(HostUpdate host)
+    {
+        if (!host.Installed || host.ReadCheck() is not { } check) return "";
+        static string When(DateTime? d) => d is { } v ? v.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "mai";
+        var now = DateTime.UtcNow;
+        var current = UpdateCheck.Current;
+        var latest = check.Latest;
+        var newer = HostUpdate.Newer(latest, current);
+        var update = host.ReadUpdate();
+        var running = update is { State: "running", At: { } since } && now - since < TimeSpan.FromHours(1);
+        var pending = host.Pending;
+        var sb = new StringBuilder("<div class='card'><div class='label'>Aggiornamento del server</div>");
+        if (running) sb.Append($"<div class='warn'><b>Aggiornamento a {H(update!.Version)} in corso</b></div>" +
+                               "<p class='dim'>Il computer del server fa la copia dei dati, scarica la versione nuova e riavvia il server. Ricarica la pagina tra qualche minuto.</p>");
+        else if (pending) sb.Append("<div class='warn'><b>Richiesta inviata</b></div><p class='dim'>Il computer del server la prende entro pochi secondi. Ricarica la pagina tra poco.</p>");
+        else if (newer) sb.Append($"<div class='warn'><b>È disponibile la versione {H(latest)}</b></div>");
+        else sb.Append("<div class='ok'><b>Aggiornato</b></div>");
+        sb.Append("<table>");
+        sb.Append($"<tr><td class='dim'>Versione installata</td><td class='mono'>{H(current)}</td></tr>");
+        sb.Append($"<tr><td class='dim'>Ultima versione pubblicata</td><td class='mono'>{(latest is null ? "non ancora nota" : H(latest))}</td></tr>");
+        sb.Append($"<tr><td class='dim'>Ultimo controllo</td><td class='mono'>{When(check.CheckedAt)}</td></tr>");
+        sb.Append("</table>");
+        if (update is { State: "failed", At: { } failedAt } && now - failedAt < TimeSpan.FromDays(7) && update.Version != current)
+        {
+            sb.Append($"<p class='err'>L'aggiornamento a {H(update.Version)} del {When(failedAt)} non è riuscito: il server è rimasto alla versione di prima.</p>");
+            if (host.LogTail() is { Length: > 0 } tail) sb.Append($"<pre class='mono' style='white-space:pre-wrap;font-size:12px'>{H(tail)}</pre>");
+        }
+        else if (update is { State: "done", At: { } doneAt } && now - doneAt < TimeSpan.FromDays(1) && update.Version == current)
+            sb.Append($"<p class='ok'>Aggiornato alla versione {H(current)} il {When(doneAt)}.</p>");
+        else if (update is { State: "ignored", At: { } ignoredAt } && now - ignoredAt < TimeSpan.FromDays(1))
+            sb.Append("<p class='dim'>L'ultima richiesta è stata ignorata: non chiedeva la versione nuova trovata dal computer del server. Ricarica la pagina e riprova.</p>");
+        // The computer checks every 30 minutes: silent for longer, its timer is not running.
+        if (check.LastAttempt is not { } last || now - last > TimeSpan.FromMinutes(90))
+            sb.Append("<p class='err'>Il controllo delle versioni sul computer del server non gira da più di un'ora e mezza. " +
+                      "Sul computer lancia <code>sudo pk-server setup</code>, oppure <code>sudo systemctl enable --now pk-server-update-check.timer pk-server-update.path</code>.</p>");
+        else if (check.Error == "github")
+            sb.Append("<p class='dim'>L'ultimo controllo non è riuscito a leggere le versioni da GitHub. Il computer riprova da solo tra 30 minuti: se continua, controlla che esca su internet.</p>");
+        else if (check.Error == "pull" && newer)
+            sb.Append($"<p class='dim'>La versione {H(latest)} è stata trovata ma non ancora scaricata. Il computer riprova al prossimo controllo.</p>");
+        sb.Append("<div style='display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;margin-top:12px'>");
+        if (newer && !running && !pending)
+            sb.Append($"<form method='post' action='/admin/server-update'><input type='hidden' name='version' value='{H(latest)}'><button>Aggiorna a {H(latest)}</button></form>" +
+                      $"<a class='link' style='margin-left:0' href='{UpdateCheck.ReleasesPage}/tag/v{H(latest)}' target='_blank' rel='noopener'>Cosa cambia</a>");
+        if (!running && !pending) sb.Append("<form method='post' action='/admin/server-update/check'><button class='link'>Controlla ora</button></form>");
+        sb.Append("</div>");
+        if (newer && !running && !pending)
+            sb.Append("<p class='dim'>Prima di aggiornare, il computer del server fa da solo la copia dei dati. Il server resta fermo circa un minuto: " +
+                      "Passwordkept e le app si ricollegano da soli.</p>");
+        return sb.Append("</div>").ToString();
+    }
+
+    private static async Task<string> Status(VaultDb db, LeakStore leaks, string updateCard = "")
     {
         var users = await db.Users.CountAsync();
         var pending = await db.OrgUsers.CountAsync(o => o.Status == OrgUserStatus.Accepted);
@@ -374,6 +463,7 @@ public static class AdminConsole
         sb.Append($"<div class='card'><div class='label'>Servizio</div><div class='big ok'>Attivo</div><div class='dim mono'>Passwordkept Server {H(UpdateCheck.Current)} · API {Api.Misc.Version}</div></div>");
         sb.Append($"<div class='card'><div class='label'>Utenti</div><div class='big'>{users}</div><div class='dim'>{pending} da confermare</div></div>");
         sb.Append($"<div class='card'><div class='label'>Elementi</div><div class='big'>{items:N0}</div><div class='dim'>in {cols} raccolte</div></div></div>");
+        sb.Append(updateCard);
         foreach (var a in alerts)
         {
             var who = (await db.Users.FindAsync(a.UserId))?.Email;

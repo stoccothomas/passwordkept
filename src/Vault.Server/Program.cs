@@ -44,6 +44,7 @@ builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton<Tokens>();
 builder.Services.AddSingleton<Audit>();
 builder.Services.AddSingleton<UpdateCheck>();
+builder.Services.AddSingleton<HostUpdate>();
 builder.Services.AddSingleton<LeakStore>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LeakStore>());
 builder.Services.AddHostedService<EventCleanup>();

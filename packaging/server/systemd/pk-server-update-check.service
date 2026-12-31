@@ -1,0 +1,13 @@
+[Unit]
+Description=Passwordkept Server: look for a newer published version (shown in the console with the Update button)
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pk-server check-update
+# Downloads the new image when there is one (then the update itself is quicker); waits for an update still running
+# (at most 10 minutes). Each download has its own limit (PK_PULL_TIMEOUT, 5 minutes): this one stops a check that
+# hangs anyway, so that the next one runs.
+TimeoutStartSec=25min

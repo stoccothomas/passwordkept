@@ -38,6 +38,10 @@ services:
     volumes:
       - pk-data:/data
       - ./certs:/certs:ro
+      # The Update button of the console (pk-server web-update): what the checks found, read only, and the one folder
+      # where the server may leave a request.
+      - ./update/state:/update/state:ro
+      - ./update/request:/update/request
     ports:
       - "${PK_HTTPS_PORT:-443}:8443"
   db:

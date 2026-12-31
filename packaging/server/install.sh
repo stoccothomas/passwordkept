@@ -323,16 +323,25 @@ EOF
 umask 022
 export PK_CONF="$CONF"
 
-# ---- daily certificate check and nightly backup
+# ---- the Update button of the console: the state read by the server, and the one folder where it leaves its requests
+mkdir -p "$PK_DIR/update/state" "$PK_DIR/update/request"
+chmod 755 "$PK_DIR/update" "$PK_DIR/update/state"
+chown 1654:1654 "$PK_DIR/update/request"; chmod 700 "$PK_DIR/update/request"
+
+# ---- daily certificate check, nightly backup, check for new versions every 30 minutes, the Update button
 if [ -d /run/systemd/system ]; then
-  for u in pk-server-renew.service pk-server-renew.timer pk-server-backup.service pk-server-backup.timer; do
+  for u in pk-server-renew.service pk-server-renew.timer pk-server-backup.service pk-server-backup.timer \
+           pk-server-update-check.service pk-server-update-check.timer pk-server-update.path pk-server-update.service; do
     fetch "systemd/$u" "/etc/systemd/system/$u"
   done
+  sed -i "s|/opt/passwordkept-server/|$PK_DIR/|" /etc/systemd/system/pk-server-update.path
   systemctl daemon-reload
-  systemctl enable --now pk-server-renew.timer pk-server-backup.timer >/dev/null
-  say "Controllo del certificato ogni giorno e copia dei dati ogni notte: attivi." "Daily certificate check and nightly backup: on."
+  systemctl enable --now pk-server-renew.timer pk-server-backup.timer pk-server-update-check.timer pk-server-update.path >/dev/null
+  say "Controllo del certificato ogni giorno, copia dei dati ogni notte e controllo delle versioni nuove ogni 30 minuti: attivi." \
+      "Daily certificate check, nightly backup and check for new versions every 30 minutes: on."
 else
-  say "systemd non c'è: lancia tu 'pk-server renew' e 'pk-server backup' (per esempio da cron)." "No systemd: run 'pk-server renew' and 'pk-server backup' yourself (from cron, for example)."
+  say "systemd non c'è: lancia tu 'pk-server renew', 'pk-server backup' e 'pk-server check-update' (per esempio da cron)." \
+      "No systemd: run 'pk-server renew', 'pk-server backup' and 'pk-server check-update' yourself (from cron, for example)."
 fi
 
 # ---- start: with a temporary certificate if Let's Encrypt has not given one yet

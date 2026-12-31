@@ -1,0 +1,11 @@
+[Unit]
+Description=Passwordkept Server: the buttons Aggiorna and Controlla ora of the console (a request left by the server)
+
+[Path]
+# The only folder the server can write in. pk-server web-update reads only the action and the version of the request,
+# checks the version against the one found by pk-server check-update and removes the file.
+PathExists=/opt/passwordkept-server/update/request/request.json
+Unit=pk-server-update.service
+
+[Install]
+WantedBy=multi-user.target

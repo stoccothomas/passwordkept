@@ -35,11 +35,30 @@ sudo pk-server backup        # database, data of the server (without the leaked-
 sudo pk-server restore DIR   # back to a backup
 sudo pk-server renew         # certificate: renewed when due, the server restarted if it changed
 sudo pk-server token         # the code of the admin console
+sudo pk-server setup         # folders and systemd units of the Update button (run once after updating from 1.2.3 or older)
+sudo pk-server check-update  # looks for a newer version now (systemd does it every 30 minutes)
 sudo pk-server uninstall     # stops and removes it; the data stays (--purge deletes it too)
 ```
 
-Files: `/opt/passwordkept-server` (compose.yml, .env, certs), `/etc/passwordkept` (answers, DNS credentials, lego
-account), `/var/backups/passwordkept`. Timers: `pk-server-renew.timer` (daily), `pk-server-backup.timer` (nightly).
+Files: `/opt/passwordkept-server` (compose.yml, .env, certs, update), `/etc/passwordkept` (answers, DNS credentials, lego
+account), `/var/backups/passwordkept`. Timers: `pk-server-renew.timer` (daily), `pk-server-backup.timer` (nightly),
+`pk-server-update-check.timer` (every 30 minutes).
+
+## Updating from the console
+
+The Stato page of the console shows the installed version, the newest published one and the button **Aggiorna**.
+The server never updates itself and has no access to Docker:
+
+- every 30 minutes `pk-server check-update` reads the released versions on GitHub (test versions left out),
+  downloads a newer image in advance and writes what it found in `update/state/check.json`, mounted read-only
+  in the server;
+- **Aggiorna** and **Controlla ora** only leave `update/request/request.json`, in the one folder the server may write
+  in. `pk-server-update.path` sees it and runs `pk-server web-update`, which reads only the action and the version,
+  installs only the version it found itself (newer than the running one), backs up the data first and writes the
+  outcome in `update/state/update.json` (output in `update/state/update.log`).
+
+Updating from 1.2.3 or older: once `sudo pk-server update`, then `sudo pk-server setup`. From then on the console is
+enough.
 
 A backup holds the database, the data folder of the server (its token-signing key) and the settings with their
 secrets: keep the folder as protected as the server. The passwords inside are encrypted by the apps; the server

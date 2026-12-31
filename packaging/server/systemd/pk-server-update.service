@@ -1,0 +1,11 @@
+[Unit]
+Description=Passwordkept Server: check or update requested from the console
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pk-server web-update
+# Backup, download and start of the new version.
+TimeoutStartSec=1h
